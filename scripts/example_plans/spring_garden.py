@@ -67,8 +67,12 @@ def build():
     plan.plant("prunus avium", 1110, 500, planted=WOODY, size=(480, 370))
     plan.plant("prunus domestica", 240, 230, planted=WOODY, size=(330, 270))
     plan.plant("malus domestica", 1165, 170, planted=WOODY, size=(340, 290))
-    for y in (410, 550, 690, 830):
+    for y in (410, 550):
         plan.plant("forsythia x intermedia", 95, y, planted=WOODY, size=(150, 125))
+    # #1061: the two far shrubs sit slightly inside the fence so the stored orbit's far
+    # pass stays inside the 24 m blossom reach (24.65 m -> 23.9 m and 24.11 m -> 23.9 m).
+    plan.plant("forsythia x intermedia", 120, 690, planted=WOODY, size=(150, 125))
+    plan.plant("forsythia x intermedia", 185, 830, planted=WOODY, size=(150, 125))
     plan.plant("syringa vulgaris", 1300, 860, planted=WOODY, size=(220, 160))
     plan.plant("rhododendron ponticum", 1300, 700, planted=WOODY, size=(110, 110))
 

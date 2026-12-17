@@ -34,6 +34,7 @@ from scripts.translations_l4 import DE as _L4_TRANSLATIONS
 from scripts.translations_l5 import DE as _L5_TRANSLATIONS
 from scripts.translations_l6 import DE as _L6_TRANSLATIONS
 from scripts.translations_l7 import DE as _L7_TRANSLATIONS
+from scripts.translations_library import DE as _LIBRARY_TRANSLATIONS
 from scripts.translations_network import DE as _NETWORK_TRANSLATIONS
 from scripts.translations_p3_review import DE as _P3_REVIEW_TRANSLATIONS
 from scripts.translations_plan_setup import DE as _PLAN_SETUP_TRANSLATIONS
@@ -3705,6 +3706,10 @@ for _ctx, _strings in _RECIPES_TRANSLATIONS.items():
 for _ctx, _strings in _GEOREFERENCE_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 for _ctx, _strings in _GEOREFERENCE_DIALOG_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# The Documents library, .ogplib export/import and water-plant names (#767, #947)
+for _ctx, _strings in _LIBRARY_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The key of the hours-of-sun map (#794) ──

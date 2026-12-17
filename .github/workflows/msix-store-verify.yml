@@ -146,6 +146,61 @@ jobs:
           }
           Write-Host "Self-test passed (exit 0) in the installed Store package: Agent API, A1 checks and the Qt Quick 3D render are alive."
 
+      # Update measurement (#767): install version N, write a setting and a library
+      # entry through the installed package, build N+1 from the same bundle, install
+      # it over N, and verify both are still there. The result is recorded in the
+      # ADR-073 measurement addendum; the settings live in the package's private
+      # registry hive and the library in Documents\Open Garden Planner\Library.
+      - name: "Measure update: write a setting and a library entry in the installed package"
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          OGP_SELFTEST_LOG: ${{ runner.temp }}/ogp-selftest-msix-write.log
+        run: |
+          $probe = "msix-update-probe-$env:OGP_BUNDLE_VERSION"
+          $env:OGP_SELFTEST_PROBE_WRITE = $probe
+          $p = Start-Process -FilePath $env:OGP_ALIAS -ArgumentList "--selftest" -Wait -PassThru
+          Remove-Item Env:OGP_SELFTEST_PROBE_WRITE -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) {
+            Write-Host "::error::Writing the update probe setting and library entry failed (exit $($p.ExitCode))."
+            exit 1
+          }
+          "OGP_MSIX_UPDATE_PROBE=$probe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Update probe written: setting selftest/msix_update_probe and seed inventory packet msix-update-probe = $probe"
+
+      - name: "Measure update: install version N+1 and verify the setting and library entry survived"
+        shell: pwsh
+        timeout-minutes: 20
+        env:
+          OGP_SELFTEST_LOG: ${{ runner.temp }}/ogp-selftest-msix-verify.log
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:OGP_BUNDLE_VERSION
+          $parts = $version.Split('.')
+          if ($parts.Length -ne 3) { Write-Host "::error::unexpected version $version"; exit 1 }
+          $next = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
+          python installer/build_msix.py --version $next --sign-test
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::building the update package $next failed"; exit 1 }
+          if (-not (Get-Command Add-AppxPackage -ErrorAction SilentlyContinue)) { Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue }
+          $cer = Get-ChildItem dist -Filter "OpenGardenPlanner-v$next.test.cer" | Select-Object -First 1
+          $msix = Get-ChildItem dist -Filter "OpenGardenPlanner-v$next.msix" | Select-Object -First 1
+          if (-not $cer -or -not $msix) { Write-Host "::error::update package or certificate missing in dist/"; exit 1 }
+          Import-Certificate -FilePath $cer.FullName -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Add-AppxPackage -Path $msix.FullName
+          $pkg = Get-AppxPackage -Name "OpenGardenPlanner*"
+          if (-not $pkg -or $pkg.Version -ne [version]"$next.0") {
+            Write-Host "::error::the package was not updated to $next (found $($pkg.Version))"; exit 1
+          }
+          Write-Host ("Updated " + $pkg.PackageFullName)
+          $env:OGP_SELFTEST_PROBE_VERIFY = $env:OGP_MSIX_UPDATE_PROBE
+          $p = Start-Process -FilePath $env:OGP_ALIAS -ArgumentList "--selftest" -Wait -PassThru
+          Remove-Item Env:OGP_SELFTEST_PROBE_VERIFY -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) {
+            Write-Host "::error::Update measurement failed: the setting or library entry did not survive $version -> $next (exit $($p.ExitCode))."
+            exit 1
+          }
+          Write-Host "Update measurement passed: setting selftest/msix_update_probe and seed inventory packet survived $version -> $next."
+
       # Where did the app write? Under file-system virtualisation a full-trust
       # packaged app's AppData writes are redirected into the package's
       # LocalCache; a Store uninstall removes that folder. ADR-073 documents
@@ -188,10 +243,10 @@ jobs:
         run: |
           try {
             if (-not (Get-Command Remove-AppxPackage -ErrorAction SilentlyContinue)) { Write-Host "Appx fallback: importing the module through Windows PowerShell"; Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue }
-            if ($env:OGP_PFN) { Remove-AppxPackage -Package $env:OGP_PFN }
-            $cer = Get-ChildItem dist -Filter "OpenGardenPlanner-v*.test.cer" | Select-Object -First 1
-            if ($cer) {
-              $thumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $cer.FullName).Thumbprint
+            $pkgs = Get-AppxPackage -Name "OpenGardenPlanner*"
+            foreach ($pkg in $pkgs) { Remove-AppxPackage -Package $pkg.PackageFullName }
+            Get-ChildItem dist -Filter "OpenGardenPlanner-v*.test.cer" | ForEach-Object {
+              $thumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $_.FullName).Thumbprint
               Remove-Item -Path ("Cert:\LocalMachine\TrustedPeople\" + $thumb) -ErrorAction SilentlyContinue
             }
           } catch {
@@ -208,4 +263,6 @@ jobs:
           path: |
             dist/OpenGardenPlanner-v*.msix.json
             ${{ runner.temp }}/ogp-selftest-msix.log
+            ${{ runner.temp }}/ogp-selftest-msix-write.log
+            ${{ runner.temp }}/ogp-selftest-msix-verify.log
           if-no-files-found: warn

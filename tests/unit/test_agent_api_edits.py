@@ -51,6 +51,18 @@ class TestTypeSetDriftGuards:
         assert "TRELLIS" in PLANT_PARENT_TYPE_NAMES
         assert ObjectType.TRELLIS not in SOIL_CONTAINER_TYPES
 
+    def test_pond_is_a_plant_parent_but_not_a_soil_container(self) -> None:
+        """#947: a floating water lily is parented to its pond, which has no soil
+        readings or soil mismatch — the same non-soil seam as the trellis."""
+        from open_garden_planner.core.object_types import SOIL_CONTAINER_TYPES, is_bed_type
+
+        assert "POND_POOL" in PLANT_PARENT_TYPE_NAMES
+        assert is_plant_parent_type_name("POND_POOL")
+        assert ObjectType.POND_POOL in ObjectType
+        assert is_plant_parent_type(ObjectType.POND_POOL)
+        assert ObjectType.POND_POOL not in SOIL_CONTAINER_TYPES
+        assert is_bed_type(ObjectType.POND_POOL) is False
+
     def test_min_extent_matches_the_gui_floor(self) -> None:
         """The agent's floor must equal the one the GUI enforces.
 
@@ -69,6 +81,7 @@ class TestTypeSetDriftGuards:
     def test_predicate_agrees_with_the_set(self) -> None:
         assert is_plant_parent_type_name("GARDEN_BED")
         assert is_plant_parent_type_name("TRELLIS")
+        assert is_plant_parent_type_name("POND_POOL")
         assert not is_plant_parent_type_name("HOUSE")
         assert not is_plant_parent_type_name("NOT_A_REAL_TYPE")
 

@@ -8,9 +8,38 @@ contract for agents, decoupled from the files. Field descriptions are English on
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+
+class LibraryExportResult(BaseModel):
+    """Outcome of exporting the whole user library as one ``.ogplib`` file."""
+
+    file_path: str = Field(description="Absolute path of the .ogplib archive written.")
+    format: Literal["ogplib"] = Field(description="Always 'ogplib'.")
+    counts: dict[str, int] = Field(
+        description="Number of exported entries per store: custom_plants, seed_inventory, "
+        "companion_rules, guild_templates, plan_templates and plant_lists."
+    )
+
+
+class LibraryImportResult(BaseModel):
+    """Outcome of merging a ``.ogplib`` file into the user's library."""
+
+    action: Literal["import_library"] = Field(description="Always 'import_library'.")
+    file_path: str = Field(description="Absolute path of the .ogplib archive read.")
+    format: Literal["ogplib"] = Field(description="Always 'ogplib'.")
+    added: dict[str, int] = Field(
+        description="Number of entries added per store: custom_plants, seed_inventory, "
+        "companion_rules, guild_templates, plan_templates and plant_lists."
+    )
+    skipped: dict[str, int] = Field(
+        description="Number of entries skipped because their id (or plant pair or file "
+        "name) already existed, per store."
+    )
+    total_added: int = Field(description="Sum of added entries over all stores.")
+    total_skipped: int = Field(description="Sum of skipped entries over all stores.")
 
 
 class LibraryWriteResult(BaseModel):

@@ -55,6 +55,15 @@ def test_malformed_members_preserved_but_excluded(apple):
     assert saved == members
 
 
+def test_missing_user_folder_is_not_created_until_save(tmp_path, apple):
+    missing = tmp_path / "guilds"
+    library = GuildLibrary(user_dir=missing)
+    assert not missing.exists()
+    assert "apple-guild" in library.templates and not library.user_paths
+    path = library.save(apple)
+    assert missing.is_dir() and path == missing / "apple-guild.json"
+
+
 def test_user_file_isolation_and_atomic_failure(tmp_path, monkeypatch, apple):
     (tmp_path / "bad.json").write_text("[]", encoding="utf8")
     library = GuildLibrary(user_dir=tmp_path)
@@ -63,11 +72,28 @@ def test_user_file_isolation_and_atomic_failure(tmp_path, monkeypatch, apple):
     previous = path.read_bytes()
     def fail(*_args):
         raise OSError("disk full")
-    monkeypatch.setattr("open_garden_planner.services.guild_library.os.replace", fail)
+    monkeypatch.setattr("open_garden_planner.models.atomic_io.os.replace", fail)
     with pytest.raises(OSError):
         library.save(apple)
     assert path.read_bytes() == previous
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_save_fails_on_the_first_denied_open(tmp_path, monkeypatch, apple):
+    library = GuildLibrary(user_dir=tmp_path / "guilds")
+    from open_garden_planner.models import atomic_io
+
+    calls: list[object] = []
+
+    def denied(path):
+        calls.append(path)
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(atomic_io, "_open_exclusive", denied)
+    with pytest.raises(PermissionError):
+        library.save(apple)
+    assert len(calls) == 1
+    assert not (tmp_path / "guilds" / "apple-guild.json").exists()
 
 
 def test_copy_complete_and_partial_guild_independent(apple):

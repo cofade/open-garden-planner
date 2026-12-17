@@ -44,13 +44,13 @@ One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry g
 
 ### PF-L3D-50
 
-- **Rule:** Frame a plan by the share of its GROUND the view keeps, never by fitting every corner of its bounding box (the rectangle up to the tallest thing) with a margin: a diamond seen from a corner leaves half its box empty, and a tall thing at every corner pushes a small plan into the distance. Keep the fit-everything rule only for a view that must show everything (a stored orbit).
+- **Rule:** Frame a plan by the share of its GROUND the view keeps, never by fitting every corner of its bounding box with `frame_pose`'s margin: a diamond seen from a corner leaves half its box empty, and a tall thing at every corner pushes a small plan into the distance. Since #1223 the opening view additionally backs off to the smallest distance that puts the whole top plane at `height_cm` inside the frustum (no margin); keep the fit-everything rule only for a stored orbit.
 - **Pinned by:** `tests/unit/test_scene3d_camera.py::TestOpeningView`; `tests/unit/test_scene3d_look.py::TestFogDepth`
-- **Source:** #888; ADR-059 addendum (#888)
+- **Source:** #888, #1223; ADR-059 addenda (#888, #1223)
 - **Status:** standing
 - **Legacy:** none (new entry)
 
-Symptom (#888): the default 3D view showed 60-70 % meadow; the plan's ground was 7.3-34.5 % of a 16:9 picture on the bundled examples (the 5 x 3 m balcony with its 2.6 m wall 9.0 %). Root cause: `frame_pose` fits all eight corners of the box from the ground to the tallest thing with an 8 % margin. Fix: `camera.opening_pose` comes as close as keeps 97 % of the plan's ground in view (the side corners cut, an eye over the plan above its tallest thing): 39.3-65.1 %. Its fog still starts beyond the plan (0.0-0.7 % of the fog on the farthest corner); the board's dusk gate measures it as its default camera, the meadow phase keeps the wide view.
+Symptom (#888): the default 3D view showed 60-70 % meadow; the plan's ground was 7.3-34.5 % of a 16:9 picture on the bundled examples (the 5 x 3 m balcony with its 2.6 m wall 9.0 %). Root cause: `frame_pose` fits all eight corners of the box from the ground to the tallest thing with an 8 % margin. Fix: `camera.opening_pose` comes as close as keeps 97 % of the plan's ground in view (the side corners cut, an eye over the plan above its tallest thing): 39.3-65.1 %. Since #1223 it also puts every ground sample at `height_cm` in the frustum: a 30.5 m date palm opens with its crown in frame; a plan with height backs off accordingly (family garden 42 % -> 19 %, balcony 39 % -> 11 %, a zero-height plan unchanged). Its fog still starts beyond the plan (0.0-0.7 % of the fog on the farthest corner); the board's dusk gate measures it as its default camera, the meadow phase keeps the wide view.
 
 ### PF-L3D-51
 

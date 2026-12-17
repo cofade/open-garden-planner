@@ -2965,3 +2965,66 @@ the #806 twilight tests), `test_scene3d_weather.py` (the occlusion's share of th
 `test_scene3d_particles.py`; render tier `test_view3d_looks_render.py`
 (`test_the_small_examples_fade_monotonically_through_twilight`, the bench dusk gate).
 PF-L3D-51, PF-L3D-53.
+
+## ADR-059 addendum: the opening view includes the plan's height (#1223)
+
+**Status**: Accepted (2026-12-16; issue #1223, decided under the deliver-package rule that an
+owner-authored recommendation is pre-authorisation: the issue body, authored by `cofade`,
+states "Recommendation: option 1, with the bound in #888's test updated to 'at least the
+ground share, at most the height-inclusive frame'" and notes option 3 is acceptable if the
+owner prefers the plan to stay large).
+
+**Context.** #888's `opening_pose` framed the plan's ground at `OPENING_PLAN_SHOWN`
+(0.97) and deliberately ignored `Bounds.height_cm`. That left a mature date palm (30.5 m
+tall, its crown starting at 64 % of the height) on the default 50 x 30 m plan above the
+first frame, while `frame_pose(bounds)` was too wide for small plans. Option 1 was
+recommended and adopted: the opening view shows no less than `OPENING_PLAN_SHOWN` of the
+plan's ground **and** puts every ground sample lifted to `height_cm` inside the frustum.
+
+**Decision.** `camera.opening_pose` keeps #888's ground bisection, then for
+`height_cm > 0` takes the maximum of its distance and `_top_fit_distance`, the smallest
+distance at which the four corners of the top plane lie inside the frustum. The frustum
+is convex, so containing all four corners contains every ground sample at that height.
+No extra margin is added, and the result never exceeds `frame_pose(bounds)`'s distance.
+An eye over the plan keeps its `OPENING_EYE_CLEARANCE_CM` clearance above the tallest
+thing. Zero height (or a top plane that already fits at the ground pose) returns #888's
+pose exactly. `OrbitCamera.frame` still takes `bounds` for pan limits but frames through
+the new rule.
+
+**Consequences.** On 16:9 the family garden (24 x 16 m, 9.49 m tall) drops from 42 % to
+19 % of the picture and the balcony (5 x 3 m, 2.6 m tall) from 39 % to 11 %; a plan with
+no height keeps #888's 42 %. The `opening_tall` driver scenario on `bench_small.ogp`
+(24 x 16 m) with a 30.5 m date palm opens at 95.57 m against the ground-only 24.32 m;
+the default 50 x 30 m blank plan differs at 103.75 m against 48.51 m. The old ground
+pose put both the crown base and the top outside the frame. No file-format change, no new dependency, no new
+user-visible string. Tests: `tests/unit/test_scene3d_camera.py::TestOpeningView`,
+`tests/integration/test_view3d_workspace_widget.py::test_a_mature_date_palm_opens_with_its_crown_in_frame`,
+and the render tier
+`tests/integration/test_directors_cut_render.py::test_a_tall_palms_opening_frame_shows_its_crown`
+(driver scenario `opening_tall`: 1,856 crown pixels changed when the palm is hidden).
+PF-L3D-50 updated. The `--selftest` still judges its fixed small scene; the live opening
+view is pinned by the driver frame.
+
+## ADR-059 addendum: lawn blades gather into tufts (#1246)
+
+The ordinary cached lawn sward groups its blades into loose tufts in
+`core/scene3d/builders/surfaces.py` without changing counts, roots, lean, width, sway
+phase, mesh topology or memory. Three seeded smooth spatial fields evaluated at the
+unchanged roots bias heading (at most 50 % toward the local flow), rank-reorder drawn
+heights within the same multiset (±8 % per blade, mean/min/max kept) and shade within
+the same multiset (weight 0.03, taller blades on the darker side), after the original
+per-blade values. The meadow, moss and the Low/Medium no-blade paths stay unchanged;
+cut-outs, the raised-top rule, cache keys and the 10 cm blade-reach margin hold. On a
+fixed 800 × 600 cm lawn (10,560 blades) near-neighbour heading mean cos moved
+−0.0012 → +0.2683 (distant control +0.0007), mean height/shade stayed identical and
+near-pair shade correlation ≈ 0 → +0.34–0.36, with no tiling echo beyond 20 cm; cold
+build cost rose only on a cache miss (whole 15 × 10 m lawn 19.6 → 32.4 ms), while
+cached moves, undo and regrowth are unchanged. On the engine, a paired render-tier probe
+(`tests/integration/test_lawn_tufts_render.py`, driver `lawn_tufts_render_driver.py`: a
+synthetic 10 × 8 m plan, ten 640 × 360 High-preset frames of a low grazing move, 25 cm a
+frame) measured still lawn mean luma 197.449 vs 197.466 and local std 10.942 vs 10.953,
+temporal zigzag RMS 2.440 vs 2.413 and mean step 2.683 vs 2.666, and seam max step 4.582
+vs 4.901 for production against the ungrouped control. This is a subtle grouping aid, not
+a redesign of the sward. Pinned by `tests/unit/test_scene3d_l4_surfaces.py`,
+`tests/integration/test_scene3d_lawn_tufts.py` and the render-tier probe;
+FR-3D-GROUND-10.

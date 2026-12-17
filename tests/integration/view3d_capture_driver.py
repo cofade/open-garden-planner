@@ -1380,6 +1380,115 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
         pump(100)
 
 
+def scenario_opening_tall(out: Path) -> dict[str, Any]:
+    """#1223: the real workspace opens `bench_small.ogp` (24 x 16 m) with a mature
+    30.5 m date palm on it.
+
+    Drops the palm on the 24 x 16 m bench plan, enters 3D and reads back the opening
+    frame. Returns the pose, the bounds (``height_cm`` 3050), the old ground-only
+    opening pose for comparison, the projected crown base/top and the saved PNG."""
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.scene3d.camera import Bounds, opening_pose
+    from open_garden_planner.ui.view3d.workspace import WorkspaceMode
+    from tests.integration.test_scene3d_plants import drop
+
+    window, workspace = main_window_on_plan(in_3d=False)
+    try:
+        palm = drop(window.canvas_view, "TREE:species=date palm", QPointF(1200.0, 800.0))
+        centre = palm.mapToScene(palm.rect().center())
+        workspace.set_mode(WorkspaceMode.VIEW3D)
+        ready = wait_until(
+            lambda: workspace.host is not None and workspace.capture.capture_blocker() is None,
+            90.0,
+        )
+        if ready is None:
+            raise RuntimeError("the 3D workspace did not settle")
+        pump(300)
+        controller, host = workspace.controller, workspace.host
+        bounds = controller.plan_bounds()
+        aspect = host.view_size()[0] / host.view_size()[1]
+        pose = workspace.camera.pose
+        ground = Bounds(bounds.min_east, bounds.min_north, bounds.max_east, bounds.max_north)
+        ground_pose = opening_pose(ground, aspect)
+        image = host.grab("opening tall palm")
+        image.save(str(out / "opening_tall.png"))
+        crown_base = (float(centre.x()), float(centre.y()), 0.64 * bounds.height_cm)
+        crown_top = (float(centre.x()), float(centre.y()), bounds.height_cm)
+        base_px = host.project(*crown_base)
+        top_px = host.project(*crown_top)
+        old_base_px = _project_with_pose(ground_pose, crown_base, aspect,
+                                         host.view_size())
+        old_top_px = _project_with_pose(ground_pose, crown_top, aspect,
+                                        host.view_size())
+        # Hide the palm and take the same camera again: the crown's pixels changed.
+        palm.setVisible(False)
+        window.canvas_scene.note_plan_changed()
+        pump(600)
+        control = host.grab("opening without palm")
+        control.save(str(out / "opening_without_palm.png"))
+        changed = 0
+        if base_px is not None and top_px is not None:
+            gap = max(4.0, 0.12 * abs(base_px[1] - top_px[1]))
+            x0 = max(0, int(max(base_px[0], top_px[0]) - 4 * gap))
+            x1 = min(image.width(), int(max(base_px[0], top_px[0]) + 4 * gap) + 1)
+            y0 = max(0, int(min(base_px[1], top_px[1]) - 2 * gap))
+            y1 = min(image.height(), int(max(base_px[1], top_px[1]) + 2 * gap) + 1)
+            for y in range(y0, y1):
+                for x in range(x0, x1):
+                    a, b = image.pixel(x, y), control.pixel(x, y)
+                    delta = (abs(((a >> 16) & 255) - ((b >> 16) & 255))
+                             + abs(((a >> 8) & 255) - ((b >> 8) & 255))
+                             + abs((a & 255) - (b & 255)))
+                    if delta > 18:
+                        changed += 1
+        return {
+            "bounds": [bounds.min_east, bounds.min_north, bounds.max_east,
+                       bounds.max_north, bounds.height_cm],
+            "distance_cm": pose.distance_cm,
+            "ground_distance_cm": ground_pose.distance_cm,
+            "view_size": list(host.view_size()),
+            "image_size": [image.width(), image.height()],
+            "crown_base": list(crown_base),
+            "crown_top": list(crown_top),
+            "crown_base_px": list(base_px) if base_px is not None else None,
+            "crown_top_px": list(top_px) if top_px is not None else None,
+            "old_crown_base_outside": old_base_px is None
+                or not (0.0 <= old_base_px[0] <= host.view_size()[0]
+                        and 0.0 <= old_base_px[1] <= host.view_size()[1]),
+            "old_crown_top_outside": old_top_px is None
+                or not (0.0 <= old_top_px[0] <= host.view_size()[0]
+                        and 0.0 <= old_top_px[1] <= host.view_size()[1]),
+            "crown_changed_pixels": changed,
+            "file": str(out / "opening_tall.png"),
+        }
+    finally:
+        workspace.shutdown()
+        window.close()
+        pump(100)
+
+
+def _project_with_pose(pose: Any, point: tuple[float, float, float], aspect: float,
+                       size: tuple[float, float]) -> tuple[float, float] | None:
+    """Project a scene point through ``pose`` into picture pixels, or None outside."""
+    import math
+
+    from open_garden_planner.core.scene3d.camera import FOV_DEG, _forward, _right, _up
+
+    forward, right, up = _forward(pose.yaw_deg, pose.pitch_deg), _right(pose.yaw_deg), _up(pose.yaw_deg, pose.pitch_deg)
+    delta = (point[0] - pose.target[0], point[1] - pose.target[1], point[2])
+    depth = pose.distance_cm + sum(d * f for d, f in zip(delta, forward, strict=False))
+    if depth <= 0.0:
+        return None
+    tan_v = math.tan(math.radians(FOV_DEG) / 2.0)
+    tan_h = tan_v * aspect
+    x = sum(d * r for d, r in zip(delta, right, strict=False)) / (depth * tan_h)
+    y = sum(d * u for d, u in zip(delta, up, strict=False)) / (depth * tan_v)
+    if abs(x) > 1.0 or abs(y) > 1.0:
+        return None
+    return ((x + 1.0) * 0.5 * size[0], (1.0 - y) * 0.5 * size[1])
+
+
 SCENARIOS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "host": scenario_host, "grades": scenario_grades, "tour": scenario_tour,
     "detail": scenario_detail,
@@ -1388,7 +1497,7 @@ SCENARIOS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "daysoak": scenario_daysoak, "ultra_blur": scenario_ultra_blur,
     "picture": scenario_picture, "blur_bench": scenario_blur_bench,
     "agent_unseen": scenario_agent_unseen, "agent_detail": scenario_agent_detail,
-    "ao_heights": scenario_ao_heights,
+    "ao_heights": scenario_ao_heights, "opening_tall": scenario_opening_tall,
 }
 
 

@@ -142,10 +142,24 @@ def redirect_qt_locations(root: Path) -> frozenset[Any]:
     return locations
 
 
+def redirect_library_documents(root: Path) -> None:
+    """Point the Qt-free Documents lookup behind the user library at ``root`` (#767).
+
+    The library lives in ``<Documents>/Open Garden Planner/Library``; like Qt's
+    ``DocumentsLocation`` redirect above this is replaced at the Python level. Child
+    processes must call :func:`isolate` themselves.
+    """
+    import open_garden_planner.models.storage_paths as storage_paths
+
+    storage_paths.get_documents_dir = lambda: root / "documents"
+
+
 def isolate() -> None:
     """All three: the profile, the settings, Qt's locations. The first line of a
     script's ``main()``."""
-    redirect_qt_locations(isolate_profile())
+    root = isolate_profile()
+    redirect_qt_locations(root)
+    redirect_library_documents(root)
     isolate_settings()
 
 

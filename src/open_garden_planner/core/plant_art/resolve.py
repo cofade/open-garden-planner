@@ -24,7 +24,7 @@ so the word "lemon" cannot turn that herb into a citrus tree. Bean (Bush) and
 Sweet Potato retain their existing species recipes; those broader art changes
 remain outside L3's three resolver examples.
 
-``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 1,966 answers
+``tests/fixtures/plant_art/sprite_resolution_golden.json`` holds 2,016 answers
 of the resolver — the golden is regenerated from the rule, and
 ``scripts/make_sprite_resolution_golden.py`` keeps a statement-for-statement
 copy of it as the fixture's provenance (and of the rule it replaced, as
@@ -437,6 +437,18 @@ SPECIES_SPRITES: Final[dict[str, str]] = {
     "red yucca": "succulent",
     "hummingbird yucca": "succulent",
     "hesperaloe parviflora": "succulent",
+    # #947: the pond-edge reed and the floating water lily. Whole names and
+    # scientific names, so "Water Aloe" and the true lily keep their own sprites.
+    "cattail": "cattail",
+    "broadleaf cattail": "cattail",
+    "reedmace": "cattail",
+    "typha": "cattail",
+    "typha latifolia": "cattail",
+    "water lily": "water_lily",
+    "white water lily": "water_lily",
+    "european white water lily": "water_lily",
+    "nymphaea": "water_lily",
+    "nymphaea alba": "water_lily",
 }
 
 

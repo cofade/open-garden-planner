@@ -51,6 +51,65 @@ def show_write_failed_warning(parent: Any, code: str) -> bool:
     return True
 
 
+def _library_write_error_detail(cause: BaseException | None, window: Any) -> str:
+    """The plans' save-error explanation for an optional chained cause."""
+    from typing import cast
+
+    from PyQt6.QtCore import QCoreApplication
+    from PyQt6.QtWidgets import QWidget
+
+    if (
+        isinstance(window, QWidget)
+        and hasattr(window, "_plan_error_message")
+        and isinstance(cause, Exception)
+    ):
+        return str(cast(Any, window)._plan_error_message(cause, for_save=True))
+    if isinstance(cause, Exception):
+        return QCoreApplication.translate(
+            "GardenPlannerApp",
+            "Could not write to this location. Check that the folder is writable.\n\nDetails: {error}",
+        ).format(error=str(cause))
+    return QCoreApplication.translate(
+        "GardenPlannerApp",
+        "Could not write to this location. Check that the folder is writable.",
+    )
+
+
+def show_library_save_error(refused: OperationRefused, parent: Any) -> bool:
+    """Report a failed library write through the plans' save-error path (#767).
+
+    A write into Documents can fail (Controlled Folder Access, read-only folder, full
+    disk). ``refused`` is an ``OperationRefused`` whose code is ``write_failed`` or
+    ``save_failed``; the same "Failed to save file" dialog and translated explanation
+    the plan save shows is used. Returns whether the code was a write failure.
+    """
+    if refused.code not in ("write_failed", "save_failed"):
+        return False
+    from PyQt6.QtCore import QCoreApplication
+    from PyQt6.QtWidgets import QMessageBox, QWidget
+
+    dialog_parent = parent if isinstance(parent, QWidget) else None
+    window = dialog_parent.window() if dialog_parent is not None else None
+    cause = refused.__cause__
+    detail = _library_write_error_detail(cause, window)
+    QMessageBox.critical(
+        dialog_parent,
+        QCoreApplication.translate("GardenPlannerApp", "Error"),
+        QCoreApplication.translate("GardenPlannerApp", "Failed to save file:\n{error}").format(
+            error=detail
+        ),
+    )
+    return True
+
+
+def handle_library_refusal(refused: OperationRefused, parent: Any) -> bool:
+    """Show the plan-style save error for a library write refusal.
+
+    Returns True when a dialog was shown (the caller skips its generic logging).
+    """
+    return show_library_save_error(refused, parent)
+
+
 def toggle_favorite(
     store: PlantListStore, species: PlantSpeciesData, widget: Any = None
 ) -> bool:
@@ -62,7 +121,7 @@ def toggle_favorite(
             species=species.to_dict(),
         )
     except OperationRefused as refused:
-        if not show_write_failed_warning(widget, refused.code):
+        if not handle_library_refusal(refused, widget):
             logger.warning("Favourite not changed: %s", refused)
     return store.is_favorite(species)
 
@@ -76,5 +135,5 @@ def add_to_list(
             _context(store, widget), list_id=list_id, species=species.to_dict()
         )
     except OperationRefused as refused:
-        if not show_write_failed_warning(widget, refused.code) and refused.code != "already_listed":
+        if not handle_library_refusal(refused, widget) and refused.code != "already_listed":
             logger.warning("Plant not added to the list: %s", refused)

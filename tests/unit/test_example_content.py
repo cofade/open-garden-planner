@@ -135,6 +135,32 @@ def test_balcony_is_furnished_and_separates_three_watering_groups():
     assert counts == {"ocimum basilicum": 4, "petroselinum crispum": 6, "thymus vulgaris": 4}
 
 
+def test_the_spring_garden_blossom_tour_keeps_every_forsythia_within_reach() -> None:
+    """#1061: one far-corner forsythia sat 24.65 m from the stored orbit's far pass,
+    just past the 24 m blossom reach; every forsythia now stays inside it."""
+    from open_garden_planner.core.plant_forge import BLOSSOM_LOD0_MAX_DISTANCE_CM
+
+    plan = load("spring-garden")
+    orbit = next(tour["orbit"] for tour in plan["camera_tours"] if "orbit" in tour)
+    target_x, target_y = orbit["target"]
+    pitch = math.radians(orbit["pitch_deg"])
+    horizontal = orbit["distance_cm"] * math.cos(pitch)
+    eye_z = orbit["distance_cm"] * math.sin(pitch)
+    shrubs = [obj for obj in plan["objects"] if species(obj) == "forsythia x intermedia"]
+    assert len(shrubs) == 4
+    for shrub in shrubs:
+        z = shrub["metadata"]["plant_instance"]["current_height_cm"] * 0.5
+        furthest = max(
+            math.dist(
+                (target_x + horizontal * math.sin(math.radians(angle)),
+                 target_y + horizontal * math.cos(math.radians(angle)), eye_z),
+                (shrub["center_x"], shrub["center_y"], z),
+            )
+            for angle in range(360)
+        )
+        assert furthest <= BLOSSOM_LOD0_MAX_DISTANCE_CM, (shrub["center_x"], shrub["center_y"], furthest)
+
+
 @pytest.mark.parametrize("slug", SLUGS)
 def test_site_tutorial_and_reciprocal_bed_links_are_real_saved_content(slug):
     plan = load(slug)

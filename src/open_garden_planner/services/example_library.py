@@ -11,11 +11,33 @@ from open_garden_planner.core.templates import BUNDLED_EXAMPLES
 
 
 def user_templates_dir() -> Path:
-    from open_garden_planner.services.plant_library import get_app_data_dir
+    """The user's templates folder path; pure, never creates directories."""
+    from open_garden_planner.models import storage_paths
 
-    path = get_app_data_dir() / "templates"
+    return storage_paths.get_library_dir() / "templates"
+
+
+def ensure_user_templates_dir() -> Path:
+    """Create the user's templates folder at a write boundary and return it."""
+    path = user_templates_dir()
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def existing_user_templates_dir() -> Path | None:
+    """The user's templates folder when it exists; never creates the library folder."""
+    path = user_templates_dir()
+    return path if path.is_dir() else None
+
+
+def templates_dialog_dir() -> Path:
+    """The folder a template dialog starts in without creating anything."""
+    existing = existing_user_templates_dir()
+    if existing is not None:
+        return existing
+    from open_garden_planner.models import storage_paths
+
+    return storage_paths.get_library_dir()
 
 
 @dataclass(frozen=True)
@@ -55,10 +77,12 @@ def bundled_examples(language: str = "en") -> list[ExampleEntry]:
 
 def gallery_entries(language: str = "en") -> list[ExampleEntry]:
     """User filenames need no parsing; corrupt plans fail only when opened."""
-    return bundled_examples(language) + [
-        ExampleEntry(path, path.stem) for path in sorted(user_templates_dir().glob("*.ogp"))
+    user_dir = existing_user_templates_dir()
+    own = [] if user_dir is None else [
+        ExampleEntry(path, path.stem) for path in sorted(user_dir.glob("*.ogp"))
         if path.is_file()
     ]
+    return bundled_examples(language) + own
 
 
 def examples_resource(language: str = "en") -> list[dict[str, Any]]:

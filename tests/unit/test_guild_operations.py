@@ -374,6 +374,7 @@ def test_a_template_that_is_not_a_dict_is_refused(ctx: OpContext, libs: Librarie
 def test_a_template_file_error_never_names_a_folder_on_disk(
     ctx: OpContext, libs: Libraries, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    libs.guilds.user_dir.mkdir(parents=True, exist_ok=True)
     (libs.guilds.user_dir / "locked.json").write_text("{}", encoding="utf-8")
     real_read_text = Path.read_text
 

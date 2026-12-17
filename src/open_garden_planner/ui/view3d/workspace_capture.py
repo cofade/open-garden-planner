@@ -78,7 +78,8 @@ if TYPE_CHECKING:
     from .tour_recorder import TourRecorder, TourResult
     from .video_writer import FrameSink
 
-__all__ = ["BLOCKERS", "PHOTO_SIZES", "CaptureRefused", "WorkspaceCaptureCoordinator", "capture_need_bytes",
+__all__ = ["BLOCKERS", "PHOTO_SIZES", "CaptureRefused", "WorkspaceCaptureCoordinator",
+           "capture_commit_need_bytes", "capture_gpu_need_bytes", "capture_need_bytes",
            "fitting_photo_key", "grade_names", "photo_size"]
 
 _LOG: Final = logging.getLogger(__name__)
@@ -135,17 +136,102 @@ def _tr(text: str) -> str:
     return QCoreApplication.translate("Workspace", text)
 
 
-def _headroom(host: Any) -> int | None:
-    """``host.memory_headroom()`` where the host can answer (#809); None: unknown."""
-    ask = getattr(host, "memory_headroom", None)
-    if ask is None:
+#: What a picture's render targets need, bytes (#809): the measured targets' line with
+#: ``TARGET_MARGIN``. They live in the graphics card's memory.
+def capture_gpu_need_bytes(size: tuple[int, int]) -> int:
+    pixels = int(size[0]) * int(size[1])
+    return int(TARGET_MARGIN * (TARGET_BASE_BYTES + TARGET_BYTES_PER_PIXEL * pixels))
+
+
+#: What the readback needs from system commit, bytes (#809): a staging texture, the
+#: picture and its converted copy, with a margin.
+def capture_commit_need_bytes(size: tuple[int, int]) -> int:
+    pixels = int(size[0]) * int(size[1])
+    return int(pixels * READBACK_BYTES_PER_PIXEL)
+
+
+def capture_need_bytes(size: tuple[int, int]) -> int:
+    """What a picture of ``size`` device pixels is expected to take, bytes (#809): the
+    measured render targets' line with ``TARGET_MARGIN``, and the readback."""
+    return capture_gpu_need_bytes(size) + capture_commit_need_bytes(size)
+
+
+def _ask_headroom(host: Any, name: str) -> int | None:
+    ask = getattr(host, name, None)
+    if not callable(ask):
         return None
     try:
         value = ask()
     except Exception as error:  # noqa: BLE001 - "unknown" never stops a picture
-        _LOG.debug("memory headroom unknown (%s)", log_text(error))
+        _LOG.debug("memory %s unknown (%s)", name, log_text(error))
         return None
     return int(value) if value is not None else None
+
+
+def _headrooms(host: Any) -> tuple[int | None, int | None, int | None]:
+    """``(gpu, commit, pooled)`` memory limits of ``host``, bytes (#809, #1061).
+
+    A host that separates the graphics card's budget from system commit gets the two
+    checked against their own shares. A stand-in host with only ``memory_headroom()``
+    keeps the pooled limit ``capture_need_bytes`` was fitted to."""
+    gpu = _ask_headroom(host, "gpu_memory_headroom")
+    commit = _ask_headroom(host, "commit_headroom")
+    if gpu is not None or commit is not None:
+        return gpu, commit, None
+    pooled = _ask_headroom(host, "memory_headroom")
+    return None, None, pooled
+
+
+def _need_fits(size: tuple[int, int], *, gpu: int | None, commit: int | None,
+               pooled: int | None = None) -> bool:
+    if pooled is not None:
+        return capture_need_bytes(size) <= pooled
+    if gpu is not None and commit is not None:
+        return (capture_gpu_need_bytes(size) <= gpu
+                and capture_commit_need_bytes(size) <= commit)
+    if gpu is None:  # software adapter / no DXGI: targets and readback both come from commit
+        return commit is None or capture_need_bytes(size) <= commit
+    return capture_gpu_need_bytes(size) <= gpu
+
+
+def _headroom_summary(gpu: int | None, commit: int | None, pooled: int | None) -> str:
+    """The free-memory reading for a log line (#1061): pooled or the two shares."""
+    if pooled is not None:
+        return f"{pooled >> 20} MB"
+    parts = [f"GPU {gpu >> 20} MB" if gpu is not None else "GPU unknown",
+             f"commit {commit >> 20} MB" if commit is not None else "commit unknown"]
+    return ", ".join(parts)
+
+
+def fitting_photo_key(asked: str, view_size: tuple[float, float], ratio: float,
+                      headroom: int | None, *, gpu_headroom: int | None = None,
+                      commit_headroom: int | None = None) -> str | None:
+    """The photo size key to render for ``asked`` with the free memory (#809, #1061):
+    ``asked`` itself when it fits or nothing is known, else the largest fixed size
+    below it that fits; None when none does, and None for a ``window`` picture that does
+    not fit (a fixed size would frame another picture than the preview). Qt cannot be stopped once its readback
+    has no memory (measured: "Failed to create readback staging texture ...
+    0x8007000e" and then an access violation), so the picture that cannot be held is
+    not asked for. ``headroom`` is a pooled limit; when it is None the GPU and commit
+    limits are compared with their own shares of the need."""
+    pooled = headroom
+
+    def fits(size: tuple[int, int]) -> bool:
+        return _need_fits(size, gpu=gpu_headroom, commit=commit_headroom, pooled=pooled)
+
+    if (pooled is None and gpu_headroom is None and commit_headroom is None) or fits(
+            photo_size(asked, view_size, ratio)):
+        return asked
+    if PHOTO_SIZES[asked] is None:
+        # The view's own size: a fixed 16:9 size would frame another picture than the
+        # preview shows (ADR-072 decision 5), so it is refused instead.
+        return None
+    asked_pixels = photo_size(asked, view_size, ratio)
+    for key in _FALLBACK_ORDER:
+        size = photo_size(key, view_size, ratio)
+        if size[0] * size[1] < asked_pixels[0] * asked_pixels[1] and fits(size):
+            return key
+    return None
 
 
 def _point(values: Any) -> tuple[float, float, float]:
@@ -170,38 +256,6 @@ def photo_size(key: str, view_size: tuple[float, float], ratio: float) -> tuple[
     if size is not None:
         return size
     return (max(16, round(view_size[0] * ratio)), max(16, round(view_size[1] * ratio)))
-
-
-def capture_need_bytes(size: tuple[int, int]) -> int:
-    """What a picture of ``size`` device pixels is expected to take, bytes (#809): the
-    measured render targets' line with ``TARGET_MARGIN``, and the readback."""
-    pixels = int(size[0]) * int(size[1])
-    targets = TARGET_MARGIN * (TARGET_BASE_BYTES + TARGET_BYTES_PER_PIXEL * pixels)
-    return int(targets) + pixels * READBACK_BYTES_PER_PIXEL
-
-
-def fitting_photo_key(asked: str, view_size: tuple[float, float], ratio: float,
-                      headroom: int | None) -> str | None:
-    """The photo size key to render for ``asked`` with ``headroom`` bytes free (#809):
-    ``asked`` itself when it fits or nothing is known, else the largest fixed size
-    below it that fits; None when none does, and None for a ``window`` picture that does
-    not fit (a fixed size would frame another picture than the preview). Qt cannot be stopped once its readback
-    has no memory (measured: "Failed to create readback staging texture ...
-    0x8007000e" and then an access violation), so the picture that cannot be held is
-    not asked for."""
-    if headroom is None or capture_need_bytes(photo_size(asked, view_size, ratio)) <= headroom:
-        return asked
-    if PHOTO_SIZES[asked] is None:
-        # The view's own size: a fixed 16:9 size would frame another picture than the
-        # preview shows (ADR-072 decision 5), so it is refused instead.
-        return None
-    asked_pixels = photo_size(asked, view_size, ratio)
-    for key in _FALLBACK_ORDER:
-        size = photo_size(key, view_size, ratio)
-        if size[0] * size[1] < asked_pixels[0] * asked_pixels[1] \
-                and capture_need_bytes(size) <= headroom:
-            return key
-    return None
 
 
 class CaptureRefused(RuntimeError):
@@ -729,16 +783,18 @@ class WorkspaceCaptureCoordinator(QObject):
             raise CaptureRefused("not_open")
         self.photo_fallback = None
         ratio = float(host.device_pixel_ratio())
-        headroom = _headroom(host)
-        key = fitting_photo_key(size_key, host.view_size(), ratio, headroom)
+        gpu, commit, pooled = _headrooms(host)
+        key = fitting_photo_key(size_key, host.view_size(), ratio, pooled,
+                                gpu_headroom=gpu, commit_headroom=commit)
         if key is None:
-            _LOG.warning("Photo mode: %s needs %d MB, %s MB free: refused", size_key,
-                         capture_need_bytes(photo_size(size_key, host.view_size(), ratio)) >> 20,
-                         None if headroom is None else headroom >> 20)
+            _LOG.warning("Photo mode: %s needs %d MB GPU and %d MB commit, %s free: refused",
+                         size_key, capture_gpu_need_bytes(photo_size(size_key, host.view_size(), ratio)) >> 20,
+                         capture_commit_need_bytes(photo_size(size_key, host.view_size(), ratio)) >> 20,
+                         _headroom_summary(gpu, commit, pooled))
             raise CaptureRefused("memory")
         if key != size_key:
-            _LOG.warning("Photo mode: %s needs more memory than is free (%s MB); %s instead",
-                         size_key, None if headroom is None else headroom >> 20, key)
+            _LOG.warning("Photo mode: %s needs more memory than is free (%s); %s instead",
+                         size_key, _headroom_summary(gpu, commit, pooled), key)
             self.photo_fallback = (size_key, key)
         size = photo_size(key, host.view_size(), ratio)
         # #734: a photo's camera holds still, so its shadow map is fitted to the casters
@@ -935,8 +991,8 @@ class WorkspaceCaptureCoordinator(QObject):
         if blocker is not None:
             raise CaptureRefused(blocker)
         host, clock, look = self._get_host(), self._get_clock(), self._get_look()
-        headroom = _headroom(host)
-        if headroom is not None and capture_need_bytes(size) > headroom:
+        gpu, commit, pooled = _headrooms(host)
+        if not _need_fits(size, gpu=gpu, commit=commit, pooled=pooled):
             raise CaptureRefused("memory")   # #809: a tour's frames hold the size's targets
         from .tour_recorder import TourRecorder
 
@@ -1301,8 +1357,8 @@ class WorkspaceCaptureCoordinator(QObject):
             if blocker is not None:
                 raise CaptureRefused(blocker)
             host = self._get_host()
-            headroom = _headroom(host)
-            if headroom is not None and capture_need_bytes(size) > headroom:
+            gpu, commit, pooled = _headrooms(host)
+            if not _need_fits(size, gpu=gpu, commit=commit, pooled=pooled):
                 raise CaptureRefused("memory")   # #809: never ask Qt for what it cannot hold
         except CaptureRefused as refused:
             # only "warming up" waits for the eyes' detail; any other refusal gives it

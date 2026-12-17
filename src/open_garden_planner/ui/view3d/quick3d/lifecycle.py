@@ -138,7 +138,9 @@ call                        new    starting  live    hidden  spent  closed
 ``state``, ``is_closed``,
 ``is_visible``, ``health``,
 ``is_software_adapter``,
-``memory_headroom``         yes    yes       yes     yes     yes    yes
+``memory_headroom``,
+``gpu_memory_headroom``,
+``commit_headroom``          yes    yes       yes     yes     yes    yes
 every other call            yes    yes       yes     yes     yes    refuse
 ==========================  =====  ========  ======  ======  =====  ======
 

@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from open_garden_planner.services.plant_library import get_app_data_dir
+from open_garden_planner.models.storage_paths import get_app_data_dir
 
 logger = logging.getLogger(__name__)
 

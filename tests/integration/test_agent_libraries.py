@@ -453,7 +453,7 @@ def test_every_write_says_it_is_not_an_undo_step_and_none_names_a_disk_path(
     _run(app, body, qtbot)
     app_data = {name for name, spec in OPERATIONS.items()
                 if spec.effect == "app_data" and spec.domain == "libraries"}
-    assert len(app_data) == 12
+    assert len(app_data) == 13  # 12 from #822 and #767's import_library
     for name in app_data:
         description = seen["tools"][name].description
         assert "NOT an undo step" in description or "not an undo step" in description.lower(), name

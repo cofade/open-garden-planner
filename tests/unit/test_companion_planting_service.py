@@ -149,7 +149,7 @@ class TestFamilyLookup:
 class TestCustomRules:
     def test_add_custom_rule(self, svc: CompanionPlantingService, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         # Re-create service with monkeypatched path
@@ -170,7 +170,7 @@ class TestCustomRules:
 
     def test_custom_rule_is_persisted(self, svc: CompanionPlantingService, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()
@@ -189,7 +189,7 @@ class TestCustomRules:
 
     def test_remove_custom_rule(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()
@@ -205,9 +205,55 @@ class TestCustomRules:
         good, _ = fresh_svc.get_companions("apple")
         assert not any(r.plant_b == "chive" for r in good)
 
+    def test_add_custom_rule_rolls_back_memory_and_adjacency_on_save_failure(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(
+            "open_garden_planner.models.storage_paths.get_library_dir",
+            lambda: tmp_path,
+        )
+        fresh_svc = CompanionPlantingService()
+        rule = CompanionRelationship(
+            plant_a="apple", plant_b="chive", type=BENEFICIAL, reason="New"
+        )
+        monkeypatch.setattr(
+            fresh_svc,
+            "_save_custom_rules",
+            lambda: (_ for _ in ()).throw(OSError("Controlled Folder Access")),
+        )
+        with pytest.raises(OSError):
+            fresh_svc.add_custom_rule(rule)
+        assert fresh_svc.get_custom_rules() == []
+        good, _ = fresh_svc.get_companions("apple")
+        assert not any(r.plant_b == "chive" for r in good)
+
+    def test_remove_custom_rule_rolls_back_memory_and_adjacency_on_save_failure(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(
+            "open_garden_planner.models.storage_paths.get_library_dir",
+            lambda: tmp_path,
+        )
+        fresh_svc = CompanionPlantingService()
+        rule = CompanionRelationship(
+            plant_a="apple", plant_b="chive", type=BENEFICIAL, reason="Keep"
+        )
+        fresh_svc.add_custom_rule(rule)
+        monkeypatch.setattr(
+            fresh_svc,
+            "_save_custom_rules",
+            lambda: (_ for _ in ()).throw(OSError("disk full")),
+        )
+        with pytest.raises(OSError):
+            fresh_svc.remove_custom_rule("apple", "chive")
+        rules = fresh_svc.get_custom_rules()
+        assert len(rules) == 1 and rules[0].plant_b == "chive"
+        good, _ = fresh_svc.get_companions("apple")
+        assert any(r.plant_b == "chive" for r in good)
+
     def test_remove_nonexistent_custom_rule_returns_false(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()
@@ -215,7 +261,7 @@ class TestCustomRules:
 
     def test_custom_rule_marked_as_custom(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()
@@ -231,7 +277,7 @@ class TestCustomRules:
 
     def test_replace_existing_custom_rule(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
-            "open_garden_planner.services.companion_planting_service.get_app_data_dir",
+            "open_garden_planner.models.storage_paths.get_library_dir",
             lambda: tmp_path,
         )
         fresh_svc = CompanionPlantingService()

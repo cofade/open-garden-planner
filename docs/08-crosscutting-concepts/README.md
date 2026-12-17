@@ -218,7 +218,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 - Gates: `scripts/normalize_icons.py` (idempotent canonicalizer) + `scripts/check_icon_conformance.py` + per-icon PROVENANCE — no entry, no merge
 
 ### Plant SVGs (`resources/plants/`, ADR-040)
-- **Generated, never hand-edited**: all 113 species + 15 category sprites are emitted by `scripts/generate_plant_sprites.py` in the user-approved "Lush Sprite" style; committed files must byte-match regeneration (`--check` + determinism test). See §8.22.
+- **Generated, never hand-edited**: all 115 species + 15 category sprites are emitted by `scripts/generate_plant_sprites.py` in the user-approved "Lush Sprite" style; committed files must byte-match regeneration (`--check` + determinism test). See §8.22.
 - Top-down, rotation-safe radial shading; QtSvg-subset only; contract in `resources/plants/README.md`, provenance in `resources/plants/PROVENANCE.md`
 - Consumed unchanged by `core/plant_renderer.py` (stable per-item rotation, optional tint); the canvas paints them through `paint_plant`, rasterised at the painter's resolution (§8.9.14)
 
@@ -1704,14 +1704,22 @@ it on unchanged master. The original CI writer remains unconfirmed.
 | What | Production location | How the suite redirects it |
 | ---- | ------------------- | -------------------------- |
 | Settings (`QSettings`) | organisation / application of `app.settings` | the two names are rebound to a per-process test key (§8.8, ADR-041) |
-| The app-data directory, `services.plant_library.get_app_data_dir()`: custom plants, plant lists, seed inventory, companion rules, weather cache | `%APPDATA%/OpenGardenPlanner` (Windows), `$XDG_DATA_HOME/OpenGardenPlanner` or `~/.local/share/…` (Linux), `~/Library/Application Support/…` (macOS) | `APPDATA` and `XDG_DATA_HOME` are set to a directory of this process, `TEST_DATA_ROOT` (a `tempfile.mkdtemp` named with the pid), removed by `atexit` |
+| The legacy app-data directory, `models.storage_paths.get_app_data_dir()`: weather cache and the one-time migration source | `%APPDATA%/OpenGardenPlanner` (Windows), `$XDG_DATA_HOME/OpenGardenPlanner` or `~/.local/share/…` (Linux), `~/Library/Application Support/…` (macOS) | `APPDATA` and `XDG_DATA_HOME` are set to a directory of this process, `TEST_DATA_ROOT` (a `tempfile.mkdtemp` named with the pid), removed by `atexit` |
+| The user-authored library, `models.storage_paths.get_library_dir()`: custom plants, seed inventory, custom companion rules, guild templates, plan templates, plant lists (#767) | `<Documents>/Open Garden Planner/Library` (the OS Documents folder — `SHGetKnownFolderPath` on Windows, XDG on Linux, `~/Documents` on macOS; delegates to `config.paths.get_documents_dir()` when that module is loaded) | `tests/conftest.py` imports `config.paths` after replacing Qt's locations, so `DocumentsLocation` answers under `TEST_DATA_ROOT`; scripts call `script_isolation.redirect_library_documents(root)`; a child calls `isolate()` itself |
 | What the app asks `QStandardPaths.writableLocation` for: `crash.log` and `app.log` (AppDataLocation), the companion, climate and thumbnail caches (AppLocalDataLocation), the default project folder under Documents — which `app.paths.get_projects_dir()` creates | the user's profile, named after the Qt application | the Python-level function is replaced for five locations (`REDIRECTED_QT_LOCATIONS`) and answers with a path under `TEST_DATA_ROOT` — the path only: like Qt it creates nothing, so a writer that forgot its `mkdir` fails here as it would on a first run; every other location is passed through |
 | What a LIBRARY keeps for the user. ezdxf 1.4.3 (read in the installed package): it loads `ezdxf.ini` when it is imported, and builds **and writes** a font index, `font_manager_cache.json`, when that is missing | `$XDG_CONFIG_HOME/ezdxf` or `~/.config/ezdxf`; `$XDG_CACHE_HOME/ezdxf` or `~/.cache/ezdxf` — on every platform | `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` are set to folders under `TEST_DATA_ROOT`, on every platform (on Linux that also moves Qt's own settings and cache folders and the AI clients' XDG paths into the test root) |
 
 - **The environment is the whole mechanism for the app-data directory** on Windows and Linux:
   `get_app_data_dir()` reads the variable on every call, so no production override exists or is
   needed, and a **child process** a test starts (a script, the app itself) inherits the
-  redirection. That is why it is not a patched function.
+  redirection. That is why it is not a patched function. The **library** directory is
+  different (#767): it follows the user's Documents folder, which Qt resolves through the
+  shell on Windows, so `get_documents_dir()` delegates to `config.paths.get_documents_dir()`
+  when that module is loaded (and otherwise resolves the shell/XDG/macOS folder Qt-free with
+  `SHGetKnownFolderPath`, the XDG user dir or `~/Documents`). The suite's Qt-location
+  replacement therefore moves it under `TEST_DATA_ROOT` once `conftest.py` has imported
+  `config.paths`; `script_isolation.redirect_library_documents` does the same for a script
+  or child process.
 - **macOS reads no variable.** There `conftest._rebind_get_app_data_dir` replaces the function
   itself, in the defining module and in every module that bound the name with `from … import`.
   No Mac runs this suite (CI is Linux and Windows): the replacement is exercised by hand in a
@@ -1754,7 +1762,8 @@ of the process), and `isolate()` as **the first statement of `main()`** (that; t
 settings names rebound to a key of the process, cleared at exit; and the stand-in for
 `QStandardPaths.writableLocation` — on Windows the variables move `AppDataLocation` and
 `DocumentsLocation` but NOT `AppLocalDataLocation` or `CacheLocation`, where the companion,
-climate and thumbnail caches live: Qt asks the shell). That stand-in is ONE function,
+climate and thumbnail caches live: Qt asks the shell; plus `redirect_library_documents` for
+the Qt-free Documents lookup of the user library). That stand-in is ONE function,
 `script_isolation.redirect_qt_locations`: `tests/conftest.py` loads `script_isolation` and
 installs the same one for the suite. Not at import: tests import the fixture generators into
 the pytest process, and a second redirection there would take its test key away. **A probe
@@ -4224,6 +4233,8 @@ the positive control — the old splitter — fails),
 `tests/integration/test_view3d_sync_controller.py::test_an_engine_error_that_quotes_the_plan_is_one_log_line_per_event`
 and `tests/integration/test_plan_label_text_bound.py` (the canvas's labels, with the suite's real font).
 
+**A library archive is untrusted input (#767, ADR-073 addendum).** `services/library_transfer.py::read_library_archive` refuses a `.ogplib` ZIP before any store is written: the archive file is capped at 64 MiB, each member at 32 MiB and 32 entries at most, and the total uncompressed size at 96 MiB; encrypted entries, directories, duplicate names, absolute paths, drive prefixes, path traversal, unexpected or missing members, duplicate JSON keys, non-finite numbers and unknown format versions are refused; each JSON document is validated against its store's loader (at most 100,000 records per store) before the merge starts; every string is treated as data. The whole archive is validated before anything is written; each store writes atomically and rolls back its own additions on failure, while a later store's failure leaves earlier validated stores applied and the UI refreshes them in a `finally` (import is not one cross-store transaction, ADR-073 addendum), and repeated imports skip existing ids/pairs/file names. Pinned by `tests/unit/test_library_transfer.py`, `tests/integration/test_library_export_import.py` and `tests/unit/test_library_storage_migration.py`.
+
 **Agent API exposure (US-D1.1, §8.19):** the embedded MCP server is a network listener. It is **on by default but read-only** and **bound to `127.0.0.1` only** (never `0.0.0.0`/LAN — so Bandit's B104 does not apply); a Preferences toggle disables it. Default-on is acceptable while read-only (a garden layout isn't sensitive) and removes the discovery friction for AI clients. Reads have no auth (loopback trust). **Writes (US-D2.0 through D2.6, including `undo`/`redo`), and since #812 saving and exporting (`save_plan`, `export_pdf`, `export_dxf`, `export_csv`, which can overwrite a file at a caller-chosen path), are token-gated**: the scene-mutating tools ship only when the user enables editing (off by default) AND require the token — presented in the connect URL as a `?token=` query param (the reliable route; some clients don't transmit auth headers on tool calls) or as an `Authorization: Bearer <token>` header — checked with constant-time comparison. A default-on, unauthenticated *mutate* surface reachable by any local process is exactly what this prevents (ADR-036, §8.19); delivering the token in the URL keeps that protection (a caller still needs the secret) at the cost of a URL-borne secret — mitigated by disabling the uvicorn access log and stripping the `token` param from the request scope right after extraction, so the residual exposure is the client's own config. The gate is per-tool so read-only clients are unaffected. The pre-bind port check uses a plain `socket.bind` and is not a high-severity finding.
 
 **Browser reachability (DNS rebinding) — #396, ADR-033 addendum.** Loopback binding and token gating reason about a *local process* (an MCP client the user launched). They do not cover a **browser**, which is a local process acting for a remote page: a page on `evil.example` can reach `http://127.0.0.1:8765/mcp`, and loopback binding does not stop it because the request originates on this machine. The only barrier is the transport's `Host`/`Origin` validation, so that guard is now **explicitly configured by OGP** rather than inherited from the mcp SDK:
@@ -4613,7 +4624,9 @@ If you forget step 1–5 the existing test still passes; if you forget step 6 th
 
 Cross-references: ADR-017 (decision rationale), `tests/integration/test_bed_context_menu.py` (enforcement), `tests/integration/test_succession.py::TestSuccessionBadgeIndicator` (badge state machine).
 
-**Update (US-C3 — containers join the soil predicate).** `is_bed_type()` is now the **soil-capable** predicate, not literally "bed": it returns true for `GARDEN_BED`, `RAISED_BED`, **and** the container types `CONTAINER`/`CONTAINER_ROUND`/`WALL_PLANTER`. So containers ride the same `build_bed_context_menu` path and bed-feature playbook above with no extra work. The parent/relationship behaviour (reparenting, drag/copy propagation, "Contained Plants", **and the bed-style context menu**) gates on a second predicate `is_plant_parent_type()` = soil containers **plus** `TRELLIS` (a plant-parent that holds no soil). When adding a feature, pick the predicate by seam: soil → `is_bed_type`; parent/relationship → `is_plant_parent_type`. The four shape items call `build_bed_context_menu(..., supports_grid=…, supports_soil=…)` under an `is_plant_parent_type` guard; for the trellis both flags are `False` (via `is_bed_type(self.object_type)`), so it shows **Pest / Harvest / Succession** but no Grid / Soil-test (US-C3b). The **grid overlay** stays purely on `is_bed_type` — a grid on a vertical surface is meaningless. Container fill is measured by height in litres via the Qt-free `core/container_model.py` (not bed soil-depth). See ADR-031.
+**Update (US-C3 — containers join the soil predicate).** `is_bed_type()` is now the **soil-capable** predicate, not literally "bed": it returns true for `GARDEN_BED`, `RAISED_BED`, **and** the container types `CONTAINER`/`CONTAINER_ROUND`/`WALL_PLANTER`. So containers ride the same `build_bed_context_menu` path and bed-feature playbook above with no extra work. The parent/relationship behaviour (reparenting, drag/copy propagation, "Contained Plants", **and the bed-style context menu**) gates on a second predicate `is_plant_parent_type()` = soil containers **plus** `TRELLIS` and `POND_POOL` (plant-parents that hold no soil). When adding a feature, pick the predicate by seam: soil → `is_bed_type`; parent/relationship → `is_plant_parent_type`. The four shape items call `build_bed_context_menu(..., supports_grid=…, supports_soil=…)` under an `is_plant_parent_type` guard; for the trellis and the pond both flags are `False` (via `is_bed_type(self.object_type)`), so they show **Pest / Harvest / Succession** but no Grid / Soil-test (US-C3b, #947). The **grid overlay** stays purely on `is_bed_type` — a grid on a vertical surface or on water is meaningless. Container fill is measured by height in litres via the Qt-free `core/container_model.py` (not bed soil-depth). See ADR-031.
+
+**Update (#947 — the pond is a non-soil plant parent).** `ObjectType.POND_POOL` joins `PLANT_PARENT_TYPES` and the agent's `PLANT_PARENT_TYPE_NAMES` drift guard, while `is_bed_type(POND_POOL)` stays `False`. A plant dropped inside a pond therefore links to it through `find_smallest_bed_containing`, is carried by a pond move in the same undo step, appears in Contained Plants, unlinks when it leaves and relinks when a pond leaves a copy with its plants; the pond gets the bed-style context menu (pest/harvest/succession, no grid or soil test), no soil-mismatch badge, and floats its plants at the pond's water surface (1 cm for a ground pond, rim minus `min(6 cm, 25 %)` for a raised pond; `core.object_height.pond_surface_cm`). `set_parent_bed` accepts a `POND_POOL` target. Pinned by `tests/integration/test_pond_plants.py`, `tests/unit/test_object_height.py`, `tests/unit/test_scene3d_base_stacking.py` and `tests/unit/test_agent_api_edits.py`.
 
 ## 8.15 Google Maps API Key for the Satellite Background Picker (ADR-019)
 
@@ -4935,7 +4948,7 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **237 tools, 7 resources and 6 prompts** (67 tools
+The registered surface with editing on is **239 tools, 7 resources and 6 prompts** (67 tools
 with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
 record):
 
@@ -4944,7 +4957,7 @@ record):
 | `core` | 62 | 24: `find_objects`, `get_diagnostics`, `get_georeference`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 38: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer, several objects' layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, move, calibrate, remove, satellite), georeference (get is read; set, clear, calibrate), `undo`, `redo` |
 | `cad` | 37 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 33: resize, rotate, vertices, curves, arcs, text, construction lines and circles, reference points, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
 | `garden` | 70 | 26: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists, `get_propagation_dates`, `get_permaculture_auto_assign`, `list_plant_archetypes` | 44: species and bed links, a custom species, plant grids, succession plans, manual tasks and task status, soil tests (kit, lab-to-kit conversion and laboratory), harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species, plant 3D recipes |
-| `library` | 20 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 15: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data` |
+| `library` | 22 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 17: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data`, `export_library`, `import_library` |
 | `files` | 17 | 0 | 17: new/open/save, templates, recent plans, PDF/DXF/CSV/PNG/SVG export, DXF import, printing |
 | `view` | 24 | 7: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `list_camera_tours`, `render_3d_view`, `render_canvas_image` | 17: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, the plan's saved tours (save, rename, delete), active tool, selection, view state, sun clock |
 | `settings` | 2 | 1: `get_app_settings` | 1: `set_app_setting` |
@@ -5016,7 +5029,11 @@ lists announce themselves (`PlantListStore.changed`). Rules a new library tool f
 before the store is touched and refuse with a sentence; read a store that hides a failed write
 back and roll the memory back (`PlantLibrary.stored_record`); never return a path on disk; say
 "NOT an undo step" and the reversing call in the description; take only the fields to change plus
-`clear_fields` for the nullable ones. Tests build their stores with `tests/library_helpers.py`.
+`clear_fields` for the nullable ones. The libraries themselves live in `<Documents>/Open Garden Planner/Library` (#767, ADR-073
+addendum): custom plants, seed inventory, custom companion rules, guild templates, plan
+templates and plant lists, migrated once from the legacy app-data folder and exportable as
+one `.ogplib` archive (`export_library` / `import_library`, FR-AGENT-114, merge-only,
+validated whole before writing). Tests build their stores with `tests/library_helpers.py`.
 
 **The garden records (#820, ADR-084).** Soil tests, pest and disease logs, harvest entries and
 journal notes with their pins have seventeen tools in the `garden` toolset (`list_*`, then
@@ -5365,7 +5382,7 @@ makes no second stack; the app always sets `op_context`.
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
 (curated `PlanSummary`), `garden://plan/raw` (uncurated snapshot dict),
 `garden://canvas.png` (full-canvas PNG, no region/layer args), `garden://
-diagnostics`, `garden://species` (bundled species DB, 164 records) — and two
+diagnostics`, `garden://species` (bundled species DB, 166 records) - and two
 read-analysis prompts, `audit-plan` and `describe-garden` (new Qt-free
 `agent_api/prompts.py`; D3 later added four more, six in all), round out the epic's
 "tools + resources + prompts" MCP surface. Four of the five D1.5 resources are one-line reuses of existing
@@ -6992,7 +7009,7 @@ only subdivides the same band, it does not widen it).
 
 ## 8.26 Recorded permaculture traits and guild templates
 
-Species traits are curated facts/design annotations, not a planting-success score. `unknown` and empty functions mean no recorded fact. Botanical niche is independent of the illustration category and drawing layer. `scripts/curate_permaculture_traits.py` is the explicit reviewable assignment table for all 164 bundled species (the 41 Arizona lower-desert records of #1042 in its own `ARIZONA_LAYERS` block): tall woodland/walnut trees use canopy; fruit/smaller ornamental trees sub-canopy; woody bushes/subshrubs shrub; selected low spreading plants ground-cover; harvested underground crops root; climbing/trailing crops vine; remaining herbaceous crops/bulbs/flowers herbaceous. This is a representative food-forest niche, not a universal cultivar height prediction. A bulb grown for flowers stays herbaceous, while garlic grown underground is root. User snapshots can be edited independently.
+Species traits are curated facts/design annotations, not a planting-success score. `unknown` and empty functions mean no recorded fact. Botanical niche is independent of the illustration category and drawing layer. `scripts/curate_permaculture_traits.py` is the explicit reviewable assignment table for all 166 bundled species (the 41 Arizona lower-desert records of #1042 in its own `ARIZONA_LAYERS` block): tall woodland/walnut trees use canopy; fruit/smaller ornamental trees sub-canopy; woody bushes/subshrubs shrub; selected low spreading plants ground-cover; harvested underground crops root; climbing/trailing crops vine; remaining herbaceous crops/bulbs/flowers herbaceous. This is a representative food-forest niche, not a universal cultivar height prediction. A bulb grown for flowers stays herbaceous, while garlic grown underground is root. User snapshots can be edited independently.
 
 ### Function evidence and limitations
 
@@ -7897,7 +7914,7 @@ Since L1.9 the plan area of every main window — no switch; the default and wha
 
 | Module | Engine? | What it is |
 |---|---|---|
-| `core/scene3d/camera.py` | Qt-free | `OrbitCamera`: a goal pose that input moves and a pose that follows it as a critically damped spring, integrated exactly; `frame_pose` (the pose that shows ALL of a plan: a stored orbit) and `opening_pose` (the view a plan opens with, #888: as close as keeps 97 % of its ground in view); the clamps |
+| `core/scene3d/camera.py` | Qt-free | `OrbitCamera`: a goal pose that input moves and a pose that follows it as a critically damped spring, integrated exactly; `frame_pose` (the pose that shows ALL of a plan: a stored orbit) and `opening_pose` (the view a plan opens with, #888/#1223: as close as keeps 97 % of its ground in view and, when `height_cm > 0`, every ground sample at that height inside the frustum); the clamps |
 | `core/plain_text.py` | Qt-free | plan text as text: `normalise_text`, `clip_text` / `clip_line`, `log_text`, `plain_tooltip` (§8.11) |
 | `ui/sim_clock_subscription.py` | no | `connect_qobject(channel, slot)`: a QObject on the sim clock, never called after Qt destroyed it (ADR-053 addendum) |
 | `ui/view3d/init_guard.py` | stdlib only | `Init3DGuard`: the start marker and the compatibility flag as a state machine |
@@ -10042,7 +10059,7 @@ the drapes, the sun path and Cutaway (`scripts/render_beauty_board.py --analysis
 
 ### 8.29.11 Plant Forge — procedural 3D species models, LODs and phenology (L3, #387, ADR-064)
 
-All 128 sprite recipes (113 species, 15 categories) feed the same resolver and
+All 130 sprite recipes (115 species, 15 categories) feed the same resolver and
 `Traits3D` table in 2D and 3D. The forge covers 14 forms: the 13 recipe archetypes
 (canopy, conifer, palm, mound, hedge, rosette, grass, feathery, allium, head, ground,
 flower, climber) plus `cactus`, which a `barrel=True` recipe selects (#1196). It uses
@@ -10273,6 +10290,41 @@ and `tests/integration/test_plant_forge_workspace.py`
 (`test_live_regrowth_never_downgrades_forged_tree_to_v0_silhouette`,
 `test_toolbar_playback_holds_preset_defers_cache_release_and_skips_hidden_2d_shadows`).
 
+**Forge shape, LOD and cost controls (#1230).** Developer tools only, no product code:
+`scripts/forge_control.py` is the Qt-free helper core (digests, chord and mask measures,
+validators, cost rows); `scripts/measure_plant_forge_shape.py` records every recipe's
+parts, bounds, phase and foliage-position digest per LOD and the six tree controls'
+leaf chords; `scripts/render_plant_forge_shots.py` renders equal-size planted backdrops,
+silhouettes and fixed leaf crops at fixed cameras; `tests/integration/view3d_forge_live_driver.py`
+sweeps the live `ForgeWorker.update_camera` route on real plans and a grove;
+`scripts/benchmark_forge_control.py` runs the paired base/candidate protocol and exports
+`quality/forge-control/summary-v1.json` and `cost-table-v1.md` (unknown hardware explicitly
+`untested`). The measured 128-recipe baseline (130 after #947's water plants) records two
+rosette digests per comparison (17 shared rosettes plus the floating water lily's own
+flat-pad form), three per climber comparison, 19 distinct mound digests at 80/40/303 LOD0,
+and the live sweep reaching `[0, 1, 2]` and returning to LOD0 on all six scene/view runs.
+The RTX 4070 baseline was re-measured with an active display: all six sweeps reported
+`presented` frames (visible-gap p50 16.95 ms, p95 37.24 ms, 97 swaps, 50,319,984 peak
+plant-mesh bytes); real low-power hardware and the software adapter remain `untested`.
+FR-3D-FORGE-09, ADR-064.
+
+**Protected seasonal budget (#1232).** `core/plant_forge/budget.py` splits prediction
+from emission into pure unit demand/cost/cap helpers and immutable `ForgeAllocation` /
+`AccentAllocation` records (`DetailDemand`, `plan_accent_family`,
+`plan_forge_allocation`). A canopy plans after actual wood cost: its reference coarse
+crown (a fixed 2-triangle reference leaf estimate; 3,593 leaves / 7,186 triangles on
+cherry 550 × 260 seed 303 LOD0) and each baseline-visible seasonal family's complete
+cover are protected before extra branch/leaf detail is offered any spare triangles.
+Whole flower/cluster/fruit units are allocated with the cheaper complete
+representation or skipped, never prefix-cut; the LOD2 far reserve stays 64 triangles
+when a far crop exists and 16 otherwise; `diagnose_forge_plant` / `ForgeDiagnostics`
+expose planned and emitted counts without mutable cache bookkeeping. Measured on that
+cherry: injected demands 0.8/0.5/unlimited all total 25,000 triangles with flowers still
+13,624 (the old prefix cut left 9,578 at 0.8 and 0 at 0.5); apple unlimited keeps 9,930
+flower triangles; a 450-build canopy sweep's maxima are 25,000 / 6,000 / 800 with no
+partial unit or negative budget, and the default path, goldens and the 40 golden tree
+meshes are unchanged. FR-3D-FORGE-10.
+
 Tests exercise actual workspace scheduling and render flags, asynchronous stale
 results, camera-only LOD, recovery invalidation, shader-only seasonal updates,
 exact calendar dates, winter wood bounds and sparse tall crowns. They live in
@@ -10415,6 +10467,25 @@ no QML change; a meadow blade's wind weight grows with its height (at the tip `u
 sward memory keys a meadow apart from a lawn. The flowers do not follow the season (the lawn
 has no phenology, #943). Pinned by the meadow cases of `test_scene3d_l4_surfaces.py`,
 `tests/integration/test_scene3d_meadow.py` and `tests/perf/test_scene3d_meadow_budget.py`.
+
+**Lawn tufts (#1246).** The ordinary cached lawn sward (not the meadow,
+not moss, and never the Low/Medium no-blade path) groups its blades into
+loose natural tufts through three seeded smooth spatial fields evaluated at
+the unchanged roots (`builders/surfaces.py::_tufts`): heading is pulled
+50/50 toward the local flow direction, height is rank-reordered within the
+same multiset (at most 8 % per blade, mean/min/max/standard deviation kept)
+and shade within the same multiset (weight 0.03), with the tallest blades on
+the darker side of a patch. Roots, lean, width, sway phase, counts, mesh
+topology, cache keys, memory bytes and the 10 cm reach margin are unchanged;
+field draws come after the original per-blade values; mulch/raised-covering
+cuts and the exact raised lawn top reuse the same cut-out mask. Measured on
+a fixed 800 × 600 cm lawn (10,560 blades): near-neighbour heading mean cos
+−0.0012 → +0.2683, distant control +0.0007, mean height/shade unchanged,
+near-pair shade correlation ≈ 0 → +0.34–0.36, no correlation peaks beyond
+20 cm. Cold build cost rises only on a cache miss (whole 15 × 10 m lawn
+build 19.6 → 32.4 ms); cached moves, undo and regrowth are unchanged. Pinned
+by the tuft cases of `tests/unit/test_scene3d_l4_surfaces.py` and
+`tests/integration/test_scene3d_lawn_tufts.py`.
 
 **The meadow's grass (#798, ADR-048 addendum "the meadow's grass").** The meadow and the plan's
 open ground are no longer one flat colour (73–80 % of the default framing was flat green): ONE
@@ -10888,26 +10959,29 @@ delivered file.
 **The agent's picture.** `capture_blocker()` decides without waiting; `agent_picture` renders with
 `photo=NO_PHOTO` and reports what the picture shows. See §8.19.
 
-**A lost device or a full memory is an error, never a picture (#809, ADR-072 addendum).** The
-host hears `sceneGraphInvalidated` (Qt tore the scene graph down: the device was lost) and
-`sceneGraphError` on a receiver of its own, `_DeviceWatch`, and `capture` delivers exactly that
-receiver's queued events before and after its frame — never a nested event loop, never a Qt
-message handler (which deadlocks beside a shown window). A reset or a graphics error in between,
-an empty readback or an all-black picture (nothing drawn into it; a plain sky is a colour) raises `CaptureIncomplete`
-(`quick3d/lifecycle.py`): Save Photo saves nothing and says the photo could miss parts of the
-garden, a tour frame fails its recording, an agent gets the `device_lost` sentence. The health
-poll counts `HostHealth.graphics_resets` and says once per reset that the device was reset, that
-and that a picture of that moment was not saved. It offers no remedy: switching to Plan only
-hides the pane and keeps its engine, so it would rebuild nothing (senior review)
-(Qt's render loop is meant to rebuild the scene graph on the next frame; not observed, no real
-loss could be forced); a device that does not come back reports `sceneGraphError`, and the pane
-says 3D is unavailable. Before a photo,
-a tour or an agent's picture the memory is looked at first: `Quick3DHost.memory_headroom()` is
-the smaller of the graphics card's budget left to the process (DXGI 1.4
-`QueryVideoMemoryInfo`; measured on the dev box: 23.3 GB on the RTX 3090 with no device open)
-and the system's commit headroom, and a picture is expected to take its measured render
-targets (a fixed part and a part per pixel, fitted to the 1080p and 4K measurements, with a
-quarter's margin) plus 16 bytes a pixel of readback (`capture_need_bytes`). A 4K photo the memory cannot hold is saved
+**A lost device or a full memory is an error, never a picture (#809, #1061, ADR-072
+addenda).** The host hears `sceneGraphInvalidated` (Qt tore the scene graph down: the
+device was lost) and `sceneGraphError` on a receiver of its own, `_DeviceWatch`, and
+`capture` delivers exactly that receiver's queued events before and after its frame —
+never a nested event loop, never a Qt message handler (which deadlocks beside a shown
+window). A reset or a graphics error in between, an empty readback or an all-black
+picture (nothing drawn into it; a plain sky is a colour) raises `CaptureIncomplete`
+(`quick3d/lifecycle.py`): Save Photo saves nothing and says the photo could miss parts of
+the garden, a tour frame fails its recording, an agent gets the `device_lost` sentence.
+The health poll counts `HostHealth.graphics_resets` and says once per reset that the
+device was reset, and that a picture of that moment was not saved. It offers no remedy:
+switching to Plan only hides the pane and keeps its engine, so it would rebuild nothing
+(senior review) (Qt's render loop is meant to rebuild the scene graph on the next frame;
+not observed, no real loss could be forced); a device that does not come back reports
+`sceneGraphError`, and the pane says 3D is unavailable. Before a photo, a tour or an
+agent's picture the memory is looked at first: `Quick3DHost.gpu_memory_headroom()` is the
+graphics card's DXGI budget left to the process and `commit_headroom()` is what the system
+can still commit (#1061). Render targets are checked against the GPU limit
+(`capture_gpu_need_bytes`: a fixed part and a part per pixel, fitted to the 1080p and 4K
+measurements, with a quarter's margin) and the 16 B/px readback against system commit
+(`capture_commit_need_bytes`), each against its own limit, so a tight pagefile does not
+refuse a small picture whose targets fit in VRAM; a stand-in host exposing only
+`memory_headroom()` keeps the pooled `capture_need_bytes` check. A 4K photo the memory cannot hold is saved
 at the largest fixed size that fits and says so; one that nothing fits, a tour and an agent's
 picture are refused before Qt is asked — a readback Qt cannot get memory for ends in an access
 violation inside Qt ("Failed to create readback staging texture … 0x8007000e"), which no Python
@@ -11007,11 +11081,12 @@ on. ADR-059 addendum (#806), "The package's 3D review".
 
 **The opening view.** The first open, "Reset 3D View" and an agent's picture of a plan the
 owner has not framed take `camera.opening_pose`: the plan's middle, as close as keeps
-`OPENING_PLAN_SHOWN` of its ground in view (the side corners cut; an eye over the plan
-stays above its tallest thing). `frame_pose` is the rule of a view that must show
-everything — a stored orbit; never use it for a view a person works in (PF-L3D-50). A
-new board probe that judges "the default framing" takes `opening_pose`; one that judges
-the meadow keeps the wide view.
+`OPENING_PLAN_SHOWN` of its ground in view (the side corners cut; since #1223 it also backs
+off to the smallest distance that keeps every ground sample at `height_cm` inside the
+frustum, so a mature 30 m tree's crown shows; an eye over the plan stays above its tallest
+thing). `frame_pose` is the rule of a view that must show everything — a stored orbit; never
+use it for a view a person works in (PF-L3D-50). A new board probe that judges "the default
+framing" takes `opening_pose`; one that judges the meadow keeps the wide view.
 
 **Turf.** The meadow, the plan's open ground and a planned lawn are toned by ONE function,
 `look.turf_tone_linear` (`TURF_CHROMA` of the chroma around the luminance, linear): in
@@ -12476,10 +12551,10 @@ loosen.
   search (`services/species_catalog.py`), the gallery (`ui/widgets/gallery_data.py`), the
   plant search dialog, the global search field and the Agent API's `search_plant_catalog`
   all call it; there is no second filter predicate.
-- **Never hidden by default.** All 164 bundled records remain visible and findable with
+- **Never hidden by default.** All 166 bundled records remain visible and findable with
   the filter off. A record whose `regions` is non-empty and does not match the plan's
   region carries an informational badge naming the region; a matching record carries no
-  badge. Records without `regions` (the 123 temperate ones), custom species and
+  badge. Records without `regions` (the 125 unscoped ones), custom species and
   online-sourced species are unbadged. Badges never hide a record. Region display names
   are translated data (`ui/plant_region_names.py`: `region_display_name`, `QT_TR_NOOP`
   strings in context `PlantRegions`, an unknown id shows the translated "Unknown region",

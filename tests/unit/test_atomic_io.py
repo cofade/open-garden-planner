@@ -278,10 +278,16 @@ def test_import_plant_list_maps_oserror_to_write_failed_and_gui_warns(
     assert exc_imp.value.code == "write_failed"
 
     warnings: list[tuple[Any, ...]] = []
+    errors: list[tuple[Any, ...]] = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **_kw: warnings.append(a))
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a, **_kw: errors.append(a))
     species = PlantSpeciesData(scientific_name="Lavandula", common_name="Lavender")
     library_actions.toggle_favorite(store, species)
-    assert len(warnings) == 1
+    # #767: the library surfaces use the plan-style save error and keep the OS cause.
+    assert warnings == []
+    assert len(errors) == 1
+    assert "Failed to save file" in errors[0][2]
+    assert "Access is denied" in errors[0][2]
 
 
 def test_plant_list_store_rolls_back_in_memory_state_on_save_error(

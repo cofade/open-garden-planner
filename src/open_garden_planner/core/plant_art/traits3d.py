@@ -436,6 +436,8 @@ _BLOOM_MONTHS: Final[dict[str, tuple[int, ...]]] = {
     "chrysanthemum": (9, 10, 11),
     "flowering_perennial": (5, 6, 7, 8),
     "ground_cover": (4, 5, 6, 7),
+    # the floating water lily (#947): summer bloom on the pond
+    "water_lily": (6, 7, 8),
 }
 
 #: Blossoming species whose recipe carries ``fruit`` rather than ``flowers`` still have a
@@ -593,6 +595,8 @@ _FLOWER_OVERRIDES: Final[dict[str, dict[str, float | int | bool]]] = {
     "iris": {"cup": 0.7, "face_up": 0.6},
     "lily": {"cup": 0.45, "face_up": 0.25},
     "sunflower": {"radius_cm": 11.0, "cup": 0.05, "disc_radius": 0.45, "disc_depth": 0.12},
+    # The floating water lily (#947): a few upward-facing flowers on a low pad rosette.
+    "water_lily": {"radius_cm": 5.0, "cover": 0.038, "cup": 0.35, "face_up": 0.9},
 }
 
 
@@ -1086,7 +1090,7 @@ def _species_traits(stem: str, recipe: Recipe) -> Traits3D:
     return replace(traits, frost_hardy_bloom=True) if stem in FROST_HARDY_BLOOM_STEMS else traits
 
 
-#: 3D traits for every species recipe (111).
+#: 3D traits for every species recipe (115).
 SPECIES_TRAITS: Final[dict[str, Traits3D]] = {
     stem: _species_traits(stem, recipe) for stem, recipe in SPECIES.items()
 }

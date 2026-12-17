@@ -201,6 +201,9 @@ class GardenPlannerApp(QMainWindow):
     def __init__(self) -> None:
         """Initialize the main window."""
         super().__init__()
+        # Run the one-time library migration before any store resolves its folder (#767).
+        self._library_migration_outcome = self._migrate_library_at_startup()
+        self._library_migration_notice: QMessageBox | None = None
         self._apply_unit_setting()
         self._last_cursor_cm = (0.0, 0.0)
         self._agent_frost_alerts: list[Any] = []
@@ -283,6 +286,52 @@ class GardenPlannerApp(QMainWindow):
 
         # Agent API (US-D1.1): bridge + opt-in embedded MCP server.
         self._setup_agent_api()
+
+    def _migrate_library_at_startup(self) -> Any:
+        """Copy the legacy user library into Documents once, before stores are built.
+
+        On failure the session keeps using the old folder (``library_migration`` set the
+        fallback); one clear non-modal notice is shown after the window appears, and the
+        next start retries because no completion marker was written (#767).
+        """
+        from open_garden_planner.services.library_migration import ensure_library_ready
+
+        outcome = ensure_library_ready()
+        if outcome.status == "failed":
+            logger.error(
+                "Library migration failed (%s); using %s for this session",
+                outcome.error, outcome.legacy_dir,
+            )
+
+            def _show() -> None:
+                with contextlib.suppress(RuntimeError):
+                    self._show_library_migration_notice(outcome)
+
+            QTimer.singleShot(0, _show)
+        return outcome
+
+    def _show_library_migration_notice(self, outcome: Any) -> None:
+        """One clear non-modal message when the library could not be moved to Documents."""
+        try:
+            text = self.tr(
+                "Open Garden Planner could not move your library to Documents.\n\n"
+                "Your existing library is still in use for this session. The app will try "
+                "again the next time it starts.\n\nDetails: {error}"
+            ).format(error=outcome.error or self.tr("write access was refused"))
+            box = QMessageBox(
+                QMessageBox.Icon.Warning,
+                self.tr("Library folder not available"),
+                text,
+                QMessageBox.StandardButton.Ok,
+                self,
+            )
+            box.setModal(False)
+            box.setWindowModality(Qt.WindowModality.NonModal)
+            box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+            box.show()
+            self._library_migration_notice = box
+        except RuntimeError:
+            pass
 
     def _setup_agent_api(self) -> None:
         """Create the main-thread bridge and defer auto-start if the user enabled it."""
@@ -470,6 +519,26 @@ class GardenPlannerApp(QMainWindow):
         )
         self._set_action_icon(save_template_action, "file_save_as")
         menu.addAction(save_template_action)
+
+        export_library_action = bind_action(
+            self.tr("Export library..."), op="export_library", parent=self,
+            triggered=self._on_export_library,
+        )
+        export_library_action.setStatusTip(
+            self.tr("Save your plants, seeds, rules, guilds, templates and plant lists in one file")
+        )
+        self._set_action_icon(export_library_action, "file_export")
+        menu.addAction(export_library_action)
+
+        import_library_action = bind_action(
+            self.tr("Import library..."), op="import_library", parent=self,
+            triggered=self._on_import_library,
+        )
+        import_library_action.setStatusTip(
+            self.tr("Merge a library file exported by Open Garden Planner")
+        )
+        self._set_action_icon(import_library_action, "file_import")
+        menu.addAction(import_library_action)
 
         menu.addSeparator()
 
@@ -3108,14 +3177,29 @@ class GardenPlannerApp(QMainWindow):
                     )
                 )
 
-    @staticmethod
-    def _file_refusal_text(refused: OperationRefused) -> str:
+    def _file_refusal_text(self, refused: OperationRefused) -> str:
         """The translated text of a File-menu operation's refusal (never the agent's
         English sentence, which names tools)."""
         from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.ui.operations.files import refusal_messages
 
-        return message_for(refusal_messages(), refused)
+        messages = dict(refusal_messages())
+        messages.update({
+            "invalid_path": self.tr("The file name or path is not valid"),
+            "network_path": self.tr("Paths on other computers are not accepted"),
+            "not_a_library": self.tr(
+                "The file is not an Open Garden Planner library (.ogplib)"
+            ),
+            "library_too_large": self.tr("The library file is too large to import"),
+            "library_unsupported_version": self.tr(
+                "The library file was created by a newer version of Open Garden Planner"
+            ),
+            "library_invalid": self.tr(
+                "The library file is damaged or contains invalid data"
+            ),
+            "write_failed": self.tr("The file could not be written"),
+        })
+        return message_for(messages, refused)
 
     def _run_plan_setup(self, operation: Any, **params: Any) -> bool:
         """Run a plan-setup operation for a dialog's answer (#833); ``True`` when it ran.
@@ -3458,17 +3542,27 @@ class GardenPlannerApp(QMainWindow):
             self._open_template_file(selected[0])
 
     def _on_new_from_template(self) -> None:
-        from open_garden_planner.services.example_library import user_templates_dir
+        from open_garden_planner.services.example_library import templates_dialog_dir
 
+        try:
+            start_dir = templates_dialog_dir()
+        except OSError as error:
+            QMessageBox.critical(
+                self, self.tr("Error"),
+                self.tr("Failed to open file:\n{error}").format(
+                    error=self._plan_error_message(error)
+                ),
+            )
+            return
         path, _ = QFileDialog.getOpenFileName(
-            self, self.tr("New from template..."), str(user_templates_dir()),
+            self, self.tr("New from template..."), str(start_dir),
             self.tr("Open Garden Planner (*.ogp);;All Files (*)"),
         )
         if path:
             self._open_template_file(path)
 
     def _on_save_template(self) -> None:
-        from open_garden_planner.services.example_library import user_templates_dir
+        from open_garden_planner.services.example_library import ensure_user_templates_dir
 
         explanation = self.tr(
             "Templates remove location, journal notes and pins, harvest and pest logs, soil tests, "
@@ -3481,9 +3575,19 @@ class GardenPlannerApp(QMainWindow):
                                 QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
                                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Save:
             return
+        try:
+            templates_dir = ensure_user_templates_dir()
+        except OSError as error:
+            QMessageBox.critical(
+                self, self.tr("Error"),
+                self.tr("Failed to save file:\n{error}").format(
+                    error=self._plan_error_message(error, for_save=True)
+                ),
+            )
+            return
         path, _ = QFileDialog.getSaveFileName(
             self, self.tr("Save as template..."),
-            str(user_templates_dir() / (self._project_manager.project_name + ".ogp")),
+            str(templates_dir / (self._project_manager.project_name + ".ogp")),
             self.tr("Open Garden Planner (*.ogp);;All Files (*)"),
         )
         if path:
@@ -3510,6 +3614,116 @@ class GardenPlannerApp(QMainWindow):
                 QMessageBox.critical(self, self.tr("Error"),
                                      self.tr("Failed to save file:\n{error}").format(
                                          error=self._plan_error_message(error, for_save=True)))
+
+    def _on_export_library(self) -> None:
+        """File > Export library...: write the whole user library as one .ogplib (#767)."""
+        from open_garden_planner.ui.operations.libraries import (
+            LIBRARY_DEFAULT_EXPORT_FILENAME,
+            export_library,
+        )
+
+        target, _ = QFileDialog.getSaveFileName(
+            self,
+            self.tr("Export library..."),
+            self._default_save_path(LIBRARY_DEFAULT_EXPORT_FILENAME),
+            self.tr("Open Garden Planner library (*.ogplib);;All Files (*)"),
+        )
+        if not target:
+            return
+        try:
+            result = export_library(self._agent_host.op_context, file_path=target)
+        except OperationRefused as refused:
+            cause = refused.__cause__
+            shown = (
+                self._plan_error_message(cause, for_save=True)
+                if refused.code == "write_failed" and isinstance(cause, Exception)
+                else self._file_refusal_text(refused)
+            )
+            QMessageBox.critical(
+                self, self.tr("Error"),
+                self.tr("Failed to save file:\n{error}").format(error=shown),
+            )
+            return
+        except Exception as error:
+            QMessageBox.critical(
+                self, self.tr("Error"),
+                self.tr("Failed to save file:\n{error}").format(
+                    error=self._plan_error_message(error, for_save=True)
+                ),
+            )
+            return
+        self.statusBar().showMessage(
+            self.tr("Library exported: {path}").format(path=result["file_path"]), 5000
+        )
+
+    def _on_import_library(self) -> None:
+        """File > Import library...: merge a .ogplib archive and show its summary (#767)."""
+        from open_garden_planner.services.library_transfer import STORE_KEYS
+        from open_garden_planner.ui.operations.libraries import import_library
+
+        target, _ = QFileDialog.getOpenFileName(
+            self,
+            self.tr("Import library..."),
+            str(self._default_dialog_dir()),
+            self.tr("Open Garden Planner library (*.ogplib);;All Files (*)"),
+        )
+        if not target:
+            return
+        try:
+            result = import_library(self._agent_host.op_context, file_path=target)
+        except OperationRefused as refused:
+            cause = refused.__cause__
+            if refused.code == "write_failed" and isinstance(cause, Exception):
+                QMessageBox.critical(
+                    self, self.tr("Error"),
+                    self.tr("Failed to save file:\n{error}").format(
+                        error=self._plan_error_message(cause, for_save=True)
+                    ),
+                )
+            else:
+                QMessageBox.critical(
+                    self, self.tr("Error"),
+                    self.tr("Failed to import library:\n{error}").format(
+                        error=self._file_refusal_text(refused)
+                    ),
+                )
+            return
+        except Exception as error:
+            QMessageBox.critical(
+                self, self.tr("Error"),
+                self.tr("Failed to import library:\n{error}").format(
+                    error=self._plan_error_message(error)
+                ),
+            )
+            return
+        store_labels = {
+            "custom_plants": self.tr("Custom plants"),
+            "seed_inventory": self.tr("Seed inventory"),
+            "companion_rules": self.tr("Companion rules"),
+            "guild_templates": self.tr("Guild templates"),
+            "plan_templates": self.tr("Plan templates"),
+            "plant_lists": self.tr("Plant lists"),
+        }
+        lines = [
+            self.tr("Library imported from {name}.").format(
+                name=Path(result["file_path"]).name
+            )
+        ]
+        for key in STORE_KEYS:
+            lines.append(
+                self.tr("{store}: {added} added, {skipped} skipped").format(
+                    store=store_labels[key],
+                    added=result["added"][key],
+                    skipped=result["skipped"][key],
+                )
+            )
+        QMessageBox.information(self, self.tr("Library Import"), "\n".join(lines))
+        self.statusBar().showMessage(
+            self.tr("Library imported: {added} added, {skipped} skipped").format(
+                added=result["total_added"], skipped=result["total_skipped"]
+            ),
+            5000,
+        )
 
     def _on_save_as(self) -> None:
         """Handle Save As action."""

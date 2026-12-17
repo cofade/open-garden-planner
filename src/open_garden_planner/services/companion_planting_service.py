@@ -2,7 +2,7 @@
 
 The bundled JSON database covers 60+ common vegetables, herbs, and flowers with
 beneficial and antagonistic relationships.  Users can extend it with custom rules
-that are persisted per-machine in the app-data directory.
+that are persisted per-machine in the user library directory.
 
 Lookups are bidirectional: if A–B is stored, querying either A or B returns it.
 Names are matched case-insensitively by common name, scientific name, or alias.
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from open_garden_planner.services.plant_library import get_app_data_dir
+from open_garden_planner.models import storage_paths
 
 _DATA_DIR = Path(__file__).parent.parent / "resources" / "data"
 _CUSTOM_RULES_FILENAME = "custom_companion_rules.json"
@@ -184,7 +184,7 @@ class CompanionPlantingService:
         """Add or replace a custom companion planting rule.
 
         If a rule already exists for the same plant pair it is replaced.
-        The rule is persisted to the user app-data directory.
+        The rule is persisted to the user library directory.
 
         Args:
             rule: The custom relationship to add.
@@ -192,11 +192,17 @@ class CompanionPlantingService:
         rule.is_custom = True
         rule.plant_a = rule.plant_a.lower()
         rule.plant_b = rule.plant_b.lower()
-        # Remove existing rule for this pair first, then rebuild adjacency
-        self._remove_rule_from_lists(rule.plant_a, rule.plant_b)
-        self._custom_rules.append(rule)
-        self._rebuild_adjacency()
-        self._save_custom_rules()
+        previous = list(self._custom_rules)
+        try:
+            # Remove existing rule for this pair first, then rebuild adjacency
+            self._remove_rule_from_lists(rule.plant_a, rule.plant_b)
+            self._custom_rules.append(rule)
+            self._rebuild_adjacency()
+            self._save_custom_rules()
+        except OSError:
+            self._custom_rules = previous
+            self._rebuild_adjacency()
+            raise
 
     def remove_custom_rule(self, plant_a: str, plant_b: str) -> bool:
         """Remove a custom rule by plant pair.
@@ -211,10 +217,16 @@ class CompanionPlantingService:
         can_a = self._resolve(plant_a)
         can_b = self._resolve(plant_b)
         original_count = len(self._custom_rules)
+        previous = list(self._custom_rules)
         self._remove_rule_from_lists(can_a, can_b)
         if len(self._custom_rules) < original_count:
             self._rebuild_adjacency()
-            self._save_custom_rules()
+            try:
+                self._save_custom_rules()
+            except OSError:
+                self._custom_rules = previous
+                self._rebuild_adjacency()
+                raise
             return True
         return False
 
@@ -325,8 +337,8 @@ class CompanionPlantingService:
             self._add_to_adjacency(rel)
 
     def _load_custom_rules(self) -> None:
-        """Load user-defined custom rules from the app-data directory."""
-        custom_path = get_app_data_dir() / _CUSTOM_RULES_FILENAME
+        """Load user-defined custom rules from the library directory."""
+        custom_path = storage_paths.get_library_dir() / _CUSTOM_RULES_FILENAME
         if not custom_path.exists():
             return
         try:
@@ -338,6 +350,7 @@ class CompanionPlantingService:
                     plant_b=entry["plant_b"].lower(),
                     type=entry["type"],
                     reason=entry.get("reason", ""),
+                    reason_de=entry.get("reason_de", ""),
                     is_custom=True,
                 )
                 self._custom_rules.append(rule)
@@ -423,8 +436,10 @@ class CompanionPlantingService:
         return rel.source or "bundled"
 
     def _save_custom_rules(self) -> None:
-        """Persist custom rules to the app-data directory."""
-        custom_path = get_app_data_dir() / _CUSTOM_RULES_FILENAME
+        """Persist custom rules atomically; raises ``OSError`` when the write fails."""
+        from open_garden_planner.models.atomic_io import atomic_write_text
+
+        custom_path = storage_paths.get_library_dir() / _CUSTOM_RULES_FILENAME
         data = {
             "rules": [
                 {
@@ -432,12 +447,57 @@ class CompanionPlantingService:
                     "plant_b": r.plant_b,
                     "type": r.type,
                     "reason": r.reason,
+                    **({"reason_de": r.reason_de} if r.reason_de else {}),
                 }
                 for r in self._custom_rules
             ]
         }
-        try:
-            with open(custom_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
-        except Exception:
-            pass
+        custom_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(custom_path, json.dumps(data, indent=2, ensure_ascii=False), fsync=True)
+
+    def _rule_pair_key(self, plant_a: str, plant_b: str) -> tuple[str, str]:
+        first, second = plant_a.strip().lower(), plant_b.strip().lower()
+        return (first, second) if first <= second else (second, first)
+
+    def _merge_imported_rules(self, incoming: list[dict[str, str]]) -> tuple[int, int]:
+        """Merge validated library-export rules, keeping existing pairs.
+
+        Private: the library import operation in ``ui/operations/libraries.py`` is the
+        one caller. Each incoming record has ``plant_a``, ``plant_b``, ``type``,
+        ``reason`` and optional ``reason_de``. Saves once; an ``OSError`` restores the
+        in-memory rules and adjacency.
+        """
+        existing = {
+            self._rule_pair_key(rule.plant_a, rule.plant_b) for rule in self._custom_rules
+        }
+        added = 0
+        skipped = 0
+        previous = list(self._custom_rules)
+        for record in incoming:
+            plant_a = str(record["plant_a"]).strip().lower()
+            plant_b = str(record["plant_b"]).strip().lower()
+            key = self._rule_pair_key(plant_a, plant_b)
+            if key in existing:
+                skipped += 1
+                continue
+            rule = CompanionRelationship(
+                plant_a=plant_a,
+                plant_b=plant_b,
+                type=str(record["type"]),
+                reason=str(record.get("reason", "")),
+                reason_de=str(record.get("reason_de", "")),
+                is_custom=True,
+                source="custom",
+            )
+            self._custom_rules.append(rule)
+            existing.add(key)
+            added += 1
+        if added:
+            self._rebuild_adjacency()
+            try:
+                self._save_custom_rules()
+            except OSError:
+                self._custom_rules = previous
+                self._rebuild_adjacency()
+                raise
+        return added, skipped

@@ -992,7 +992,10 @@ class PlantDatabasePanel(QWidget):
                 )["plant_id"]
                 self._current_plant_data.source_id = plant_id
         except OperationRefused as refused:
-            logger.warning("Custom plant not saved: %s", refused)
+            from open_garden_planner.ui.library_actions import show_library_save_error
+
+            if not show_library_save_error(refused, self):
+                logger.warning("Custom plant not saved: %s", refused)
             return
         if not plant_id:
             return
@@ -2375,7 +2378,10 @@ class PlantDatabasePanel(QWidget):
                 library_context(self), fields=custom_plant.to_dict(), trusted=True
             )["plant_id"]
         except OperationRefused as refused:
-            logger.warning("Custom plant not created: %s", refused)
+            from open_garden_planner.ui.library_actions import show_library_save_error
+
+            if not show_library_save_error(refused, self):
+                logger.warning("Custom plant not created: %s", refused)
             return
         custom_plant.source_id = plant_id
 

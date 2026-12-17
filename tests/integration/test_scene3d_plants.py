@@ -488,7 +488,7 @@ def test_every_gallery_plant_is_built_as_the_sprite_the_canvas_draws(canvas: Can
 
 
 def test_every_species_string_is_built_as_the_sprite_the_canvas_draws(canvas: CanvasView) -> None:
-    """Every key of the species map — 272 strings, on a tree, a shrub and a
+    """Every key of the species map — 282 strings, on a tree, a shrub and a
     perennial in turn — and the strings the 2D rule is odd about (title case,
     blanks around, blanks ONLY, a name that partially matches another plant's
     key, a name the tables do not know): drawn and built from the same sprite."""
@@ -496,7 +496,7 @@ def test_every_species_string_is_built_as_the_sprite_the_canvas_draws(canvas: Ca
            "no such plant", "e", "Wild Rose Hip", "sweet potato", "Winter Squash", "Watermelon"]
     strings = [*SPECIES_SPRITES, *EXACT_SPECIES_ALIASES,
                *(key.title() for key in list(SPECIES_SPRITES)[::9]), *odd]
-    assert len(SPECIES_SPRITES) + len(EXACT_SPECIES_ALIASES) == 272
+    assert len(SPECIES_SPRITES) + len(EXACT_SPECIES_ALIASES) == 282
     assert not any(":" in text for text in strings)
     tools = ("TREE", "SHRUB", "PERENNIAL")
     items = [drop(canvas, f"{tools[n % 3]}:species={text}",

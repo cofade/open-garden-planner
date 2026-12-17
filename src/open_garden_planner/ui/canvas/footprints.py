@@ -338,11 +338,13 @@ def centre_is_inside(item: Any, parent: Any) -> bool:
 def item_base_cm(item: Any, lookup: ItemLookup, at_date: date | None = None) -> float:
     """How high above the garden floor the item stands, in cm.
 
-    An item is lifted onto a parent's soil only when BOTH hold:
+    An item is lifted onto a parent's surface only when BOTH hold:
 
     1. its ``parent_bed_id`` (a ``GardenItem`` PROPERTY, never a metadata key)
-       names a VISIBLE soil container with a resolved height —
-       ``core.object_height.standing_base_cm``: the parent's soil surface; and
+       names a VISIBLE parent with a resolved standing surface —
+       ``core.object_height.standing_base_cm``: a soil container's soil surface, or
+       a pond's water surface (#947; 1 cm above ground for a ground pond, rim minus
+       ``min(6 cm, 25 %)`` for a raised pond); and
     2. the item's ``standing_point`` — its stable geometric centre — lies inside
        that parent's shape (``shape_contains``).
 
@@ -368,7 +370,7 @@ def item_base_cm(item: Any, lookup: ItemLookup, at_date: date | None = None) -> 
     ONE rule, asked by the 2D shadow casters and by ``snapshot_records``.
     Parents do not nest (only plants are parented), so there is nothing to sum.
     WHICH parent an item stands in is ``standing_parent`` (the sun estimate asks
-    that half alone); how high its soil is, ``standing_base_cm``.
+    that half alone); how high its surface is, ``standing_base_cm``.
     """
     parent = standing_parent(item, lookup, at_date)
     if parent is None:
@@ -414,13 +416,14 @@ def holds_plants(item: Any, at_date: date | None = None) -> bool:
 
 
 def standing_parent(item: Any, lookup: ItemLookup, at_date: date | None = None) -> Any | None:
-    """The soil parent whose solid the item stands in, or None — the membership
+    """The parent whose frame the item stands in, or None — the membership
     half of the base rule (``item_base_cm`` has the whole rule and its reasons).
 
     The parent when ALL hold: the item's ``parent_bed_id`` names it; it is
     VISIBLE; it is a soil-capable solid (``core.object_height
     .is_solid_soil_parent``: a bed, raised bed, container or wall planter with a
-    resolved height); and the item's ``standing_point`` lies inside its shape.
+    resolved height) or a pond (``POND_POOL``, #947, whose water surface the plant
+    floats on); and the item's ``standing_point`` lies inside its shape.
 
     Asked on its own by the per-plant sun estimate (US-F3): the ground point
     under such a plant is inside that parent's footprint all day, and the parent
@@ -437,8 +440,11 @@ def standing_parent(item: Any, lookup: ItemLookup, at_date: date | None = None) 
     parent = lookup.get(parent_id)
     if parent is None or not parent.isVisible():
         return None
-    if not is_solid_soil_parent(
-        getattr(parent, "object_type", None), getattr(parent, "metadata", None), at_date
+    object_type = getattr(parent, "object_type", None)
+    metadata = getattr(parent, "metadata", None)
+    if not (
+        is_solid_soil_parent(object_type, metadata, at_date)
+        or _type_name(object_type) == "POND_POOL"
     ):
         return None
     point = standing_point(item)

@@ -97,7 +97,10 @@ class SeedInventoryView(QWidget):
                 self._context(), packet_id=None if new else packet.id, fields=fields
             )
         except OperationRefused as refused:
-            logger.warning("Seed packet not saved: %s", refused)
+            from open_garden_planner.ui.library_actions import show_library_save_error
+
+            if not show_library_save_error(refused, self):
+                logger.warning("Seed packet not saved: %s", refused)
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -392,7 +395,10 @@ class SeedInventoryView(QWidget):
                     self._context(), packet_id=packet.id, fields={"quantity": 0.0}
                 )
             except OperationRefused as refused:
-                logger.warning("Seed packet not marked as used: %s", refused)
+                from open_garden_planner.ui.library_actions import show_library_save_error
+
+                if not show_library_save_error(refused, self):
+                    logger.warning("Seed packet not marked as used: %s", refused)
         self._reload()
 
     def _on_delete(self) -> None:
@@ -419,7 +425,10 @@ class SeedInventoryView(QWidget):
             try:
                 library_operations.delete_seed_packet(self._context(), packet_id=packet.id)
             except OperationRefused as refused:
-                logger.warning("Seed packet not deleted: %s", refused)
+                from open_garden_planner.ui.library_actions import show_library_save_error
+
+                if not show_library_save_error(refused, self):
+                    logger.warning("Seed packet not deleted: %s", refused)
         self._reload()
 
     def _reload(self) -> None:

@@ -282,135 +282,84 @@ powershell -File smoke.ps1
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.55.7** (2026-12-16). No roadmap phase is active.
-  See the roadmap's Current work table and the open issues.
-- Next: #1176 part B (P1-10, the separate owner-decided PR per the #1176 split);
-  #1223 stays open (owner-decision). Shipped packages are indexed in the roadmap's
-  Completed table.
-- Open follow-ups: #855, #1144, #1061, #1223, #804, #1182, #375, #1176, #1177.
-  Owner calls wait on #806, #809, #831 and #1012. #1182's option pick is the one open one.
+- Next: #1176 part B (P1-10, owner-decided PR); this branch's package (#1223, #947,
+  #1246, #1230, #1232, #767, #1144; #1061 partial) is in
+  draft review ([PR #1272](https://github.com/cofade/open-garden-planner/pull/1272)).
+- Open follow-ups: #855, #804, #1182, #375, #1176, #1177, #1061, #1271.
+  Owner calls wait on #806, #809, #831 and #1012.
 - Live decisions that constrain the next change:
-  - A palm's 3D crown is pinnate (#1209, ADR-064 add. 6, FR-3D-PLANT-09); a type
-    change reports `relinked_plant_ids` (#1135, ADR-037/084 addenda).
-  - Cactus 3D (#1196, ADR-064 addendum 5, §8.29.11): a `barrel=True` recipe is
-    `Traits3D.archetype = "cactus"`; `core/plant_forge/cactus.py` builds it, and the
-    2D caster walk keeps the body shell for a TREE or a cactus only. Read both before
-    touching a plant form or the 2D crown shell.
-  - Mulch is a ground surface (#1046, ADR-087, §8.29): `ObjectType.MULCH` is appended
-    to the enum (no `FILE_VERSION` bump) and handled like a driveway; its 3D look is
-    `ground_detail` relief over the baked bark, and the four `RAISED_COVERING_KINDS`
-    cut a raised lawn's blades whatever the paint order, when the covering's top stands
-    above the lawn's.
-  - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1–2 shipped;
-    groups A, B, C of the baseline burnt down (#1160, #1163); next owner decisions (TD-043), Fable review.
-    Rules: ADR-084/036 addenda, §8.19, §8.11.8.
+  - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
+    (#1061 partial, ADR-072 add.; remaining work in #1271); height-inclusive opening pose
+    (#1223, ADR-059 add.); forge seasonal budget (#1232, ADR-064 add. 9); pond non-soil
+    plant parent, floating water-lily form and water-surface lift (#947, ADR-014/031
+    add.); lawn tufts and forge control baseline (#1246/#1230, ADR-059 add., FR-3D-FORGE-09).
+  - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1-2 shipped; groups A, B, C
+    of the baseline burnt down (#1160, #1163); next owner decisions (TD-043), Fable review.
+    Rules: ADR-084/036 addenda, 8.19, 8.11.8. Every new user-facing action ships its MCP
+    tool in the same PR; never change an existing tool's name/params/description unless
+    the issue names it.
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.
     Plant seasons cross as ids + one float64 buffer (`host.season_payload`, #598, ADR-064,
-    §8.29). A lawn's colour holds while the date changes (ADR-069 addendum 2); a recorded
-    tour sets `hold_season = False`.
+    8.29).
   - 3D rest/release/move frames (#1014/#1015/#1020, ADR-060 L6a, ADR-069 add. 3): one
     `Workspace.at_rest()` rule, one `EngineSink.items_retired` release counter
     (`RecordingSink` uses `core.scene3d.model_reuse_key`), scene residuals mapped into
     the item's parent frame (PF-CAN-70); a lone group member stays refused by the agent.
-  - Group rotation and 2D canvas cost (#1022, #1009, #845, #850; ADR-032/075/076
-    addenda, §8.9.14, §8.9.22, §8.37): a selected group turns through its own
-    transform about `selection_frame_rect`'s centre and stores an additive `rotation`
-    key; Smart Symbols are gone and an old `smart_symbol` key loads as a plain group
-    (the bounded evaluator survives in `parametric_eval`); a plant's decorative turn is
-    applied when its cached bitmap is laid down, so one species shares a pixmap, and
-    the canvas prefetches the next zoom level in idle time; a repeated SVG picture is
-    written once and placed with `<use>`, carrying the placement delta.
-  - Plant Grid (#1003): `core/plant_grid.py` owns geometry; read the ADR-082 addendum, §8.9.21.
   - Group moves and bed links (#1001, PF-CAN-70): `core/commands.plants_in_items()` walks
     the Qt child tree; membership changes undo in the group-move step. Every move names its
     delta frame (`scene` = a total scene displacement, `local` = parent-relative); a scene
     residual is mapped into the child's parent frame, and a bed's non-carried children
     follow the bed's NET scene delta.
-  - Native-pixel oracle (#1017, PF-CAN-67): use `canvas_native_pixels.settled_grab()`.
-  - Tool drafts (#1002, ADR-082, §8.9.21): a multi-press tool draft paints through
-    `BaseTool.paint_foreground` (a paint only reads); a pinch calls
-    `cancel_pointer_press()`. Plant searches use `PlantAPIManager.from_settings()`.
-  - Bloom hardiness & CAN pitfalls (ADR-014/061 addenda, PF-CAN-68): new CAN pitfalls
-    PF-CAN-49+ go in `pitfalls/01b-canvas-rendering.md` and its index.
-  - Plan time zone (#945, ADR-053 addendum, PF-DOM-35): `location["timezone"]`
-    is read by the clock, the toolbar, a tour's wall-time range and "Today";
-    `SimClock.set_timezone` keeps the wall reading, and a document boundary
-    stores the zone silently (`notify=False`) so a raising listener cannot
-    abort a load. `tzdata` is a runtime dependency and `ogp.spec` collects it.
-  - Reference points (#666, ADR-080): a reference point is the ordinary
-    `GENERIC_CIRCLE` record plus `metadata.reference_point`; its `pos()` is the
-    only snap/measure anchor; the parent binding is `reference_point_parent_id`,
-    never `parent_bed_id`; move commands carry attached points in the same undo
-    step; it has no footprint and no 3D form.
-  - Locales (#553): en/de/es/ru/fr are all required. `scripts/fill_translations.py`
-    now fills German, Spanish and French; a new UI string needs all five.
-  - CAD editing (#664/#771/#828/#829): one Esc rule in the view; tool switches via
-    `CanvasView.set_active_tool`; `is_inline_text_editor` markers; read ADR-075 (+ addenda 4/5),
-    §8.35, PF-CAN-48 before touching group drill-down, a split, a rebuild that changes an
-    object's type, or Esc handling.
-  - Documentation before advertising (#976): the user-facing documents
-    describe today's product; `tests/unit/test_docs_truth.py` guards them.
-  - Measurement units (#673/#907, ADR-078/ADR-081): display units are per quantity
-    and stored additively; geometry, files, DXF export and the Agent API stay in
-    centimetres/kilograms/Celsius/millimetres. Read ADR-078/081 before adding a
-    display surface; subscribe multi-quantity views to `units_notifier().profile_changed`.
-    Canada (mixed) is provisional until Canadian feedback exists.
+  - Plan time zone (#945, ADR-053 addendum, PF-DOM-35): `location["timezone"]` is read by
+    the clock, the toolbar, a tour's wall-time range and "Today"; `SimClock.set_timezone`
+    keeps the wall reading, and a document boundary stores the zone silently (`notify=False`)
+    so a raising listener cannot abort a load. `tzdata` is a runtime dependency.
+  - Locales (#553): en/de/es/ru/fr are all required. `scripts/fill_translations.py` fills
+    German, Spanish and French; a new UI string needs all five.
+  - Measurement units (#673/#907, ADR-078/ADR-081): display units are per quantity and
+    stored additively; geometry, files, DXF export and the Agent API stay in
+    centimetres/kilograms/Celsius/millimetres. Read ADR-078/081 before adding a display
+    surface; subscribe multi-quantity views to `units_notifier().profile_changed`.
   - Distribution trust (ADR-073): the Microsoft Store listing is pending the owner's
-    Partner Center registration and three `OGP_MSIX_*` repository variables. Never
-    claim Store availability before the first certified version is live.
-  - Parametric structures (#768/#769/#770): a ridge-bearing kind is asked through
-    `is_ridge_bearing_type`, never `== HOUSE`; a structure's 2D picture and 3D build
-    share one layout (`core/pergola.py`, `core/greenhouse.py`); a sprite whose
-    natural aspect is opposite its item's turns via `core/sprite_orientation.py`.
-  - 2D canvas, exports and locale (#784-#796, #836): read §8.9.14-§8.9.18, §8.36,
-    §8.37, ADR-076 and ADR-077 before touching a canvas painter, a plan label, an
-    export or a number or date field. Scene-wide paint state is kept and invalidated
-    through the scene's paint revision, never rebuilt inside a paint; UI numbers and
-    dates go through `core/i18n.py`, `ui/number_fields.py` and `ui/date_fields.py`.
-  - 2D sun study truth (#830, #1007, #852; ADR-059 addendum, ADR-070 amendment,
-    FR-SUN-13/15/16/17, PF-CAN-71/72): a parasol is a raised canopy, a glasshouse carries
-    the 3D builder's frame alone, and a plant spares its own map cells (a crowned `TREE`
-    casts from its crown shell and spares none). A weighted map takes presence from the
-    union and settles seam cells by point-in-polygon; hour labels are placed by their box;
-    contours are one device-cached layer.
-  - Plan truth and reports: north reads the ADR-037 addendum and §8.20; the
-    plan date reads ADR-062, §8.31 and FR-TASK-01/04; the identity of an opened
-    bundled example reads the ADR-066 addendum and §8.33.
-    One `scene_azimuth` rule serves every sun surface. A live frost alert is
-    classified against the wall day on every surface; an agent task read stays
-    bounded by the window it reports.
-  - Plan georeference (#1041, ADR-086/088, FR-GEO-01..10): one WGS84 anchor per plan;
-    a file that carries it is format 1.5, while a plain plan or a template stays 1.4;
-    the File menu's satellite import binds through the one
-    `apply_satellite_background` operation and keeps the raster rectangle (an agent
-    import binds only with `bind_georeference=true`); the four agent tools share the
-    same operations. The dialog runs `set_georeference`; the cursor readout follows the
-    plan; the opt-in lookup is GUI-only (`prepare_address_lookup`, no tool).
-  - 3D look (#687-#1013): read the ADR-059 and ADR-072 addenda and the
-    `ogp-lush-cinematic` references 013-026 before touching `ground.frag`, a built
-    part's surface (`core/scene3d/materials.SURFACES`), the twilight fill, wind or
-    the tour video. One shader draws all ground; a still or resting view fits its own shadow map.
+    Partner Center registration and three `OGP_MSIX_*` repository variables. Never claim
+    Store availability before the first certified version is live. The MSIX update
+    measurement is recorded in ADR-073.
+  - 2D canvas, exports and locale (#784-#796, #836): read 8.9.14-8.9.18, 8.36, 8.37,
+    ADR-076 and ADR-077 before touching a canvas painter, a plan label, an export or a
+    number/date field. Scene-wide paint state is kept and invalidated through the scene's
+    paint revision, never rebuilt inside a paint; UI numbers and dates go through
+    `core/i18n.py`, `ui/number_fields.py` and `ui/date_fields.py`.
+  - Plan truth and reports: north reads the ADR-037 addendum and 8.20; the plan date reads
+    ADR-062, 8.31 and FR-TASK-01/04; the identity of an opened bundled example reads the
+    ADR-066 addendum and 8.33. One `scene_azimuth` rule serves every sun surface. A live
+    frost alert is classified against the wall day on every surface; an agent task read
+    stays bounded by the window it reports.
+  - 3D look (#687-#1013): read the ADR-059 and ADR-072 addenda and the `ogp-lush-cinematic`
+    references 013-026 before touching `ground.frag`, a built part's surface
+    (`core/scene3d/materials.SURFACES`), the twilight fill, wind or the tour video. One
+    shader draws all ground; a still or resting view fits its own shadow map.
   - Plant season truth (#948-#973, #995-#996): read the ADR-064 addendum, PF-L3D-37/38,
-    §8.29.11 and `ogp-lush-cinematic` reference 022 before touching the forge cache,
+    8.29.11 and `ogp-lush-cinematic` reference 022 before touching the forge cache,
     `ForgeWorker.prepare_for_sync`, `Traits3D.leaf_months`, `accents.build_far_accents`,
     the foliage fit, or playback quality/RHI/2D guards.
-  - Bundled examples and README pictures (#940/#564): read the ADR-066 addendum and
-    §8.33 before touching `scripts/example_plans/`. The shipped files are generated
+  - Bundled examples and README pictures (#940/#564): read the ADR-066 addendum and 8.33
+    before touching `scripts/example_plans/`. The shipped files are generated
     (`scripts/generate_examples.py`, `--check` in the suite); a plan's row in
-    `tests/example_specs.py` is stated by hand. After a change to the look, re-shoot
-    the README with `scripts/capture_readme_media.py` (real window, graphics card).
+    `tests/example_specs.py` is stated by hand. After a change to the look, re-shoot the
+    README with `scripts/capture_readme_media.py` (real window, graphics card).
 - Docs of record: `docs/roadmap.md` (current work and status), the ADRs (decisions),
   `docs/functional-requirements/` (capabilities), and the `ogp-architecture-contract`
   skill (invariants). If a fact is not there, it does not belong in this file.
 - The shared SimClock retains the toolbar's local wall date (ADR-053/062). Subscribe to
   its signals. Every rect resize uses `geometry_apply.py`; every Arrange surface uses
-  `build_arrange_command`; scene teardown uses `CanvasScene.clear()`; autosave uses the live project's
-  `recovery_dict()`. Read the architecture contract for the full invariants.
+  `build_arrange_command`; scene teardown uses `CanvasScene.clear()`; autosave uses the live
+  project's `recovery_dict()`. Read the architecture contract for the full invariants.
 - Wiki sources are in `docs/wiki/`; validate offline. Publication follows owner approval
   and protected merge (ADR-051), and must be reported pending until completed. Never use
   the published Roadmap as a second tracker.
-- Keep root instructions below the soft budget enforced by
-  `scripts/check_agent_context.py`. Never remove binding rules to satisfy a byte limit.
+- Keep root instructions below the soft budget enforced by `scripts/check_agent_context.py`.
+  Never remove binding rules to satisfy a byte limit.
 
 **Maintaining this file:** This is a rulebook and a current handoff, not a changelog. Keep the Quick Reference current and the handoff to the current release and next work. Shipped work belongs in the GitHub release, the ADR, and the issue — not here. `CLAUDE.md` and `AGENTS.md` are a synchronized pair: if either changes, update both and run `venv/Scripts/python.exe scripts/check_agent_context.py`.

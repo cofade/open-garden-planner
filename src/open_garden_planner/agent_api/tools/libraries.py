@@ -14,14 +14,18 @@ from typing import TYPE_CHECKING
 import anyio
 from pydantic import StrictBool, StrictFloat, StrictInt
 
+from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.library_schema import (
     CustomPlantListView,
+    LibraryExportResult,
+    LibraryImportResult,
     LibraryWriteResult,
     PlantListExport,
     PlantListsView,
     SeedPacketListView,
 )
 from open_garden_planner.core.agent.schema import ApplyCustomSpeciesResult
+from open_garden_planner.services.agent.paths import read_path_rule, write_path_rule
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import OperationDispatcher
@@ -701,3 +705,57 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 lambda: providers.call("delete_custom_plant", plant_id=plant_id)
             )
             return LibraryWriteResult(**result)
+
+        # -- the whole library as one .ogplib file (#767) -------------------------------
+
+        @r.tool(effect="file", gate="write_token", toolset="library",
+                additive=False, idempotent=True, paths=("file_path",))
+        @doc_values(path_rule=write_path_rule(".ogplib"))
+        async def export_library(file_path: str | None = None) -> LibraryExportResult:
+            """Export the whole user-authored library as one .ogplib archive (#767).
+
+            The archive is a ZIP holding manifest.json and one JSON document per store:
+            custom plants, seed inventory, custom companion rules, guild templates, plan
+            templates and plant lists. Settings, caches, logs and plans are NOT included.
+            It writes a file at the given path; the stores and the plan are unchanged,
+            and it is not an undo step.
+
+            Args:
+                file_path: Optional destination path (the .ogplib suffix is applied if
+                    omitted). Omit for "Open Garden Planner Library.ogplib" next to the
+                    open plan or in Documents. The parent folder must exist.
+                    {path_rule}
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("export_library", file_path=file_path)
+            )
+            return LibraryExportResult(**result)
+
+        @r.tool(effect="app_data", gate="write_token", toolset="library",
+                additive=True, idempotent=True, paths=("file_path",))
+        @doc_values(path_rule=read_path_rule())
+        async def import_library(file_path: str) -> LibraryImportResult:
+            """Merge a .ogplib library archive into the user's library (#767).
+
+            Import merges and never replaces: every existing entry is kept, and an
+            imported entry whose id already exists is skipped (companion rules by plant
+            pair, plan templates by file name). The whole archive is validated before
+            anything is written; a repeat call adds nothing and changes nothing. The
+            result reports how many entries were added and skipped per store.
+
+            NOT an undo step: the libraries are app-wide and outside the plan.
+
+            Fails, changing nothing, if file_path is not an existing file, is too large,
+            is not an .ogplib archive, has an unsupported format version, contains
+            unsafe entry paths or duplicate/encrypted entries, or any store document
+            fails its loader validation.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                file_path: Path of the .ogplib archive to read. {path_rule}
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("import_library", file_path=file_path)
+            )
+            return LibraryImportResult(**result)

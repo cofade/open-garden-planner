@@ -1,6 +1,6 @@
 # Privacy statement - Open Garden Planner
 
-Last updated: 21 November 2026
+Last updated: 16 December 2026
 
 **Open Garden Planner itself sends nothing to its developer.** It has no account, no
 telemetry, no analytics, no advertising and no crash reporting of its own. Your plans,
@@ -17,17 +17,24 @@ does not send it.
 
 - **Plan files** (`.ogp`) are saved where you choose. **Autosaves** are written next to the
   plan file (`~autosave_<name>.ogp`), or to your temp folder for a plan that was never saved.
-- **Settings** are kept in your user registry. **Logs, caches and the data you keep outside
-  plans** - custom plants, seed inventory, custom companion rules, guild templates, smart
-  symbols, plan templates, plant lists, cached weather, climate and companion answers - are
-  kept in your user profile (`AppData`).
+- **Settings** are kept in your user registry. **Logs, caches and downloaded weather data**
+  are kept in your user profile (`AppData`). **Your own library** - custom plants,
+  seed inventory, custom companion rules, guild templates, plan templates and plant lists - is
+  kept next to your plans in the Documents folder (`Documents\Open Garden Planner\Library`).
+  On the first start after updating from a version that kept those files in `AppData`, they
+  are copied into the Documents folder; the old files stay behind as a backup and are never
+  deleted by the copy. The folder carries a short `README.txt`. **File > Export library...**
+  writes the same library into one `.ogplib` file wherever you choose, and **File > Import
+  library...** merges such a file back in (existing entries are kept, not replaced). Deleting
+  the Library folder deletes those library items from the app.
 - **Microsoft Store version:** Windows keeps the settings and the files the Store version
   creates in `AppData` inside the app's own package folder
   (`%LOCALAPPDATA%\Packages\<package folder>\LocalCache`) and **deletes them when you
-  uninstall the app** - including your custom plants, seed inventory, custom companion rules,
-  guild templates, smart symbols, plan templates and plant lists. Copy that folder first if
-  you want to keep them. Files left by an earlier installation from GitHub stay where they
-  are, and plan files and the autosaves next to them are not affected.
+  uninstall the app** - that covers settings, logs and caches, not your library, plan files or their
+  autosaves: the library in Documents and the plans are outside the package and survive an
+  uninstall. An exported `.ogplib` file stays wherever you saved it. Files left in `AppData`
+  by an earlier GitHub installation are not touched by a Store install or uninstall; the
+  app only reads them once to copy the library into Documents.
 
 ## When the app goes online
 

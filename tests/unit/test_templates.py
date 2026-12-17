@@ -128,6 +128,19 @@ def test_local_template_listing_never_parses_untrusted_plan_content(qtbot, tmp_p
     assert gallery_entries()[-1].name == "corrupt"
 
 
+def test_gallery_entries_never_creates_the_templates_folder(qtbot, tmp_path, monkeypatch):
+    from open_garden_planner.services import example_library
+
+    blocker = tmp_path / "blocked"
+    blocker.write_text("file", encoding="utf-8")
+    blocked = blocker / "templates"
+    monkeypatch.setattr(example_library, "user_templates_dir", lambda: blocked)
+    assert example_library.existing_user_templates_dir() is None
+    entries = example_library.gallery_entries()
+    assert len(entries) == len(example_library.bundled_examples())
+    assert not blocked.exists()
+
+
 def test_polycluture_has_no_bundled_antagonistic_pair(qtbot):
     from itertools import combinations
 

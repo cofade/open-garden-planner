@@ -195,8 +195,8 @@ SURFACES: tuple[Surface, ...] = (
         accessors=("get_plant_library",),
         receivers=(),
         mutators=(
-            "add_plant", "update_plant", "remove_plant", "import_from_dict",
-            "save_checked", "update_plant_checked",
+            "add_plant", "update_plant", "remove_plant", "remove_plant_checked",
+            "import_from_dict", "save_checked", "update_plant_checked",
         ),
         readers=("get_plant", "get_all_plants", "search_plants", "to_dict", "stored_record",
                  "copy_for_staging"),
@@ -279,8 +279,8 @@ SURFACE_TOKENS = frozenset(
 #: of which is then classified in NOT_STORE_MODULES with its reason).
 PERSISTENCE_NAMES = frozenset(
     {
-        "get_app_data_dir", "create_qsettings", "QStandardPaths", "QSettings", "user_data_dir",
-        "home", "expanduser", "getenv", "environ",
+        "get_app_data_dir", "get_library_dir", "create_qsettings", "QStandardPaths", "QSettings",
+        "user_data_dir", "home", "expanduser", "getenv", "environ",
     }
 )
 #: Calls that write to disk or to a settings store, by trailing name. ``open`` is

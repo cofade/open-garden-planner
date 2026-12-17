@@ -132,10 +132,20 @@ class TestDefaultTable:
         tall = {METADATA_KEY: 50.0}
         for member in ObjectType:
             raised = standing_base_cm(member, tall) > 0.0
-            assert raised is is_bed_type(member), member.name
-        # the one plant parent that holds no soil: climbers root in the ground
+            if member is ObjectType.POND_POOL:
+                # #947: a raised pond's plant floats on its water surface (50 - 6 = 44).
+                assert raised and is_plant_parent_type(member)
+                assert standing_base_cm(member, tall) == 44.0
+            else:
+                assert raised is is_bed_type(member), member.name
+        # non-soil plant parents: climbers root in the ground, pond plants float on water
         assert is_plant_parent_type(ObjectType.TRELLIS)
         assert standing_base_cm(ObjectType.TRELLIS, tall) == 0.0
+        assert is_plant_parent_type(ObjectType.POND_POOL)
+        assert standing_base_cm(ObjectType.POND_POOL, {}) == 1.0
+        assert standing_base_cm(
+            ObjectType.POND_POOL, {METADATA_KEY: 2_000_000.0}
+        ) == 0.0
 
 
 class TestLiesOnGround:

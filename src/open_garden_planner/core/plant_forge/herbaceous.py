@@ -151,6 +151,180 @@ def _curved_blades_geo(
     return RawGeo(pos=verts, nrm=nrm, col=cols, uv=uv, tri=tri)
 
 
+def _build_floating_lily(
+    traits: Traits3D,
+    height_cm: float,
+    radius_cm: float,
+    seed: int,
+    *,
+    lod: int,
+) -> tuple[MeshPart, ...]:
+    """A floating water-lily form (#947): flat notched pads on the water plus upright blooms.
+
+    The lily pads are horizontal disc fans (top and bottom faces) at a low height; white
+    petal fans and a yellow centre sit on thin stalks up to the plant height. The recipe
+    keeps ``a="rosette"`` for the 2D sprite's palette but its ``floating`` mark selects
+    this form, so it no longer shares the upright rosette's geometry.
+    """
+    rng = _seed_rng(seed, 0x17A2F10A)
+    if lod == LOD0:
+        n_pads, ring_n, n_blooms = 9, 12, 3
+        outer_angles = [k * (math.pi / 4.0) for k in range(8)]
+    elif lod == LOD1:
+        n_pads, ring_n, n_blooms = 6, 9, 2
+        outer_angles = [0.0, math.pi / 4.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0]
+    else:
+        n_pads, ring_n, n_blooms = 5, 7, 2
+        outer_angles = [0.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0]
+
+    # Flush with the water surface (the base sits on the pond surface). Keep every
+    # pad centre + radius inside the canopy so fit_forged_parts's radial clamp cannot
+    # fold an outer pad across its own centre (the review round-3 seed sweep found
+    # inverted outer pads at LOD1/LOD2 when the sparse cluster was scaled up to 2R).
+    pad_z = 0.14
+    centers: list[tuple[float, float]] = [(0.0, 0.0)]
+    radii: list[float] = [radius_cm * 0.34 * rng.uniform(0.95, 1.05)]
+    outer_dist = radius_cm * 0.78
+    for angle in outer_angles:
+        theta = angle + rng.uniform(-0.12, 0.12)
+        pad_r = radius_cm * 0.20 * rng.uniform(0.86, 1.08)
+        centers.append((math.cos(theta) * outer_dist, math.sin(theta) * outer_dist))
+        radii.append(pad_r)
+    if len(centers) != n_pads:
+        raise AssertionError(f"floating lily layout {len(centers)} != {n_pads}")
+
+    pos_parts: list[np.ndarray] = []
+    nrm_parts: list[np.ndarray] = []
+    col_parts: list[np.ndarray] = []
+    uv_parts: list[np.ndarray] = []
+    tri_parts: list[np.ndarray] = []
+    offset = 0
+
+    def add(positions: np.ndarray, normals: np.ndarray, colors: np.ndarray,
+            uvs: np.ndarray, triangles: np.ndarray) -> None:
+        nonlocal offset
+        pos_parts.append(positions.astype(np.float32))
+        nrm_parts.append(normals.astype(np.float32))
+        col_parts.append(colors.astype(np.float32))
+        uv_parts.append(uvs.astype(np.float32))
+        tri_parts.append((triangles + offset).astype(np.uint32))
+        offset += len(positions)
+
+    # Flat notched pad fans, one top and one bottom face each.
+    for (cx, cy), pad_r in zip(centers, radii, strict=True):
+        pad_rx = pad_r
+        pad_ry = pad_r * rng.uniform(0.82, 0.92)
+        notch = rng.uniform(0.26, 0.42)
+        theta0 = rng.uniform(0.0, 2.0 * math.pi)
+        ring = np.array([
+            [cx + pad_rx * math.cos(theta0 + notch + (2.0 * math.pi - 2.0 * notch) * k / (ring_n - 1)),
+             cy + pad_ry * math.sin(theta0 + notch + (2.0 * math.pi - 2.0 * notch) * k / (ring_n - 1))]
+            for k in range(ring_n)
+        ], dtype=np.float64)
+        pad_color = palette_leaf_colors(
+            traits.palette, traits.sprite, np.full(1, 0.22),
+            np.array([min(1.0, math.hypot(cx, cy) / max(radius_cm, 1e-6))]), rng,
+        )[0]
+        # One phase for the whole pad (top and bottom faces): foliage.vert collapses
+        # a leaf whose UV.y is past uLeafDensity, so every vertex of one pad must
+        # share it (UV_CONTRACT, core.scene3d.mesh).
+        pad_phase = float(rng.random()) * 0.999
+        for face in (1, -1):
+            top = face == 1
+            z_ring = pad_z + (0.04 if top else -0.05)
+            z_center = pad_z + (0.09 if top else -0.03)
+            ring3 = np.column_stack([ring, np.full(len(ring), z_ring)])
+            centre = np.array([[cx, cy, z_center]])
+            verts = np.vstack([ring3, centre])
+            nrm = np.tile(np.array([[0.0, 0.0, 1.0 if top else -1.0]]), (len(verts), 1))
+            colour = np.tile(pad_color, (len(verts), 1))
+            if not top:
+                colour[:, :3] *= 0.78
+            uv = np.tile(np.array([[0.0, pad_phase]], dtype=np.float32), (len(verts), 1))
+            tris = np.array([[k, k + 1, ring_n] for k in range(ring_n - 1)], dtype=np.uint32)
+            if not top:
+                # The ring runs CCW, so the base fan faces +Z; only the underside
+                # reverses it to face its -Z normal.
+                tris = tris[:, [0, 2, 1]]
+            add(verts, nrm, colour, uv, tris)
+
+    pads_geo = RawGeo(
+        pos=np.concatenate(pos_parts), nrm=np.concatenate(nrm_parts),
+        col=np.concatenate(col_parts), uv=np.concatenate(uv_parts),
+        tri=np.concatenate(tri_parts),
+    )
+
+    # White double blooms spread around the cluster on nearly vertical stalks: the
+    # shared flower builder gives the double-sided, upward-facing petals and one
+    # bloom-phase UV per flower (UV_CONTRACT); the stalk belongs to the flower's phase
+    # so it goes out of bloom with its bloom instead of leaving a bare stick.
+    flower = traits.flower
+    bloom_count = min(n_blooms, len(centers))
+    if flower is not None and bloom_count > 0:
+        bloom_offsets = {
+            1: (22.5,),
+            2: (22.5, 202.5),
+            3: (22.5, 157.5, 292.5),
+        }[bloom_count]
+        bloom_heights = (0.90, 0.64, 0.44)
+        bloom_centers = np.array([
+            [
+                math.cos(math.radians(angle)) * radius_cm * 0.48,
+                math.sin(math.radians(angle)) * radius_cm * 0.48,
+                height_cm * bloom_heights[index],
+            ]
+            for index, angle in enumerate(bloom_offsets)
+        ], dtype=np.float64)
+        facing = normalize_vec(
+            np.tile(np.array([0.0, 0.0, 1.0]), (bloom_count, 1))
+            + rng.normal(0.0, 0.08, size=(bloom_count, 3))
+        )
+        phase = rng.random(bloom_count) * FLOWER_PHASE_MAX
+        flower_radius = min(float(flower.radius_cm), radius_cm * 0.22)
+        bloom_radii = np.full(bloom_count, flower_radius, dtype=np.float64)
+        blooms_geo = flowers_geo(
+            flower, str(traits.blossom_spec or "white"), bloom_centers, facing,
+            bloom_radii, rng, lod=lod, phase=phase,
+        )
+        stalk_geos: list[RawGeo] = []
+        stalk_sides = 4 if lod == LOD0 else 3
+        stalk_r = max(0.14, radius_cm * 0.005)
+        stalk_color = bark_linear_rgba(traits.branching)
+        for index in range(bloom_count):
+            bx, by, bz = bloom_centers[index]
+            start = np.array([bx * 0.92, by * 0.92, 0.0], dtype=np.float64)
+            end = np.array([bx, by, bz], dtype=np.float64)
+            stalk = frustum_tubes(
+                start[None, :], end[None, :], np.array([stalk_r]),
+                np.array([stalk_r * 0.65]), sides=stalk_sides,
+                color_rgba=stalk_color,
+            )
+            if stalk.vertex_count:
+                stalk = with_phase(stalk, np.array([phase[index]]))
+                stalk.uv = stalk.uv.copy()
+                stalk.uv[:, 0] = 0.0
+                stalk_geos.append(stalk)
+        flowers = concat_geo([blooms_geo, *stalk_geos])
+    else:
+        flowers = empty_geo()
+
+    # One short vertical crown stub hidden underneath the centre pad: it keeps a
+    # PART_WOOD piece without horizontal petioles crossing open water or poking
+    # through the pad faces.
+    stub_r = min(0.6, radius_cm * 0.015)
+    wood = frustum_tubes(
+        np.array([[0.0, 0.0, 0.0]], dtype=np.float64),
+        np.array([[0.0, 0.0, 0.06]], dtype=np.float64),
+        np.array([stub_r], dtype=np.float64),
+        np.array([stub_r * 0.7], dtype=np.float64),
+        sides=4 if lod == LOD0 else 3,
+        color_rgba=bark_linear_rgba(traits.branching),
+    )
+    return fit_forged_parts(wood, pads_geo, flowers, height_cm, radius_cm,
+                            preserve_horizontal_frame=True,
+                            accents_name=FLOWER_PART)
+
+
 def build_forged_rosette(
     traits: Traits3D,
     height_cm: float,
@@ -162,6 +336,8 @@ def build_forged_rosette(
 ) -> tuple[MeshPart, ...]:
     """Forge a phyllotaxis rosette (`"rosette"` archetype) with cupped blades + micro-leaves."""
     validate_lod(lod)
+    if recipe_for(traits.sprite).get("floating"):
+        return _build_floating_lily(traits, height_cm, radius_cm, seed, lod=lod)
     rng = _seed_rng(seed, 0x1205E77E)
 
     if lod == LOD0:

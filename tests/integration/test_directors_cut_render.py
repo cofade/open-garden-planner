@@ -446,6 +446,22 @@ def test_a_small_pane_has_its_1080p_saves_occlusion(ao_heights: dict[str, Any], 
         assert abs(row["worst_band"]) <= AO_PANE_BAND, (name, height, row)
 
 
+@render_alone("opens and captures a 30.5 m date palm's opening frame")
+def test_a_tall_palms_opening_frame_shows_its_crown(tmp_path: Path) -> None:
+    """#1223: the real app opens the 24 x 16 m bench plan with a mature 30.5 m date palm.
+    The old ground-only framing put its crown outside the picture; the height-inclusive opening
+    pose keeps crown base and top inside, and hiding the palm changes the crown's pixels."""
+    result = drive(tmp_path, "opening_tall")
+    assert result["bounds"][-1] == pytest.approx(3050.0)
+    assert result["distance_cm"] > result["ground_distance_cm"]
+    assert result["old_crown_base_outside"] and result["old_crown_top_outside"]
+    width, height = result["view_size"]
+    for key in ("crown_base_px", "crown_top_px"):
+        x, y = result[key]
+        assert 0.0 <= x <= width and 0.0 <= y <= height, (key, result[key])
+    assert result["crown_changed_pixels"] >= 500, result["crown_changed_pixels"]
+
+
 @render_alone("asserts a refusal within 100 ms")
 def test_the_agents_picture_refuses_cleanly_and_changes_nothing(tmp_path: Path) -> None:
     result = drive(tmp_path, "agent")

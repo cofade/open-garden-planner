@@ -51,7 +51,7 @@ from __future__ import annotations
 
 import math
 from datetime import date
-from typing import Any
+from typing import Any, Final
 
 from .container_model import container_height_cm
 from .growth_model import (
@@ -451,16 +451,59 @@ def standing_base_cm(
     """How high above the ground an item stands, given the parent it grows in.
 
     The soil surface of a SOIL-capable parent (``is_bed_type``: beds, raised
-    beds, containers, wall planters) that has a resolved height; 0.0 for every
-    other parent — an in-ground bed (no height), a trellis (holds no soil), no
-    parent at all. The item's own ``effective_height_cm`` is measured from
-    there: it occupies ``[base, base + height]`` (Phase 17 L1.6; the caller
-    resolves ``parent_bed_id``, see ``ui/canvas/footprints.item_base_cm``).
+    beds, containers, wall planters) that has a resolved height; the water surface
+    of a pond (``POND_POOL``, #947: 1 cm above ground, or rim minus
+    ``min(6 cm, 25 %)`` for a raised pond); 0.0 for every other parent — an
+    in-ground bed (no height), a trellis (holds no soil), no parent at all. The
+    item's own ``effective_height_cm`` is measured from there: it occupies
+    ``[base, base + height]`` (Phase 17 L1.6; the caller resolves
+    ``parent_bed_id``, see ``ui/canvas/footprints.item_base_cm``).
     """
-    if parent_type is None or _type_name(parent_type) not in _SOIL_PARENT_TYPE_NAMES:
+    if parent_type is None:
+        return 0.0
+    name = _type_name(parent_type)
+    if name == "POND_POOL":
+        return pond_surface_cm(parent_type, parent_metadata, at_date=at_date)
+    if name not in _SOIL_PARENT_TYPE_NAMES:
         return 0.0
     return soil_surface_cm(
         parent_type, effective_height_cm(parent_type, parent_metadata, at_date=at_date))
+
+
+#: Pit-liner ground pond water surface above the ground (cm); the 3D pond mesh and
+#: the base of a plant linked to a pond both stand at this level (#947).
+POND_GROUND_WATER_CM: Final = 1.0
+
+
+def is_pond_parent_type(parent_type: Any) -> bool:
+    """Is ``parent_type`` a pond (a plant parent whose surface is water)? #947."""
+    return parent_type is not None and _type_name(parent_type) == "POND_POOL"
+
+
+def raised_pond_water_cm(height_cm: float) -> float:
+    """Water surface of a raised pond with rim ``height_cm`` (#947); shared with the 3D mesh."""
+    height = float(height_cm)
+    return max(0.5, height - min(6.0, 0.25 * height))
+
+
+def pond_surface_cm(
+    parent_type: Any,
+    parent_metadata: dict[str, Any] | None,
+    at_date: date | None = None,
+) -> float:
+    """Where a plant linked to a pond sits: its water surface (or 0 for other parents).
+
+    A ground pond's water stands at ``POND_GROUND_WATER_CM``; a pond the user gave a
+    height is a raised pool whose water sits ``min(6 cm, 25 %)`` under its rim.
+    """
+    if not is_pond_parent_type(parent_type):
+        return 0.0
+    height = effective_height_cm(parent_type, parent_metadata, at_date=at_date)
+    if height is None or not math.isfinite(height) or height <= 0.0:
+        return POND_GROUND_WATER_CM
+    if height > MAX_PARENT_HEIGHT_CM:
+        return 0.0
+    return raised_pond_water_cm(height)
 
 
 def is_solid_soil_parent(

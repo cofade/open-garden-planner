@@ -674,16 +674,18 @@ def get_translated_display_name(object_type: ObjectType) -> str:
 # the non-"bed" RAISED_BED) and now also covers containers/wall planters.
 #
 # PLANT_PARENT_TYPES — anything a plant can be a child of: the soil containers
-# PLUS the trellis (a vertical structure that hosts climbers but holds no soil).
-# is_plant_parent_type() gates reparenting, drag/copy propagation, the
-# "Contained Plants" panel section, and the bed-style context menu (the trellis
-# gets pest/harvest/succession; its soil-test action is gated off via
-# supports_soil=False — US-C3b). Trellis is the only type that is a plant-parent
-# but NOT soil-capable, which is exactly why two predicates exist.
+# PLUS the non-soil parents: the trellis (a vertical structure that hosts
+# climbers) and the pond (water that holds floating water lilies and pond-edge
+# plantings). is_plant_parent_type() gates reparenting, drag/copy propagation,
+# the "Contained Plants" panel section, and the bed-style context menu (the
+# trellis and pond get pest/harvest/succession; their soil-test action is gated
+# off via supports_soil=False — US-C3b; #947). Trellis and pond are the types
+# that are plant-parents but NOT soil-capable, which is exactly why two
+# predicates exist.
 #
 # Note: the square-foot grid overlay stays on the SOIL seam (is_bed_type) on
 # purpose — containers get a planting grid, the trellis does not (a grid on a
-# vertical surface is meaningless).
+# vertical surface is meaningless), nor does a pond (no soil to grid).
 SOIL_CONTAINER_TYPES: frozenset[ObjectType] = frozenset(
     {
         ObjectType.GARDEN_BED,
@@ -694,7 +696,10 @@ SOIL_CONTAINER_TYPES: frozenset[ObjectType] = frozenset(
     }
 )
 
-PLANT_PARENT_TYPES: frozenset[ObjectType] = SOIL_CONTAINER_TYPES | {ObjectType.TRELLIS}
+PLANT_PARENT_TYPES: frozenset[ObjectType] = SOIL_CONTAINER_TYPES | {
+    ObjectType.TRELLIS,
+    ObjectType.POND_POOL,
+}
 
 # Container types whose soil fill is measured by container height (litres),
 # not bed soil-depth. Used by the properties panel and shopping-list volume.
@@ -728,11 +733,12 @@ def is_bed_type(object_type: ObjectType | None) -> bool:
 def is_plant_parent_type(object_type: ObjectType | None) -> bool:
     """Check if a plant can be a child of this object type.
 
-    Covers every soil container (see :func:`is_bed_type`) plus the trellis.
-    Gates reparenting, drag/copy/duplicate propagation, the "Contained Plants"
-    panel, and the bed-style context menu (the trellis gets pest/harvest/
-    succession via ``supports_soil=False``). The grid overlay stays on the SOIL
-    seam (:func:`is_bed_type`) — a grid on a vertical trellis is meaningless.
+    Covers every soil container (see :func:`is_bed_type`) plus the trellis and
+    the pond. Gates reparenting, drag/copy/duplicate propagation, the
+    "Contained Plants" panel, and the bed-style context menu (the trellis and
+    pond get pest/harvest/succession via ``supports_soil=False``; #947). The
+    grid overlay stays on the SOIL seam (:func:`is_bed_type`) — a grid on a
+    vertical trellis or on water is meaningless.
     """
     if object_type is None:
         return False

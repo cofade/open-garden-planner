@@ -28,15 +28,58 @@ from ..plant_art.traits3d import FlowerTraits, Traits3D
 from ..scene3d.color import srgb_to_linear
 from ..scene3d.mesh import MeshPart
 from .assemble import PART_FOLIAGE, PART_WOOD, REACH_MAX, _fix_vc_flat_normals
-from .foliage import RawGeo, concat_geo, crown_surface_cm2, empty_geo, normalize_vec
-from .lod import LOD0, LOD1, LOD2, triangle_budget_for_lod, validate_lod
+from .budget import (
+    _CLUSTER_BODY_SIDES,
+    _CLUSTER_FLORET_SIDES,
+    _CLUSTER_FLORETS,
+    CLOUD_SHELL_SHARE,
+    CLUSTER_CM_PER_RECIPE_RADIUS,
+    CLUSTER_COVER,
+    FLOWER_BUDGET_RESERVE,
+    FLOWER_BUDGET_SHARE,
+    FLOWER_CLOUD_BUDGET_SHARE,
+    FLOWER_ENLARGE_MAX,
+    FLOWER_PART,
+    FLOWER_SHARE_DEFAULT,
+    FLOWER_SHARE_OF_PLANT,
+    FLOWER_TRIANGLES_FLOOR,
+    FRUIT_PART,
+    PETALS_MAX_LOD0,
+    PETALS_MAX_LOD1,
+    SEASONAL_PARTS,
+    SMALL_FLOWER_WEDGE_CM,
+    TUBER_PART,
+    TWIG_TRIANGLES,
+    AccentAllocation,
+    ForgeAllocation,
+    _cluster_count,
+    _crown_flower_count,
+    blossom_count,
+    cluster_form,
+    cluster_triangles,
+    cluster_vertices,
+    flower_lod_form,
+    flower_triangle_cap,
+    flower_triangles,
+    flower_vertices,
+    fruit_layout,
+    fruit_spec_units,
+    fruit_spheroid_sides,
+    plan_accent_family,
+    pod_spec_units,
+    pod_tube_sides,
+    puff_spec_units,
+    puff_tube_sides,
+    tuber_spheroid_sides,
+    umbel_floret_sides,
+    umbel_ray_count_per_umbel,
+    umbel_ray_sides,
+    umbel_spec_units,
+)
+from .foliage import RawGeo, concat_geo, empty_geo, normalize_vec
+from .lod import LOD0, LOD2, triangle_budget_for_lod, validate_lod
 from .trees import bark_linear_rgba
 from .tube import frustum_tubes
-
-FLOWER_PART: Final[str] = "flowers"
-FRUIT_PART: Final[str] = "fruits"
-TUBER_PART: Final[str] = "tubers"
-SEASONAL_PARTS: Final[frozenset[str]] = frozenset({FLOWER_PART, FRUIT_PART, TUBER_PART})
 
 ACCENT_FAMILIES: Final[frozenset[str]] = frozenset(
     {"fruits", "blossoms", "umbels", "pods", "tubers"}
@@ -194,8 +237,12 @@ def build_fruit_accents(
     *,
     lod: int = LOD0,
     anchor_points: np.ndarray | None = None,
+    max_units: int | None = None,
 ) -> RawGeo:
-    """Build 3D fruit spheroids/clusters from a recipe `fruit` or `fruit2` mapping."""
+    """Build 3D fruit spheroids/clusters from a recipe `fruit` or `fruit2` mapping.
+
+    ``max_units`` caps the emitted complete fruit spheroids in the same order; the
+    pure planner and this emitter share ``fruit_layout`` / ``fruit_spec_units``."""
     if lod == LOD2:
         return empty_geo()
 
@@ -205,11 +252,11 @@ def build_fruit_accents(
     c_mid = _hex_to_linear_rgb(mid_hex)
     c_bot = _hex_to_linear_rgb(dark_hex)
 
-    base_n = int(fruit_spec.get("n", 4))
-    per = fruit_spec.get("per", (1, 2))
-    per_mean = 0.5 * (int(per[0]) + int(per[1])) if isinstance(per, Sequence) and len(per) >= 2 else 1.5
-    cluster_mult = 2 if lod == LOD0 else 1
-    total_clusters = max(2, int(round(base_n * cluster_mult)))
+    total_clusters, items_per_cluster = fruit_layout(fruit_spec, lod)
+    total_units = fruit_spec_units(fruit_spec, lod)
+    n_fruits = total_units if max_units is None else max(0, min(total_units, int(max_units)))
+    if n_fruits <= 0:
+        return empty_geo()
 
     size_pair = fruit_spec.get("size", (3.0, 3.8))
     ref_size = 0.5 * (float(size_pair[0]) + float(size_pair[1])) if isinstance(size_pair, Sequence) and len(size_pair) >= 2 else 3.2
@@ -228,7 +275,6 @@ def build_fruit_accents(
         radial_range=(0.45, 0.88),
     )
 
-    items_per_cluster = max(1, int(round(per_mean))) if not is_ground_vine else 1
     # A grape bunch hangs: berries stacked down a cone that narrows to its tip (#940)
     hanging_bunch = kind == "grape"
     centers_list: list[np.ndarray] = []
@@ -244,13 +290,13 @@ def build_fruit_accents(
             offset[2] -= fruit_r * 0.55
             centers_list.append(a_pt + offset)
 
-    centers = np.asarray(centers_list, dtype=np.float64)
+    centers = np.asarray(centers_list, dtype=np.float64)[:n_fruits]
     n_fruits = len(centers)
     r_xy = fruit_r * rng.uniform(0.88, 1.14, size=n_fruits)
     # Pear, fig, lemon, olive, eggplant, and butternut are slightly elongated vertically
     aspect_z = 1.32 if kind in ("pear", "fig", "lemon", "olive", "eggplant", "butternut") else (0.78 if kind == "pumpkin" else 1.02)
     r_z = r_xy * aspect_z
-    sides = 6 if lod == LOD0 else 5
+    sides = fruit_spheroid_sides(lod)
     # #973: each fruit has its own phase, so the part fades in fruit by fruit as its
     # ripeness rises instead of every apple appearing on the harvest window's first day.
     phase = rng.random(n_fruits)
@@ -294,77 +340,12 @@ TEPAL_CURL: Final[float] = 0.35
 #: a flower may set its own (``FlowerTraits.tip_light``).
 PETAL_TIP_LIGHT: Final[float] = 0.45
 #: Petals drawn per flower at LOD0 (quads) and LOD1 (one triangle each, single whorl).
-PETALS_MAX_LOD0: Final[int] = 10
-PETALS_MAX_LOD1: Final[int] = 6
-#: How far a flower may grow when its LOD cannot afford the flowers its crown holds:
-#: fewer, larger flowers keep the crown's share in bloom, as fewer, larger leaves keep
-#: a distant crown's leaf area (``foliage.crown_leaf_budget``) (#940).
-FLOWER_ENLARGE_MAX: Final[dict[int, float]] = {LOD0: 1.8, LOD1: 3.0}
-#: Triangles kept free of a LOD's budget when the flowers are counted.
-FLOWER_BUDGET_RESERVE: Final[int] = 64
-#: A plant's flowers take at most this share of its LOD's triangle budget (#940, review
-#: 2): built all year and shown in bloom, they had grown a plan's plant triangles by up
-#: to 80 % (the food forest: currants, chives, asters and fruit trees filling budgets).
-FLOWER_BUDGET_SHARE: Final[float] = 0.4
-#: ... and at most this many times the plant's OWN wood and foliage triangles, per
-#: archetype (#972): a flat 0.4 of the LOD's budget let a chives clump of 492 triangles
-#: carry 9,800 of flowers and a cosmos 10,856, so a flowering plan built half again its
-#: triangles (food forest 354k -> 580k at LOD0), built and uploaded all year for a few
-#: weeks of bloom. A plant flowers in proportion to the plant it is. (A mound at 0.6
-#: halved the cottage garden's rose in bloom on its own day - about 25 roses seen from
-#: the path to 10, look round 1 of #974; at 1.0 a 4,200-triangle shrub keeps 4,200.)
-FLOWER_SHARE_OF_PLANT: Final[dict[str, float]] = {
-    "canopy": 1.0,
-    "mound": 1.0,
-    "feathery": 1.0,
-    "allium": 1.0,
-    "climber": 0.8,
-    "ground": 1.0,
-    "rosette": 1.0,
-}
-#: A blossom TREE that flowers before its leaves (cherry, plum, peach, magnolia) is the
-#: owner's flower cloud (#974): its flowers may take this share of the LOD's budget, its
-#: crown being little but twigs in bloom.
-FLOWER_CLOUD_BUDGET_SHARE: Final[float] = 0.55
-#: The share an archetype missing from ``FLOWER_SHARE_OF_PLANT`` takes.
-FLOWER_SHARE_DEFAULT: Final[float] = 1.0
-#: However small the plant, its flowers may take this many triangles at a LOD: a 400-
-#: triangle clump still opens a handful of flowers.
-FLOWER_TRIANGLES_FLOOR: Final[dict[int, int]] = {LOD0: 640, LOD1: 240}
-
-
-def flower_triangle_cap(traits: Traits3D, lod: int, plant_tris: int | None) -> int:
-    """The most triangles ``traits``' flowers may take at ``lod`` (#972): a share of its
-    own wood and foliage (``plant_tris``) by archetype, at least the LOD's floor, never
-    more than ``FLOWER_BUDGET_SHARE`` of the LOD's budget. A plant that flowers before its
-    leaves (``Traits3D.flowers_on_wood``: magnolia, forsythia, the blossom trees) keeps
-    the whole share of the budget - in bloom its flowers ARE the crown - and a blossom
-    tree among them ``FLOWER_CLOUD_BUDGET_SHARE`` (#974, the owner's flower cloud). Without
-    ``plant_tris`` only the share of the budget caps them."""
-    cloud = traits.flowers_on_wood and traits.archetype == "canopy"
-    cap = int((FLOWER_CLOUD_BUDGET_SHARE if cloud else FLOWER_BUDGET_SHARE)
-              * triangle_budget_for_lod(lod))
-    if plant_tris is None or traits.flowers_on_wood:
-        return cap
-    share = FLOWER_SHARE_OF_PLANT.get(traits.archetype, FLOWER_SHARE_DEFAULT)
-    floor = FLOWER_TRIANGLES_FLOOR.get(lod, 0)
-    return min(cap, max(floor, int(share * plant_tris)))
-
-
-def _flower_budget(lod: int, max_tris: int | None, traits: Traits3D,
-                   plant_tris: int | None) -> int:
-    """The triangles a plant's flowers may take at ``lod``: what its budget leaves them
-    (``max_tris``), at most ``flower_triangle_cap``."""
-    cap = flower_triangle_cap(traits, lod, plant_tris)
-    return cap if max_tris is None else min(int(max_tris), cap)
+#: `PETALS_MAX_LOD0`, `PETALS_MAX_LOD1` and the flower budget constants are
+#: re-exported from ``budget`` (shared with the pure planner, #1232).
 #: A cluster (a lilac's panicle, a rhododendron's truss, a pelargonium's umbel) is 0.6 of
-#: its recipe radius (a lilac's 4.8 cm, a hydrangea's 5.4) and its plant's clusters cover
-#: this share of the crown's surface in full bloom (#940, review 2).
-CLUSTER_CM_PER_RECIPE_RADIUS: Final[float] = 0.6
-CLUSTER_COVER: Final[float] = 0.15
+#: its recipe radius and its plant's clusters cover this share of the crown (#940, review 2).
 #: A shrub that flowers on bare wood ties each flower to its nearest wood with a twig at
 #: LOD0 (#940, review 2): three sides (6 triangles), paid from its flowers' budget.
-TWIG_TRIANGLES: Final[int] = 6
 #: ... 0.12 cm at its root (was 0.2: from 3 m the twigs read as dark spoke bursts, #974),
 #: in the colour of a young shoot (``young_shoot_linear_rgba``), not the old bark's.
 TWIG_RADIUS_CM: Final[float] = 0.12
@@ -567,42 +548,9 @@ def _petals_geo(
     return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=np.concatenate([front, back]))
 
 
-#: A crown's flower at most this wide (radius, cm) draws wedge petals at LOD0 too (#972):
-#: two or three centimetres across, a quad petal's fan shape is a pixel or two from 3 m,
-#: and the wedge buys the plant a third more flowers in the same triangles (thyme, sage,
-#: borage, chamomile, the berry shrubs).
-SMALL_FLOWER_WEDGE_CM: Final[float] = 2.5
-
-
-def flower_lod_form(flower: FlowerTraits, lod: int) -> tuple[int, bool, bool, int]:
-    """``(petals, quad petals, second whorl, disc sides)`` of one flower at ``lod``."""
-    if lod == LOD0:
-        small = flower.habit == "crown" and flower.radius_cm <= SMALL_FLOWER_WEDGE_CM
-        return min(flower.petals, PETALS_MAX_LOD0), not (flower.wedge or small), flower.double, 5
-    return min(flower.petals, PETALS_MAX_LOD1), False, False, 4
-
-
-def flower_triangles(flower: FlowerTraits, lod: int) -> int:
-    """Triangles one flower costs at ``lod`` (both faces of every petal, and its disc)."""
-    petals, quad, double, disc_sides = flower_lod_form(flower, lod)
-    per_whorl = petals * (4 if quad else 2)
-    disc = 4 * disc_sides if flower.disc_radius > 0.0 else 0
-    return per_whorl * (2 if double else 1) + disc
-
-
-def blossom_count(
-    surface_cm2: float, cover: float, radius_cm: float, affordable: int, *, enlarge_max: float,
-) -> tuple[int, float]:
-    """``(count, radius_cm)`` of the flowers that cover ``cover`` of ``surface_cm2`` (#940).
-
-    The count follows the crown's surface, never a fixed number. When the LOD cannot
-    afford it, fewer flowers each grow - up to ``enlarge_max`` times - so the share of
-    the crown in bloom holds as far as it can."""
-    if affordable <= 0 or cover <= 0.0 or surface_cm2 <= 0.0:
-        return 0, radius_cm
-    wanted = max(1, math.ceil(cover * surface_cm2 / (math.pi * radius_cm * radius_cm)))
-    count = min(wanted, int(affordable))
-    return count, radius_cm * min(math.sqrt(wanted / count), enlarge_max)
+#: A crown's flower at most this wide (radius, cm) draws wedge petals at LOD0 too (#972).
+#: `flower_lod_form`, `flower_triangles`, `blossom_count` are shared from ``budget``.
+#: `flower_triangles` already accounts for the wedge form and the disc.
 
 
 def flowers_geo(
@@ -729,9 +677,9 @@ def crown_flower_anchors(
 #: the season has screen-doored away (#940, review 2: a cherry's flowers floated a median
 #: 27 cm from any wood): on the wood's outer 30 % in the crown's box - its twigs.
 WOOD_SHELL: Final[float] = 0.70
-#: ... and a blossom TREE's (the owner's flower cloud, #974) puts this share of them on
+#: A blossom TREE's (the owner's flower cloud, #974) puts this share of them on
 #: its crown's shell instead, each tied to its nearest wood by a bark twig at LOD0.
-CLOUD_SHELL_SHARE: Final[float] = 0.5
+#: (`CLOUD_SHELL_SHARE` lives in ``budget`` and is re-exported here.)
 #: ... no further from its nearest wood than this (its twig's length).
 CLOUD_REACH_CM: Final[float] = 25.0
 
@@ -778,12 +726,13 @@ def _crown_flowers_geo(
     max_tris: int | None,
     wood: tuple[np.ndarray, np.ndarray] | None = None,
     plant_tris: int | None = None,
+    planned_count: int | None = None,
+    planned_radius: float | None = None,
 ) -> RawGeo:
     """A crown's flowers (#940): as many as cover ``flower.cover`` of the crown's surface
     (``foliage.crown_surface_cm2``), within the LOD's budget, on its outer shell - the
     leaves', or for a plant that flowers before its leaves the outer twigs of ``wood``
     (its positions and triangle indices)."""
-    budget = _flower_budget(lod, max_tris, traits, plant_tris)
     bare_wood = traits.flowers_on_wood and wood is not None and len(wood[1]) > 0
     # a tree's skeleton has twigs enough to carry its flowers; a shrub's few stems do not
     # (a forsythia's flowers along its seven stems read as yellow bottle-brushes), so a
@@ -796,15 +745,18 @@ def _crown_flowers_geo(
     # crown's shell (where its spurs' leaves will be), each on a bark twig at LOD0 - a spur
     # blossom's (``wedge``); a magnolia's big goblets stand on its branch tips as they are
     has_shell = anchor_points is not None and len(anchor_points) >= 4
-    shell_share = CLOUD_SHELL_SHARE if on_wood and has_shell and flower.wedge else 0.0
-    twig_share = 1.0 if twigs else (shell_share if lod == LOD0 else 0.0)
-    per_flower = flower_triangles(flower, lod) + int(math.ceil(TWIG_TRIANGLES * twig_share))
-    affordable = max(0, budget - FLOWER_BUDGET_RESERVE) // per_flower
-    surface = crown_surface_cm2(height_cm, radius_cm, traits.crown.trunk_share)
-    count, radius = blossom_count(surface, flower.cover, flower.radius_cm, affordable,
-                                  enlarge_max=FLOWER_ENLARGE_MAX.get(lod, 1.0))
+    if planned_count is None:
+        count, radius = _crown_flower_count(
+            traits, height_cm, radius_cm, lod, budget_tris=max_tris,
+            plant_tris=plant_tris, wood_present=wood is not None and len(wood[1]) > 0,
+            anchors_present=has_shell,
+        )
+    else:
+        count = max(0, int(planned_count))
+        radius = radius_cm if planned_radius is None else float(planned_radius)
     if count == 0:
         return empty_geo()
+    shell_share = CLOUD_SHELL_SHARE if on_wood and has_shell and flower.wedge else 0.0
     tied = np.zeros(count, dtype=bool)
     if on_wood:
         assert wood is not None
@@ -879,28 +831,11 @@ def _nearest_wood_points(
 
 #: Where a cluster may stand: from this share of the crown's height range up (#974).
 CLUSTER_CROWN_FROM: Final[float] = 0.5
-#: Florets per cluster (LOD0, LOD1) and their spheroids' sides; the cluster's body (a
-#: tapered spheroid for a panicle, a low dome for a truss) is one more spheroid.
-_CLUSTER_FLORETS: Final[dict[int, int]] = {LOD0: 8, LOD1: 4}
-_CLUSTER_FLORET_SIDES: Final[int] = 4
-_CLUSTER_BODY_SIDES: Final[dict[int, int]] = {LOD0: 6, LOD1: 4}
+#: `_CLUSTER_FLORETS`, `_CLUSTER_FLORET_SIDES` and `_CLUSTER_BODY_SIDES` are
+#: shared from ``budget`` with the pure unit planner (#1232).
 #: A panicle is this many times as tall as it is wide (a lilac's: #974, "an upright cone
 #: twice as tall as wide").
 PANICLE_HEIGHT_PER_WIDTH: Final[float] = 2.0
-
-
-def cluster_form(traits: Traits3D) -> str:
-    """How a plant's ``clusters`` stand (#974): ``"panicle"`` - an upright cone twice as
-    tall as wide (lilac); ``"raceme"`` - a hanging cone (wisteria); ``"truss"`` - a low
-    dome of florets on a body (rhododendron, hydrangea, viburnum, pelargonium, chives)."""
-    name = traits.sprite.name
-    return "raceme" if name == "wisteria" else "panicle" if name == "lilac" else "truss"
-
-
-def cluster_triangles(form: str, lod: int) -> int:
-    """Triangles one cluster of ``form`` costs at ``lod``."""
-    florets = _CLUSTER_FLORETS.get(lod, 4) * 4 * _CLUSTER_FLORET_SIDES
-    return florets + (0 if form == "raceme" else 4 * _CLUSTER_BODY_SIDES.get(lod, 4))
 
 
 def _clusters_geo(
@@ -985,25 +920,34 @@ def build_blossom_accents(
     max_tris: int | None = None,
     wood: tuple[np.ndarray, np.ndarray] | None = None,
     plant_tris: int | None = None,
+    planned: Sequence[AccentAllocation] | None = None,
 ) -> RawGeo:
     """Build 3D blossoms: a crown's flowers (``Traits3D.flower`` with the ``crown`` habit:
     a ``flowers`` recipe or a fruit tree's blossom), ``clusters`` and ``puffs``. A bulb's
     and a stemmed flower's own builders place theirs (``scape`` / ``head``, #940).
     ``max_tris``: the LOD's triangles left for them; ``wood``: the plant's wood (positions,
     triangle indices) a plant that flowers on bare wood carries them on; ``plant_tris``:
-    its wood and foliage triangles, which cap its flowers' (``flower_triangle_cap``, #972)."""
+    its wood and foliage triangles, which cap its flowers' (``flower_triangle_cap``, #972).
+    ``planned``: complete-unit counts from the pure allocation planner (#1232)."""
     if lod == LOD2:
         return empty_geo()
 
     recipe = recipe_for(traits.sprite)
     geos: list[RawGeo] = []
+    by_kind = {entry.kind: entry for entry in planned} if planned is not None else {}
 
     # 1. A crown's flowers, counted by its surface (#940)
     flower = traits.flower
     if flower is not None and flower.habit == "crown":
-        geos.append(_crown_flowers_geo(traits, flower, height_cm, radius_cm, rng, lod=lod,
-                                       anchor_points=anchor_points, max_tris=max_tris,
-                                       wood=wood, plant_tris=plant_tris))
+        crown_entry = by_kind.get("crown_flowers")
+        if planned is None or crown_entry is not None:
+            geos.append(_crown_flowers_geo(
+                traits, flower, height_cm, radius_cm, rng, lod=lod,
+                anchor_points=anchor_points, max_tris=max_tris,
+                wood=wood, plant_tris=plant_tris,
+                planned_count=None if crown_entry is None else crown_entry.units,
+                planned_radius=None if crown_entry is None else crown_entry.radius_cm,
+            ))
 
     # 2. `clusters` (lilac, hydrangea, rhododendron, viburnum, wisteria, chives, geranium):
     # counted by the crown's surface and sized as they really are, like a crown's flowers
@@ -1014,61 +958,67 @@ def build_blossom_accents(
         c_light = _hex_to_linear_rgb(str(clusters_dict.get("light", "#d0c0f0")))
         c_occ = _hex_to_linear_rgb(str(clusters_dict.get("occ", "#4a2f80")))
         form = cluster_form(traits)
-        budget = _flower_budget(lod, max_tris, traits, plant_tris)
-        affordable = max(0, budget - FLOWER_BUDGET_RESERVE) // cluster_triangles(form, lod)
-        surface = crown_surface_cm2(height_cm, radius_cm, traits.crown.trunk_share)
-        n_clusters, cl_r = blossom_count(
-            surface, CLUSTER_COVER,
-            CLUSTER_CM_PER_RECIPE_RADIUS * float(clusters_dict.get("radius", 7.0)),
-            affordable, enlarge_max=FLOWER_ENLARGE_MAX.get(lod, 1.0))
-        if n_clusters:
-            if anchor_points is not None and len(anchor_points) >= 4:
-                # #974: a truss or a panicle stands at a shoot's tip, in the crown's TOP
-                # half (an allium's flower heads at its top third); spread over the whole
-                # shell they read as berries hung in the leaves
-                z = np.asarray(anchor_points, dtype=np.float64)[:, 2]
-                min_z = (height_cm * 0.65 if traits.archetype == "allium"
-                         else float(z.min() + CLUSTER_CROWN_FROM * (z.max() - z.min())))
-                anchors, outward = crown_flower_anchors(anchor_points, n_clusters, rng, min_z=min_z)
+        cluster_entry = by_kind.get("clusters")
+        if planned is None or cluster_entry is not None:
+            if cluster_entry is None:
+                n_clusters, cl_r = _cluster_count(
+                    traits, clusters_dict, height_cm, radius_cm, lod,
+                    budget_tris=max_tris, plant_tris=plant_tris,
+                )
             else:
-                anchors = _select_crown_anchors(None, n_clusters, height_cm, radius_cm, rng,
-                                                z_range=(0.55, 0.92), radial_range=(0.45, 0.88))
-                outward = normalize_vec(anchors - np.array([0.0, 0.0, height_cm * 0.45])[None, :])
-            geos.append(_clusters_geo(form, anchors, outward, cl_r, height_cm, lod,
-                                      (c_light, c_dark, c_occ), rng))
+                n_clusters = cluster_entry.units
+                cl_r = cluster_entry.radius_cm
+            if n_clusters:
+                if anchor_points is not None and len(anchor_points) >= 4:
+                    # #974: a truss or a panicle stands at a shoot's tip, in the crown's TOP
+                    # half (an allium's flower heads at its top third); spread over the whole
+                    # shell they read as berries hung in the leaves
+                    z = np.asarray(anchor_points, dtype=np.float64)[:, 2]
+                    min_z = (height_cm * 0.65 if traits.archetype == "allium"
+                             else float(z.min() + CLUSTER_CROWN_FROM * (z.max() - z.min())))
+                    anchors, outward = crown_flower_anchors(anchor_points, n_clusters, rng, min_z=min_z)
+                else:
+                    anchors = _select_crown_anchors(None, n_clusters, height_cm, radius_cm, rng,
+                                                    z_range=(0.55, 0.92), radial_range=(0.45, 0.88))
+                    outward = normalize_vec(anchors - np.array([0.0, 0.0, height_cm * 0.45])[None, :])
+                geos.append(_clusters_geo(form, anchors, outward, cl_r, height_cm, lod,
+                                          (c_light, c_dark, c_occ), rng))
 
     # 3. `puffs` (lavender flower spikes)
     puffs_dict = recipe.get("puffs")
     if isinstance(puffs_dict, Mapping):
         c_dark = _hex_to_linear_rgb(str(puffs_dict.get("dark", "#6b46ab")))
         c_light = _hex_to_linear_rgb(str(puffs_dict.get("light", "#a98fe0")))
-        n_puffs = max(5, int(puffs_dict.get("n", 9)) * (2 if lod == LOD0 else 1))
-        anchors = _select_crown_anchors(
-            anchor_points,
-            n_puffs,
-            height_cm,
-            radius_cm,
-            rng,
-            z_range=(0.68, 0.94),
-            radial_range=(0.35, 0.88),
-        )
-        spike_h = max(height_cm * 0.14, 2.2)
-        spike_r = max(radius_cm * 0.045, 0.65)
-        crown_c = np.array([0.0, 0.0, height_cm * 0.35], dtype=np.float64)
-        dirs = normalize_vec(anchors - crown_c[None, :] + np.array([0.0, 0.0, height_cm * 0.6])[None, :])
-        p0 = anchors - dirs * (spike_h * 0.35)
-        p1 = anchors + dirs * (spike_h * 0.65)
-        c_mid = 0.5 * (c_dark + c_light)
-        geos.append(with_phase(
-            frustum_tubes(
-                p0,
-                p1,
-                np.full(len(anchors), spike_r, dtype=np.float64),
-                np.full(len(anchors), spike_r * 0.45, dtype=np.float64),
-                sides=5 if lod == LOD0 else 4,
-                color_rgba=(float(c_mid[0]), float(c_mid[1]), float(c_mid[2]), 1.0),
-            ), rng.random(len(anchors)) * FLOWER_PHASE_MAX,
-        ))
+        puff_entry = by_kind.get("puffs")
+        n_puffs = (puff_spec_units(puffs_dict, lod) if planned is None
+                   else (puff_entry.units if puff_entry is not None else 0))
+        if n_puffs > 0:
+            anchors = _select_crown_anchors(
+                anchor_points,
+                n_puffs,
+                height_cm,
+                radius_cm,
+                rng,
+                z_range=(0.68, 0.94),
+                radial_range=(0.35, 0.88),
+            )
+            spike_h = max(height_cm * 0.14, 2.2)
+            spike_r = max(radius_cm * 0.045, 0.65)
+            crown_c = np.array([0.0, 0.0, height_cm * 0.35], dtype=np.float64)
+            dirs = normalize_vec(anchors - crown_c[None, :] + np.array([0.0, 0.0, height_cm * 0.6])[None, :])
+            p0 = anchors - dirs * (spike_h * 0.35)
+            p1 = anchors + dirs * (spike_h * 0.65)
+            c_mid = 0.5 * (c_dark + c_light)
+            geos.append(with_phase(
+                frustum_tubes(
+                    p0,
+                    p1,
+                    np.full(len(anchors), spike_r, dtype=np.float64),
+                    np.full(len(anchors), spike_r * 0.45, dtype=np.float64),
+                    sides=puff_tube_sides(lod),
+                    color_rgba=(float(c_mid[0]), float(c_mid[1]), float(c_mid[2]), 1.0),
+                ), rng.random(len(anchors)) * FLOWER_PHASE_MAX,
+            ))
 
     return concat_geo(geos)
 
@@ -1082,6 +1032,7 @@ def build_umbel_accents(
     *,
     lod: int = LOD0,
     anchor_points: np.ndarray | None = None,
+    max_units: int | None = None,
 ) -> RawGeo:
     """Build 3D compound umbels (`umbels` recipe key: spoke rays + floret discs)."""
     if lod == LOD2:
@@ -1092,7 +1043,11 @@ def build_umbel_accents(
     pal = PALETTES.get(palette_name, PALETTES["fresh"])
     c_ray = _hex_to_linear_rgb(pal["b1"])
 
-    n_umbels = max(1, int(umbel_spec.get("n", 3)) * (2 if lod == LOD0 else 1))
+    n_umbels = umbel_spec_units(umbel_spec, lod)
+    if max_units is not None:
+        n_umbels = max(0, min(n_umbels, int(max_units)))
+    if n_umbels <= 0:
+        return empty_geo()
     ref_r = float(umbel_spec.get("radius", 5.0))
     plant_scale = max(min(height_cm, radius_cm * 2.0) / 100.0, 0.32)
     umbel_r = np.clip(ref_r * 0.85 * plant_scale, 1.5, max(radius_cm * 0.24, 2.5))
@@ -1107,7 +1062,8 @@ def build_umbel_accents(
         radial_range=(0.20, 0.82),
     )
 
-    rays_per_umbel = 6 if lod == LOD0 else 4
+    rays_per_umbel = umbel_ray_count_per_umbel(lod) - 1
+    ray_sides = umbel_ray_sides()
     ray_p0: list[np.ndarray] = []
     ray_p1: list[np.ndarray] = []
     floret_centers: list[np.ndarray] = []
@@ -1134,7 +1090,7 @@ def build_umbel_accents(
         np.asarray(ray_p1, dtype=np.float64),
         np.full(len(ray_p0), ray_r, dtype=np.float64),
         np.full(len(ray_p0), ray_r * 0.7, dtype=np.float64),
-        sides=3,
+        sides=ray_sides,
         color_rgba=(float(c_ray[0]), float(c_ray[1]), float(c_ray[2]), 1.0),
     )
 
@@ -1147,7 +1103,7 @@ def build_umbel_accents(
         c_light,
         c_col,
         c_col * 0.78,
-        sides=5 if lod == LOD0 else 4,
+        sides=umbel_floret_sides(lod),
     )
     # one phase an umbel, its rays and its florets (#940, review 2)
     phase = np.repeat(rng.random(len(anchors)) * FLOWER_PHASE_MAX, rays_per_umbel + 1)
@@ -1163,6 +1119,7 @@ def build_pod_accents(
     lod: int = LOD0,
     anchor_points: np.ndarray | None = None,
     upright: bool = False,
+    max_units: int | None = None,
 ) -> RawGeo:
     """Build 3D elongated pods (`pods` recipe key: bean, pea, cucumber, zucchini, okra)."""
     if lod == LOD2:
@@ -1172,7 +1129,11 @@ def build_pod_accents(
     c_light = _hex_to_linear_rgb(str(pod_spec.get("light", "#9fdf6f")))
     c_mid = 0.55 * c_light + 0.45 * c_dark
 
-    n_pods = max(3, int(pod_spec.get("n", 6)) * (2 if lod == LOD0 else 1))
+    n_pods = pod_spec_units(pod_spec, lod)
+    if max_units is not None:
+        n_pods = max(0, min(n_pods, int(max_units)))
+    if n_pods <= 0:
+        return empty_geo()
     ref_len = float(pod_spec.get("length", 8.5))
     plant_scale = max(min(height_cm, radius_cm * 2.0) / 110.0, 0.35)
     pod_len = np.clip(ref_len * 0.85 * plant_scale, 2.2, max(height_cm * 0.18, 3.5))
@@ -1215,7 +1176,7 @@ def build_pod_accents(
         np.asarray(p1_list, dtype=np.float64),
         np.asarray(r0_list, dtype=np.float64),
         np.asarray(r1_list, dtype=np.float64),
-        sides=5 if lod == LOD0 else 4,
+        sides=pod_tube_sides(lod),
         color_rgba=(float(c_mid[0]), float(c_mid[1]), float(c_mid[2]), 1.0),
     ), rng.random(n_pods))
 
@@ -1227,9 +1188,10 @@ def build_tuber_accents(
     *,
     lod: int = LOD0,
     basal_center: np.ndarray | None = None,
+    max_units: int | None = None,
 ) -> RawGeo:
     """Build a 3D partially emerged root crown / tuber (`bulb` recipe key) at the plant base."""
-    if lod == LOD2:
+    if lod == LOD2 or (max_units is not None and max_units <= 0):
         return empty_geo()
 
     triad = bulb_spec.get("triad", ("#e8c890", "#c89050", "#8a5a24"))
@@ -1257,7 +1219,7 @@ def build_tuber_accents(
         c_top,
         c_mid,
         c_bot,
-        sides=8 if lod == LOD0 else 6,
+        sides=tuber_spheroid_sides(lod),
     )
 
 
@@ -1303,20 +1265,34 @@ def build_accents(
     family: str | None = None,
     wood: tuple[np.ndarray, np.ndarray] | None = None,
     plant_tris: int | None = None,
+    planned: Sequence[AccentAllocation] | None = None,
 ) -> RawGeo:
     """Build combined seasonal accent geometry (`PART_ACCENTS`) for `traits`. ``plant_tris``:
-    the plant's own wood and foliage triangles, which cap its flowers' (#972)."""
+    the plant's own wood and foliage triangles, which cap its flowers' (#972).
+    ``planned``: complete-unit counts from the pure planner (#1232); every emitter shares
+    those counts so no prefix triangle cut is made."""
     validate_lod(lod)
     if lod == LOD2:
         return empty_geo()
 
     recipe = recipe_for(traits.sprite)
     rng = _seed_rng(seed, 0xACCE5701)
+    if planned is None:
+        planned = plan_accent_family(
+            traits, height_cm, radius_cm, lod=lod, family=family, max_tris=max_tris,
+            plant_tris=plant_tris,
+            wood_present=wood is not None and len(wood[1]) > 0,
+            anchors_present=anchor_points is not None and len(anchor_points) >= 4,
+        )
+    relevant = [entry for entry in planned if family is None or entry.family == family]
+    by_kind = {entry.kind: entry for entry in relevant}
     parts: list[RawGeo] = []
 
     # 1. Tubers / root crowns (`bulb`)
     bulb_spec = recipe.get("bulb")
-    if isinstance(bulb_spec, Mapping) and family in (None, TUBER_PART):
+    tuber_entry = by_kind.get("tubers")
+    if (isinstance(bulb_spec, Mapping) and family in (None, TUBER_PART)
+            and tuber_entry is not None and tuber_entry.units > 0):
         parts.append(
             build_tuber_accents(
                 bulb_spec,
@@ -1324,12 +1300,15 @@ def build_accents(
                 radius_cm,
                 lod=lod,
                 basal_center=basal_center,
+                max_units=tuber_entry.units,
             )
         )
 
     # 2. Pods (`pods`)
     pod_spec = recipe.get("pods")
-    if isinstance(pod_spec, Mapping) and family in (None, FRUIT_PART):
+    pod_entry = by_kind.get("pods")
+    if (isinstance(pod_spec, Mapping) and family in (None, FRUIT_PART)
+            and pod_entry is not None and pod_entry.units > 0):
         parts.append(
             build_pod_accents(
                 pod_spec,
@@ -1339,12 +1318,15 @@ def build_accents(
                 lod=lod,
                 anchor_points=anchor_points,
                 upright=(traits.sprite.name == "okra"),
+                max_units=pod_entry.units,
             )
         )
 
     # 3. Umbels (`umbels`)
     umbel_spec = recipe.get("umbels")
-    if isinstance(umbel_spec, Mapping) and family in (None, FLOWER_PART):
+    umbel_entry = by_kind.get("umbels")
+    if (isinstance(umbel_spec, Mapping) and family in (None, FLOWER_PART)
+            and umbel_entry is not None and umbel_entry.units > 0):
         parts.append(
             build_umbel_accents(
                 umbel_spec,
@@ -1354,75 +1336,63 @@ def build_accents(
                 rng,
                 lod=lod,
                 anchor_points=anchor_points,
+                max_units=umbel_entry.units,
             )
         )
 
     # 4. Fruits (`fruit`, `fruit2`)
-    fruit_spec = recipe.get("fruit")
-    if isinstance(fruit_spec, Mapping) and family in (None, FRUIT_PART):
-        parts.append(
-            build_fruit_accents(
-                fruit_spec,
-                height_cm,
-                radius_cm,
-                rng,
-                lod=lod,
-                anchor_points=anchor_points,
+    for fruit_key in ("fruit", "fruit2"):
+        fruit_spec = recipe.get(fruit_key)
+        fruit_entry = by_kind.get(fruit_key)
+        if (isinstance(fruit_spec, Mapping) and family in (None, FRUIT_PART)
+                and fruit_entry is not None and fruit_entry.units > 0):
+            parts.append(
+                build_fruit_accents(
+                    fruit_spec,
+                    height_cm,
+                    radius_cm,
+                    rng,
+                    lod=lod,
+                    anchor_points=anchor_points,
+                    max_units=fruit_entry.units,
+                )
             )
-        )
-    fruit2_spec = recipe.get("fruit2")
-    if isinstance(fruit2_spec, Mapping) and family in (None, FRUIT_PART):
-        parts.append(
-            build_fruit_accents(
-                fruit2_spec,
-                height_cm,
-                radius_cm,
-                rng,
-                lod=lod,
-                anchor_points=anchor_points,
-            )
-        )
 
     # 5. Blossoms (a crown's `flowers` or fruit-tree blossom, `clusters`, `puffs`)
     crown_flower = traits.flower is not None and traits.flower.habit == "crown"
     if family in (None, FLOWER_PART) and (
         crown_flower or "clusters" in recipe or "puffs" in recipe
     ):
-        used = sum(part.triangle_count for part in parts)
-        parts.append(
-            build_blossom_accents(
-                traits,
-                height_cm,
-                radius_cm,
-                rng,
-                lod=lod,
-                anchor_points=anchor_points,
-                max_tris=None if max_tris is None else max_tris - used,
-                wood=wood,
-                plant_tris=plant_tris,
-            )
+        blossom_planned = tuple(
+            entry for entry in relevant
+            if entry.kind in ("crown_flowers", "clusters", "puffs")
         )
+        if blossom_planned:
+            parts.append(
+                build_blossom_accents(
+                    traits,
+                    height_cm,
+                    radius_cm,
+                    rng,
+                    lod=lod,
+                    anchor_points=anchor_points,
+                    max_tris=None,
+                    wood=wood,
+                    plant_tris=plant_tris,
+                    planned=blossom_planned,
+                )
+            )
 
     if not parts:
         return empty_geo()
 
     combined = concat_geo(parts)
     if max_tris is not None and combined.triangle_count > max_tris:
-        if max_tris <= 0:
-            return empty_geo()
-        # Keep whole triangles within budget
-        kept_tri = combined.tri[:max_tris]
-        kept = np.zeros(combined.vertex_count, dtype=bool)
-        kept[kept_tri.ravel()] = True
-        remap = np.cumsum(kept, dtype=np.uint32) - 1
-        combined = RawGeo(
-            pos=combined.pos[kept],
-            nrm=combined.nrm[kept],
-            col=combined.col[kept],
-            uv=combined.uv[kept],
-            tri=remap[kept_tri],
+        # The pure planner must have bounded every complete unit; fail loudly rather than
+        # arbitrarily cutting a partial flower/cluster/fruit triangle prefix (#1232).
+        raise ValueError(
+            f"accent plan emitted {combined.triangle_count} triangles over budget {max_tris}"
         )
-
     return _clamp_accent_geo(combined, height_cm, radius_cm)
 
 
@@ -1617,25 +1587,58 @@ def attach_accents(
     seed: int,
     *,
     lod: int = LOD0,
+    allocation: ForgeAllocation | None = None,
 ) -> tuple[MeshPart, ...]:
-    """Attach `PART_ACCENTS` to an already-fitted `(wood, foliage)` part tuple without altering them."""
-    used_tris = sum(p.mesh.triangle_count for p in parts)
-    remaining = triangle_budget_for_lod(lod) - used_tris
+    """Attach `PART_ACCENTS` to an already-fitted `(wood, foliage)` part tuple without altering them.
+
+    ``allocation``: the canopy's immutable complete-unit plan from
+    ``budget.plan_forge_allocation`` (#1232).  When absent (the other archetypes' existing
+    path), each family is still planned in complete units against its remaining budget."""
+    present = {p.name for p in parts} & SEASONAL_PARTS
     if lod == LOD2:
         # #948: no individual flowers or fruit this far; a few large patches carry the
         # crop's colour against the crown rather than losing it altogether.
-        if remaining < 1:
-            return parts
-        present = {p.name for p in parts} & SEASONAL_PARTS
         foliage_part = next((p for p in parts if p.name == PART_FOLIAGE), None)
         anchors = foliage_part.mesh.positions if foliage_part is not None else None
+        if allocation is not None and anchors is not None:
+            # Extra discretionary leaves are appended after the protected reference crown;
+            # keep the far crop anchored on that reference cloud (#1232).
+            baseline_vertices = allocation.reference_leaf_count * allocation.leaf_vertices
+            if 0 < baseline_vertices < len(anchors):
+                anchors = anchors[:baseline_vertices]
+        if allocation is not None:
+            far_entries = [
+                entry for entry in allocation.accents
+                if entry.kind.startswith("far_") and entry.family not in present
+            ]
+            if not far_entries:
+                return parts
+            rng = np.random.default_rng((int(seed) * 2654435761 + 0x5F3759DF) & 0xFFFFFFFFFFFFFFFF)
+            added: list[MeshPart] = []
+            for entry in far_entries:
+                geo = build_far_accents(
+                    traits, height_cm, radius_cm, rng, family=entry.family,
+                    max_tris=entry.units, anchor_points=anchors,
+                )
+                if geo.triangle_count == 0:
+                    continue
+                geo = _clamp_accent_geo(geo, height_cm, radius_cm)
+                added.append(MeshPart(
+                    mesh=geo.to_mesh(), material_kind="vc", casts_shadow=True,
+                    tinted=False, name=entry.family,
+                ))
+            return (*parts, *added)
+        used_tris = sum(p.mesh.triangle_count for p in parts)
+        remaining = triangle_budget_for_lod(lod) - used_tris
+        if remaining < 1:
+            return parts
         families = [family for family in (FRUIT_PART, FLOWER_PART)
                     if family not in present and _far_accent_colour(traits, family) is not None]
         if not families:
             return parts
         rng = np.random.default_rng((int(seed) * 2654435761 + 0x5F3759DF) & 0xFFFFFFFFFFFFFFFF)
         each = remaining // len(families)
-        added: list[MeshPart] = []
+        added = []
         for family in families:
             geo = build_far_accents(
                 traits, height_cm, radius_cm, rng, family=family,
@@ -1649,15 +1652,21 @@ def attach_accents(
                 tinted=False, name=family,
             ))
         return (*parts, *added)
-    # A bulb's and a stemmed flower's builder places its own flowers (#940)
-    present = {p.name for p in parts} & SEASONAL_PARTS
 
-    if remaining < 24:
+    used_tris = sum(p.mesh.triangle_count for p in parts)
+    remaining = triangle_budget_for_lod(lod) - used_tris
+    if allocation is None and remaining < 24:
         return parts
 
     foliage_part = next((p for p in parts if p.name == PART_FOLIAGE), None)
     wood_part = next((p for p in parts if p.name == PART_WOOD), None)
     anchors = foliage_part.mesh.positions if foliage_part is not None else None
+    if allocation is not None and anchors is not None:
+        # Keep baseline seasonal placement independent of discretionary extra leaves:
+        # the reference crown's vertices stay first in the fitted foliage buffer (#1232).
+        baseline_vertices = allocation.reference_leaf_count * allocation.leaf_vertices
+        if 0 < baseline_vertices < len(anchors):
+            anchors = anchors[:baseline_vertices]
 
     basal_center: np.ndarray | None = None
     if wood_part is not None and wood_part.mesh.vertex_count > 0:
@@ -1672,16 +1681,25 @@ def attach_accents(
     for family in (TUBER_PART, FRUIT_PART, FLOWER_PART):
         if family in present:
             continue
+        planned = None
+        if allocation is not None:
+            planned = tuple(
+                entry for entry in allocation.accents if entry.family == family
+            )
+            if not planned:
+                continue
         accent_geo = build_accents(
             traits, height_cm, radius_cm, seed, lod=lod,
             anchor_points=anchors, basal_center=basal_center,
-            max_tris=remaining, family=family,
+            max_tris=allocation.budget if allocation is not None else remaining, family=family,
             wood=(wood_part.mesh.positions, wood_part.mesh.indices) if wood_part is not None else None,
             plant_tris=plant_tris,
+            planned=planned,
         )
         if accent_geo.triangle_count == 0:
             continue
-        remaining -= accent_geo.triangle_count
+        if allocation is None:
+            remaining -= accent_geo.triangle_count
         added_near.append(MeshPart(
             mesh=accent_geo.to_mesh(), material_kind="vc", casts_shadow=True,
             tinted=False, name=family,
@@ -1692,13 +1710,27 @@ def attach_accents(
 
 __all__ = [
     "ACCENT_FAMILIES",
+    "AccentAllocation",
+    "CLOUD_SHELL_SHARE",
+    "CLUSTER_CM_PER_RECIPE_RADIUS",
+    "CLUSTER_COVER",
     "CROWN_SHELL",
+    "FLOWER_BUDGET_RESERVE",
+    "FLOWER_BUDGET_SHARE",
+    "FLOWER_CLOUD_BUDGET_SHARE",
     "FLOWER_ENLARGE_MAX",
     "FLOWER_PART",
+    "FLOWER_SHARE_DEFAULT",
     "FLOWER_SHARE_OF_PLANT",
+    "FLOWER_TRIANGLES_FLOOR",
     "FRUIT_PART",
-    "TUBER_PART",
+    "ForgeAllocation",
+    "PETALS_MAX_LOD0",
+    "PETALS_MAX_LOD1",
     "SEASONAL_PARTS",
+    "SMALL_FLOWER_WEDGE_CM",
+    "TUBER_PART",
+    "TWIG_TRIANGLES",
     "attach_accents",
     "blossom_count",
     "build_accents",
@@ -1710,16 +1742,20 @@ __all__ = [
     "build_umbel_accents",
     "cluster_form",
     "cluster_triangles",
+    "cluster_vertices",
     "crown_flower_anchors",
     "far_patches_geo",
     "far_flower_tint",
     "flower_accent_colour",
+    "flower_lod_form",
     "flower_part",
     "flower_triangle_cap",
+    "flower_triangles",
+    "flower_vertices",
+    "plan_accent_family",
     "wood_flower_anchors",
     "with_phase",
     "young_shoot_linear_rgba",
-    "flower_triangles",
     "flowers_geo",
 ]
 

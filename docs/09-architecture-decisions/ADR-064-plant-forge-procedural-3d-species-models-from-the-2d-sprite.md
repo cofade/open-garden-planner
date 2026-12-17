@@ -566,3 +566,28 @@ uses the forge's 4 m estimate; the band is one-sided and idempotent with a heigh
 and `tests/integration/test_plant_forge_workspace.py::test_a_mature_palm_grove_at_plan_overview_keeps_lod1_and_a_bounded_mesh`
 (the 8x8 grove in the engine: 64 LOD1, 339,840 triangles).
 FR-3D-FORGE-02/03, §8.29.11.
+
+## ADR-064 addendum 9: protect baseline crown and seasonal budgets (#1232)
+
+Budget prediction is split from emission into `core/plant_forge/budget.py`: immutable
+`ForgeAllocation` / `AccentAllocation` records, `DetailDemand`, pure seasonal unit
+demand/cost/cap helpers and `plan_accent_family` / `plan_forge_allocation`, a fixed
+number of integer steps with no geometry forging or random draws. A canopy plans after
+actual wood cost: the reference coarse crown (fixed 2-triangle reference leaf estimate,
+`REFERENCE_LEAF_TRIANGLES`) and each baseline-visible seasonal family's original
+attainable cover are protected first; extra detail spends only spare triangles and
+only in complete flower/cluster/fruit units, using a cheaper complete representation
+or skipping when a unit cannot fit. The emitters share the same helpers, preserve
+phase per unit and crop order, and no longer prefix-cut a combined triangle array.
+The LOD2 far reserve remains 64 triangles with a far crop, 16 otherwise, and
+`include_accents=False` keeps its structural cache convention. `diagnose_forge_plant`
+returns `ForgeDiagnostics` with planned and emitted counts and no mutable cache
+bookkeeping; the cache key includes the detail demand. The default path stays
+byte-identical (no golden changed). Measured on cherry 550 × 260 seed 303 LOD0:
+injected demands 0.8/0.5/unlimited all total 25,000 triangles with flowers still
+13,624 (previously 9,578 at 0.8 and 0 at 0.5); apple unlimited keeps 9,930 flower
+triangles; a 450-build canopy sweep's maxima are 25,000 / 6,000 / 800 with no partial
+units or negative budgets. FR-3D-FORGE-10; pinned by
+`tests/unit/test_plant_forge_budget.py`, the real-calendar phase-preservation case in
+`tests/integration/test_plant_forge_calendar.py`, and the existing flower-budget and
+blossom LOD suites.

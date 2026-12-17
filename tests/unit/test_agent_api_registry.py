@@ -317,6 +317,8 @@ ADDITIVE = frozenset({
     # #1179 & #1172: single-plant placement and coordinate climate lookup
     "place_plant",
     "lookup_location_climate",
+    # #767: the whole library import only adds missing entries (a repeat is all skipped)
+    "import_library",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -459,6 +461,10 @@ IDEMPOTENT_WRITES = frozenset(
         "scale_polygon",
         "export_shopping_list_pdf",
         "set_3d_camera",
+        # #767: exporting twice writes the same deterministic archive; importing twice
+        # skips every existing entry and changes nothing
+        "export_library",
+        "import_library",
     }
 )
 
@@ -470,7 +476,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 237  # +5 backlog package tools (#1171 scale_polygon, #1172 export_shopping_list_pdf & lookup_location_climate, #1173 set_3d_camera, #1179 place_plant)
+    assert len(tools) == 239  # +5 backlog package tools (#1171 scale_polygon, #1172 export_shopping_list_pdf & lookup_location_climate, #1173 set_3d_camera, #1179 place_plant), +2 #767 library export/import
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x
@@ -537,7 +543,8 @@ def test_the_hand_written_sets_name_real_write_tools(surface: Any) -> None:
     writes = {x.name for x in surface.registrations if x.kind == "tool" and x.effect != "read"}
     assert writes >= ADDITIVE
     assert writes >= IDEMPOTENT_WRITES
-    assert not ADDITIVE & IDEMPOTENT_WRITES  # each additive tool adds once per call
+    # #767: importing a library is additive and a repeat adds nothing (all skipped).
+    assert {"import_library"} == ADDITIVE & IDEMPOTENT_WRITES
 
 
 def test_the_record_carries_the_declared_hints(surface: Any) -> None:

@@ -222,3 +222,86 @@ first certified version (see "What the owner must do").
 Cross-refs: ADR-044 (and its addendum of the same date), issues #89, #356, #358, #375,
 `installer/build_msix.py`, `.github/workflows/release.yml`,
 `.github/workflows/msix-store-verify.yml`, docs/07 §7.2a.
+
+## ADR-073 addendum: the user library moves to Documents and exports as `.ogplib` (#767)
+
+**Decision.** Of #767's four owner options this implements option 2 (move user-authored
+data to Documents) and option 3 (one-file export/import). Option 4
+(`unvirtualizedResources`) is not requested; option 1 (keep as is) is replaced. The
+library is the user's own data, not app state: it lives next to the plans in
+`<Documents>/Open Garden Planner/Library` and is outside the MSIX container, so a Store
+uninstall keeps it.
+
+1. **Storage paths.** `models/storage_paths.py` now owns both locations, Qt-free:
+   `get_library_dir()` → `<Documents>/Open Garden Planner/Library` (delegates to
+   `config.paths.get_documents_dir()` when that Qt module is loaded, else resolves
+   `SHGetKnownFolderPath` on Windows / the XDG user dir on Linux / `~/Documents` on
+   macOS), `library_dir_path()`, `legacy_library_dir()` and `get_app_data_dir()` (now
+   only the weather cache and the legacy migration source). Custom plants, seed
+   inventory, custom companion rules, guild templates, plan templates and plant lists
+   all read and write through `get_library_dir()`; `weather_cache_*.json` stays in the
+   legacy app-data folder.
+2. **One-time migration.** `services/library_migration.ensure_library_ready()` runs at
+   startup before the stores initialize. It is idempotent (`.library-migrated` marker in
+   the target), copies each of the six legacy items only when the target does not exist
+   (atomic temp-and-replace, never overwriting or deleting the legacy files, which stay
+   as a backup), writes a short translated `README.txt`, and on any failure logs the
+   error, removes only targets created by that failed attempt (so the next start can
+   retry from any edits made to the legacy folder), points the session at the legacy
+   folder via `storage_paths.set_library_fallback` when the default paths are in use,
+   writes no marker and retries next start; the window shows one non-modal notice. On
+   success it shows nothing. The same migration protects GitHub installs across a
+   Windows reset or reinstall.
+3. **`.ogplib` archive.** `services/library_transfer.py` defines a ZIP with
+   `manifest.json` (format `open-garden-planner-library`, version 1, app version,
+   per-store counts) and one JSON document per store; settings, caches, logs and plans
+   are never included. Hostile-file limits: 64 MiB file, 32 MiB member, 96 MiB total
+   uncompressed, 32 entries, 100,000 records per store; encrypted entries, directories,
+   duplicate names, absolute paths, drive prefixes, path traversal, unexpected/missing
+   members, duplicate JSON keys, non-finite numbers and unknown versions are refused
+   before anything is written. The whole archive is validated against each store's
+   loader first; import is merge-only (existing entries kept, imported entries with an
+   existing id/plant pair/file name skipped); each store writes atomically and rolls
+   back its own additions on failure. Import is not one cross-store transaction: a
+   failure in a later store leaves the earlier validated stores applied, and the UI is
+   refreshed for them in a `finally`; a repeat import adds nothing. Export reads the
+   templates directory without creating it, so a read-only library can still export.
+   Operations
+   `libraries.export_library` / `libraries.import_library` back File > Export
+   library... / Import library... and the token-gated Agent API tools `export_library`
+   (effect `file`) / `import_library` (effect `app_data`); neither is an undo step
+   (FR-FILE-09, FR-LIB-09, FR-AGENT-114).
+4. **Isolation and update measurement.** The suite moves the library under
+   `TEST_DATA_ROOT` by importing `config.paths` after Qt's location replacement;
+   `script_isolation.redirect_library_documents()` does the same for scripts and child
+   processes. `main.py --selftest` accepts optional `OGP_SELFTEST_PROBE_WRITE` /
+   `OGP_SELFTEST_PROBE_VERIFY` values that write/verify QSettings key
+   `selftest/msix_update_probe` and one seed packet (`msix-update-probe`) in the
+   Documents library; unset, `--selftest` touches nothing. `msix-store-verify.yml`
+   automates the version N → N+1 in-place update measurement with those probes and
+   uploads both logs.
+
+**Measured on the Windows CI runner (2026-12-16, run 49862334842, commit
+984b6eb97).** The `Store package verify` workflow (`windows-latest`) built the release
+bundle at version 1.55.7, test-signed and installed the MSIX through its execution alias,
+ran the frozen smoke and `--selftest` (exit 0), then wrote the QSettings probe
+`selftest/msix_update_probe` and the Documents-library seed packet `msix-update-probe`
+through the installed package. It then built version 1.55.8 from the same bundle with a
+fresh test-signing certificate, installed it in place over 1.55.7 (Windows updated the
+package to `OpenGardenPlanner.Dev_1.55.8.0_x64__7sjkjxhj42b3c`), and ran `--selftest`
+with the verify probe: **"Update measurement passed: setting selftest/msix_update_probe
+and seed inventory packet survived 1.55.7 -> 1.55.8."** The regenerated certificate with
+the same publisher subject was accepted for the in-place update, and the package was
+removed together with its test certificate afterwards. This confirms settings and the
+Documents library survive a Store update; no move of settings into `Library\` is needed.
+
+**Consequences.** `PRIVACY.md` now states the Documents library location, the one-time
+copy, the `.ogplib` backup path and that a Store uninstall keeps the library while
+logs, caches and settings remain virtualised and removed. The legacy app-data files
+survive as a backup; deleting the Library folder deletes those library items.
+No new dependency and no `.ogp` format change. Tests:
+`tests/unit/test_library_storage_migration.py`, `tests/unit/test_library_transfer.py`,
+`tests/integration/test_library_export_import.py`, `tests/integration/test_app_data_isolation.py`,
+`tests/unit/test_msix_update_probe.py`, `tests/unit/test_installer_settings.py` and the
+updated parity scenarios/surface snapshot (239 tools). Cross-refs: FR-FILE-09,
+FR-LIB-09, FR-AGENT-114, §8.10, §8.11, §8.19, docs/07 §7.2a, ADR-084.

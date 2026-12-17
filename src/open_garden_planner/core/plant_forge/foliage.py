@@ -21,6 +21,13 @@ from ..plant_art import DEFAULT_PALETTE, PALETTES, SpriteRef, has_recipe, recipe
 from ..scene3d.builders.plants import FOLIAGE_TIP_WEIGHT
 from ..scene3d.mesh import Mesh
 
+#: The original coarse leaf template: one diamond leaf is 4 vertices / 2 triangles (#1232).
+#: ``REFERENCE_LEAF_TRIANGLES`` stays fixed for baseline crown estimates; a later leaf
+#: template may raise ``LEAF_TRIANGLES`` without changing that baseline count.
+REFERENCE_LEAF_TRIANGLES: int = 2
+LEAF_TRIANGLES: int = REFERENCE_LEAF_TRIANGLES
+LEAF_VERTICES: int = 4
+
 
 def crown_surface_cm2(height_cm: float, radius_cm: float, trunk_share: float) -> float:
     """The crown's outer surface (cm²): the ellipsoid of the plant's radius and of half
@@ -48,6 +55,13 @@ def crown_leaf_budget(
     count = min(wanted, max(1, max_leaves))
     length = max(leaf_length, math.sqrt(2.0 * target / (count * width_ratio)))
     return count, length
+
+
+def crown_leaf_area_cm2(count: int, length_cm: float, width_ratio: float) -> float:
+    """Planned diamond-leaf area (cm²) for ``count`` leaves of ``length_cm``."""
+    return max(0, int(count)) * 0.5 * max(float(length_cm), 0.0) ** 2 * max(
+        float(width_ratio), 0.0
+    )
 
 
 @dataclass
@@ -139,7 +153,7 @@ def palette_leaf_colors(
     Mixes palette anchors in sRGB (matching SVG linear/radial gradients) with
     mean tip weight ``FOLIAGE_TIP_WEIGHT[archetype]``, then converts to linear
     light so the mean sRGB foliage hue stays within 10° of the 2D sprite across
-    all 128 recipes.
+    all 130 recipes.
     """
     pal = PALETTES.get(palette_name, PALETTES[DEFAULT_PALETTE])
     t0 = _srgb_hex_to_rgb01(pal["t0"])
@@ -255,8 +269,12 @@ def micro_leaves(
 
 
 __all__ = [
+    "LEAF_TRIANGLES",
+    "LEAF_VERTICES",
+    "REFERENCE_LEAF_TRIANGLES",
     "RawGeo",
     "concat_geo",
+    "crown_leaf_area_cm2",
     "crown_leaf_budget",
     "crown_surface_cm2",
     "empty_geo",

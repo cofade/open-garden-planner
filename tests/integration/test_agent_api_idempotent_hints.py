@@ -971,6 +971,9 @@ _OWN_TESTS: set[str] = {
     "set_3d_weather", "set_3d_photo_mode", "save_3d_photo", "cancel_3d_recording",
     # #1171, #1172: covered in tests/integration/test_backlog_package_workflows.py
     "scale_polygon", "export_shopping_list_pdf",
+    # #767: export writes the same deterministic archive; import adds nothing on a repeat
+    # (tests/integration/test_library_export_import.py and the parity scenarios).
+    "export_library", "import_library",
 }
 
 

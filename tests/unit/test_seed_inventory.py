@@ -331,6 +331,28 @@ class TestSeedInventoryStore:
         assert restored.species_name == "Tomato"
         assert restored.variety == "Brandywine"
 
+    def test_failed_save_preserves_the_original_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = tmp_path / "inv.json"
+        old = SeedInventoryStore(path)
+        old.add(SeedPacket(id="old", species_name="Artichoke"))
+        old.save()
+        before = path.read_bytes()
+
+        changed = SeedInventoryStore(path)
+        changed.add(SeedPacket(id="new", species_name="Tomato"))
+        from open_garden_planner.models import atomic_io
+
+        def fail(*_args, **_kwargs):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(atomic_io.os, "replace", fail)
+        with pytest.raises(OSError):
+            changed.save()
+        assert path.read_bytes() == before
+        assert sorted(item.name for item in tmp_path.iterdir()) == [path.name]
+
     def test_corrupt_file_starts_empty(self, tmp_path: Path) -> None:
         path = tmp_path / "inv.json"
         path.write_text("NOT VALID JSON", encoding="utf-8")

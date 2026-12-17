@@ -248,6 +248,8 @@ WRITE_TOOL_NAMES = frozenset(
         "remove_plant_list_entry",
         "set_favorite",
         "import_plant_list",
+        "export_library",  # #767
+        "import_library",  # #767
         "save_seed_packet",
         "delete_seed_packet",
         "save_custom_plant",
@@ -363,8 +365,9 @@ def test_write_tool_names_count() -> None:
     # set_objects_layer (156), move_background_image (157), the two #1169
     # laboratory soil-test writes (159), the #1168 custom-species write (160),
     # the #1190 lab-to-kit conversion (164), the #1040 set_plant_recipe write (165),
-    # and the 5 backlog package tools (#1171, #1172, #1173, #1179 -> 170).
-    assert len(WRITE_TOOL_NAMES) == 170
+    # and the 5 backlog package tools (#1171, #1172, #1173, #1179 -> 170),
+    # and #767's export_library and import_library (172).
+    assert len(WRITE_TOOL_NAMES) == 172
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

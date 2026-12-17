@@ -355,12 +355,12 @@ class PlantListsPanel(QWidget):
         A ``write_failed`` refusal surfaces a translated warning dialog (#1148);
         benign refusals (the entry is gone, nothing would change) are logged and
         dropped so an exception never escapes a Qt slot."""
-        from open_garden_planner.ui.library_actions import show_write_failed_warning
+        from open_garden_planner.ui.library_actions import handle_library_refusal
 
         try:
             operation(self._context(), **params)
         except OperationRefused as refused:
-            if not show_write_failed_warning(self, refused.code) and refused.code not in (
+            if not handle_library_refusal(refused, self) and refused.code not in (
                 "unchanged",
                 "already_listed",
             ):
@@ -384,14 +384,14 @@ class PlantListsPanel(QWidget):
             self.tr("List name:"),
         )
         if ok and name.strip():
-            from open_garden_planner.ui.library_actions import show_write_failed_warning
+            from open_garden_planner.ui.library_actions import handle_library_refusal
 
             try:
                 created = library_operations.create_plant_list(
                     self._context(), name=name.strip()
                 )
             except OperationRefused as refused:
-                show_write_failed_warning(self, refused.code)
+                handle_library_refusal(refused, self)
                 return
             self._current_list_id = created["list_id"]
             self._refresh_lists_dropdown()
@@ -409,14 +409,14 @@ class PlantListsPanel(QWidget):
             text=curr_list.name,
         )
         if ok and name.strip():
-            from open_garden_planner.ui.library_actions import show_write_failed_warning
+            from open_garden_planner.ui.library_actions import handle_library_refusal
 
             try:
                 library_operations.rename_plant_list(
                     self._context(), list_id=curr_list.id, name=name.strip()
                 )
             except OperationRefused as refused:
-                show_write_failed_warning(self, refused.code)
+                handle_library_refusal(refused, self)
                 return  # the same name again: nothing to change
             self._refresh_lists_dropdown()
 
@@ -435,12 +435,12 @@ class PlantListsPanel(QWidget):
             QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
-            from open_garden_planner.ui.library_actions import show_write_failed_warning
+            from open_garden_planner.ui.library_actions import handle_library_refusal
 
             try:
                 library_operations.delete_plant_list(self._context(), list_id=curr_list.id)
             except OperationRefused as refused:
-                show_write_failed_warning(self, refused.code)
+                handle_library_refusal(refused, self)
                 return
             self._current_list_id = PlantListStore.FAVORITES_ID
             self._refresh_lists_dropdown()

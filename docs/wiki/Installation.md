@@ -14,6 +14,12 @@ These sizes are dated measurements, not fixed limits. A minimum RAM requirement 
 
 Keep plans in `Documents\Open Garden Planner` or another user folder.
 Do not store plans in the installation directory. Upgrades replace that directory.
+Your own library (custom plants, seed inventory, companion rules, guild templates, plan
+templates and plant lists) lives next to the plans in `Documents\Open Garden Planner\Library`.
+A first start copies any library files from the older app-data folder there and leaves the
+old files as a backup; a Store uninstall keeps the Documents library. File > Export library...
+writes the library to one `.ogplib` file, and File > Import library... merges such a file
+back in (existing entries are kept).
 
 ## Verify the download
 

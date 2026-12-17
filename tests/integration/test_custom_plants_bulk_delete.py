@@ -18,7 +18,7 @@ from open_garden_planner.ui.dialogs.custom_plants_dialog import CustomPlantsDial
 def isolated_library(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> PlantLibrary:
     """Provide an isolated PlantLibrary backed by a temp directory."""
     monkeypatch.setattr(
-        "open_garden_planner.services.plant_library.get_app_data_dir",
+        "open_garden_planner.models.storage_paths.get_library_dir",
         lambda: tmp_path,
     )
     lib = PlantLibrary()

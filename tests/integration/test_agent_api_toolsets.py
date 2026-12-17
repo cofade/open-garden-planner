@@ -97,7 +97,7 @@ def test_no_parameter_lists_every_tool(served: Any, qtbot: Any) -> None:
     server, _calls = served
     out = _run(f"{server.url}?token={_TOKEN}", _list, qtbot)
     assert out["names"] == set(_toolset_of())
-    assert len(out["names"]) == 237  # +5 backlog package tools (#1171, #1172, #1173, #1179)
+    assert len(out["names"]) == 239  # +5 backlog package tools (#1171, #1172, #1173, #1179), +2 #767 library export/import
 
 
 def test_core_lists_only_core_tools(served: Any, qtbot: Any) -> None:

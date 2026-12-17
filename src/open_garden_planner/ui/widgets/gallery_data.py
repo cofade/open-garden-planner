@@ -197,7 +197,10 @@ def _intended_species_svg(object_type: ObjectType, species: str) -> Path | None:
 
 #: Gallery species that are drawn with their category's sprite on purpose (#940).
 #: Any other gallery species whose sprite is a category sprite is a defect.
-GALLERY_CATEGORY_FALLBACKS: frozenset[str] = frozenset({"miscanthus", "windmill palm"})
+#: Date Palm shares the palm category look (``core/plant_art.resolve``, #1223).
+GALLERY_CATEGORY_FALLBACKS: frozenset[str] = frozenset(
+    {"miscanthus", "windmill palm", "date palm"}
+)
 
 
 def _painted_thumbnail(obj_type: ObjectType) -> QPixmap | None:
@@ -384,6 +387,8 @@ def _tree_items() -> list[GalleryItem]:
         ("Oak", "oak"), ("Maple", "maple"), ("Japanese Maple", "japanese_maple"),
         ("Birch", "birch"), ("Willow", "willow"), ("Magnolia", "magnolia"),
         ("Pine", "pine"), ("Spruce", "spruce"), ("Windmill Palm", "windmill_palm"),
+        # #1223: the catalog's 30.5 m desert palm, reachable from the tree picker.
+        ("Date Palm", "date_palm"),
     ]
     for species_name, svg_file in species:
         species_text = svg_file.replace("_", " ")
@@ -461,6 +466,8 @@ def _flower_items() -> list[GalleryItem]:
         ("Wisteria", "wisteria"), ("Jasmine", "jasmine"),
         ("Hibiscus", "hibiscus"), ("Crocus", "crocus"),
         ("Miscanthus", "miscanthus"),
+        # #947: the curated water-plant species, placeable from the picker.
+        ("Water Lily", "water_lily"), ("Broadleaf Cattail", "broadleaf_cattail"),
     ]
     for species_name, svg_file in species:
         species_text = svg_file.replace("_", " ")

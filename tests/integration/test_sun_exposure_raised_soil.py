@@ -307,6 +307,7 @@ def test_where_a_plant_stands_is_part_of_what_an_estimate_was_computed_for(plot:
     (ObjectType.GARDEN_BED, 15.0, True, True),       # a mounded bed: a solid
     (ObjectType.GARDEN_BED, None, True, False),      # in the ground: nothing to stand in
     (ObjectType.TRELLIS, 200.0, True, False),        # a linked parent that holds no soil
+    (ObjectType.POND_POOL, 20.0, True, True),        # #947: a pond plant floats on water
     (ObjectType.RAISED_BED, 40.0, False, False),     # a hidden parent is not there
 ])
 def test_which_parent_a_plant_stands_in(plot: Plot, parent_type: ObjectType, height: float | None,

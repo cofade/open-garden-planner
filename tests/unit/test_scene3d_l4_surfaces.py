@@ -1294,6 +1294,243 @@ def test_a_lawn_s_blades_are_remembered_by_its_own_geometry() -> None:
     assert surfaces.sward_cache_info() == {"hits": 0, "misses": 0, "entries": 0, "bytes": 0}
 
 
+# ── lawn tufts (#1246) ───────────────────────────────────────────────────────
+
+
+def _blade_pairs(roots: np.ndarray, near_cm: float = 12.0, far_cm: float = 100.0
+                 ) -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
+    """Near blade pairs (i < j, at most ``near_cm`` apart, found through bucket
+    neighbourhoods) and distant control pairs (at least ``far_cm`` apart, drawn
+    deterministically)."""
+    points = np.asarray(roots, dtype=np.float64)
+    buckets: dict[tuple[int, int], list[int]] = {}
+    for index, (x, y) in enumerate(np.floor(points / near_cm).astype(np.int64)):
+        buckets.setdefault((int(x), int(y)), []).append(index)
+    near_i: list[np.ndarray] = []
+    near_j: list[np.ndarray] = []
+    for (cx, cy), own in buckets.items():
+        candidates = np.concatenate([np.asarray(other) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                                     if (other := buckets.get((cx + dx, cy + dy)))])
+        mine = np.asarray(own)
+        delta = points[mine][:, None, :] - points[candidates][None, :, :]
+        close = (delta * delta).sum(axis=2) <= near_cm * near_cm
+        close &= candidates[None, :] > mine[:, None]
+        left, right = np.nonzero(close)
+        if len(left):
+            near_i.append(mine[left])
+            near_j.append(candidates[right])
+    near = (np.concatenate(near_i), np.concatenate(near_j))
+    rng = np.random.default_rng(1246)
+    first = rng.integers(0, len(points), 200_000)
+    second = rng.integers(0, len(points), 200_000)
+    ordered = first < second
+    first, second = first[ordered], second[ordered]
+    far = np.linalg.norm(points[first] - points[second], axis=1) >= far_cm
+    return near, (first[far], second[far])
+
+
+def _heading_dot(heading: np.ndarray, pair: tuple[np.ndarray, np.ndarray]) -> float:
+    vectors = np.stack([np.cos(heading), np.sin(heading)], axis=1)
+    return float((vectors[pair[0]] * vectors[pair[1]]).sum(axis=1).mean())
+
+
+def _pair_correlation(values: np.ndarray, pair: tuple[np.ndarray, np.ndarray]) -> float:
+    return float(np.corrcoef(values[pair[0]], values[pair[1]])[0, 1])
+
+
+def test_lawn_tufts_keep_the_drawn_stream_heights_shades_counts_and_reach() -> None:
+    """#1246: the grouping draws from the same stream after the six per-blade
+    draws, so roots, lean, width and sway phase are untouched; the height and
+    shade weights are the same multiset — individual irregularity, mean, minimum
+    and maximum preserved — never moving a blade more than 8 % off its own draw;
+    topology, vertex/index counts and the 10 cm broad-phase reach bound hold."""
+    record = lawn({"seed": "tufts"})
+    plain = surfaces._blades(record.footprints, record.holes, "tufts", None, tufted=False)
+    roots, height, heading, lean, width, shade, phase = surfaces._blades(
+        record.footprints, record.holes, "tufts", None)
+    p_roots, p_height, _p_heading, p_lean, p_width, p_shade, p_phase = plain
+    assert len(roots) > 1000
+    assert np.array_equal(roots, p_roots)
+    assert np.array_equal(lean, p_lean) and np.array_equal(width, p_width)
+    assert np.array_equal(phase, p_phase)
+    assert np.array_equal(np.sort(height), np.sort(p_height))
+    assert np.array_equal(np.sort(shade), np.sort(p_shade))
+    for values, reference in ((height, p_height), (shade, p_shade)):
+        assert (values.mean(), values.min(), values.max()) == pytest.approx(
+            (reference.mean(), reference.min(), reference.max()), rel=0.0, abs=1e-12)
+    assert float(np.abs(height / p_height - 1).max()) <= surfaces.LAWN_TUFT_LIMIT + 1e-12
+    assert float(np.abs(shade / p_shade - 1).max()) <= surfaces.LAWN_TUFT_LIMIT + 1e-12
+    assert not np.array_equal(heading, plain[2])
+    (part,) = REGISTRY.build(record)
+    plain_sward = surfaces._grow(*plain)
+    plain_part = surfaces._relief_part(
+        (plain_sward.positions, plain_sward.normals, plain_sward.colors, plain_sward.uvs),
+        surfaces._BLADE_CORNERS, 0.0, tinted=True)
+    assert part.mesh.vertex_count == plain_part.mesh.vertex_count == 5 * len(roots)
+    assert part.mesh.triangle_count == plain_part.mesh.triangle_count == 3 * len(roots)
+    assert np.array_equal(part.mesh.indices, plain_part.mesh.indices)
+    assert np.array_equal(part.mesh.uvs[:, 1], plain_part.mesh.uvs[:, 1])  # wind phase
+    assert np.array_equal(np.sort(part.mesh.colors[:, 0]), np.sort(plain_part.mesh.colors[:, 0]))
+    assert part.mesh.colors.mean(axis=0) == pytest.approx(
+        plain_part.mesh.colors.mean(axis=0), rel=0.0, abs=1e-5)
+    assert surfaces._grow(*surfaces._blades(
+        record.footprints, record.holes, "tufts", None)).nbytes == plain_sward.nbytes
+    blades = part.mesh.positions.astype(np.float64).reshape(-1, 5, 3)
+    mesh_roots = blades[:, :2, :2].mean(axis=1)
+    reach = np.linalg.norm(blades[:, 4, :2] - mesh_roots, axis=1)
+    assert float(reach.max()) <= 0.45 * 1.3 * surfaces.BLADE_CM + 1e-4
+    assert float(reach.max()) < 10.0     # the broad-phase margin verify_builder uses
+
+
+def test_lawn_tufts_align_near_headings_against_distant_controls() -> None:
+    """On a fixed lawn the grouped headings correlate with near neighbours
+    (at most 12 cm) while distant controls (at least 1 m) and the ungrouped
+    headings stay uncorrelated; the blades stay individual and no radial ring
+    pattern appears."""
+    record = lawn({"seed": "tufts"})
+    plain = surfaces._blades(record.footprints, record.holes, "tufts", None, tufted=False)
+    roots, _height, heading, _lean, _width, _shade, _phase = surfaces._blades(
+        record.footprints, record.holes, "tufts", None)
+    near, far = _blade_pairs(roots)
+    assert len(near[0]) > 1000 and len(far[0]) > 5000
+    base_near, base_far = _heading_dot(plain[2], near), _heading_dot(plain[2], far)
+    near_cos, far_cos = _heading_dot(heading, near), _heading_dot(heading, far)
+    assert abs(base_near) < 0.05 and abs(base_far) < 0.05
+    assert near_cos > 0.15
+    assert near_cos > base_near + 0.15
+    assert abs(far_cos) < 0.05
+    assert near_cos - far_cos > 0.15
+    assert float(np.hypot(np.cos(heading).mean(), np.sin(heading).mean())) < 0.05
+    radial = roots - roots.mean(axis=0)
+    radial /= np.maximum(np.linalg.norm(radial, axis=1, keepdims=True), 1e-12)
+    direction = np.stack([np.cos(heading), np.sin(heading)], axis=1)
+    radial_share = float(((direction * radial).sum(axis=1) ** 2).mean())
+    assert 0.35 < radial_share < 0.65     # isotropic ~0.5: neither radial nor tangential rings
+
+
+def test_lawn_tufts_patch_height_and_value_without_a_tiling_echo() -> None:
+    """The tuft field groups height (taller) and shade (a little darker) in the
+    same soft patches — near pairs correlate, distant controls do not — and the
+    incommensurate waves leave no positive echo or tiling peak beyond 20 cm."""
+    record = lawn({"seed": "tufts"})
+    plain = surfaces._blades(record.footprints, record.holes, "tufts", None, tufted=False)
+    roots, height, heading, _lean, _width, shade, _phase = surfaces._blades(
+        record.footprints, record.holes, "tufts", None)
+    near, far = _blade_pairs(roots)
+    assert _pair_correlation(height, near) > _pair_correlation(plain[1], near) + 0.03
+    assert abs(_pair_correlation(plain[1], near)) < 0.06 and abs(_pair_correlation(height, far)) < 0.05
+    assert _pair_correlation(shade, near) > _pair_correlation(plain[5], near) + 0.2
+    assert abs(_pair_correlation(plain[5], near)) < 0.06 and abs(_pair_correlation(shade, far)) < 0.05
+    assert float(np.corrcoef(height, shade)[0, 1]) < -0.1     # the tall side is darker
+    assert float(np.corrcoef(height[near[0]], shade[near[1]])[0, 1]) < -0.05
+    rng = np.random.default_rng(1246)
+    first = rng.integers(0, len(roots), 150_000)
+    second = rng.integers(0, len(roots), 150_000)
+    apart = first != second
+    first, second = first[apart], second[apart]
+    distance = np.linalg.norm(roots[first] - roots[second], axis=1)
+    vectors = np.stack([np.cos(heading), np.sin(heading)], axis=1)
+    for low, high in ((20.0, 40.0), (40.0, 60.0), (60.0, 120.0), (120.0, 300.0),
+                      (300.0, 800.0)):
+        band = (distance >= low) & (distance < high)
+        assert int(band.sum()) > 200
+        assert abs(float(np.corrcoef(height[first[band]], height[second[band]])[0, 1])) < 0.08
+        assert abs(float(np.corrcoef(shade[first[band]], shade[second[band]])[0, 1])) < 0.08
+        assert abs(float((vectors[first[band]] * vectors[second[band]]).sum(axis=1).mean())) < 0.08
+
+
+@pytest.mark.parametrize("ring", [
+    pytest.param(rectangle(30.0, 30.0), id="tiny-square"),
+    pytest.param(rectangle(100.0, 50.0), id="small-bed"),
+    pytest.param(((-1000.0, -10.0), (1000.0, -10.0), (1000.0, 10.0), (-1000.0, 10.0)),
+                 id="narrow-strip"),
+])
+def test_lawn_tufts_stay_bounded_on_small_plots_and_narrow_strips(ring) -> None:
+    record = polygon_record("LAWN", ring, None, params={"seed": "small"})
+    plain = surfaces._blades(record.footprints, record.holes, "small", None, tufted=False)
+    roots, height, heading, lean, width, shade, phase = surfaces._blades(
+        record.footprints, record.holes, "small", None)
+    assert len(roots) == len(plain[0]) > 0
+    for got, want in ((roots, plain[0]), (lean, plain[3]), (width, plain[4]), (phase, plain[6])):
+        assert np.array_equal(got, want)
+    assert np.all(np.isfinite(np.concatenate([height, heading, shade])))
+    assert float(np.abs(height / plain[1] - 1).max()) <= surfaces.LAWN_TUFT_LIMIT + 1e-12
+    assert height.mean() == pytest.approx(plain[1].mean(), rel=0.005)
+    assert float(height.min()) >= surfaces.BLADE_CM * 0.7 - 1e-9
+    assert float(height.max()) <= surfaces.BLADE_CM * 1.3 + 1e-9
+    assert np.array_equal(np.sort(shade), np.sort(plain[5]))
+    (part,) = verify_builder(REGISTRY.builder_for("LAWN"), record, plan_margin_cm=10.0)
+    assert part.mesh.vertex_count == 5 * len(roots)
+    assert part.mesh.triangle_count == 3 * len(roots)
+
+
+def test_moss_and_meadow_keep_their_own_swaths(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1246 applies only to the ordinary lawn: moss and a flower meadow never
+    call ``_tufts``; moss's blades stay its exact plain draws and the meadow's
+    stay ``_meadow``'s own blades and heads."""
+    surfaces.clear_lawn_cache()
+    try:
+        called: list[str] = []
+        original = surfaces._tufts
+
+        def spy(*args, **kwargs):
+            called.append("tufts")
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(surfaces, "_tufts", spy)
+        moss = polygon_record("LAWN", rectangle(400.0, 300.0), None,
+                              params={"seed": "moss", "surface_pattern": surfaces.MOSS_PATTERN})
+        meadow = polygon_record("LAWN", rectangle(400.0, 300.0), None,
+                                params={"seed": "meadow", "surface_pattern": surfaces.MEADOW_PATTERN})
+        (moss_blades,) = REGISTRY.build(moss)
+        meadow_blades, flowers = REGISTRY.build(meadow)
+        assert called == []
+        plain_moss = surfaces._grow(*surfaces._blades(
+            moss.footprints, moss.holes, "moss", None, surfaces.MOSS_BLADE_CM,
+            surfaces.MOSS_BLADES_PER_M2, tufted=False))
+        assert np.array_equal(moss_blades.mesh.positions, plain_moss.positions.reshape(-1, 3))
+        assert np.array_equal(moss_blades.mesh.colors, plain_moss.colors.reshape(-1, 4))
+        assert np.array_equal(moss_blades.mesh.uvs, plain_moss.uvs.reshape(-1, 2))
+        roots, rng = surfaces._rooted(meadow.footprints, meadow.holes, "meadow", None)
+        expected = surfaces._meadow(roots, rng)
+        assert np.array_equal(meadow_blades.mesh.positions, expected.positions.reshape(-1, 3))
+        assert np.array_equal(meadow_blades.mesh.uvs, expected.uvs.reshape(-1, 2))
+        assert flowers.name == surfaces.LAWN_BLADES and flowers.mesh.triangle_count > 0
+        assert called == []
+        REGISTRY.build(lawn({"seed": "plain"}))
+        assert called == ["tufts"]
+    finally:
+        surfaces.clear_lawn_cache()
+
+
+@pytest.mark.parametrize("holed", [False, True], ids=["plain", "with-hole"])
+def test_lawn_tufts_keep_roots_out_of_cutouts_and_ride_a_raised_top(holed: bool) -> None:
+    hole = ((-50.0, -40.0), (-50.0, 60.0), (40.0, 60.0), (40.0, -40.0))
+    record = polygon_record("LAWN", rectangle(400.0, 300.0), 20.0, params={"seed": "raised"})
+    if holed:
+        record = dataclasses.replace(record, holes=((hole,),))
+    plain = surfaces._blades(record.footprints, record.holes, "raised", None, tufted=False)
+    grouped = surfaces._blades(record.footprints, record.holes, "raised", None)
+    assert np.array_equal(grouped[0], plain[0]) and len(grouped[0]) > 100
+    if holed:
+        assert not surfaces._inside(grouped[0], np.asarray(hole, dtype=np.float64)).any()
+    cut = ((-80.0, -60.0), (80.0, -60.0), (80.0, 60.0), (-80.0, 60.0))
+    cut_record = dataclasses.replace(record, params=record.params.merged({"lawn_cutouts": (cut,)}))
+    sides, cap, blades = REGISTRY.build(cut_record)
+    assert (sides.name, cap.name, blades.name) == ("lawn_sides", "lawn", surfaces.LAWN_BLADES)
+    assert blades.ground_detail and not blades.casts_shadow and blades.tinted
+    points = blades.mesh.positions.astype(np.float64).reshape(-1, 5, 3)
+    assert 20.0 <= float(points[..., 2].min()) < 21.0
+    assert float(points[..., 2].max()) > 20.0
+    cut_mask = surfaces._inside(grouped[0], np.asarray(cut, dtype=np.float64))
+    assert int(cut_mask.sum()) > 20
+    assert len(points) == int((~cut_mask).sum())
+    roots = points[:, 0:2, :2].mean(axis=1)
+    assert not surfaces._inside(roots, np.asarray(cut, dtype=np.float64)).any()
+    reach = np.linalg.norm(points[:, 4, :2] - roots, axis=1)
+    assert float(reach.max()) <= 0.45 * 1.3 * surfaces.BLADE_CM + 1e-4 < 10.0
+
+
 # ── a flower meadow (#940): a lawn whose fill pattern is WILDFLOWER ──────────
 
 

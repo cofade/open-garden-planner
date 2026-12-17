@@ -14,11 +14,6 @@
     "state": "CLOSED",
     "title": "Plant Grid: place a species grid on the plan in one undo step (PR #1000)"
   },
-  "1003": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Plant Grid precision: typed size/spacing, snapping handle drags, own icon"
-  },
   "1004": {
     "is_pr": false,
     "state": "CLOSED",
@@ -94,20 +89,10 @@
     "state": "CLOSED",
     "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
   },
-  "1041": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Plan georeferencing and optional address lookup (geocoding)"
-  },
   "1044": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "Plant spacing ring prevents moving plants close to the plan edge"
-  },
-  "1046": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Add Mulch surface object type and gravel color variants"
   },
   "1049": {
     "is_pr": false,
@@ -178,11 +163,6 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "Agent API: undo descriptions in tool results follow the UI locale instead of English"
-  },
-  "1135": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "change_object_type: report re-linked plants (owner decision; epic #810)"
   },
   "114": {
     "is_pr": true,
@@ -279,6 +259,21 @@
     "state": "CLOSED",
     "title": "3D plant LOD switches to the coarse mesh far too early (coarse inner palm crown at plan distance)"
   },
+  "1230": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Measure plant shape, visual quality and cost at garden and walking distances"
+  },
+  "1232": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Protect blossom, fruit and crown mass before allocating extra branch and leaf detail"
+  },
+  "1246": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Make lawn blades gather into natural tufts at the same vertex count"
+  },
   "1262": {
     "is_pr": false,
     "state": "CLOSED",
@@ -288,6 +283,16 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "Canvas hit-testing: double-clicking a polygon enclosed by an open polyline selects the path"
+  },
+  "1271": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D follow-ups from #1061: carried owner state, unseen-engine takeover, cloudy horizon probes and pacer hardware"
+  },
+  "1272": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "feat(package): water, opening pose, forge controls and library storage (#1223, #947, #1246, #1230, #1232, #767, #1144; partial #1061)"
   },
   "16": {
     "is_pr": true,
@@ -1339,11 +1344,6 @@
     "state": "CLOSED",
     "title": "A rotated shape inside a group is saved with the wrong coordinates and jumps on reload"
   },
-  "664": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Split a shape along a two-click snapped line"
-  },
   "665": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1479,6 +1479,11 @@
     "state": "OPEN",
     "title": "Ultra: reflections + blur + glow in one effect chain crash Qt's render thread in d3d11.dll (workaround drops reflections under blur)"
   },
+  "767": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Store (MSIX) uninstall deletes custom plants, seed inventory and other user data kept outside plans"
+  },
   "768": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1493,11 +1498,6 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "refactor(smart_symbols): retire Smart Symbols panel and redundant symbol definitions"
-  },
-  "771": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "feat(cad): allow selecting and editing individual items within a group on second click (drill-down selection)"
   },
   "774": {
     "is_pr": false,
@@ -1664,16 +1664,6 @@
     "state": "CLOSED",
     "title": "Text tool: Esc on an empty annotation leaves a ghost item on the undo stack"
   },
-  "828": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Split pieces of a raised bed lose the wooden frame in 2D"
-  },
-  "829": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "CAD editing follow-ups from the PR #783 review (Esc plumbing, overlay typing, minimap)"
-  },
   "830": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1748,11 +1738,6 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "SVG export: pictures embedded once per use (files 2.6-7x larger), clipped strokes lose editability, halo and badge text sized by Qt"
-  },
-  "852": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Hours-of-sun map: 10 cm cells show as blotches at 400 %, repaint is 3x with the map on, badge triangle is green on green foliage"
   },
   "853": {
     "is_pr": false,
@@ -1989,6 +1974,11 @@
     "state": "CLOSED",
     "title": "The plan's time zone is never read: the clock and a tour's time range use the computer's time zone"
   },
+  "947": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "No water plants: a pond is only water and a stone edge"
+  },
   "948": {
     "is_pr": false,
     "state": "CLOSED",
@@ -2068,11 +2058,6 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "3D flowers from close by: forsythia spokes, faceted blossom, clusters that read as berries"
-  },
-  "976": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "docs: bring the documentation, user-facing parts first, up to date before the tool is advertised"
   },
   "978": {
     "is_pr": true,

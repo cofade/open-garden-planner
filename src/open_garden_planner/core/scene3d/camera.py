@@ -197,7 +197,8 @@ def frame_pose(bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
 #: every corner (``frame_pose``) left the plan 7-22 % of a 16:9 picture on the bundled
 #: examples — a diamond in a field of meadow, its box sized by the tallest thing at
 #: every corner. The opening view comes as close as keeps this share of the plan's
-#: area in view: the corners at the picture's sides are cut, never the middle.
+#: area in view — the corners at the picture's sides are cut, never the middle — and
+#: backs off further only as far as needed to keep the plan's height in view (#1223).
 OPENING_PLAN_SHOWN: Final = 0.97
 #: ... and stands this far above the tallest thing when it stands over the plan.
 OPENING_EYE_CLEARANCE_CM: Final = 50.0
@@ -228,16 +229,42 @@ def plan_shown(pose: CameraPose, bounds: Bounds, aspect: float, *,
     return inside / float(samples * samples)
 
 
+def _top_fit_distance(bounds: Bounds, aspect: float, *, fov_deg: float,
+                      yaw_deg: float, pitch_deg: float) -> float:
+    """The smallest distance from ``bounds.center`` (in the given view direction) at
+    which the whole top plane of ``bounds`` — its ground rectangle at
+    ``bounds.height_cm`` — lies inside the frustum. The frustum is convex, so its
+    intersection with the top plane is convex and containing the four corners contains
+    every point of the top plane (every ground sample at that height)."""
+    tan_vertical = math.tan(math.radians(fov_deg) / 2.0)
+    tan_horizontal = tan_vertical * aspect
+    forward, right, up = _forward(yaw_deg, pitch_deg), _right(yaw_deg), _up(yaw_deg, pitch_deg)
+    center = bounds.center
+    needed = 0.0
+    for east in (bounds.min_east, bounds.max_east):
+        for north in (bounds.min_north, bounds.max_north):
+            corner = (east - center[0], north - center[1], bounds.height_cm)
+            depth = _dot(corner, forward)
+            needed = max(needed,
+                         abs(_dot(corner, right)) / tan_horizontal - depth,
+                         abs(_dot(corner, up)) / tan_vertical - depth,
+                         1e-6 - depth)
+    return needed
+
+
 def opening_pose(bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
                  yaw_deg: float = DEFAULT_YAW_DEG,
                  pitch_deg: float = DEFAULT_PITCH_DEG) -> CameraPose:
-    """The pose a plan is first seen from in 3D, and "Reset 3D View" returns to (#888):
-    the plan FILLS the view. The target is the middle of the plan; the distance is the
-    smallest at which ``OPENING_PLAN_SHOWN`` of the plan's ground lies in view (at most
-    ``frame_pose``'s distance for the ground rectangle, where every corner shows).
-    The tallest thing (``bounds.height_cm``) no longer sets the distance — it pushed a
-    5 x 3 m balcony with a 2.6 m wall to 9 % of the picture — except that an eye above
-    the plan stays ``OPENING_EYE_CLEARANCE_CM`` over it. ``frame_pose`` stays the rule
+    """The pose a plan is first seen from in 3D, and "Reset 3D View" returns to (#888,
+    #1223): the plan FILLS the view and its tallest thing fits. The target is the middle
+    of the plan; the distance is the smallest at which ``OPENING_PLAN_SHOWN`` of the
+    plan's ground lies in view and, when ``bounds.height_cm`` is above zero, every ground
+    sample at that height (the whole top plane) lies inside the frustum — a mature tall
+    tree's crown is in the first frame. When the plan has no height, or its top already
+    fits at the ground framing, the distance is exactly #888's ground framing; the
+    height-inclusive fit is never further than ``frame_pose(bounds)``'s box fit (every
+    corner of the box with its ``FRAME_MARGIN``). An eye that stands over the plan stays
+    ``OPENING_EYE_CLEARANCE_CM`` above its tallest thing. ``frame_pose`` stays the rule
     of a view that must show everything (a tour's orbit)."""
     ground = Bounds(bounds.min_east, bounds.min_north, bounds.max_east, bounds.max_north)
     whole = frame_pose(ground, aspect, fov_deg=fov_deg, yaw_deg=yaw_deg, pitch_deg=pitch_deg)
@@ -256,6 +283,11 @@ def opening_pose(bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
         distance = far
     else:
         distance = near
+    if bounds.height_cm > 0.0:
+        top = _top_fit_distance(bounds, aspect, fov_deg=fov_deg,
+                                yaw_deg=whole.yaw_deg, pitch_deg=whole.pitch_deg)
+        if top > 0.0:
+            distance = max(distance, top * (1.0 + 1e-9))  # inside, never on the edge
     sin_pitch = math.sin(math.radians(whole.pitch_deg))
     if bounds.height_cm > 0.0 and sin_pitch > 0.0:
         eye = at(distance).eye
@@ -371,8 +403,9 @@ class OrbitCamera:
     def frame(self, bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
               snap: bool = False, side: tuple[float, float] | None = None) -> None:
         """Head for the pose that frames the plan from the default side
-        (``opening_pose``, #888: the plan fills the view), and take ``bounds`` as the
-        pan limits. ``snap``: be there at once (first open).
+        (``opening_pose``, #888: the plan fills the view; #1223: its whole height
+        fits), and take ``bounds`` as the pan limits. ``snap``: be there at once
+        (first open).
         ``side``: a (yaw, pitch) to see the plan from instead of the default side - a
         bundled example opens on the side its stored orbit starts from (#940). The
         distance is still this view's own: the plan fits whatever shape the pane has.

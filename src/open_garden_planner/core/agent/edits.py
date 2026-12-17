@@ -38,10 +38,14 @@ _SOIL_CONTAINER_TYPE_NAMES = frozenset(
 
 #: Everything a plant may be a child of — mirrors ObjectType
 #: ``PLANT_PARENT_TYPES`` (section 8.14 / ADR-017). Note the asymmetry that trips
-#: people up: ``TRELLIS`` is a plant parent but is **not** a soil container, so a
-#: plant on a trellis has a parent yet no soil readings. ``set_parent_bed``
-#: accepts every name here; anything else is refused by name.
-PLANT_PARENT_TYPE_NAMES: frozenset[str] = _SOIL_CONTAINER_TYPE_NAMES | {"TRELLIS"}
+#: people up: ``TRELLIS`` and ``POND_POOL`` are plant parents but are **not** soil
+#: containers, so a plant on a trellis or in a pond has a parent yet no soil
+#: readings. ``set_parent_bed`` accepts every name here; anything else is refused
+#: by name.
+PLANT_PARENT_TYPE_NAMES: frozenset[str] = _SOIL_CONTAINER_TYPE_NAMES | {
+    "TRELLIS",
+    "POND_POOL",
+}
 
 #: The smallest extent the GUI itself will produce: ``resize_handle`` clamps a
 #: drag at ``MINIMUM_SIZE_CM`` and the properties panel's spin boxes start at

@@ -11,6 +11,8 @@ between scenarios, so a set-up makes what it needs and a check looks for it by i
 from __future__ import annotations
 
 import json
+import zipfile
+from pathlib import Path
 from typing import Any
 
 from tests.parity.harness import Harness, Result
@@ -273,6 +275,72 @@ def _check_hand_placed_kept(h: Harness, bag: Bag, result: Result) -> None:
     assert value["changed_fields"], value
 
 
+def _export_pack(h: Harness, bag: Bag) -> None:
+    """A custom plant and a seed packet, exported to a .ogplib file."""
+    bag["export_plant"] = h.setup(
+        "save_custom_plant", {"common_name": "Export thyme", "max_height_cm": 30}
+    )["plant_id"]
+    bag["export_packet"] = h.setup(
+        "save_seed_packet", {"species_name": "Export tomato", "quantity": 12}
+    )["packet_id"]
+    bag["archive"] = str(Path(bag["files"]) / "library-export.ogplib")
+    h.setup("export_library", {"file_path": bag["archive"]})
+
+
+def _check_export_library(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["format"] == "ogplib"
+    assert Path(value["file_path"]) == Path(bag["archive"])
+    assert value["counts"]["custom_plants"] >= 1
+    assert value["counts"]["seed_inventory"] >= 1
+    with zipfile.ZipFile(bag["archive"]) as archive:
+        names = set(archive.namelist())
+        manifest = json.loads(archive.read("manifest.json"))
+    assert {"manifest.json", "custom_plants.json", "seed_inventory.json"} <= names
+    assert manifest["format"] == "open-garden-planner-library"
+    assert manifest["format_version"] == 1
+    assert manifest["counts"] == value["counts"]
+
+
+def _importable_archive(h: Harness, bag: Bag) -> None:
+    """An archive whose custom plant and seed packet were then deleted from the library."""
+    _export_pack(h, bag)
+    h.setup("delete_custom_plant", {"plant_id": bag["export_plant"]})
+    h.setup("delete_seed_packet", {"packet_id": bag["export_packet"]})
+    assert bag["export_plant"] not in _customs(h)
+    assert bag["export_packet"] not in _packets(h)
+
+
+def _check_import_library(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["format"] == "ogplib"
+    assert value["added"]["custom_plants"] >= 1
+    assert value["added"]["seed_inventory"] >= 1
+    assert value["total_added"] == sum(value["added"].values())
+    assert bag["export_plant"] in _customs(h)
+    assert bag["export_packet"] in _packets(h)
+
+
+def _already_imported(h: Harness, bag: Bag) -> None:
+    _importable_archive(h, bag)
+    h.setup("import_library", {"file_path": bag["archive"]})
+
+
+def _check_import_all_skipped(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["total_added"] == 0
+    assert value["skipped"]["custom_plants"] >= 1
+    assert value["skipped"]["seed_inventory"] >= 1
+    assert bag["export_plant"] in _customs(h)
+    assert bag["export_packet"] in _packets(h)
+
+
+def _bad_archive(h: Harness, bag: Bag) -> None:
+    path = Path(bag["files"]) / "bad.ogplib"
+    path.write_text("not a zip archive", encoding="utf-8")
+    bag["bad"] = str(path)
+
+
 SCENARIOS: dict[str, Scenario] = {
     "list_plant_lists": Scenario(
         setup=_list, call={}, check=_check_lists_read,
@@ -447,6 +515,31 @@ SCENARIOS: dict[str, Scenario] = {
                     "is on a locked layer", setup=_locked_custom_and_plant),
             Refusal(lambda bag: {"item_id": bag["plant"], "plant_id": bag["custom"]},
                     "already has exactly this species record", setup=_custom_applied),
+        ),
+    ),
+    # -- #767: export / import the whole user library as one .ogplib --------------------
+    "export_library": Scenario(
+        setup=_export_pack,
+        call=lambda bag: {"file_path": bag["archive"]},
+        check=_check_export_library,
+        refusals=(
+            Refusal(lambda bag: {"file_path": str(Path(bag["files"]) / "missing" / "x.ogplib")},
+                    "Parent directory does not exist", redo=True),
+        ),
+    ),
+    "import_library": Scenario(
+        setup=_importable_archive,
+        call=lambda bag: {"file_path": bag["archive"]},
+        check=_check_import_library,
+        variants=(
+            Variant(lambda bag: {"file_path": bag["archive"]}, setup=_already_imported,
+                    check=_check_import_all_skipped),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"file_path": str(Path(bag["files"]) / "missing.ogplib")},
+                    "No such file"),
+            Refusal(lambda bag: {"file_path": bag["bad"]},
+                    "not an Open Garden Planner library archive", setup=_bad_archive),
         ),
     ),
 }
