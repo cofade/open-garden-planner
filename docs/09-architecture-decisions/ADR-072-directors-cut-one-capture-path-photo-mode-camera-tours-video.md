@@ -824,7 +824,7 @@ string. The device-pixel path (DPR 1.25 / 1.5 / 2) was not exercised: the dev bo
 
 ## Addendum: split GPU and system-commit capture pre-flight (#1061)
 
-**Status**: Partially implemented (2026-12-16; issue #1061 stays open for the four bullets tracked in #1271).
+**Status**: Partially shipped in v1.55.8 (2026-12-17; PR #1272). Issue #1061 stays open for the four bullets tracked in #1271.
 
 **Context.** #809 decision 3 compared one pooled `memory_headroom()` (the minimum of the
 graphics card's DXGI budget and the system's available page file) with one

@@ -2968,11 +2968,7 @@ PF-L3D-51, PF-L3D-53.
 
 ## ADR-059 addendum: the opening view includes the plan's height (#1223)
 
-**Status**: Accepted (2026-12-16; issue #1223, decided under the deliver-package rule that an
-owner-authored recommendation is pre-authorisation: the issue body, authored by `cofade`,
-states "Recommendation: option 1, with the bound in #888's test updated to 'at least the
-ground share, at most the height-inclusive frame'" and notes option 3 is acceptable if the
-owner prefers the plan to stay large).
+**Status**: Shipped in v1.55.8 after owner manual acceptance (2026-12-17; [PR #1272](https://github.com/cofade/open-garden-planner/pull/1272), issue #1223).
 
 **Context.** #888's `opening_pose` framed the plan's ground at `OPENING_PLAN_SHOWN`
 (0.97) and deliberately ignored `Bounds.height_cm`. That left a mature date palm (30.5 m
