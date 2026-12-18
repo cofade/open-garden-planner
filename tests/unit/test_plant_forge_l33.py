@@ -405,12 +405,25 @@ class TestL33RosetteWhorls:
         foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
         wood_pos = wood.positions.astype(np.float64)
         crown = wood_pos[np.argmax(wood_pos[:, 2])]
+        wood_base = wood_pos[np.isclose(wood_pos[:, 2], 0.0, atol=1e-6)][:, :2].mean(axis=0)
         n_blades, segs, _ = _rosette_lod_counts(traits, LOD0)
         blade_pos = foliage.positions.astype(np.float64).reshape(n_blades, segs + 1, 3, 3)
         leaf_bases = blade_pos[:, 0, :, :].reshape(-1, 3)
         base_xy = leaf_bases[:, :2].mean(axis=0)
         assert float(np.hypot(*(crown[:2] - base_xy))) <= 0.10 * 20.0
+        assert float(np.hypot(*(wood_base - base_xy))) <= 0.10 * 20.0
+        assert float(np.hypot(*(crown[:2] - wood_base))) <= 0.10 * 20.0
         assert float(crown[2]) <= 0.13 * 40.0
+        rings = wood_pos.reshape(2, -1, 3)
+        base_ring = rings[0].mean(axis=0)
+        top_ring = rings[1].mean(axis=0)
+        tilt_deg = math.degrees(
+            math.atan2(
+                float(np.hypot(*(top_ring[:2] - base_ring[:2]))),
+                float(top_ring[2] - base_ring[2]),
+            )
+        )
+        assert tilt_deg <= 12.0
 
     @pytest.mark.parametrize(
         "height,radius,seed", [(80.0, 40.0, 303), (35.0, 20.0, 7), (100.0, 35.0, 1024)]

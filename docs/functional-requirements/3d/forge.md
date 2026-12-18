@@ -168,8 +168,9 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   0.35 half-width); no rosette emits scattered diamond filler at any LOD. Cabbage wraps its
   heart, lettuce opens, kale exposes stalks and a curled margin, chard carries a widened
   rib; petiole splay starts outward, kale/chard stalk shares are reduced and the basal
-  crown stem is centred and low and shares the foliage fit's collar so it stays near the
-  leaf-base centroid. LOD1 reduces longitudinal samples, LOD2 keeps a readable core/fan;
+  crown stem is centred, low and translates rigidly with the foliage fit (`collar_share =
+  0.0`) so it stays vertical beneath the leaf-base centroid. LOD1 reduces longitudinal
+  samples, LOD2 keeps a readable core/fan;
   all 17 shared rosettes differ in geometry, true top-view and oblique masks stay distinct
   (pilot IoU below 0.85), fit their size at ground contact and stay within caps. `head`
   (broccoli, cauliflower, artichoke), cactus and floating water lily remain separate;

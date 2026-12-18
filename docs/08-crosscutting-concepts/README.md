@@ -10409,9 +10409,11 @@ width curve and the outer rails pull back `0.35 * half_w` along `-tangent` so ti
 square-cut. Every rosette sets `n_micro = 0` at every LOD (no floating diamond shards);
 non-pilot rosettes raise their three-rail blades to 42 at LOD0 and 24 at LOD1, the petiole
 splay is `0.22 * pre + 0.78 * u**0.92`, `stalk_share` is 0.22 (kale) / 0.24 (chard), the
-basal crown stem is centred and low (`0.01-0.04 R`, `z = 0.10 H`) with `collar_share=0.08`
-in the fit so it follows the asymmetric fan's centring, and a deterministic per-stem
-neutral salt distinguishes neutral-profile species. All 17 shared rosettes differ at
+basal crown stem is centred and low (`0.01-0.04 R`, `z = 0.10 H`) and translates rigidly
+with the foliage fit (`collar_share=0.0`, which disables the ground-anchored ramp) so it
+stays vertical beneath the asymmetric fan's centred leaf bases (tilt <= 10.7 degrees, base
+ring within 0.10 R), and a deterministic per-stem neutral salt distinguishes neutral-profile
+species. All 17 shared rosettes differ at
 80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique foliage buffers 1 -> 17 of 17;
 4 of 4 pilots; true top-view `(X, Y)` pilot IoU 0.649-0.746 / 0.676-0.808 / 0.637-0.787
 and oblique IoU 0.604-0.787 / 0.605-0.703 / 0.597-0.764 against the identical 1.0 before),

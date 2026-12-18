@@ -171,7 +171,9 @@ def fit_forged_parts(
     lower half of the plant with ``smooth_collar``: cubic smoothstep easing (zero
     slope at both ends) applies to wood and foliage alike, so the trunk leaves the
     ground vertically and curves gently into the crown axis without a base dogleg
-    while low boughs keep their branch wood exactly aligned."""
+    while low boughs keep their branch wood exactly aligned. A non-positive
+    ``collar_share`` disables the ramp: wood translates rigidly with the foliage,
+    keeping a short basal rosette stem vertical under its shifted leaf bases."""
     raw_list = [
         (PART_WOOD, "vc", wood),
         (PART_FOLIAGE, "foliage", foliage),
@@ -247,7 +249,7 @@ def fit_forged_parts(
         # Smoothly blend horizontal centring above ground so trunk base doesn't jump
         # off-centre. With ``smooth_collar`` every part follows the same eased blend so
         # a conifer's low boughs stay attached to the wood that carries them.
-        if name == PART_WOOD or smooth_collar:
+        if (name == PART_WOOD or smooth_collar) and collar_share > 0.0:
             collar = np.clip(p[:, 2] / max(float(height_cm) * collar_share, 1e-3), 0.0, 1.0)
             if smooth_collar:
                 collar = collar * collar * (3.0 - 2.0 * collar)

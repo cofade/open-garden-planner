@@ -672,8 +672,10 @@ fall to the profile tip share instead of a spike), the outer rails are pulled ba
 `0.35 * half_w` along `-tangent` so blade tips are rounded rather than square-cut, and the
 petiole splay uses `radial_prog = 0.22 * pre + 0.78 * u**0.92` with `stalk_share` 0.22
 (ruffled kale) and 0.24 (upright chard). The basal crown stem is centred and low
-(`lean_xy` 0.01-0.04 R, `z` 0.10 H) and shares the foliage's horizontal fit with
-`collar_share=0.08`, so an asymmetric open fan does not leave the stem off to one side.
+(`lean_xy` 0.01-0.04 R, `z` 0.10 H) and translates rigidly with the foliage fit
+(`collar_share=0.0`, disabling the ground-anchored collar ramp in `fit_forged_parts`), so
+an asymmetric open fan keeps a vertical stem directly beneath its centred leaf bases
+(tilt <= 10.7 degrees, base ring within 0.10 R) without a diagonal kickstand.
 All 17 shared rosettes differ at 80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique
 foliage buffers 1 -> 17 of 17, 4 of 4 pilots; true top-view `(X, Y)` pilot IoU
 0.649-0.746 / 0.676-0.808 / 0.637-0.787 and oblique IoU 0.604-0.787 / 0.605-0.703 /

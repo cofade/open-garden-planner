@@ -721,11 +721,12 @@ def build_forged_rosette(
 
     foliage = blades_geo
     accent_geo = accents if accents is not None else empty_geo()
-    # The low crown stem shares the foliage's horizontal centring by the time it
-    # reaches the leaf bases, so an asymmetric open fan (lettuce, kale) does not
-    # leave the stem 2 cm+ off to one side of the whorl (#1238 review P1).
+    # The short basal stem translates rigidly with the centred foliage whorl
+    # (`collar_share=0.0` disables the ground-anchored ramp): an asymmetric fan
+    # (lettuce, kale) then keeps the stem directly under the leaf bases instead of
+    # leaving it off-centre or tilting it into a diagonal kickstand (#1238 review P1).
     return fit_forged_parts(
-        wood, foliage, accent_geo, height_cm, radius_cm, collar_share=0.08
+        wood, foliage, accent_geo, height_cm, radius_cm, collar_share=0.0
     )
 
 
