@@ -144,6 +144,7 @@ def fit_forged_parts(
     reach_max: float = REACH_MAX,
     accents_name: str = PART_ACCENTS,
     frame_vertices: int | None = None,
+    collar_share: float = 0.18,
 ) -> tuple[MeshPart, ...]:
     """Fit ``(wood, foliage, accents)`` to ``height_cm`` and ``radius_cm`` and wrap as ``MeshPart``s.
 
@@ -162,7 +163,13 @@ def fit_forged_parts(
     ``frame_vertices`` (#1232): when given, only the first ``frame_vertices`` vertices
     of the foliage part define the fit frame; appended discretionary leaves are still
     transformed and clamped to the frame, so the protected crown and wood keep the exact
-    positions they had without extra detail."""
+    positions they had without extra detail.
+
+    ``collar_share`` (#1242): the height share of the trunk over which the wood's
+    horizontal centring blends from anchored (z = 0) to the crown offset. A conifer
+    passes its lowest tier height (``crown.trunk_share``, capped at 0.18) so every
+    bough, which starts at or above that height, shares the foliage's exact offset and
+    branch wood stays under its folded bough."""
     raw_list = [
         (PART_WOOD, "vc", wood),
         (PART_FOLIAGE, "foliage", foliage),
@@ -227,7 +234,9 @@ def fit_forged_parts(
         sxy = 1.0
     inv_scale = np.array([1.0 / max(sxy, 1e-5), 1.0 / max(sxy, 1e-5), 1.0 / max(sz, 1e-5)], dtype=np.float32)
 
-    limit_r = float(radius_cm) * float(reach_max)
+    # A leaning recipe's measured reach is checked without tolerance, so keep a tiny
+    # margin for the float32 rounding of the clamp itself.
+    limit_r = float(radius_cm) * float(reach_max) * (0.99999 if anchor > 0.0 else 1.0)
     parts: list[MeshPart] = []
 
     for name, mat, geo in non_empty:
@@ -235,7 +244,7 @@ def fit_forged_parts(
         p[:, 2] = (p[:, 2] - z_min) * sz
         # Smoothly blend horizontal centring above ground so trunk base doesn't jump off-centre
         if name == PART_WOOD:
-            collar = np.clip(p[:, 2] / max(float(height_cm) * 0.18, 1e-3), 0.0, 1.0)
+            collar = np.clip(p[:, 2] / max(float(height_cm) * collar_share, 1e-3), 0.0, 1.0)
             p[:, 0] = (p[:, 0] - cx * collar) * sxy
             p[:, 1] = (p[:, 1] - cy * collar) * sxy
         else:

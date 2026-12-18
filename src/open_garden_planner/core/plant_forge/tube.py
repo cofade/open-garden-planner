@@ -15,7 +15,7 @@ import math
 import numpy as np
 
 from .foliage import RawGeo, concat_geo, empty_geo, normalize_vec
-from .skeleton import Skeleton
+from .skeleton import FINE_TWIG_ORDER, Skeleton
 
 
 def _initial_frame(tangent: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -54,20 +54,114 @@ def _transport_frame(
     return u_new, v_new
 
 
+def _fine_twig_tubes(
+    skeleton: Skeleton,
+    macro_end: int,
+    *,
+    sides: int,
+    color_rgba: tuple[float, float, float, float],
+) -> RawGeo:
+    """Frustum tubes for the second-pass fine twigs appended after ``macro_end``."""
+    n_nodes = len(skeleton.positions)
+    if macro_end >= n_nodes:
+        return empty_geo()
+    chains: list[list[int]] = []
+    for start in range(macro_end, n_nodes):
+        p = int(skeleton.parents[start])
+        if p >= macro_end and int(skeleton.continuation[p]) == start:
+            continue
+        chain = [p, start] if p >= 0 else [start]
+        cur = start
+        while True:
+            nxt = int(skeleton.continuation[cur])
+            if nxt < macro_end or nxt < 0 or nxt in chain:
+                break
+            chain.append(nxt)
+            cur = nxt
+        if len(chain) >= 2:
+            chains.append(chain)
+    if not chains:
+        return empty_geo()
+    p0_list: list[np.ndarray] = []
+    p1_list: list[np.ndarray] = []
+    r0_list: list[float] = []
+    r1_list: list[float] = []
+    for chain in chains:
+        for a, b in zip(chain[:-1], chain[1:], strict=True):
+            p0_list.append(skeleton.positions[a])
+            p1_list.append(skeleton.positions[b])
+            r0_list.append(float(skeleton.radii[a]))
+            r1_list.append(float(skeleton.radii[b]))
+    geo = frustum_tubes(
+        np.asarray(p0_list, dtype=np.float64),
+        np.asarray(p1_list, dtype=np.float64),
+        np.asarray(r0_list, dtype=np.float64),
+        np.asarray(r1_list, dtype=np.float64),
+        sides=sides,
+        color_rgba=color_rgba,
+    )
+    if geo.vertex_count == 0:
+        return geo
+    z_max = max(float(skeleton.positions[:, 2].max()), 1.0)
+    z_frac = np.clip(geo.pos[:, 2].astype(np.float64) / z_max, 0.0, 1.0)
+    ord_frac = min(FINE_TWIG_ORDER / 4.0, 1.0)
+    shade = (0.84 + 0.16 * z_frac) * (0.86 + 0.14 * ord_frac)
+    base_col = np.asarray(color_rgba, dtype=np.float32)
+    geo.col = geo.col.copy()
+    geo.col[:, :3] = np.clip(
+        base_col[None, :3].astype(np.float64) * shade[:, None], 0.0, 1.0
+    ).astype(np.float32)
+    geo.col[:, 3] = base_col[3]
+    return geo
+
+
 def limb_tubes(
     skeleton: Skeleton,
     *,
     sides: int = 7,
     color_rgba: tuple[float, float, float, float],
+    fine_sides: int | None = None,
 ) -> RawGeo:
     """Build seamless tubular wood geometry for ``skeleton``.
 
     Continuation chains share vertex rings across joints; side branches socket
-    cleanly into their parent node's position and radius.
+    cleanly into their parent node's position and radius. When ``fine_sides`` is
+    given, second-pass fine twigs (``order >= FINE_TWIG_ORDER``) are drawn with that
+    many sides as cheap frustum tubes (#1231).
     """
     n_nodes = len(skeleton.positions)
     if n_nodes < 2:
         return empty_geo()
+    has_fine = False
+    if fine_sides is not None and skeleton.order.size:
+        has_fine = bool(np.any(skeleton.order >= FINE_TWIG_ORDER))
+    if has_fine:
+        macro_end = int(np.argmax(skeleton.order >= FINE_TWIG_ORDER))
+        if macro_end >= 2:
+            macro_cont = skeleton.continuation[:macro_end].copy()
+            macro_cont[macro_cont >= macro_end] = -1
+            macro = Skeleton(
+                positions=skeleton.positions[:macro_end],
+                parents=skeleton.parents[:macro_end],
+                radii=skeleton.radii[:macro_end],
+                order=skeleton.order[:macro_end],
+                tip_indices=np.zeros(0, dtype=np.int32),
+                continuation=macro_cont,
+            )
+            base = limb_tubes(macro, sides=sides, color_rgba=color_rgba)
+        else:
+            base = empty_geo()
+        fine = _fine_twig_tubes(
+            skeleton,
+            macro_end,
+            sides=max(int(fine_sides), 3),
+            color_rgba=color_rgba,
+        )
+        if base.vertex_count == 0:
+            return fine
+        if fine.vertex_count == 0:
+            return base
+        return concat_geo([base, fine])
 
     s = max(int(sides), 3)
     angles = np.linspace(0.0, 2.0 * math.pi, s, endpoint=False, dtype=np.float64)

@@ -118,7 +118,7 @@ def toggle_favorite(
     try:
         libraries.set_favorite(
             _context(store, widget), favorite=not store.is_favorite(species),
-            species=species.to_dict(),
+            species_record_data=species.to_dict(),
         )
     except OperationRefused as refused:
         if not handle_library_refusal(refused, widget):
@@ -132,7 +132,7 @@ def add_to_list(
     """Add the species to a list; one that is already there stays as it is."""
     try:
         libraries.add_plant_list_entry(
-            _context(store, widget), list_id=list_id, species=species.to_dict()
+            _context(store, widget), list_id=list_id, species_record_data=species.to_dict()
         )
     except OperationRefused as refused:
         if not handle_library_refusal(refused, widget) and refused.code != "already_listed":

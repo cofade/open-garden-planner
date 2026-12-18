@@ -155,6 +155,117 @@ class LeafTraits:
     narrow: bool = False
 
 
+#: The four named rosette habits (#1238) plus the neutral fallback for every other
+#: ``a="rosette"`` recipe. All angles and ratios are dimensionless; the forge maps
+#: them to the plant's measured height and radius.
+ROSETTE_PROFILES: Final[frozenset[str]] = frozenset(
+    {"closed_heart", "open_whorl", "upright_ribbed", "ruffled", "neutral"}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RosetteTraits:
+    """How a rosette builds its whorl in 3D (#1238): one small immutable habit record.
+
+    ``profile``: one of :data:`ROSETTE_PROFILES`. ``inner_wrap``: how far the inner
+    blades return inward over the heart (0 = none, ~0.85 = closed cabbage heart).
+    ``arch_drop``: how much lower the outer blades sit than the inner heart, as a share
+    of the height. ``leaf_width``: blade width multiplier on the measured radius;
+    ``cup``: signed edge lift (positive edges above the centre rib, negative droop);
+    ``roll``: signed twist of the blade across its length; ``waviness``: margin curl
+    amplitude; ``stalk_share``: petiole share of the blade length before it widens;
+    ``tip_width``: rounded tip breadth as a share of the widest blade width (a high
+    value gives the broad rounded leaf of cabbage/lettuce, a lower one a softer or
+    lobed taper, never a spike); ``rib_width``: centre rib prominence; ``rib_color``:
+    an explicit ``#rrggbb`` from the recipe, or ``None`` to tint the leaf colour;
+    ``outer_count``: the recipe's ``n_out`` as an outer-fan count cue, or ``None``
+    for the default; ``stagger``: the azimuth offset between successive whorls so
+    inner faces cannot lie coplanar.
+    """
+
+    profile: str = "neutral"
+    inner_wrap: float = 0.20
+    arch_drop: float = 0.45
+    leaf_width: float = 1.0
+    cup: float = 0.14
+    roll: float = 0.05
+    waviness: float = 0.16
+    stalk_share: float = 0.10
+    tip_width: float = 0.50
+    rib_width: float = 1.0
+    rib_color: str | None = None
+    outer_count: int | None = None
+    stagger: float = 0.44
+
+
+#: Base habits for the four named rosette recipes; every other rosette uses the
+#: neutral record (safe fallback: open whorl with gentle cup, roll and waviness).
+_ROSETTE_PROFILES: Final[dict[str, RosetteTraits]] = {
+    "closed_heart": RosetteTraits(
+        profile="closed_heart", inner_wrap=0.86, arch_drop=0.30, leaf_width=1.22,
+        cup=0.30, roll=0.02, waviness=0.04, stalk_share=0.06, tip_width=0.64,
+        rib_width=1.0, stagger=0.55,
+    ),
+    "open_whorl": RosetteTraits(
+        profile="open_whorl", inner_wrap=0.22, arch_drop=0.52, leaf_width=1.02,
+        cup=0.22, roll=0.10, waviness=0.22, stalk_share=0.10, tip_width=0.46,
+        rib_width=0.9, stagger=0.42,
+    ),
+    "upright_ribbed": RosetteTraits(
+        profile="upright_ribbed", inner_wrap=0.30, arch_drop=0.38, leaf_width=1.02,
+        cup=0.16, roll=0.03, waviness=0.08, stalk_share=0.34, tip_width=0.52,
+        rib_width=1.6, stagger=0.36,
+    ),
+    "ruffled": RosetteTraits(
+        profile="ruffled", inner_wrap=0.26, arch_drop=0.36, leaf_width=0.80,
+        cup=0.14, roll=0.36, waviness=0.92, stalk_share=0.38, tip_width=0.42,
+        rib_width=1.1, stagger=0.48,
+    ),
+    "neutral": RosetteTraits(),
+}
+
+#: The named vegetable species mapped first; every other rosette takes ``neutral``.
+_ROSETTE_SPECIES_PROFILES: Final[dict[str, str]] = {
+    "cabbage": "closed_heart",
+    "lettuce": "open_whorl",
+    "chard": "upright_ribbed",
+    "kale": "ruffled",
+}
+
+
+def _rosette_traits_for(stem: str, recipe: Mapping[str, object]) -> RosetteTraits:
+    """Resolve a rosette's 3D habit: explicit recipe cues over the species profile.
+
+    Precedence (highest first): a key the recipe supplies explicitly (``heart``,
+    ``rib_color``, ``rib_width``, ``n_out``; ``leaf_scale`` rides on ``LeafTraits``),
+    then the named species profile, then the neutral fallback. ``heart=False`` caps
+    ``inner_wrap`` at 0.28 so a recipe that draws no closed heart never gets a closed
+    3D heart. Unknown keys and non-numeric values are ignored safely.
+    """
+    base = _ROSETTE_PROFILES[_ROSETTE_SPECIES_PROFILES.get(stem, "neutral")]
+    changes: dict[str, object] = {}
+    if "heart" in recipe and not bool(recipe["heart"]):
+        changes["inner_wrap"] = min(base.inner_wrap, 0.28)
+    rib_color = recipe.get("rib_color")
+    if isinstance(rib_color, str) and len(rib_color) == 7 and rib_color.startswith("#"):
+        changes["rib_color"] = rib_color.lower()
+    rib_width = recipe.get("rib_width")
+    if (
+        isinstance(rib_width, (int, float))
+        and not isinstance(rib_width, bool)
+        and rib_width > 0.0
+    ):
+        changes["rib_width"] = float(rib_width)
+    n_out = recipe.get("n_out")
+    if (
+        isinstance(n_out, (int, float))
+        and not isinstance(n_out, bool)
+        and n_out >= 4.0
+    ):
+        changes["outer_count"] = int(round(float(n_out)))
+    return replace(base, **changes) if changes else base
+
+
 #: Where a plant's flowers stand (``FlowerTraits.habit``, #940).
 FLOWER_HABITS: Final[frozenset[str]] = frozenset({"crown", "scape", "head"})
 
@@ -237,6 +348,9 @@ class Traits3D:
     #: bulb is up from late winter to early summer and gone after. Empty: the
     #: deciduous/evergreen rule decides.
     leaf_months: tuple[int, ...] = ()
+    #: The 3D leaf-whorl habit of an ``a="rosette"`` recipe (#1238); ``None`` for every
+    #: other archetype (the head builder keeps its own curd/wrapper form).
+    rosette: RosetteTraits | None = None
 
     @property
     def evergreen(self) -> bool:
@@ -995,6 +1109,7 @@ def _build_traits(group: str, stem: str, recipe: Recipe) -> Traits3D:
         return Traits3D(
             ref, archetype, pal, crown, branching, leaf, False,
             bloom_months, blossom_spec, fruit_months, harvest_weeks, pal,
+            rosette=_rosette_traits_for(stem, recipe) if archetype == "rosette" else None,
         )
 
     if archetype in ("grass", "allium"):
@@ -1409,8 +1524,10 @@ __all__ = [
     "FLOWER_CM_PER_RECIPE_RADIUS",
     "FLOWER_HABITS",
     "FROST_HARDY_BLOOM_STEMS",
+    "ROSETTE_PROFILES",
     "SCAPE_COVER",
     "FlowerTraits",
+    "RosetteTraits",
     "HARVEST_WINDOWS_WEEKS",
     "LEAF_SHAPES",
     "REFERENCE_LAST_FROST",

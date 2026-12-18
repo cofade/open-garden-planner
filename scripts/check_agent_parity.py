@@ -16,8 +16,10 @@ that the GUI and the MCP tool both call. These gates make the build enforce it:
   other construction is counted against a baseline of zero.
 - **G4** (``scripts/agent_parity_tools.py``) pairs operations and tools: every tool
   names a registered operation, every operation is reached by a tool (or resource or
-  prompt) or is exempted, no exemption is dead, and every call names only real
-  operation parameters and every required one.
+  prompt) or is exempted, no exemption is dead, every call names only real operation
+  parameters and every required one, and every parameter of every non-exempt operation
+  is either passed by at least one registered tool or listed in ``GUI_ONLY_KWARGS`` with
+  its reason (#1176 P1-10).
 - **G5** is the parity scenario suite under ``tests/parity/`` (pytest; it needs the app).
 - **G6** forbids, inside ``ui/operations/``, Qt's dialog classes, the package's own
   dialog classes (subclasses of ``DIALOG_BASES``, found by AST) and ``.exec(`` calls.

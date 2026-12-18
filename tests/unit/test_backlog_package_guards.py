@@ -68,7 +68,7 @@ def test_add_plant_list_entry_raises_when_store_returns_none() -> None:
     ctx = OpContext(SimpleNamespace(_plant_list_manager=fake_store))
     with pytest.raises(OperationRefused) as err:
         library_ops.add_plant_list_entry(
-            ctx, list_id="list-1", species={"common_name": "Basil"}
+            ctx, list_id="list-1", species_record_data={"common_name": "Basil"}
         )
     assert err.value.code == "unknown_list"
 

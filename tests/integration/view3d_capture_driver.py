@@ -82,12 +82,13 @@ BLUR_FLAT = 1.0
 #: multiple of the view's own size, so that the save shrinks to the preview by area means).
 SLIDER_PICTURE = (1280, 720)
 SAVE_HEIGHT = 2160
-#: Where the slider's focus is clicked in the view (logical px): a lit house window, a flat
-#: wall plane with a high-contrast frame and pane that fills its tile. A plant crown was the
-#: first choice, but the forge's size buckets (#973) change a distant crown's leaf layout, so
-#: a fixed click can land on a gap with lawn behind it; a built facade is a stable body at
-#: one depth.
-FOCUS_CLICK = (290.0, 170.0)
+#: Where the slider's focus is clicked in the view (logical px): a shingled roof plane at one
+#: depth whose high-contrast texture fills its tile. A plant crown was the first choice, but
+#: the forge's size buckets (#973) change a distant crown's leaf layout; the house window on
+#: this facade is now crossed by the birch's foreground foliage (#1231), whose near leaves
+#: correctly blur and hide the pane. The unobstructed roof tile keeps the focus measure about
+#: the depth of field, not the composition.
+FOCUS_CLICK = (255.0, 135.0)
 
 
 def pump(ms: float) -> None:

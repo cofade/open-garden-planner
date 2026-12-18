@@ -157,6 +157,129 @@ def flower_vertices(flower: FlowerTraits, lod: int) -> int:
     return per_whorl * (2 if double else 1) + disc
 
 
+# ── sculpted close-view bulb flowers (#1243) ──────────────────────────────────
+
+#: Bulb species whose LOD0 flowers use the sculpted tepal/corona layout (#1243).
+SCULPTED_BULB_SPECIES: Final[frozenset[str]] = frozenset({"tulip", "crocus", "daffodil"})
+
+
+@dataclass(frozen=True, slots=True)
+class BulbFlowerLayout:
+    """Fixed topology of one sculpted LOD0 bulb flower unit (#1243).
+
+    A unit is one complete flower with its scape and centre. Every flower of a clump
+    has the same topology, so one bloom phase spans its scape, both faces of every
+    tepal and its centre (``with_phase`` needs equal vertex blocks). ``rings`` holds the
+    tepal count of each whorl: two staggered rings for tulip and crocus with six or more
+    petals, one ring for the daffodil's six flat petals. The daffodil's corona is a
+    hollow double-sided trumpet with a front floor and a back cap; the goblets carry a
+    small closed centre bud.
+    """
+
+    kind: str
+    rings: tuple[int, ...]
+    tepal_segments: int
+    corona_sides: int
+    corona_segments: int
+    centre_sides: int
+    scape_sides: int
+    scape_segments: int
+
+    @property
+    def petal_count(self) -> int:
+        return sum(self.rings)
+
+    @property
+    def tepal_vertices(self) -> int:
+        """Both faces of one three-rail strip: 2 sides x 3 rails x (segments + 1)."""
+        return 2 * 3 * (self.tepal_segments + 1)
+
+    @property
+    def tepal_triangles(self) -> int:
+        """Both faces of one strip: 2 sides x 2 halves x 2 tris x segments."""
+        return 2 * 4 * self.tepal_segments
+
+    @property
+    def scape_vertices(self) -> int:
+        return (self.scape_segments + 1) * self.scape_sides
+
+    @property
+    def scape_triangles(self) -> int:
+        return self.scape_segments * 2 * self.scape_sides
+
+    @property
+    def centre_vertices(self) -> int:
+        if self.corona_sides > 0:   # double-sided trumpet + front floor + back cap
+            return (2 * self.corona_sides * (self.corona_segments + 1)
+                    + 2 * (self.corona_sides + 1))
+        return self.centre_sides + 2   # closed bipyramid bud: ring + 2 tips
+
+    @property
+    def centre_triangles(self) -> int:
+        if self.corona_sides > 0:
+            return 4 * self.corona_sides * self.corona_segments + 2 * self.corona_sides
+        return 2 * self.centre_sides
+
+    @property
+    def vertices(self) -> int:
+        return (self.scape_vertices + self.petal_count * self.tepal_vertices
+                + self.centre_vertices)
+
+    @property
+    def triangles(self) -> int:
+        return (self.scape_triangles + self.petal_count * self.tepal_triangles
+                + self.centre_triangles)
+
+
+def sculpted_bulb_kind(stem: str, flower: FlowerTraits | None) -> str | None:
+    """The sculpted LOD0 bulb layout for ``stem``, or None for the existing bulb path."""
+    if flower is None or flower.habit != "scape":
+        return None
+    return stem if stem in SCULPTED_BULB_SPECIES else None
+
+
+def bulb_flower_layout(
+    kind: str, flower: FlowerTraits, *, scape_sides: int = 5, scape_segments: int = 2,
+) -> BulbFlowerLayout:
+    """The fixed unit topology of a sculpted LOD0 bulb flower ``kind`` (#1243)."""
+    if kind not in SCULPTED_BULB_SPECIES:
+        raise ValueError(f"unknown sculpted bulb kind: {kind!r}")
+    petals = max(int(flower.petals), 3)
+    if kind == "daffodil":
+        # One ring of flat petals around the hollow trumpet; eight-sided corona.
+        return BulbFlowerLayout(kind, (petals,), 4, 8, 3, 8, scape_sides, scape_segments)
+    if petals >= 6:
+        outer = petals // 2
+        rings = (outer, petals - outer)
+    else:
+        rings = (petals,)
+    return BulbFlowerLayout(kind, rings, 5, 0, 0, 4, scape_sides, scape_segments)
+
+
+def bulb_unit_geometry(
+    kind: str | None, flower: FlowerTraits, lod: int, *, scape_sides: int | None = None,
+) -> tuple[int, int]:
+    """``(triangles, vertices)`` of one whole bulb flower unit at ``lod`` (#1243).
+
+    A unit is the flower with both petal faces, its centre (bud or hollow trumpet) and
+    its complete scape. Generation shares ``BulbFlowerLayout`` for the sculpted LOD0
+    path; LOD1 keeps the economical petal patch and a straight scape, and LOD2 keeps a
+    straight scape with one double-sided far patch (6 vertices / 2 triangles).
+    """
+    validate_lod(lod)
+    sides = (5 if lod == LOD0 else 4) if scape_sides is None else max(int(scape_sides), 3)
+    if lod == LOD0 and kind in SCULPTED_BULB_SPECIES:
+        layout = bulb_flower_layout(kind, flower, scape_sides=sides)
+        return layout.triangles, layout.vertices
+    if lod == LOD2:
+        return (frustum_triangle_count(1, sides) + 2,
+                frustum_vertex_count(1, sides) + 6)
+    return (
+        flower_triangles(flower, lod) + frustum_triangle_count(1, sides),
+        flower_vertices(flower, lod) + frustum_vertex_count(1, sides),
+    )
+
+
 def blossom_count(
     surface_cm2: float, cover: float, radius_cm: float, affordable: int, *, enlarge_max: float,
 ) -> tuple[int, float]:
@@ -833,6 +956,7 @@ def plan_forge_allocation(
 
 __all__ = [
     "AccentAllocation",
+    "BulbFlowerLayout",
     "CLOUD_SHELL_SHARE",
     "CLUSTER_CM_PER_RECIPE_RADIUS",
     "CLUSTER_COVER",
@@ -853,12 +977,16 @@ __all__ = [
     "PETALS_MAX_LOD0",
     "PETALS_MAX_LOD1",
     "SEASONAL_PARTS",
+    "SCULPTED_BULB_SPECIES",
     "SMALL_FLOWER_WEDGE_CM",
     "TUBER_PART",
     "TWIG_TRIANGLES",
     "TWIG_VERTICES",
     "VERTEX_BYTES",
     "blossom_count",
+    "bulb_flower_layout",
+    "bulb_unit_geometry",
+    "sculpted_bulb_kind",
     "cluster_form",
     "cluster_triangles",
     "cluster_vertices",

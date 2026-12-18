@@ -172,9 +172,8 @@ def resize_object(
 
     ``panel_edit`` is the Properties panel's own reach (#1255): it keeps the panel's
     live-edit semantics (top-left anchoring for boxes, the looser constrained path and
-    its single-step live solve). It is deliberately not in ``GUI_ONLY_KWARGS`` (
-    adding a keyword there needs the owner's allow-list label, #1177 P2 #5), so the
-    guard is
+    its single-step live solve). It is listed in ``core.operations.GUI_ONLY_KWARGS``
+    (#1176 P1-10), so G4 refuses a tool that passes it, and the guard is
     ``tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_panel_only_resize_keyword``.
     The panel path's result reports ``moved_objects: []``: the live-constraint solve
     rides in the registered step and the panel does not consume a partner list, while

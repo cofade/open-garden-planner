@@ -51,10 +51,13 @@ from .budget import (
     TUBER_PART,
     TWIG_TRIANGLES,
     AccentAllocation,
+    BulbFlowerLayout,
     ForgeAllocation,
     _cluster_count,
     _crown_flower_count,
     blossom_count,
+    bulb_flower_layout,
+    bulb_unit_geometry,
     cluster_form,
     cluster_triangles,
     cluster_vertices,
@@ -70,6 +73,7 @@ from .budget import (
     pod_tube_sides,
     puff_spec_units,
     puff_tube_sides,
+    sculpted_bulb_kind,
     tuber_spheroid_sides,
     umbel_floret_sides,
     umbel_ray_count_per_umbel,
@@ -603,6 +607,633 @@ def flowers_geo(
             c_center, c_center * 0.85, c_center * 0.65, sides=disc_sides,
         ), phase))
     return concat_geo(geos)
+
+
+# ── #1243: sculpted close-view bulb flowers (tulip, crocus, daffodil) ─────────
+
+
+def bulb_flower_facings(
+    kind: str, flower: FlowerTraits, azimuths: np.ndarray, rng: np.random.Generator,
+) -> np.ndarray:
+    """Coherent clump lean plus a small seeded scatter per flower (#1243).
+
+    Both LOD0 (the sculpted layout) and LOD1 (the economical petal patch) call this
+    with the same derived seed stream, so their flowers face the same way. A tulip or
+    crocus cup leans about nine degrees with the clump; a daffodil keeps its
+    outward-facing trumpet with about six degrees of lean."""
+    az = np.asarray(azimuths, dtype=np.float64)
+    n = len(az)
+    if n == 0:
+        return np.zeros((0, 3), dtype=np.float64)
+    out = np.column_stack([np.cos(az), np.sin(az), np.zeros(n, dtype=np.float64)])
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    tilt_az = float(rng.uniform(0.0, 2.0 * math.pi))
+    tilt_mag = 0.16 if kind in ("tulip", "crocus") else 0.10
+    tilt = np.array([math.cos(tilt_az), math.sin(tilt_az), 0.0], dtype=np.float64) * tilt_mag
+    scatter = rng.normal(0.0, 0.055, size=(n, 3))
+    return normalize_vec(
+        (1.0 - float(flower.face_up)) * out + float(flower.face_up) * up
+        + tilt[None, :] + scatter
+    )
+
+
+def _bulb_flower_palette(
+    flower: FlowerTraits, spec: str,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The 2D table's outer, light and centre colours in linear light (#1243)."""
+    outer_hex, light_hex, center_hex = FLOWERS.get(spec, FLOWERS["white"])
+    shade = float(flower.shade)
+    c_outer = _hex_to_linear_rgb(outer_hex).astype(np.float64) * shade
+    c_light = _hex_to_linear_rgb(light_hex).astype(np.float64) * shade
+    c_center = _hex_to_linear_rgb(center_hex).astype(np.float64)
+    return c_outer, c_light, c_center
+
+
+def _bulb_rgb_clip(rgb: np.ndarray) -> np.ndarray:
+    """Keep every flower vertex inside the plant colour gate (0.02 .. 0.90)."""
+    return np.clip(rgb, 0.02, 0.90).astype(np.float32)
+
+
+def _strip_blocks_geo(
+    rails: np.ndarray,
+    front_rgb: np.ndarray,
+    back_rgb: np.ndarray,
+    target_front: np.ndarray,
+    axis_up: np.ndarray,
+) -> RawGeo:
+    """Double-sided three-rail strips, one petal block after another (#1243).
+
+    ``rails`` is ``(P, S+1, 3 rails, 3)`` (left edge, centre ridge, right edge). Each
+    petal emits a front block and a back block of ``3 * (S+1)`` vertices; the front
+    winding faces ``target_front``, each face carries its own bent normals and linear
+    colour gradient, and the back winding is the exact reverse (no culled hole)."""
+    p_count, steps, rails_n, _ = rails.shape
+    if p_count == 0 or rails_n != 3:
+        return empty_geo()
+    segs = steps - 1
+    v_face = 3 * steps
+    pts = rails.reshape(p_count, v_face, 3)
+    k = np.arange(segs, dtype=np.int64)
+    l0, c0, r0 = 3 * k, 3 * k + 1, 3 * k + 2
+    l1, c1, r1 = 3 * (k + 1), 3 * (k + 1) + 1, 3 * (k + 1) + 2
+    tri_local = np.concatenate(
+        [
+            np.stack([l0, c0, c1], axis=1),
+            np.stack([l0, c1, l1], axis=1),
+            np.stack([c0, r0, r1], axis=1),
+            np.stack([c0, r1, c1], axis=1),
+        ],
+        axis=0,
+    )
+    q0 = pts[:, tri_local[:, 0]]
+    q1 = pts[:, tri_local[:, 1]]
+    q2 = pts[:, tri_local[:, 2]]
+    cross = np.cross(q1 - q0, q2 - q0)
+    flip = (cross.sum(axis=1) * np.asarray(target_front, dtype=np.float64)).sum(axis=-1) < 0.0
+    tri_oriented = np.where(
+        flip[:, None, None], tri_local[:, ::-1][None, :, :], tri_local[None, :, :]
+    )
+    ar = np.arange(p_count)[:, None]
+    o0 = pts[ar, tri_oriented[:, :, 0]]
+    o1 = pts[ar, tri_oriented[:, :, 1]]
+    o2 = pts[ar, tri_oriented[:, :, 2]]
+    cross_o = np.cross(o1 - o0, o2 - o0)
+    vn = np.zeros((p_count * v_face, 3), dtype=np.float64)
+    for corner in range(3):
+        vi = tri_oriented[:, :, corner]
+        flat = (np.broadcast_to(ar, vi.shape) * v_face + vi).reshape(-1)
+        np.add.at(vn, flat, cross_o.reshape(-1, 3))
+    vn = vn.reshape(p_count, v_face, 3)
+    n_len = np.linalg.norm(vn, axis=-1, keepdims=True)
+    fallback = np.broadcast_to(np.asarray(target_front, dtype=np.float64)[:, None, :], vn.shape)
+    vn = np.where(n_len > 1e-12, vn / np.maximum(n_len, 1e-12), fallback)
+    axis = normalize_vec(np.asarray(axis_up, dtype=np.float64).reshape(1, 3))[0]
+    world_up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    front_n = normalize_vec(vn + 0.30 * axis[None, None, :] + 0.12 * world_up[None, None, :])
+    back_n = normalize_vec(-vn + 0.10 * axis[None, None, :] + 0.28 * world_up[None, None, :])
+    col_front = np.ones((p_count, v_face, 4), dtype=np.float32)
+    col_front[..., :3] = _bulb_rgb_clip(front_rgb.reshape(p_count, v_face, 3))
+    col_back = np.ones((p_count, v_face, 4), dtype=np.float32)
+    col_back[..., :3] = _bulb_rgb_clip(back_rgb.reshape(p_count, v_face, 3))
+    pos = np.empty((p_count, 2, v_face, 3), dtype=np.float32)
+    pos[:, 0] = pts
+    pos[:, 1] = pts
+    nrm = np.empty((p_count, 2, v_face, 3), dtype=np.float32)
+    nrm[:, 0] = front_n
+    nrm[:, 1] = back_n
+    col = np.empty((p_count, 2, v_face, 4), dtype=np.float32)
+    col[:, 0] = col_front
+    col[:, 1] = col_back
+    p_off = (np.arange(p_count, dtype=np.uint32) * np.uint32(2 * v_face))[:, None, None]
+    front_tri = tri_oriented.astype(np.uint32) + p_off
+    back_tri = tri_oriented[:, :, ::-1].astype(np.uint32) + p_off + np.uint32(v_face)
+    tri = np.concatenate([front_tri.reshape(-1, 3), back_tri.reshape(-1, 3)], axis=0)
+    uv = np.zeros((p_count * 2 * v_face, 2), dtype=np.float32)
+    return RawGeo(
+        pos=pos.reshape(-1, 3), nrm=nrm.reshape(-1, 3), col=col.reshape(-1, 4),
+        uv=uv, tri=tri,
+    )
+
+
+def _goblet_petal_ring(
+    kind: str,
+    flower: FlowerTraits,
+    r_f: float,
+    facing: np.ndarray,
+    opening: float,
+    ring_index: int,
+    n_petals: int,
+    ring_count: int,
+    turn: float,
+    jitter: np.ndarray,
+    geometry: BulbFlowerLayout,
+    palette: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> RawGeo:
+    """One staggered ring of curved goblet tepals (#1243, tulip and crocus)."""
+    c_outer, c_light, _ = palette
+    segs = geometry.tepal_segments
+    t = np.linspace(0.0, 1.0, segs + 1, dtype=np.float64)
+    tangent, bitangent = _frame_for(facing[None, :])
+    t1, t2 = tangent[0], bitangent[0]
+    up = np.asarray(facing, dtype=np.float64)
+    sector = 2.0 * math.pi / n_petals
+    two_rings = ring_count > 1
+    radius_scale = 1.0 if ring_index == 0 else 0.88
+    height_scale = 0.94 if (ring_index == 0 and two_rings) else 1.0
+    width_scale = 1.06 if (ring_index == 0 and two_rings) else 0.94
+    stagger = 0.5 * sector if ring_index > 0 else 0.0
+    angles = turn + stagger + 2.0 * math.pi * np.arange(n_petals) / n_petals + jitter
+    height = r_f * ((0.45 + 0.60 * flower.cup) if kind == "crocus"
+                    else (0.75 + 0.65 * flower.cup))
+    widen = np.sin(0.5 * math.pi * np.clip(t / 0.62, 0.0, 1.0)) ** 0.9
+    rim_t = np.clip((t - 0.62) / 0.38, 0.0, 1.0)
+    rim_gain = -0.42 + 0.78 * opening
+    r_mid = r_f * (0.60 + 0.10 * opening)
+    r_base = 0.11 * r_f
+    radius = r_base + (r_mid - r_base) * widen * (1.0 + rim_gain * rim_t**1.8)
+    radius = np.maximum(radius, 0.04 * r_f) * radius_scale
+    edge_pull = (
+        r_f
+        * (
+            np.sin(math.pi * t) ** 0.8 * (0.18 * (1.0 - opening) - 0.06 * opening)
+            + rim_t**2 * (0.10 * (1.0 - opening) - 0.16 * opening)
+        )
+        * radius_scale
+    )
+    r_edge = np.maximum(radius - edge_pull, 0.035 * r_f)
+    ridge = 0.045 * r_f * np.sin(math.pi * t) ** 1.2 * radius_scale
+    r_centre = radius + ridge
+    z = height * height_scale * t
+    width_env = np.sin(math.pi * t**0.9) ** 0.65
+    half_frac = np.clip(0.17 + 0.46 * width_env, 0.08, 0.70) * width_scale
+    half_angle = sector * half_frac
+    theta = np.stack(
+        [
+            angles[:, None] - half_angle[None, :],
+            np.broadcast_to(angles[:, None], (n_petals, segs + 1)),
+            angles[:, None] + half_angle[None, :],
+        ],
+        axis=-1,
+    )
+    radial = np.cos(theta)[..., None] * t1 + np.sin(theta)[..., None] * t2
+    radii = np.stack(
+        [
+            np.broadcast_to(r_edge[None, :], (n_petals, segs + 1)),
+            np.broadcast_to(r_centre[None, :], (n_petals, segs + 1)),
+            np.broadcast_to(r_edge[None, :], (n_petals, segs + 1)),
+        ],
+        axis=-1,
+    )
+    z_rails = np.broadcast_to(z[None, :, None], (n_petals, segs + 1, 3))
+    rails = radial * radii[..., None] + up[None, None, None, :] * z_rails[..., None]
+    t_col = t**0.95
+    base_col = c_outer * 0.88
+    tip_col = c_outer + float(flower.tip_light) * (c_light - c_outer)
+    grad = base_col[None, :] + (tip_col - base_col)[None, :] * t_col[:, None]
+    centre_light = grad + 0.07 * (c_light[None, :] - grad)
+    front = np.empty((n_petals, segs + 1, 3, 3), dtype=np.float64)
+    front[:, :, 0, :] = (grad * 0.97)[None, :, :]
+    front[:, :, 1, :] = centre_light[None, :, :]
+    front[:, :, 2, :] = (grad * 0.97)[None, :, :]
+    back_base = c_outer * 0.80
+    back_tip = np.maximum(tip_col * 0.88, back_base)
+    back_grad = back_base[None, :] + (back_tip - back_base)[None, :] * t_col[:, None]
+    back = np.empty_like(front)
+    back[:, :, 0, :] = back_grad[None, :, :]
+    back[:, :, 1, :] = np.clip(back_grad * 1.05, 0.02, 0.90)[None, :, :]
+    back[:, :, 2, :] = back_grad[None, :, :]
+    mid_dir = np.cos(angles)[:, None] * t1 + np.sin(angles)[:, None] * t2
+    target_front = normalize_vec(-mid_dir + 0.78 * up[None, :])
+    return _strip_blocks_geo(rails, front, back, target_front, up)
+
+
+def _goblet_centre_bud(
+    r_f: float,
+    height: float,
+    facing: np.ndarray,
+    turn: float,
+    sides: int,
+    palette: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> RawGeo:
+    """Closed centre bud of a tulip or crocus cup (#1243): ring, bottom and top tips."""
+    _, c_light, c_center = palette
+    tangent, bitangent = _frame_for(facing[None, :])
+    t1, t2 = tangent[0], bitangent[0]
+    up = np.asarray(facing, dtype=np.float64)
+    angles = turn + 2.0 * math.pi * np.arange(sides) / sides
+    radial = np.cos(angles)[:, None] * t1 + np.sin(angles)[:, None] * t2
+    positions = np.empty((sides + 2, 3), dtype=np.float64)
+    positions[:sides] = radial * (0.11 * r_f) + up[None, :] * (0.20 * height)
+    positions[sides] = up * (-0.04 * height)
+    positions[sides + 1] = up * (0.82 * height)
+    tris = []
+    for k in range(sides):
+        k2 = (k + 1) % sides
+        tris.append((sides, k2, k))
+        tris.append((sides + 1, k, k2))
+    tri_arr = np.asarray(tris, dtype=np.int64)
+    pts_tri = positions[tri_arr]
+    cross = np.cross(pts_tri[:, 1] - pts_tri[:, 0], pts_tri[:, 2] - pts_tri[:, 0])
+    centroids = pts_tri.mean(axis=1)
+    axis_pt = up[None, :] * (centroids @ up)[:, None]
+    outward = centroids - axis_pt
+    flip = (cross * outward).sum(axis=-1) < 0.0
+    tri_arr[flip] = tri_arr[flip][:, ::-1]
+    pts_tri = positions[tri_arr]
+    cross = np.cross(pts_tri[:, 1] - pts_tri[:, 0], pts_tri[:, 2] - pts_tri[:, 0])
+    vn = np.zeros_like(positions)
+    for corner in range(3):
+        np.add.at(vn, tri_arr[:, corner], cross)
+    n_len = np.linalg.norm(vn, axis=-1, keepdims=True)
+    vn = normalize_vec(np.where(n_len > 1e-12, vn / np.maximum(n_len, 1e-12), up[None, :]))
+    vn = normalize_vec(vn + 0.12 * np.array([0.0, 0.0, 1.0])[None, :])
+    col = np.ones((sides + 2, 4), dtype=np.float32)
+    col[:sides, :3] = _bulb_rgb_clip(c_center[None, :])
+    col[sides, :3] = _bulb_rgb_clip(c_center * 0.85)
+    col[sides + 1, :3] = _bulb_rgb_clip(c_center + 0.30 * (c_light - c_center))
+    return RawGeo(
+        pos=positions.astype(np.float32), nrm=vn.astype(np.float32), col=col,
+        uv=np.zeros((sides + 2, 2), dtype=np.float32),
+        tri=tri_arr.astype(np.uint32).reshape(-1, 3),
+    )
+
+
+def _daffodil_petals_geo(
+    flower: FlowerTraits,
+    r_f: float,
+    facing: np.ndarray,
+    turn: float,
+    jitter: np.ndarray,
+    length_scale: np.ndarray,
+    geometry: BulbFlowerLayout,
+    palette: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> RawGeo:
+    """Six flat, gently cupped daffodil petals around the trumpet (#1243)."""
+    c_outer, c_light, _ = palette
+    n_petals = geometry.petal_count
+    segs = geometry.tepal_segments
+    t = np.linspace(0.0, 1.0, segs + 1, dtype=np.float64)
+    tangent, bitangent = _frame_for(facing[None, :])
+    t1, t2 = tangent[0], bitangent[0]
+    up = np.asarray(facing, dtype=np.float64)
+    sector = 2.0 * math.pi / n_petals
+    angles = turn + 2.0 * math.pi * np.arange(n_petals) / n_petals + jitter
+    radius = r_f * length_scale[:, None] * (0.17 + 0.81 * t[None, :] ** 0.9)
+    width_env = np.sin(math.pi * t) ** 0.65
+    half_frac = 0.22 + 0.40 * width_env
+    half_angle = sector * half_frac
+    z_plane = r_f * (0.02 + 0.45 * flower.cup * np.sin(math.pi * t) ** 1.1)
+    ridge = 0.025 * r_f * np.sin(math.pi * t)
+    edge_drop = 0.035 * r_f * np.sin(math.pi * t)
+    theta = np.stack(
+        [
+            angles[:, None] - half_angle[None, :],
+            np.broadcast_to(angles[:, None], (n_petals, segs + 1)),
+            angles[:, None] + half_angle[None, :],
+        ],
+        axis=-1,
+    )
+    radial = np.cos(theta)[..., None] * t1 + np.sin(theta)[..., None] * t2
+    radii = np.broadcast_to(radius[..., None], (n_petals, segs + 1, 3))
+    z_rails = np.stack(
+        [
+            np.broadcast_to((z_plane - edge_drop)[None, :], (n_petals, segs + 1)),
+            np.broadcast_to((z_plane + ridge)[None, :], (n_petals, segs + 1)),
+            np.broadcast_to((z_plane - edge_drop)[None, :], (n_petals, segs + 1)),
+        ],
+        axis=-1,
+    )
+    rails = radial * radii[..., None] + up[None, None, None, :] * z_rails[..., None]
+    t_col = t**0.95
+    base_col = c_outer * 0.90
+    tip_col = c_outer + float(flower.tip_light) * (c_light - c_outer)
+    grad = base_col[None, :] + (tip_col - base_col)[None, :] * t_col[:, None]
+    centre_light = grad + 0.06 * (c_light[None, :] - grad)
+    front = np.empty((n_petals, segs + 1, 3, 3), dtype=np.float64)
+    front[:, :, 0, :] = (grad * 0.97)[None, :, :]
+    front[:, :, 1, :] = centre_light[None, :, :]
+    front[:, :, 2, :] = (grad * 0.97)[None, :, :]
+    back_base = c_outer * 0.82
+    back_tip = np.maximum(tip_col * 0.88, back_base)
+    back_grad = back_base[None, :] + (back_tip - back_base)[None, :] * t_col[:, None]
+    back = np.empty_like(front)
+    back[:, :, 0, :] = back_grad[None, :, :]
+    back[:, :, 1, :] = np.clip(back_grad * 1.04, 0.02, 0.90)[None, :, :]
+    back[:, :, 2, :] = back_grad[None, :, :]
+    target_front = np.broadcast_to(up[None, :], (n_petals, 3))
+    return _strip_blocks_geo(rails, front, back, target_front, up)
+
+
+def _daffodil_corona_geo(
+    flower: FlowerTraits,
+    r_f: float,
+    facing: np.ndarray,
+    turn: float,
+    opening: float,
+    geometry: BulbFlowerLayout,
+    palette: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> RawGeo:
+    """Hollow double-sided daffodil trumpet with a flared rim, floor and back cap (#1243)."""
+    c_outer, c_light, c_center = palette
+    sides = geometry.corona_sides
+    segs = geometry.corona_segments
+    tangent, bitangent = _frame_for(facing[None, :])
+    t1, t2 = tangent[0], bitangent[0]
+    up = np.asarray(facing, dtype=np.float64)
+    angles = turn + 2.0 * math.pi * np.arange(sides) / sides
+    radial = np.cos(angles)[:, None] * t1 + np.sin(angles)[:, None] * t2
+    depth = max(r_f * float(flower.disc_depth), 0.2)
+    mouth = (
+        max(r_f * float(flower.disc_radius) * 1.35, 0.30 * r_f)
+        * (0.92 + 0.16 * opening)
+    )
+    throat = max(mouth * 0.36, 0.12 * r_f)
+    u = np.linspace(0.0, 1.0, segs + 1)
+    rings_r = throat + (mouth - throat) * u**2.2
+    rings_z = depth * u - 0.02 * depth
+    wall = (
+        radial[None, :, :] * rings_r[:, None, None]
+        + up[None, None, :] * rings_z[:, None, None]
+    )
+    wall_pos = wall.reshape(-1, 3)
+    k = np.arange(sides, dtype=np.int64)
+    k2 = (k + 1) % sides
+    tris = []
+    for s in range(segs):
+        b0, b1 = s * sides, (s + 1) * sides
+        tris.append(np.stack([b0 + k, b0 + k2, b1 + k2], axis=1))
+        tris.append(np.stack([b0 + k, b1 + k2, b1 + k], axis=1))
+    tri_outer = np.concatenate(tris, axis=0)
+    pts_o = wall_pos[tri_outer]
+    cross_o = np.cross(pts_o[:, 1] - pts_o[:, 0], pts_o[:, 2] - pts_o[:, 0])
+    centroids = pts_o.mean(axis=1)
+    radial_c = centroids - up[None, :] * (centroids @ up)[:, None]
+    flip = (cross_o * radial_c).sum(axis=-1) < 0.0
+    tri_outer[flip] = tri_outer[flip][:, ::-1]
+    world_up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    radial_tiled = np.tile(radial, (segs + 1, 1))
+    outer_nrm = normalize_vec(radial_tiled + 0.20 * up[None, :] + 0.10 * world_up[None, :])
+    inner_nrm = normalize_vec(-radial_tiled + 0.35 * up[None, :] + 0.18 * world_up[None, :])
+    outer_top = (c_outer + 0.42 * (c_light - c_outer)) * 0.92
+    outer_grad = (
+        (c_outer * 0.92)[None, :]
+        + (outer_top - c_outer * 0.92)[None, :] * u[:, None]
+    )
+    inner_bottom = c_outer + 0.55 * (c_center - c_outer)
+    inner_grad = (
+        inner_bottom[None, :] + (c_light - inner_bottom)[None, :] * (u**1.1)[:, None]
+    )
+    outer_col = np.ones((len(wall_pos), 4), dtype=np.float32)
+    outer_col[:, :3] = _bulb_rgb_clip(np.repeat(outer_grad, sides, axis=0))
+    inner_col = np.ones((len(wall_pos), 4), dtype=np.float32)
+    inner_col[:, :3] = _bulb_rgb_clip(np.repeat(inner_grad, sides, axis=0))
+    outer_geo = RawGeo(
+        pos=wall_pos.astype(np.float32), nrm=outer_nrm.astype(np.float32),
+        col=outer_col, uv=np.zeros((len(wall_pos), 2), dtype=np.float32),
+        tri=tri_outer.astype(np.uint32),
+    )
+    inner_geo = RawGeo(
+        pos=wall_pos.astype(np.float32), nrm=inner_nrm.astype(np.float32),
+        col=inner_col, uv=np.zeros((len(wall_pos), 2), dtype=np.float32),
+        tri=tri_outer[:, ::-1].astype(np.uint32),
+    )
+
+    def disc(z: float, radius: float, normal_dir: np.ndarray, colour: np.ndarray) -> RawGeo:
+        rim = radial * radius + up[None, :] * z
+        pos = np.vstack([rim, (up * z)[None, :]])
+        centre = sides
+        fan = np.array([[centre, int(a), int(b)] for a, b in zip(k, k2, strict=True)],
+                       dtype=np.int64)
+        pts_f = pos[fan]
+        cross_f = np.cross(pts_f[:, 1] - pts_f[:, 0], pts_f[:, 2] - pts_f[:, 0])
+        wrong = (cross_f * normal_dir[None, :]).sum(axis=-1) < 0.0
+        fan[wrong] = fan[wrong][:, ::-1]
+        nrm = normalize_vec(
+            np.broadcast_to(
+                normalize_vec((normal_dir + 0.15 * world_up)[None, :])[0][None, :],
+                pos.shape,
+            )
+        )
+        col = np.ones((len(pos), 4), dtype=np.float32)
+        col[:, :3] = _bulb_rgb_clip(colour[None, :])
+        return RawGeo(
+            pos=pos.astype(np.float32), nrm=nrm.astype(np.float32), col=col,
+            uv=np.zeros((len(pos), 2), dtype=np.float32),
+            tri=fan.astype(np.uint32).reshape(-1, 3),
+        )
+
+    floor = disc(
+        depth * 0.07 - 0.02 * depth, throat * 0.95, up,
+        c_center + 0.25 * (c_outer - c_center),
+    )
+    cap = disc(-0.035 * depth, throat * 1.04, -up, c_outer * 0.82)
+    return concat_geo([outer_geo, inner_geo, floor, cap])
+
+
+def _curved_scape_geo(
+    root: np.ndarray,
+    base: np.ndarray,
+    facing: np.ndarray,
+    radius: float,
+    sides: int,
+    color_rgba: tuple[float, float, float, float],
+    *,
+    bend: float,
+) -> RawGeo:
+    """Two-segment scape whose top ring is centred on ``base`` and tangent to ``facing``.
+
+    The quadratic Bezier's control point lies half a ``bend`` back along the face axis,
+    so the upper scape bends gently into the flower's face axis and its top ring sits
+    exactly in the flower's base plane (#1243)."""
+    s = max(int(sides), 3)
+    delta = base - root
+    dist = float(np.linalg.norm(delta))
+    control = base - facing * (bend * dist if dist > 1e-9 else 0.01)
+    t = np.array([0.0, 0.5, 1.0], dtype=np.float64)
+    centers = (
+        ((1.0 - t) ** 2)[:, None] * root[None, :]
+        + (2.0 * (1.0 - t) * t)[:, None] * control[None, :]
+        + (t**2)[:, None] * base[None, :]
+    )
+    dvec = (
+        2.0 * (1.0 - t)[:, None] * (control - root)[None, :]
+        + 2.0 * t[:, None] * (base - control)[None, :]
+    )
+    t_len = np.linalg.norm(dvec, axis=1, keepdims=True)
+    tangents = np.where(t_len > 1e-12, dvec / np.maximum(t_len, 1e-12), facing[None, :])
+    radii = radius * np.array([1.0, 0.92, 0.78], dtype=np.float64)
+    angles = np.linspace(0.0, 2.0 * math.pi, s, endpoint=False, dtype=np.float64)
+    ft, fb = _frame_for(tangents)
+    radial = (
+        np.cos(angles)[None, :, None] * ft[:, None, :]
+        + np.sin(angles)[None, :, None] * fb[:, None, :]
+    )
+    pos = centers[:, None, :] + radii[:, None, None] * radial
+    # A tilted scape root ring dips slightly below the soil; flatten it at ground so
+    # the fit frame starts at z = 0 and the shared neck/leaf geometry keeps its fit.
+    pos[:, :, 2] = np.maximum(pos[:, :, 2], 0.0)
+    nrm = normalize_vec(radial + 0.12 * np.array([0.0, 0.0, 1.0])[None, None, :])
+    k = np.arange(s, dtype=np.int64)
+    k2 = (k + 1) % s
+    t0 = np.stack([k, k2, s + k2], axis=1)
+    t1 = np.stack([k, s + k2, s + k], axis=1)
+    tri = np.concatenate([t0, t1, t0 + s, t1 + s], axis=0).astype(np.uint32)
+    col = np.broadcast_to(
+        np.asarray(color_rgba, dtype=np.float32)[None, :], (3 * s, 4)
+    ).copy()
+    return RawGeo(
+        pos=pos.reshape(-1, 3).astype(np.float32), nrm=nrm.reshape(-1, 3).astype(np.float32),
+        col=col, uv=np.zeros((3 * s, 2), dtype=np.float32), tri=tri,
+    )
+
+
+def _sculpted_flower_local_geo(
+    kind: str,
+    flower: FlowerTraits,
+    r_f: float,
+    facing: np.ndarray,
+    opening: float,
+    turn: float,
+    jitter: np.ndarray,
+    length_scale: np.ndarray,
+    geometry: BulbFlowerLayout,
+    palette: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> RawGeo:
+    if kind == "daffodil":
+        petals = _daffodil_petals_geo(
+            flower, r_f, facing, turn, jitter, length_scale, geometry, palette
+        )
+        corona = _daffodil_corona_geo(
+            flower, r_f, facing, turn, opening, geometry, palette
+        )
+        return concat_geo([petals, corona])
+    petals_geo = []
+    offset = 0
+    for ring_index, n_petals in enumerate(geometry.rings):
+        ring_jitter = jitter[offset:offset + n_petals]
+        offset += n_petals
+        petals_geo.append(
+            _goblet_petal_ring(
+                kind, flower, r_f, facing, opening, ring_index, n_petals,
+                len(geometry.rings), turn, ring_jitter, geometry, palette,
+            )
+        )
+    height = r_f * ((0.45 + 0.60 * flower.cup) if kind == "crocus"
+                    else (0.75 + 0.65 * flower.cup))
+    bud = _goblet_centre_bud(r_f, height, facing, turn + 0.5, geometry.centre_sides, palette)
+    return concat_geo([*petals_geo, bud])
+
+
+def sculpted_bulb_units_geo(
+    kind: str,
+    flower: FlowerTraits,
+    spec: str,
+    azimuths: np.ndarray,
+    reaches: np.ndarray,
+    radii: np.ndarray,
+    facings: np.ndarray,
+    top_heights: np.ndarray,
+    phases: np.ndarray,
+    rng: np.random.Generator,
+    *,
+    radius_cm: float,
+    scape_radius: float,
+    scape_sides: int,
+    stem_color: tuple[float, float, float, float],
+) -> RawGeo:
+    """Build every sculpted LOD0 bulb unit: scape, both petal faces and centre (#1243).
+
+    Each flower is one equal vertex block (``BulbFlowerLayout.vertices``), in flower
+    order, starting with its curved scape, so one bloom phase is stamped on the
+    complete scape, both faces of every tepal and the centre (UV.y). Each flower's
+    highest vertex sits at ``top_heights[i]``; its base is exactly the scape's top ring
+    centre and the top ring is tangent to the flower's facing axis."""
+    az = np.asarray(azimuths, dtype=np.float64)
+    n = len(az)
+    if n == 0:
+        return empty_geo()
+    reaches = np.asarray(reaches, dtype=np.float64)
+    radii = np.asarray(radii, dtype=np.float64)
+    facings = normalize_vec(np.asarray(facings, dtype=np.float64))
+    top_heights = np.asarray(top_heights, dtype=np.float64)
+    phases = np.asarray(phases, dtype=np.float64)
+    if not (len(reaches) == len(radii) == len(facings) == len(top_heights) == len(phases) == n):
+        raise ValueError("sculpted_bulb_units_geo: per-flower arrays must have equal length")
+    geometry = bulb_flower_layout(kind, flower, scape_sides=scape_sides)
+    palette = _bulb_flower_palette(flower, spec)
+    opening_centre = {"tulip": 0.36, "crocus": 0.68, "daffodil": 0.55}[kind]
+    openings = np.clip(opening_centre + rng.uniform(-0.12, 0.12, size=n), 0.18, 0.88)
+    turns = rng.uniform(0.0, 2.0 * math.pi, size=n)
+    jitter = rng.uniform(-0.035, 0.035, size=(n, geometry.petal_count))
+    length_scale = 1.0 + rng.uniform(-0.05, 0.05, size=(n, geometry.petal_count))
+    parts: list[RawGeo] = []
+    for i in range(n):
+        facing = facings[i]
+        local = _sculpted_flower_local_geo(
+            kind, flower, float(radii[i]), facing, float(openings[i]), float(turns[i]),
+            jitter[i], length_scale[i], geometry, palette,
+        )
+        local_max_z = float(local.pos[:, 2].max())
+        base = np.array(
+            [
+                math.cos(float(az[i])) * float(reaches[i]),
+                math.sin(float(az[i])) * float(reaches[i]),
+                float(top_heights[i]) - local_max_z,
+            ],
+            dtype=np.float64,
+        )
+        root = np.array(
+            [
+                math.cos(float(az[i])) * float(radius_cm) * 0.06,
+                math.sin(float(az[i])) * float(radius_cm) * 0.06,
+                0.0,
+            ],
+            dtype=np.float64,
+        )
+        scape = _curved_scape_geo(
+            root, base, facing, float(scape_radius), geometry.scape_sides, stem_color,
+            bend=0.38 if kind == "daffodil" else 0.5,
+        )
+        flower_geo = RawGeo(
+            pos=(local.pos.astype(np.float64) + base[None, :]).astype(np.float32),
+            nrm=local.nrm.copy(), col=local.col.copy(), uv=local.uv.copy(),
+            tri=local.tri.copy(),
+        )
+        block = concat_geo([scape, flower_geo])
+        if block.vertex_count != geometry.vertices or block.triangle_count != geometry.triangles:
+            raise AssertionError(
+                f"sculpted {kind} unit has {block.vertex_count} vertices / "
+                f"{block.triangle_count} triangles, layout says {geometry.vertices} / "
+                f"{geometry.triangles}"
+            )
+        parts.append(block)
+    geo = concat_geo(parts)
+    if geo.vertex_count != n * geometry.vertices:
+        raise AssertionError("sculpted bulb vertex blocks are not equal per flower")
+    geo.uv = geo.uv.copy()
+    geo.uv[:, 0] = 0.0
+    geo.uv[:, 1] = np.repeat(phases.astype(np.float32), geometry.vertices)
+    return geo
 
 
 def _flower_facing(outward: np.ndarray, face_up: float, rng: np.random.Generator) -> np.ndarray:
@@ -1740,6 +2371,9 @@ __all__ = [
     "build_pod_accents",
     "build_tuber_accents",
     "build_umbel_accents",
+    "bulb_flower_facings",
+    "bulb_flower_layout",
+    "bulb_unit_geometry",
     "cluster_form",
     "cluster_triangles",
     "cluster_vertices",
@@ -1753,6 +2387,8 @@ __all__ = [
     "flower_triangles",
     "flower_vertices",
     "plan_accent_family",
+    "sculpted_bulb_kind",
+    "sculpted_bulb_units_geo",
     "wood_flower_anchors",
     "with_phase",
     "young_shoot_linear_rgba",

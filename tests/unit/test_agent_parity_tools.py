@@ -114,9 +114,8 @@ def test_the_delete_object_gap_is_closed_by_the_tool_passing_the_parameter() -> 
 def test_no_tool_passes_the_polyline_only_snap_contexts() -> None:
     """#1259: ``snap_contexts`` is the drawing tools' reach, never an agent's.
 
-    It sits outside ``GUI_ONLY_KWARGS`` on purpose - adding a keyword there is growth
-    the allow-list label gate wants an owner to approve (#1177 P2 #5) - so G4 cannot
-    catch a tool that passes it. This test is that guard.
+    It is listed in ``GUI_ONLY_KWARGS`` (#1176 P1-10), so G4 catches a tool that
+    passes it; this test is the direct guard on create_object's tool calls.
     """
     surface = g4.scan_surface(REPO)
     calls = [
@@ -127,8 +126,8 @@ def test_no_tool_passes_the_polyline_only_snap_contexts() -> None:
     assert all("snap_contexts" not in call.keywords for call in calls), (
         "a tool passes create_object's GUI-only snap_contexts"
     )
-    assert all("plant_category" not in call.keywords for call in calls), (
-        "a tool passes create_object's GUI-only plant_category"
+    assert all("gallery_category" not in call.keywords for call in calls), (
+        "a tool passes create_object's GUI-only gallery_category"
     )
     assert all("item_type" not in call.keywords for call in calls), (
         "a tool passes create_object's GUI-only item_type"
@@ -138,9 +137,9 @@ def test_no_tool_passes_the_polyline_only_snap_contexts() -> None:
 def test_no_tool_passes_the_panel_only_resize_keyword() -> None:
     """#1255: ``panel_edit`` is the Properties panel's reach, never an agent's.
 
-    Like ``snap_contexts`` it sits outside ``GUI_ONLY_KWARGS`` because growing that
-    list needs the owner's allow-list label (#1177 P2 #5); G4 allows an unlisted
-    optional parameter, so this test is the guard that no tool passes it.
+    Like ``snap_contexts`` it is listed in ``GUI_ONLY_KWARGS`` (#1176 P1-10), so G4
+    catches a tool that passes it; this test is the direct guard on move_object's and
+    resize_object's tool calls.
     """
     surface = g4.scan_surface(REPO)
     calls = [
@@ -171,7 +170,11 @@ def test_an_operation_without_a_tool_fails(copy: Path) -> None:
     assert check(copy) == [
         f"{PKG}/ui/operations/probe.py:4: G4: the operation lonely_operation has no tool. "
         "Fix: add the MCP tool that calls it in the same pull request (ogp-agent-parity "
-        "skill); only the owner may exempt it, in quality/agent-parity-exemptions.json"
+        "skill); only the owner may exempt it, in quality/agent-parity-exemptions.json",
+        f"{PKG}/ui/operations/probe.py:4: G4: the operation lonely_operation has "
+        "parameter(s) item_id that no tool passes and GUI_ONLY_KWARGS does not list. Fix: "
+        "pass each one from its MCP tool if an agent may set it, or list it in "
+        f"{PKG}/core/operations.py GUI_ONLY_KWARGS with its reason (the list is label-gated)",
     ]
 
 
@@ -332,6 +335,87 @@ def test_a_missing_gui_only_table_fails(copy: Path) -> None:
     assert check(copy) == [
         f"{PKG}/core/operations.py: G4: GUI_ONLY_KWARGS not found; the GUI-only rule cannot run"
     ]
+
+
+# ------------------------------------------ #1176 P1-10: every parameter accounted for
+
+
+def _plant_sparkle_parameter(root: Path) -> None:
+    """Add ``sparkle: bool = False`` to ``reorder_layers``' signature and body."""
+    path = root / PKG / "ui/operations/layers.py"
+    text = path.read_text(encoding="utf-8")
+    old = "def reorder_layers(ctx: OpContext, *, layer_ids: list[str]) -> dict[str, Any]:"
+    new = (
+        "def reorder_layers(ctx: OpContext, *, layer_ids: list[str], "
+        "sparkle: bool = False) -> dict[str, Any]:"
+    )
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_an_operation_parameter_no_tool_passes_or_lists_fails(copy: Path) -> None:
+    """#1176 P1-10 route G4-b: a new optional parameter with no tool and no listing."""
+    _plant_sparkle_parameter(copy)
+    line = g4.scan_surface(copy).operations["reorder_layers"].line
+    assert check(copy) == [
+        f"{PKG}/ui/operations/layers.py:{line}: G4: the operation reorder_layers has "
+        "parameter(s) sparkle that no tool passes and GUI_ONLY_KWARGS does not list. Fix: "
+        "pass each one from its MCP tool if an agent may set it, or list it in "
+        f"{PKG}/core/operations.py GUI_ONLY_KWARGS with its reason (the list is label-gated)"
+    ]
+
+
+def test_listing_the_parameter_in_gui_only_kwargs_with_its_reason_passes(copy: Path) -> None:
+    _plant_sparkle_parameter(copy)
+    path = copy / PKG / "core/operations.py"
+    text = path.read_text(encoding="utf-8")
+    old = 'GUI_ONLY_KWARGS: dict[str, str] = {\n'
+    assert old in text
+    path.write_text(text.replace(old, old + '    "sparkle": "reorder_layers: a GUI-only test",\n', 1),
+                    encoding="utf-8")
+    assert check(copy) == []
+
+
+def test_a_tool_passing_the_parameter_passes_the_completeness_check(copy: Path) -> None:
+    _plant_sparkle_parameter(copy)
+    path = copy / PKG / "agent_api/tools/layers.py"
+    text = path.read_text(encoding="utf-8")
+    old = 'lambda: providers.call("reorder_layers", layer_ids=layer_ids)'
+    assert old in text
+    path.write_text(
+        text.replace(old, 'lambda: providers.call("reorder_layers", layer_ids=layer_ids, '
+                          "sparkle=True)", 1),
+        encoding="utf-8",
+    )
+    assert check(copy) == []
+
+
+def test_a_gui_only_kwargs_entry_needs_a_reason(copy: Path) -> None:
+    path = copy / PKG / "core/operations.py"
+    text = path.read_text(encoding="utf-8")
+    old = '"onto_locked": "set_objects_layer: the layer menus list a locked target layer too",'
+    assert old in text
+    path.write_text(text.replace(old, '"onto_locked": "",', 1), encoding="utf-8")
+    assert check(copy) == [
+        f"{PKG}/core/operations.py: G4: GUI_ONLY_KWARGS entry 'onto_locked' needs a "
+        "non-empty reason string"
+    ]
+
+
+def test_an_exempt_operation_needs_no_tool_parameter(copy: Path) -> None:
+    """The two security-exempt operations take parameters no tool passes; the real
+    repository check passes because an exempted operation is skipped. Plant one more
+    exempted operation with a parameter and prove it is skipped too."""
+    plant(copy, "ui/operations/probe.py", (
+        "from open_garden_planner.core.operations import operation\n\n"
+        "@operation(domain='probe', effect='network', gate='write_token',"
+        " undo='not_undoable', reason='network')\n"
+        "def probe_network(ctx, *, address: str) -> dict:\n"
+        "    return {}\n"
+    ))
+    _plant_exemptions(copy, {"operation": "probe_network", "category": "security",
+                             "reason": "test only"})
+    assert check(copy) == []
 
 
 @pytest.mark.xfail(

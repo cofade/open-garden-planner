@@ -259,10 +259,30 @@
     "state": "CLOSED",
     "title": "3D • Measure plant shape, visual quality and cost at garden and walking distances"
   },
+  "1231": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Grow an oak and a birch from different branching structures, including in winter"
+  },
   "1232": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "3D • Protect blossom, fruit and crown mass before allocating extra branch and leaf detail"
+  },
+  "1238": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Build cupped cabbage, loose lettuce, frilled kale and ribbed chard from real leaf whorls"
+  },
+  "1242": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Separate spruce boughs from Scots pine fans and juniper sprays"
+  },
+  "1243": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Shape tulip cups, daffodil trumpets and crocus clumps for close garden views"
   },
   "1246": {
     "is_pr": false,
