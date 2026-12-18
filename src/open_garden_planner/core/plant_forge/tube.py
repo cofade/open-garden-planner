@@ -135,7 +135,7 @@ def limb_tubes(
     has_fine = False
     if fine_sides is not None and skeleton.order.size:
         has_fine = bool(np.any(skeleton.order >= FINE_TWIG_ORDER))
-    if has_fine:
+    if fine_sides is not None and has_fine:
         macro_end = int(np.argmax(skeleton.order >= FINE_TWIG_ORDER))
         if macro_end >= 2:
             macro_cont = skeleton.continuation[:macro_end].copy()

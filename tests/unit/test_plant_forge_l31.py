@@ -644,17 +644,16 @@ class TestL31TreeHabits:
         # Oak carries more strong lateral subdivisions than birch at the same orders.
         assert sum(oak_children[1:3]) > sum(birch_children[1:3])
 
-    @pytest.mark.parametrize("species", ["oak", "birch"])
     @pytest.mark.parametrize("seed", [7, 303, 1024])
     @pytest.mark.parametrize("lod", [0, 1])
     def test_birch_terminals_droop_more_than_oak_in_each_seed(
-        self, species: str, seed: int, lod: int
+        self, seed: int, lod: int
     ) -> None:
         oak = _habit_skeleton("oak", 950.0, 400.0, seed, lod)
         birch = _habit_skeleton("birch", 950.0, 400.0, seed, lod)
         oak_down = float((_habit_terminal_slopes(oak) < -0.15).mean())
         birch_down = float((_habit_terminal_slopes(birch) < -0.15).mean())
-        assert birch_down > oak_down, (species, seed, lod, oak_down, birch_down)
+        assert birch_down > oak_down, (seed, lod, oak_down, birch_down)
         assert _habit_strong_lateral_fraction(oak) > _habit_strong_lateral_fraction(birch)
 
     @pytest.mark.parametrize("species,height,radius", [("oak", 950.0, 400.0), ("birch", 929.0, 148.0)])
@@ -699,6 +698,47 @@ class TestL31TreeHabits:
             assert bool(seen.all())
             assert float(sk.positions[:, 2].min()) >= 0.0
             assert float(sk.positions[:, 2].max()) <= height + 1e-6
+
+    @pytest.mark.parametrize("lod", [0, 1, 2])
+    def test_habit_skeleton_survives_a_tiny_node_cap(self, lod: int) -> None:
+        """#1231 review P1: a primary plan larger than a tiny max_nodes must not raise
+        a broadcast ValueError and must stay a rooted, finite, positive-radius tree."""
+        from open_garden_planner.core.plant_forge.skeleton import OAK_HABIT, grow_skeleton
+
+        traits = _habit_tree_traits("oak")
+        for max_nodes in (32, 40):
+            sk = grow_skeleton(
+                400.0,
+                200.0,
+                traits.crown,
+                traits.branching,
+                np.random.default_rng(7),
+                max_nodes=max_nodes,
+                habit=OAK_HABIT,
+                lod=lod,
+            )
+            pos, parents, radii = sk.positions, sk.parents, sk.radii
+            n = len(pos)
+            assert n > 0
+            assert parents[0] == -1
+            assert np.all(parents[1:] >= 0)
+            assert np.all(parents[1:] < np.arange(1, n))
+            assert np.all(np.isfinite(pos))
+            assert np.all(np.isfinite(radii)) and np.all(radii > 0.0)
+            edge_lengths = np.linalg.norm(pos[1:] - pos[parents[1:]], axis=1)
+            assert float(edge_lengths.min()) > 1e-6
+            assert float(pos[:, 2].min()) >= 0.0
+            assert float(pos[:, 2].max()) <= 400.0 + 1e-6
+            children: list[list[int]] = [[] for _ in range(n)]
+            for i in range(1, n):
+                children[int(parents[i])].append(i)
+            seen = np.zeros(n, dtype=bool)
+            stack = [0]
+            while stack:
+                node = stack.pop()
+                seen[node] = True
+                stack.extend(children[node])
+            assert bool(seen.all())
 
     @pytest.mark.parametrize("seed", [7, 303, 1024])
     def test_birch_leader_apex_tapers_into_fine_twigs(self, seed: int) -> None:

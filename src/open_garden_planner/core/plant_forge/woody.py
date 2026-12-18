@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Final
+from typing import Final, Literal, overload
 
 import numpy as np
 
@@ -142,9 +142,9 @@ class _ConiferBranch:
              + 2.0 * s * (self.end - self.control))
         n = float(np.linalg.norm(d))
         if n > 1e-9:
-            return d / n
+            return np.asarray(d / n, dtype=np.float64)
         chord = self.end - self.start
-        return chord / max(float(np.linalg.norm(chord)), 1e-9)
+        return np.asarray(chord / max(float(np.linalg.norm(chord)), 1e-9), dtype=np.float64)
 
 
 @dataclass(slots=True)
@@ -224,7 +224,10 @@ def _srgb_to_linear(srgb: np.ndarray) -> np.ndarray:
 
 def _linear_to_srgb(lin: np.ndarray) -> np.ndarray:
     c = np.clip(lin, 0.0, 1.0)
-    return np.where(c <= 0.0031308, c * 12.92, 1.055 * (c ** (1.0 / 2.4)) - 0.055)
+    return np.asarray(
+        np.where(c <= 0.0031308, c * 12.92, 1.055 * (c ** (1.0 / 2.4)) - 0.055),
+        dtype=np.float64,
+    )
 
 
 def _tint_srgb_clamped(lin_rgb: np.ndarray, factor: float) -> np.ndarray:
@@ -232,6 +235,32 @@ def _tint_srgb_clamped(lin_rgb: np.ndarray, factor: float) -> np.ndarray:
     srgb = np.clip(_linear_to_srgb(np.asarray(lin_rgb, dtype=np.float64)) * float(factor),
                    44.0 / 255.0, 232.0 / 255.0)
     return _srgb_to_linear(srgb)
+
+
+@overload
+def _folded_sprays_geo(
+    sprays: Sequence[_ConiferSpray],
+    height_cm: float,
+    *,
+    width_scale: float = 1.0,
+    length_scale: float = 1.0,
+    length_scale_flags: np.ndarray | None = None,
+    width_scale_flags: np.ndarray | None = None,
+    with_owner: Literal[False] = False,
+) -> RawGeo: ...
+
+
+@overload
+def _folded_sprays_geo(
+    sprays: Sequence[_ConiferSpray],
+    height_cm: float,
+    *,
+    width_scale: float = 1.0,
+    length_scale: float = 1.0,
+    length_scale_flags: np.ndarray | None = None,
+    width_scale_flags: np.ndarray | None = None,
+    with_owner: Literal[True],
+) -> tuple[RawGeo, np.ndarray]: ...
 
 
 def _folded_sprays_geo(
@@ -467,7 +496,7 @@ def _conifer_leader_sprays(
 
     def axis_xy(z: float) -> np.ndarray:
         t = min(max(z / max(height_cm, 1e-6), 0.0), 1.0)
-        return apex_xy * (t ** 1.3)
+        return np.asarray(apex_xy * (t ** 1.3), dtype=np.float64)
 
     z0 = height_cm * (0.86 if kind != "pine" else 0.88)
     root_xy = axis_xy(z0)
@@ -605,7 +634,7 @@ def _conifer_secondary_sprays(
     kind: str,
     style: dict[str, float],
     branches: Sequence[_ConiferBranch],
-    counts: Sequence[int],
+    counts: Sequence[int] | np.ndarray,
     lod: int,
     height_cm: float,
     radius_cm: float,
@@ -1131,6 +1160,25 @@ def _plan_conifer(
     leader_cost = sum(_spray_cost(sp.lobes, sp.segments) for sp in leader)
     primary_cost = sum(_spray_cost(sp.lobes, sp.segments) for sp in primary)
     trunk_cost = sum(_spray_cost(sp.lobes, sp.segments) for sp in trunk)
+    # Trunk-hugging fans are optional: tall narrow crowns can have up to 32 tiers
+    # at LOD2, where 3 fans per tier alone would breach the 800-triangle ceiling
+    # (#1242 review). Thin them evenly across the whole height out of the budget
+    # left after wood, leader and primary boughs; never add a single triangle past it.
+    trunk_budget = max(available - leader_cost - primary_cost, 0)
+    trunk_unit = _spray_cost(trunk[0].lobes, trunk[0].segments) if trunk else 0
+    if trunk and trunk_unit > 0:
+        max_trunk = trunk_budget // trunk_unit
+        if len(trunk) > max_trunk:
+            if max_trunk <= 0:
+                trunk = []
+            elif max_trunk == 1:
+                trunk = [trunk[len(trunk) // 2]]
+            else:
+                picks = np.rint(
+                    np.linspace(0.0, float(len(trunk) - 1), max_trunk)
+                ).astype(np.int64)
+                trunk = [trunk[int(i)] for i in picks]
+            trunk_cost = sum(_spray_cost(sp.lobes, sp.segments) for sp in trunk)
     sec_lobes = 1 if lod == LOD2 else 3
     sec_cost = _spray_cost(sec_lobes, 1)
     max_secondary = max(

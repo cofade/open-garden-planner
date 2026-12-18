@@ -651,7 +651,7 @@ def _bulb_flower_palette(
 
 def _bulb_rgb_clip(rgb: np.ndarray) -> np.ndarray:
     """Keep every flower vertex inside the plant colour gate (0.02 .. 0.90)."""
-    return np.clip(rgb, 0.02, 0.90).astype(np.float32)
+    return np.asarray(np.clip(rgb, 0.02, 0.90), dtype=np.float32)
 
 
 def _strip_blocks_geo(

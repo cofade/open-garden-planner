@@ -767,6 +767,35 @@ def test_conifer_area_allowance_is_recalculated_and_whole_secondaries_thin() -> 
     assert plan_c.thinned_units > plan_a.thinned_units
 
 
+@pytest.mark.parametrize(
+    "species,height,radius",
+    [
+        ("juniper", 600.0, 50.0),
+        ("juniper", 500.0, 40.0),
+        ("juniper", 1500.0, 100.0),
+        ("spruce", 1500.0, 100.0),
+        ("spruce", 2500.0, 180.0),
+    ],
+)
+@pytest.mark.parametrize("seed", [7, 77, 303, 1024])
+def test_tall_narrow_conifer_lod2_stays_in_triangle_cap(
+    species: str, height: float, radius: float, seed: int
+) -> None:
+    """#1242 review P0: tall/narrow crowns with many tiers never let trunk-hugging
+    fans push the hard LOD2 800-triangle ceiling; the emitted parts match the plan."""
+    parts = forge_plant(
+        SpriteRef("species", species), height, radius, seed=seed, lod=LOD2, cache=None
+    )
+    counts = {p.name: p.mesh.triangle_count for p in parts}
+    plan, wood = _conifer_plan(species, height, radius, seed, lod=LOD2)
+    assert wood.triangle_count == plan.wood_triangles == counts[PART_WOOD]
+    assert plan.foliage_triangles == counts[PART_FOLIAGE]
+    assert plan.foliage_triangles <= plan.available_triangles
+    total = sum(counts.values())
+    assert total == plan.wood_triangles + plan.foliage_triangles
+    assert total <= LOD2_TRIANGLE_BUDGET == 800
+
+
 @pytest.mark.parametrize("species", CONIFER_SPECIES)
 @pytest.mark.parametrize("seed", [7, 303, 1024])
 def test_conifer_stratified_sprays_unique_boughs_and_jittered_tiers(

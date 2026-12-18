@@ -32,7 +32,7 @@ from .accents import (
     with_phase,
 )
 from .assemble import PART_WOOD, fit_forged_parts
-from .budget import sculpted_bulb_kind
+from .budget import bulb_unit_geometry, sculpted_bulb_kind
 from .foliage import (
     RawGeo,
     concat_geo,
@@ -42,7 +42,7 @@ from .foliage import (
     normalize_vec,
     palette_leaf_colors,
 )
-from .lod import LOD0, LOD1, LOD2, validate_lod
+from .lod import LOD0, LOD1, LOD2, triangle_budget_for_lod, validate_lod
 from .trees import bark_linear_rgba
 from .tube import frustum_tubes
 
@@ -259,7 +259,7 @@ def _rosette_blades_geo(
     wave = wavinesses[:, None]
     phase = phases[:, None]
     width_factor = width_factor * (
-        1.0 + 0.16 * wave * np.sin(2.0 * math.pi * 2.0 * s + phase) * blade_env
+        1.0 + 0.30 * wave * np.sin(2.0 * math.pi * 2.0 * s + phase) * blade_env
     )
     half_w = 0.5 * base_widths[:, None] * width_factor
 
@@ -590,7 +590,7 @@ def build_forged_rosette(
         base_blades = 12
         segs = 3
         sides = 4
-    n_blades = max(8, int(round(base_blades * count_scale)))
+    n_blades = max(8, int(round(base_blades * rosette.blade_density * count_scale)))
 
     # Short centred basal crown stem (`PART_WOOD`): low and nearly upright so it stays
     # buried in the leaf bases instead of poking out beneath kale or chard (#1238).
@@ -625,7 +625,7 @@ def build_forged_rosette(
         + rng.uniform(-0.12, 0.12, size=n_blades)
     )
 
-    asym = 1.0 + 0.22 * np.cos(az - dom_az)
+    asym = 1.0 + rosette.asymmetry * np.cos(az - dom_az)
     reaches = (
         radius_cm
         * (0.36 + 0.64 * (frac ** 0.82))
@@ -721,7 +721,12 @@ def build_forged_rosette(
 
     foliage = blades_geo
     accent_geo = accents if accents is not None else empty_geo()
-    return fit_forged_parts(wood, foliage, accent_geo, height_cm, radius_cm)
+    # The low crown stem shares the foliage's horizontal centring by the time it
+    # reaches the leaf bases, so an asymmetric open fan (lettuce, kale) does not
+    # leave the stem 2 cm+ off to one side of the whorl (#1238 review P1).
+    return fit_forged_parts(
+        wood, foliage, accent_geo, height_cm, radius_cm, collar_share=0.08
+    )
 
 
 def build_forged_grass(
@@ -889,27 +894,9 @@ def _forged_flowering_bulb(
     height_draws = rng.uniform(0.86, 1.0, size=n_flowers)
     tallest = int(rng.integers(0, n_flowers))
     kind = sculpted_bulb_kind(traits.sprite.name, flower)
-    sculpted_lod0 = kind is not None and lod == LOD0
-    if sculpted_lod0:
-        # #1243: the new flower owns its height; the tallest flower's top is exactly
-        # the plant's planned height (the fit frames wood and foliage on it).
-        top_heights = height_cm * height_draws
-        top_heights[tallest] = height_cm
-        tip_z = top_heights - rise
-    else:
-        top_heights = np.zeros(0)
-        tip_z = (height_cm - rise) * height_draws
-        tip_z[tallest] = height_cm - rise[tallest]
-    tips = np.column_stack([np.cos(az) * reach, np.sin(az) * reach, tip_z])
-    roots = np.column_stack([np.cos(az) * radius_cm * 0.06, np.sin(az) * radius_cm * 0.06,
-                             np.zeros(n_flowers)])
     scape_r = max(min(height_cm, radius_cm) * 0.02, 0.22)
     stem_rgba = bark_linear_rgba(traits.branching)
-    scapes = (
-        frustum_tubes(roots, tips, np.full(n_flowers, scape_r), np.full(n_flowers, scape_r * 0.7),
-                      sides=sides, color_rgba=stem_rgba)
-        if not sculpted_lod0 else empty_geo()
-    )
+
     # the bulb's neck, where its leaves and scapes leave the ground: its wood all year
     neck = frustum_tubes(np.zeros((1, 3)), np.array([[0.0, 0.0, max(height_cm * BULB_NECK, 0.5)]]),
                          np.array([scape_r * 2.4]), np.array([scape_r * 1.6]),
@@ -932,6 +919,35 @@ def _forged_flowering_bulb(
     center = np.array([0.0, 0.0, leaf_top * 0.5], dtype=np.float64)
     foliage = _curved_blades_geo(origins, b_az, reaches, peak_z, blade_tip_z, widths, 0.30,
                                  segs, cols, rng, center=center, cup=0.10)
+
+    # #1243: the sculpted LOD0 upgrade must fit the whole plant's triangle budget.
+    # Share the unit cost helper with the emitter; fall back to the old patch + straight
+    # scapes when a custom recipe (e.g. extra petals / a huge clump) cannot fit.
+    sculpted_lod0 = False
+    if kind is not None and lod == LOD0:
+        unit_tris, _unit_verts = bulb_unit_geometry(
+            kind, flower, lod, scape_sides=sides
+        )
+        base_tris = neck.triangle_count + foliage.triangle_count
+        sculpted_lod0 = base_tris + n_flowers * unit_tris <= triangle_budget_for_lod(lod)
+    if sculpted_lod0:
+        # #1243: the new flower owns its height; the tallest flower's top is exactly
+        # the plant's planned height (the fit frames wood and foliage on it).
+        top_heights = height_cm * height_draws
+        top_heights[tallest] = height_cm
+        tip_z = top_heights - rise
+    else:
+        top_heights = np.zeros(0)
+        tip_z = (height_cm - rise) * height_draws
+        tip_z[tallest] = height_cm - rise[tallest]
+    tips = np.column_stack([np.cos(az) * reach, np.sin(az) * reach, tip_z])
+    roots = np.column_stack([np.cos(az) * radius_cm * 0.06, np.sin(az) * radius_cm * 0.06,
+                             np.zeros(n_flowers)])
+    scapes = (
+        frustum_tubes(roots, tips, np.full(n_flowers, scape_r), np.full(n_flowers, scape_r * 0.7),
+                      sides=sides, color_rgba=stem_rgba)
+        if not sculpted_lod0 else empty_geo()
+    )
 
     if lod == LOD2:
         # #971/#948: the scapes are the flowers' stalks, so they go with the flowers

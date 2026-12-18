@@ -1114,6 +1114,36 @@ def test_sculpted_bulb_cost_is_shared_with_generation_tiny_and_max(species: str)
     assert raw.vertex_count == layout.vertices and raw.triangle_count == layout.triangles
 
 
+def test_sculpted_bulb_over_budget_falls_back_to_old_path() -> None:
+    """#1243 review P0: a recipe whose sculpted LOD0 unit cannot fit the plant budget
+    falls back to the economical petal patch plus straight scapes, using the same
+    shared unit cost to make the decision."""
+    from open_garden_planner.core.plant_forge import build_forged_grass
+    from open_garden_planner.core.plant_forge.budget import frustum_triangle_count
+
+    sprite = SpriteRef("species", "daffodil")
+    base = traits_for(sprite)
+    assert base.flower is not None
+    custom_flower = replace(base.flower, petals=30)
+    custom = replace(base, flower=custom_flower)
+    height, radius = 60.0, 200.0
+    n = bulb_flower_count(radius, custom_flower.radius_cm, custom_flower.cover)
+    assert n == BULB_FLOWERS_MAX == 24
+    kind = sculpted_bulb_kind(sprite.name, custom_flower)
+    assert kind == "daffodil"
+    unit_tris, _unit_verts = bulb_unit_geometry(kind, custom_flower, LOD0, scape_sides=5)
+    old_unit = flower_triangles(custom_flower, LOD0) + frustum_triangle_count(1, 5)
+    assert unit_tris > old_unit
+    parts = build_forged_grass(custom, height, radius, seed=7, lod=LOD0)
+    flowers = _part(parts, FLOWER_PART)
+    total = sum(p.mesh.triangle_count for p in parts)
+    assert flowers.triangle_count == n * old_unit == 1_680
+    assert total <= triangle_budget_for_lod(LOD0)
+    fixed_cost = total - flowers.triangle_count
+    assert fixed_cost > 0
+    assert fixed_cost + n * unit_tris > triangle_budget_for_lod(LOD0)
+
+
 @pytest.mark.parametrize("species", ["tulip", "crocus"])
 def test_goblet_two_staggered_overlapping_rings_and_signed_cross_section(species: str) -> None:
     """#1243: two staggered rings of overlapping curved tepals, signed cup depth with a
@@ -1326,7 +1356,7 @@ def test_sculpted_bulb_phase_winding_colours_and_normals(species: str) -> None:
             for triple in triples[1:]
         ):
             paired += len(triples) // 2
-    petal_pairs = flower1.petals // 2 * 0 + layout1.petal_count * (layout1.tepal_triangles // 2)
+    petal_pairs = layout1.petal_count * (layout1.tepal_triangles // 2)
     wall_pairs = (2 * layout1.corona_sides * layout1.corona_segments
                   if layout1.corona_sides > 0 else 0)
     assert paired >= petal_pairs + wall_pairs, (paired, petal_pairs, wall_pairs)

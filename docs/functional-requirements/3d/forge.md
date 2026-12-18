@@ -152,23 +152,30 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   continues through its thickest child; principal limbs carry finer orders in mature LOD0,
   and side-branch root rings are capped to the child's thickness so flared sockets do not
   poke out. Explicit crown trunk share, fork count, lean and shape stay authoritative.
-  Pinned by `tests/unit/test_plant_forge_l31.py::TestL31TreeHabits`,
+  A caller `max_nodes` smaller than the bounded primary plan still yields a rooted, finite,
+  positive-radius tree without a broadcast failure, and fine growth stays within its node
+  allowance. Pinned by `tests/unit/test_plant_forge_l31.py::TestL31TreeHabits`,
   `tests/unit/test_plant_forge_review.py` and `tests/integration/test_plant_forge_calendar.py`.
 - **FR-3D-FORGE-12** (#1238, ADR-064 addendum 10): Rosette recipes build 3D leaf whorls
   from an immutable `RosetteTraits` profile (`closed_heart` cabbage, `open_whorl` lettuce,
   `upright_ribbed` chard, `ruffled` kale, neutral fallback) with explicit recipe cues
   (`heart`, `rib_color`, `rib_width`, `n_out`) ahead of the species profile, and a per-profile
-  `tip_width` keeps each blade's rounded width instead of a spike. Pilots emit a
+  `tip_width` keeps each blade's rounded width instead of a spike. Profiles carry
+  `blade_density` and `asymmetry`: cabbage stays dense and compact, lettuce open and
+  irregular, chard sparse and upright, kale ruffled with a strong edge wave; pilots emit a
   batched three-rail strip per blade (centre rib + two side rails) with signed cup/roll,
   edge waviness, recomputed normals, rib tint and rounded tips (outer rails pulled back
   0.35 half-width); no rosette emits scattered diamond filler at any LOD. Cabbage wraps its
   heart, lettuce opens, kale exposes stalks and a curled margin, chard carries a widened
   rib; petiole splay starts outward, kale/chard stalk shares are reduced and the basal
-  crown stem is centred and low. LOD1 reduces longitudinal samples, LOD2 keeps a readable
-  core/fan; all 17 shared rosettes differ in geometry, fit their size at ground contact and
-  stay within caps. `head` (broccoli, cauliflower, artichoke), cactus and floating water
-  lily remain separate; grass, tuber and bulb strap foliage are unchanged. Pinned by
-  `tests/unit/test_plant_forge_l33.py::TestL33RosetteWhorls`.
+  crown stem is centred and low and shares the foliage fit's collar so it stays near the
+  leaf-base centroid. LOD1 reduces longitudinal samples, LOD2 keeps a readable core/fan;
+  all 17 shared rosettes differ in geometry, true top-view and oblique masks stay distinct
+  (pilot IoU below 0.85), fit their size at ground contact and stay within caps. `head`
+  (broccoli, cauliflower, artichoke), cactus and floating water lily remain separate;
+  grass, tuber and bulb strap foliage are unchanged. Pinned by
+  `tests/unit/test_plant_forge_l33.py::TestL33RosetteWhorls` and the raised-bed
+  edit/undo integration test in `tests/integration/test_plant_forge.py`.
 - **FR-3D-FORGE-13** (#1242, ADR-064 addendum 10): Conifer boughs keep their branch
   start/tip/axis/tier identity through layout. Branch wood uses 2-3 curved segments that end
   at 85% reach, with controls sagging below the spray axis, a primary bough ending exactly
@@ -180,9 +187,12 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   lobes (3 at LOD0/1, 1 at LOD2) with a darker inner side and lighter growing end, and
   deterministic stratified secondary sprays are allocated as whole units from measured base
   coverage (including short trunk-hugging fans on juniper and spruce) toward the area
-  target and thinned whole-unit first. Spruce sprays point downward on secondary shoots,
-  Scots pine fans rise irregularly inside the umbrella crown and juniper sprays stay
-  upright; the tall adaptive tier count and straight spruce leader remain. Tints clamp to
+  target and thinned whole-unit first. Trunk-hugging fans are optional and paid for from
+  the budget left after wood, leader and primary boughs (evenly subsampled or omitted when
+  tight), so tall/narrow LOD2 crowns never exceed the 800-triangle ceiling. Spruce sprays
+  point downward on secondary shoots, Scots pine fans rise irregularly inside the umbrella
+  crown and juniper sprays stay upright; the tall adaptive tier count and straight spruce
+  leader remain. Tints clamp to
   the palette range, each spray has its own wind phase, and wind/season-only updates are
   geometry-stable. Pinned by `tests/unit/test_plant_forge_l32.py` and
   `tests/unit/test_plant_forge_review.py`.
@@ -192,12 +202,16 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   staggered overlapping curved-tepal rings with a centre ridge, widening middle and rim that
   curls in or opens out; daffodil has a hollow 8-sided corona with a flared rim above flat
   petals; each scape is a 2-segment bent tube attached exactly to its flower base with its
-  top ring perpendicular to the facing (daffodil pullback 0.08, max elbow under 11 degrees
-  and bow under 1.5 cm), the flower tilts coherently, and one bloom phase spans scape, both
-  faces and centre. Strap leaves, wood, far patches, phenology windows and frost logic are
-  unchanged; LOD1 keeps the economical petal path with matching facing and LOD2 keeps its
-  seasonal far cue. Pinned by `tests/unit/test_plant_forge_bloom.py`,
-  `tests/unit/test_plant_forge_l33.py` and the calendar phase tests.
+  top ring perpendicular to the facing (daffodil pullback 0.08; unfitted max elbow under
+  11 degrees and bow under 1.5 cm, fitted 10.6-12.1 degrees and 1.47-1.65 cm across seeds
+  7/77/303), the flower tilts coherently, and one bloom phase spans scape, both
+  faces and centre. Generation calls `bulb_unit_geometry` to check the sculpted LOD0
+  cluster against `triangle_budget_for_lod(LOD0)`; when a custom recipe or large clump
+  cannot fit, it falls back to the old economical petal patch with straight scapes.
+  Strap leaves, wood, far patches, phenology windows and frost logic are unchanged; LOD1
+  keeps the economical petal path with matching facing and LOD2 keeps its seasonal far cue.
+  Pinned by `tests/unit/test_plant_forge_bloom.py`, `tests/unit/test_plant_forge_l33.py`
+  and the calendar phase tests.
 
 Acceptance: `tests/integration/test_plant_forge.py`,
 `tests/integration/test_plant_forge_workspace.py`,

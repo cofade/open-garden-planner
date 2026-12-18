@@ -626,10 +626,13 @@ than ending in a blunt 6.35 cm stub (measured apex z 916.8 cm, diameter 5.03 cm,
 twig children). The finished scaffold is sheared toward the recipe lean azimuth by at most
 `LEAN_OFFSET_SHARE` of the reach. LOD thinning keeps order<=1 and the highest-importance
 order-2 limbs at LOD1 and only trunk + main limbs at LOD2; the same main fork directions
-cross LODs. `tube.py` keeps `limb_tubes` unchanged without fine nodes, builds fine twigs
-with 3-side frusta concatenated after the macro tubes, and caps every side-branch chain
-root ring to `min(parent radius, child radius * 1.15)`, removing the flared triangular
-socket collars under birch limbs (parent/child ratios reached 5.83-10.90x before the cap).
+cross LODs. When a caller's `max_nodes` is smaller than the bounded primary plan, the
+working buffer grows to the plan size instead of broadcasting into a smaller array, and
+the fine pass never adds more than its `max_fine_nodes` allowance. `tube.py` keeps
+`limb_tubes` unchanged without fine nodes, builds fine twigs with 3-side frusta
+concatenated after the macro tubes, and caps every side-branch chain root ring to
+`min(parent radius, child radius * 1.15)`, removing the flared triangular socket collars
+under birch limbs (parent/child ratios reached 5.83-10.90x before the cap).
 Measured at 950/400 cm seed 7/303/1024: true terminals 59-83 -> 143-152 (oak) and
 62-76 -> 120-249 (birch) at LOD0; post-fit terminal diameters drop from 5.6-6.9 cm to
 1.19-1.34 cm minimum (oak) and from 4.1-4.4 cm to 0.77-0.82 cm (birch); oak 950/400 seed 7
@@ -641,43 +644,50 @@ greater than birch's (0.82 vs 0.68, 0.89 vs 0.74, 0.88 vs 0.71; LOD1 0.83/0.88/0
 0.66/0.65/0.64). All skeletons remain single-rooted acyclic with finite positive radii,
 zero-length edges 0, parent radius >= child, a finer order beyond every principal limb
 and thickest-child continuation. Pinned by
-`tests/unit/test_plant_forge_l31.py::TestL31TreeHabits` (including the leader-apex taper
-and side-branch socket cap), `tests/unit/test_plant_forge_review.py` and the real date
-change in `tests/integration/test_plant_forge_calendar.py`; golden changes are the
-25-entry scope above (8 oak/birch entries from the habit and leader work; the other 17
-wood entries and their mounted blossoms from the shared socket cap) and four baseline
-keys (three oak, apple LOD0 wood).
+`tests/unit/test_plant_forge_l31.py::TestL31TreeHabits` (including the leader-apex taper,
+side-branch socket cap and tiny-`max_nodes` survival), `tests/unit/test_plant_forge_review.py`
+and the real date change in `tests/integration/test_plant_forge_calendar.py`; golden
+changes are the 25-entry scope above (8 oak/birch entries from the habit and leader work;
+the other 17 wood entries and their mounted blossoms from the shared socket cap) and four
+baseline keys (three oak, apple LOD0 wood).
 
 **Rosette whorls (#1238).** `traits3d.py` adds immutable `RosetteTraits` profiles
 (`closed_heart` cabbage, `open_whorl` lettuce, `upright_ribbed` chard, `ruffled` kale,
 `neutral` fallback) with explicit recipe cues (`heart`, `rib_color`, `rib_width`,
 `n_out`) taking precedence over the species profile; `head`
 (broccoli/cauliflower/artichoke), cactus and floating water lily keep their own builders.
-`herbaceous.build_forged_rosette` keeps the golden-angle spiral and emits batched three-rail
-strips (centre rib + two side rails, 4 triangles per longitudinal step) with signed cup and
-roll, recomputed shading normals, edge waviness and a vertex rib tint. Every rosette sets
-`n_micro = 0` at every LOD (no floating diamond filler anywhere); non-pilot rosettes raise
-their three-rail blade counts to 42 at LOD0 and 24 at LOD1 instead. LOD1 reduces
-longitudinal samples before dropping broad wrapper leaves, LOD2 keeps a readable core and
-outer fan, and a deterministic per-stem neutral salt varies `stagger`/`cup` for the
-neutral-profile species so no two recipes emit identical foliage. `RosetteTraits.tip_width`
-rounds the blade width curve (a half-cosine rise and rounded fall to the profile tip share
-instead of a spike), the outer rails are pulled back `0.35 * half_w` along `-tangent` so
-blade tips are rounded rather than square-cut, and the petiole splay uses
-`radial_prog = 0.22 * pre + 0.78 * u**0.92` with `stalk_share` 0.22 (ruffled kale) and
-0.24 (upright chard). The basal crown stem is centred and low (`lean_xy` 0.01-0.04 R,
-`z` 0.10 H) so kale/chard never stand on a bare leaning pedestal at walk height. All 17
-shared rosettes differ at 80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique foliage
-buffers 1 -> 17 of 17, 4 of 4 pilots; pilot top-mask IoU 0.595-0.772 and oblique IoU
-0.667-0.788 where all were 1.0), fit inside the radius envelope with ground contact at
-z = 0 and exact height. At 80/40 the pilot top-centre fill is 0.156-0.182 (all 0.164
-before), centre max-z share 0.927-1.0, top edge undulation 0.227-0.282 and oblique
-undulation 0.177-0.185 (was 0.222 / 0.179). Pilot LOD0 foliage is 1,176-1,288 triangles /
-62-68 kB (was 820 / 75.5 kB); 100 repeated cabbages cost 1.32 ms/plant, 129,800 triangles
-and 6,904,800 bytes (was 1.08 ms, 83,000 triangles, 7,610,400 bytes). Grass, head, bulb
-and tuber control paths are untouched; pinned by
-`tests/unit/test_plant_forge_l33.py::TestL33RosetteWhorls` (including the zero-filler
-assertion, distinct 17/17 foliage buffers and the centred/low basal stem check).
+Profiles set `blade_density` (cabbage 1.0, lettuce 0.68, chard 0.56, kale 0.82) and
+one-sided reach `asymmetry` (cabbage 0.10, lettuce 0.24, chard 0.16, kale 0.24), with a
+wider blade width wave (amplitude 0.30) and waviness 0.30 (lettuce) / 1.0 (kale).
+`herbaceous.build_forged_rosette` keeps the golden-angle spiral and emits batched
+three-rail strips (centre rib + two side rails, 4 triangles per longitudinal step) with
+signed cup and roll, recomputed shading normals, edge waviness and a vertex rib tint.
+Every rosette sets `n_micro = 0` at every LOD (no floating diamond filler anywhere);
+non-pilot rosettes raise their three-rail blade counts to 42 at LOD0 and 24 at LOD1
+instead. LOD1 reduces longitudinal samples before dropping broad wrapper leaves, LOD2
+keeps a readable core and outer fan, and a deterministic per-stem neutral salt varies
+`stagger`/`cup` for the neutral-profile species so no two recipes emit identical foliage.
+`RosetteTraits.tip_width` rounds the blade width curve (a half-cosine rise and rounded
+fall to the profile tip share instead of a spike), the outer rails are pulled back
+`0.35 * half_w` along `-tangent` so blade tips are rounded rather than square-cut, and the
+petiole splay uses `radial_prog = 0.22 * pre + 0.78 * u**0.92` with `stalk_share` 0.22
+(ruffled kale) and 0.24 (upright chard). The basal crown stem is centred and low
+(`lean_xy` 0.01-0.04 R, `z` 0.10 H) and shares the foliage's horizontal fit with
+`collar_share=0.08`, so an asymmetric open fan does not leave the stem off to one side.
+All 17 shared rosettes differ at 80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique
+foliage buffers 1 -> 17 of 17, 4 of 4 pilots; true top-view `(X, Y)` pilot IoU
+0.649-0.746 / 0.676-0.808 / 0.637-0.787 and oblique IoU 0.604-0.787 / 0.605-0.703 /
+0.597-0.764 where all were 1.0), fit inside the radius envelope with ground contact at
+z = 0 and exact height. At 80/40 the pilot top-centre fill is 0.116-0.131 (all 0.153
+before), centre max-z share 0.874-1.0, true top edge undulation 0.101-0.165 and oblique
+undulation 0.154-0.221 (was 0.129 / 0.179). Pilot LOD0 foliage is 728-1,288 triangles /
+38.7-68.4 kB (was 820 / 75.5 kB); 100 repeated cabbages cost 1.34 ms/plant, 129,800
+triangles and 6,904,800 bytes (was 1.17 ms, 83,000 triangles, 7,610,400 bytes). Grass,
+head, bulb and tuber control paths are untouched; pinned by
+`tests/unit/test_plant_forge_l33.py::TestL33RosetteWhorls` (true top/oblique masks,
+zero-filler assertion, distinct 17/17 foliage buffers and the centred/low basal stem
+check) and the raised-bed edit/undo integration test in
+`tests/integration/test_plant_forge.py`.
 
 **Conifer boughs and folded sprays (#1242).** `woody.py` keeps `_ConiferBranch`,
 `_ConiferSpray` and `_ConiferPlan`: branch wood uses 2-3 curved segments ending at s = 0.85
@@ -705,8 +715,12 @@ point downward, pine keeps irregular ascending terminal fans inside the existing
 crown. Short single-lobe upright fans (`role="trunk"`, 2 segments at LOD0/1) hug the
 trunk for juniper and for spruce above the lowest quarter, turned around the stem so the
 central pole is shrouded from every horizontal view without broadening the primary
-wedges; a CPU ray-cast regression test pins that the trunk slices are mostly hidden for
-juniper and spruce while the umbrella pine keeps its intentional bare lower trunk. The
+wedges; their triangles are taken strictly from the budget left after wood, leader and
+primary boughs (thinned evenly across height, or omitted when none fit), so tall/narrow
+32-tier crowns at LOD2 never exceed the 800-triangle cap. A CPU ray-cast regression test
+pins that the trunk slices are mostly hidden for juniper and spruce while the umbrella
+pine keeps its intentional bare lower trunk; a tall-narrow LOD2 cap test covers juniper
+and spruce at 500-2500 cm. The
 straight spruce leader (`leader_aspect` 0.22), adaptive tall-tree tier count and generic
 conifer stay. Palette tints clamp to [44, 232]/255 in sRGB and each spray carries its own
 wind phase in UV.y, so conifers no longer flash as one unit; wind-only and season-only
@@ -725,21 +739,27 @@ pine LOD0 mid-band crown width is 1.29-1.67x the lower band on the narrow 480/13
 480/195 examples; kind mean spray axis z is spruce -0.80, pine +0.62 and juniper +0.88,
 with spread / aspect spruce 0.50 / 0.38, pine 0.90 / 0.62 and juniper 0.48 / 0.42
 (juniper axis z 0.88-0.91 across all LODs). Pinned by
-`tests/unit/test_plant_forge_l32.py` (including the trunk-base kink and trunk-shroud
-tests) and `tests/unit/test_plant_forge_review.py`.
+`tests/unit/test_plant_forge_l32.py` (including the trunk-base kink, trunk-shroud and
+tall-narrow LOD2 cap tests) and `tests/unit/test_plant_forge_review.py`.
 
 **Sculpted bulb flowers (#1243).** `budget.py` exports `SCULPTED_BULB_SPECIES` (tulip,
 daffodil, crocus), `BulbFlowerLayout`, `sculpted_bulb_kind`, `bulb_flower_layout` and
 `bulb_unit_geometry`, so the whole-unit cost (back faces, stalk, centre) uses the same
-fixed topology as generation. LOD0 only uses sculpted builders in `accents.py`: tulip and
+fixed topology as generation. `_forged_flowering_bulb` gates the sculpted LOD0 upgrade on
+`neck + foliage + flowers * bulb_unit_geometry(...) <= triangle_budget_for_lod(LOD0)` and
+falls back to the old economical petal patch plus straight scapes when a custom recipe or
+large clump cannot fit (for example a 30-petal daffodil clump: 24 x 1,092 sculpted units
+would exceed 25,000, so the old 24 x 70-triangle path at 1,910 total is emitted). LOD0
+only uses sculpted builders in `accents.py`: tulip and
 crocus get two staggered rings of overlapping curved two-sided tepals with a centre ridge,
 widening middle and a rim that curls in (tulip) or opens out (crocus); daffodil gets an
 open hollow 8-sided corona with a flared rim above flat petals. Each flower keeps a
 coherent seed-driven tilt and opening, one phase across scape, both faces and centre, and
 its scape is a 2-segment bent Bezier tube (`t = [0, 0.5, 1.0]`, daffodil tangent pullback
 `bend = 0.08`) whose top ring is exactly the flower base and stays perpendicular to the
-face axis while bending into it. This measured max elbow 9.2-10.7 degrees and max bow
-1.19-1.50 cm across seeds 7/77/303 (the previous daffodil scape kinked 39.8-44.3
+face axis while bending into it. This measured unfitted max elbow 9.2-10.7 degrees and
+max bow 1.19-1.50 cm across seeds 7/77/303; after the plant fit, an independent review
+measured 10.6-12.1 degrees elbow and 1.47-1.65 cm bow (the previous daffodil scape kinked 39.8-44.3
 degrees; a trial `bend = 0.09` with intermediate ring at `t = 0.80` still measured 31
 degrees and was rejected). Strap leaves, neck/wood, phenology windows, frost logic and
 far patches are unchanged; LOD1 reuses the economical petal path with matching facing and
@@ -756,5 +776,5 @@ is exact, the strap foliage top is unchanged (leaves clearly lower), upward area
 about 0.50 (two-sided winding) and no permanent stalk exists in the wood part. Pinned by
 `tests/unit/test_plant_forge_bloom.py` (cross-section depth, ring overlap, throat opening,
 scape attachment, two-sided winding, phase uniformity, actual cost, bounds, tiny and
-maximum-count clumps) and the calendar phase tests. FR-3D-FORGE-11 to FR-3D-FORGE-14,
-section 8.29.11.
+maximum-count clumps, and the over-budget old-path fallback) and the calendar phase tests.
+FR-3D-FORGE-11 to FR-3D-FORGE-14, section 8.29.11.

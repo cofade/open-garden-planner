@@ -10388,31 +10388,39 @@ diameters drop from 5.6-6.9 cm to 1.19-1.34 cm (oak) and from 4.1-4.4 cm to 0.77
 LOD1 stays at 3,266 / 5,872 and LOD2 at 596 / 784. Birch's downturned terminal fraction
 exceeds oak's in every seed and dimension at LOD0/1 (950/400 LOD0: 0.88/0.81/0.78 vs
 0.17/0.12/0.20; LOD1 0.64/0.75/0.63 vs 0.21/0.18/0.28) while oak's strong-lateral share
-exceeds birch's (LOD0 0.82/0.89/0.88 vs 0.68/0.74/0.71). The golden tree diff is 25 of 40
-entries: the 8 oak/birch entries from the habit and leader work, plus plum/cherry/magnolia
-wood and mounted blossoms and willow/olive wood from the shared socket cap; 15 entries
-(apple, pear, maple, one willow, two olive) stay byte-identical, and four baseline keys
-(three oak, apple LOD0 wood) change. FR-3D-FORGE-11, ADR-064 addendum 10.
+exceeds birch's (LOD0 0.82/0.89/0.88 vs 0.68/0.74/0.71). A tiny caller `max_nodes` grows
+the working buffer to the bounded primary plan instead of failing on a broadcast, and the
+fine pass stops at `max_fine_nodes`. The golden tree diff is 25 of 40 entries: the 8
+oak/birch entries from the habit and leader work, plus plum/cherry/magnolia wood and
+mounted blossoms and willow/olive wood from the shared socket cap; 15 entries (apple,
+pear, maple, one willow, two olive) stay byte-identical, and four baseline keys (three
+oak, apple LOD0 wood) change. FR-3D-FORGE-11, ADR-064 addendum 10.
 
 **Rosette leaf whorls (#1238).** `traits3d.RosetteTraits` defines five immutable profiles
 (`closed_heart` cabbage, `open_whorl` lettuce, `upright_ribbed` chard, `ruffled` kale,
-neutral fallback) with explicit recipe cues taking precedence; `head` recipes, cactus and
-the floating water lily keep their separate builders. `herbaceous.build_forged_rosette`
-keeps the golden-angle spiral and emits batched three-rail strips (centre rib + two side
-rails, 4 triangles per step) with signed cup/roll, edge waviness, recomputed shading
-normals and a rib tint; `RosetteTraits.tip_width` rounds the width curve and the outer
-rails pull back `0.35 * half_w` along `-tangent` so tips are not square-cut. Every
-rosette sets `n_micro = 0` at every LOD (no floating diamond shards); non-pilot rosettes
-raise their three-rail blades to 42 at LOD0 and 24 at LOD1, the petiole splay is
-`0.22 * pre + 0.78 * u**0.92`, `stalk_share` is 0.22 (kale) / 0.24 (chard), the basal
-crown stem is centred and low (`0.01-0.04 R`, `z = 0.10 H`), and a deterministic
-per-stem neutral salt distinguishes neutral-profile species. All 17 shared rosettes differ
-at 80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique foliage buffers 1 -> 17 of 17;
-4 of 4 pilots; pilot top-mask IoU 0.595-0.772 and oblique IoU 0.667-0.788 against the
-identical 1.0 before), with z = 0 ground contact and exact height; pilot LOD0 foliage is
-1,176-1,288 triangles / 62-68 kB (was 820 / 75.5 kB) and 100 repeated cabbages cost 1.32
-ms/plant, 129,800 triangles and 6,904,800 bytes (was 1.08 ms, 83,000 triangles,
-7,610,400 bytes). FR-3D-FORGE-12, ADR-064 addendum 10.
+neutral fallback) with explicit recipe cues taking precedence, plus `blade_density`
+(cabbage 1.0, lettuce 0.68, chard 0.56, kale 0.82) and reach `asymmetry` (cabbage 0.10,
+lettuce 0.24, chard 0.16, kale 0.24); `head` recipes, cactus and the floating water lily
+keep their separate builders. `herbaceous.build_forged_rosette` keeps the golden-angle
+spiral and emits batched three-rail strips (centre rib + two side rails, 4 triangles per
+step) with signed cup/roll, edge waviness (width-wave amplitude 0.30; lettuce 0.30, kale
+1.0), recomputed shading normals and a rib tint; `RosetteTraits.tip_width` rounds the
+width curve and the outer rails pull back `0.35 * half_w` along `-tangent` so tips are not
+square-cut. Every rosette sets `n_micro = 0` at every LOD (no floating diamond shards);
+non-pilot rosettes raise their three-rail blades to 42 at LOD0 and 24 at LOD1, the petiole
+splay is `0.22 * pre + 0.78 * u**0.92`, `stalk_share` is 0.22 (kale) / 0.24 (chard), the
+basal crown stem is centred and low (`0.01-0.04 R`, `z = 0.10 H`) with `collar_share=0.08`
+in the fit so it follows the asymmetric fan's centring, and a deterministic per-stem
+neutral salt distinguishes neutral-profile species. All 17 shared rosettes differ at
+80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique foliage buffers 1 -> 17 of 17;
+4 of 4 pilots; true top-view `(X, Y)` pilot IoU 0.649-0.746 / 0.676-0.808 / 0.637-0.787
+and oblique IoU 0.604-0.787 / 0.605-0.703 / 0.597-0.764 against the identical 1.0 before),
+with z = 0 ground contact and exact height; at 80/40 pilot top-centre fill is 0.116-0.131,
+centre max-z share 0.874-1.0, top edge undulation 0.101-0.165 and oblique 0.154-0.221
+(before 0.153 / 1.0 / 0.129 / 0.179). Pilot LOD0 foliage is 728-1,288 triangles /
+38.7-68.4 kB (was 820 / 75.5 kB) and 100 repeated cabbages cost 1.34 ms/plant, 129,800
+triangles and 6,904,800 bytes (was 1.17 ms, 83,000 triangles, 7,610,400 bytes).
+FR-3D-FORGE-12, ADR-064 addendum 10.
 
 **Conifer boughs and folded sprays (#1242).** `woody.py` keeps each bough's identity
 (`_ConiferBranch`), spray (`_ConiferSpray`) and plan (`_ConiferPlan`). Wood curves use
@@ -10428,8 +10436,11 @@ boughs rise `0.28-0.42 * b_len`, pine boughs rise `0.18-0.33 * b_len`, and pine
 secondaries cluster on 0.45-0.98 of the branch. Juniper and spruce also carry short
 single-lobe `role="trunk"` fans turned around the stem (juniper every tier, spruce above
 the lowest quarter; 2 segments at LOD0/1) so no bare central pole shows between tiers;
-a CPU ray-cast test keeps juniper and spruce trunk slices hidden while the umbrella pine
-keeps its bare lower trunk. Boughs carry a primary folded spray (3 lobes at LOD0/1, 1
+their triangles are taken strictly from the budget left after wood, leader and primary
+boughs (evenly subsampled across height, or dropped if none fit), so tall/narrow 32-tier
+crowns at LOD2 stay within 800 triangles. A CPU ray-cast test keeps juniper and spruce
+trunk slices hidden while the umbrella pine keeps its bare lower trunk. Boughs carry a
+primary folded spray (3 lobes at LOD0/1, 1
 coarse lobe at LOD2) and deterministic stratified secondary sprays allocated as whole
 units from measured base coverage (leader + primary + trunk) toward 1.6x surface area
 (`weights = length x exposure`), thinned whole-unit first. Each spray carries its own wind
@@ -10447,13 +10458,17 @@ juniper +0.88 / 0.48 / 0.42. FR-3D-FORGE-13, ADR-064 addendum 10.
 **Sculpted bulb flowers (#1243).** `budget.SCULPTED_BULB_SPECIES` (tulip, daffodil,
 crocus), `BulbFlowerLayout`, `sculpted_bulb_kind`, `bulb_flower_layout` and
 `bulb_unit_geometry` share one fixed whole-flower topology between cost and generation.
+`_forged_flowering_bulb` gates the sculpted LOD0 upgrade on the whole plant fitting
+`triangle_budget_for_lod(LOD0)` using `bulb_unit_geometry`, and falls back to the old
+economical petal patch plus straight scapes when a custom recipe or clump cannot fit.
 LOD0 sculpted builders in `accents.py` give tulip and crocus two staggered overlapping
 two-sided curved-tepal rings (centre ridge, widening middle, rim curling in or opening
 out), daffodil an open hollow 8-sided corona with flared rim above flat petals, a coherent
 seed tilt, one phase across scape/faces/centre and a 2-segment bent scape (`t =
 [0, 0.5, 1.0]`, daffodil pullback `bend = 0.08`) attached exactly to the flower base with
-its top ring perpendicular to the facing; measured max elbow 9.2-10.7 degrees and bow
-1.19-1.50 cm (old daffodil kinked 39.8-44.3 degrees). Strap leaves, wood, far patches, phenology and frost logic are
+its top ring perpendicular to the facing; measured unfitted max elbow 9.2-10.7 degrees and
+bow 1.19-1.50 cm, fitted 10.6-12.1 degrees and 1.47-1.65 cm across seeds 7/77/303 (old
+daffodil kinked 39.8-44.3 degrees). Strap leaves, wood, far patches, phenology and frost logic are
 unchanged; LOD1 uses the economical petal path with matching facing, LOD2 keeps its far
 colour cue. LOD0 whole clumps: tulip 5 flowers 270 -> 1,340 triangles (50/10) and 54 -> 268
 (15/5); daffodil 216 -> 1,296 and 54 -> 324; crocus 2 flowers 108 -> 536; 24-flower clumps

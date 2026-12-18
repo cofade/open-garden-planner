@@ -437,7 +437,7 @@ def _crown_reach_factor(shape: str, frac: float) -> float:
     if shape in ("columnar",):
         return 0.48 + 0.40 * math.sin(math.pi * f)
     if shape in ("vase",):
-        return 0.48 + 0.50 * (f**0.75)
+        return float(0.48 + 0.50 * (f**0.75))
     if shape in ("weeping",):
         return 0.62 + 0.36 * (1.0 - 0.35 * f)
     return 0.56 + 0.42 * math.sin(math.pi * (0.16 + 0.72 * f))
@@ -459,7 +459,7 @@ def _limb_tangent(points: np.ndarray, idx: int) -> np.ndarray:
         n = float(np.linalg.norm(v))
     if n < 1e-9:
         return np.array([0.0, 0.0, 1.0], dtype=np.float64)
-    return v / n
+    return np.asarray(v / n, dtype=np.float64)
 
 
 def _grow_limb(
@@ -620,7 +620,9 @@ def _build_primary_plan(
         )
         # The recipe's canopy lean shifts the scaffold too, so a leaning crown keeps
         # its planned reach on every seed (#1040); attractors add the same bias below.
-        return base_xy + (lean_xy + 0.5 * bias_xy) * (frac**1.35) + wob
+        return np.asarray(
+            base_xy + (lean_xy + 0.5 * bias_xy) * (frac**1.35) + wob, dtype=np.float64
+        )
 
     # --- staggered main fork heights (crown share, above trunk_share) ---
     band_lo = trunk_share + (1.0 - trunk_share) * float(habit.fork_height_band[0])
@@ -1025,6 +1027,11 @@ def _grow_habit_skeleton(
             if dn > 1e-9:
                 dirs0[i] = d / dn
     n = len(pos0)
+    if n > cap:
+        # _instantiate_plan keeps the bounded primary scaffold as the minimum plan;
+        # when a caller's max_nodes is below its size, grow the working buffer so
+        # the plan is neither truncated nor broadcast into a smaller array (#1231).
+        cap = n
     pos = np.zeros((cap, 3), dtype=np.float64)
     parent = np.full(cap, -1, dtype=np.int32)
     order = np.zeros(cap, dtype=np.int32)
@@ -1231,7 +1238,7 @@ def _grow_habit_skeleton(
                 phi0 = float(frng.uniform(0.0, 2.0 * math.pi))
                 for run_i in range(2):
                     n_seg = 2 + int(frng.integers(0, 2))
-                    if cap - n < n_seg:
+                    if cap - n < n_seg or n - started + n_seg > max_fine_nodes:
                         break
                     phi = (
                         phi0

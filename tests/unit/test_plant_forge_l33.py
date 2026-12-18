@@ -224,13 +224,14 @@ def _rosette_lod_counts(traits: object, lod: int) -> tuple[int, int, int]:
     pilot = rosette.profile in ("closed_heart", "open_whorl", "upright_ribbed", "ruffled")
     outer_cue = rosette.outer_count if rosette.outer_count is not None else 12
     scale = min(max(outer_cue / 12.0, 0.75), 1.35)
+    density = float(getattr(rosette, "blade_density", 1.0))
     if lod == LOD0:
         base, segs = (46, 7) if pilot else (42, 5)
     elif lod == LOD1:
         base, segs = (26, 5) if pilot else (24, 4)
     else:
         base, segs = (12, 3)
-    return max(8, round(base * scale)), segs, 0
+    return max(8, round(base * density * scale)), segs, 0
 
 
 def _silhouette(parts: tuple, *, grid: int = 160, oblique: bool = False) -> np.ndarray:
@@ -241,7 +242,7 @@ def _silhouette(parts: tuple, *, grid: int = 160, oblique: bool = False) -> np.n
         c, s = math.cos(angle), math.sin(angle)
         pts = np.column_stack([pos[:, 0], pos[:, 2] * c + pos[:, 1] * s])
     else:
-        pts = pos[:, [0, 2]]
+        pts = pos[:, [0, 1]]
     lo, hi = pts.min(axis=0), pts.max(axis=0)
     span = max(float((hi - lo).max()), 1e-9)
     mid = 0.5 * (lo + hi)

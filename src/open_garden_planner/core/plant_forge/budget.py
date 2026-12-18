@@ -248,6 +248,7 @@ def bulb_flower_layout(
     if kind == "daffodil":
         # One ring of flat petals around the hollow trumpet; eight-sided corona.
         return BulbFlowerLayout(kind, (petals,), 4, 8, 3, 8, scape_sides, scape_segments)
+    rings: tuple[int, ...]
     if petals >= 6:
         outer = petals // 2
         rings = (outer, petals - outer)
