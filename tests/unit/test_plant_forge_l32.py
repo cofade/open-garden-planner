@@ -828,8 +828,8 @@ def test_conifer_stratified_sprays_unique_boughs_and_jittered_tiers(
 
 
 def test_conifer_kind_axes_pine_bands_and_juniper_upright_sprays() -> None:
-    """#1242: spruce secondaries hang downward, pine fans ascend under the broad
-    umbrella (wide middle bands), juniper keeps tighter upright sprays."""
+    """#1242: spruce secondaries hang downward in narrow sprays, pine fans ascend under
+    the broad umbrella in the widest pads, juniper keeps upright feathery sprays."""
     axis_z: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
     spreads: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
     aspects: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
@@ -850,8 +850,8 @@ def test_conifer_kind_axes_pine_bands_and_juniper_upright_sprays() -> None:
     assert mean_z["spruce"] < -0.10
     assert mean_z["juniper"] > mean_z["pine"] > mean_z["spruce"]
     assert float(np.mean(spreads["juniper"])) < float(np.mean(spreads["spruce"]))
-    assert float(np.mean(spreads["juniper"])) < float(np.mean(spreads["pine"]))
-    assert float(np.mean(aspects["juniper"])) < float(np.mean(aspects["spruce"]))
+    assert float(np.mean(spreads["spruce"])) < float(np.mean(spreads["pine"]))
+    assert float(np.mean(aspects["spruce"])) < float(np.mean(aspects["juniper"]))
     assert float(np.mean(aspects["juniper"])) < float(np.mean(aspects["pine"]))
     # Scots pine stays an umbrella: broad flat-topped head, no bare lower stick
     for seed in (7, 303, 1024):
@@ -938,6 +938,123 @@ def test_conifer_narrow_and_wide_examples_hold_truth_and_palette(
             ).sum() / 2.0
         )
         assert area / surface >= 0.8
+
+
+@pytest.mark.parametrize(
+    "species,height,radius,seed",
+    [
+        ("spruce", 877.0, 127.0, 7),
+        ("spruce", 480.0, 160.0, 202),
+        ("pine", 480.0, 130.0, 7),
+        ("pine", 480.0, 195.0, 303),
+        ("juniper", 150.0, 50.0, 7),
+        ("juniper", 150.0, 95.0, 1024),
+    ],
+)
+def test_conifer_trunk_base_has_no_dogleg_kink(
+    species: str, height: float, radius: float, seed: int,
+) -> None:
+    """#1242 P1: cubic smoothstep collar over the lower half keeps every trunk segment
+    bend small (the old short linear collar kinked 16-45 degrees at the base)."""
+    parts = forge_plant(
+        SpriteRef("species", species), height, radius, seed=seed, lod=LOD0, cache=None
+    )
+    wood = next(p.mesh for p in parts if p.name == PART_WOOD).positions.astype(np.float64)
+    sides = 6
+    trunk_segs = 8
+    rings: list[np.ndarray] = []
+    for j in range(trunk_segs):
+        seg = wood[j * 2 * sides:(j + 1) * 2 * sides]
+        r0 = seg[:sides].mean(axis=0)
+        r1 = seg[sides:].mean(axis=0)
+        if j == 0:
+            rings.append(r0)
+        rings.append(r1)
+    deltas = np.diff(np.asarray(rings), axis=0)
+    unit = deltas / np.maximum(np.linalg.norm(deltas, axis=1, keepdims=True), 1e-9)
+    angles = [
+        float(np.degrees(np.arccos(np.clip(float(unit[i] @ unit[i - 1]), -1.0, 1.0))))
+        for i in range(1, len(unit))
+    ]
+    assert max(angles) < 12.0, (species, seed, angles)
+
+
+def _trunk_slice_is_hidden(
+    origin: np.ndarray, directions: np.ndarray, triangles: np.ndarray,
+) -> bool:
+    """True when every camera ray from ``origin`` reaches foliage before the sky."""
+    v0 = triangles[:, 0]
+    e1 = triangles[:, 1] - v0
+    e2 = triangles[:, 2] - v0
+    for direction in directions:
+        pvec = np.cross(direction[None, :], e2)
+        det = (e1 * pvec).sum(axis=1)
+        ok = np.abs(det) > 1e-10
+        inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        tvec = origin - v0
+        u = (tvec * pvec).sum(axis=1) * inv
+        qvec = np.cross(tvec, e1)
+        v = (qvec @ direction) * inv
+        t = (e2 * qvec).sum(axis=1) * inv
+        hit = (
+            ok & (u >= -1e-5) & (v >= -1e-5) & (u + v <= 1.0 + 1e-5) & (t > 1e-4)
+        )
+        if not bool(hit.any()):
+            return False
+    return True
+
+
+def test_conifer_trunk_is_shrouded_by_foliage() -> None:
+    """#1242 P1: juniper and spruce foliage hides the central trunk from every sampled
+    horizontal/oblique view between 25 % and 84 % height; an umbrella pine keeps its
+    intentional bare lower trunk."""
+    sides, trunk_segs = 6, 8
+    azimuths = np.linspace(0.0, 2.0 * math.pi, 6, endpoint=False)
+    elevations = (0.0, math.radians(25.0))
+    cases = (
+        ("juniper", 150.0, 50.0, 303, 0.60),
+        ("juniper", 150.0, 95.0, 303, 0.60),
+        ("spruce", 877.0, 127.0, 77, 0.60),
+        ("spruce", 480.0, 160.0, 303, 0.60),
+        ("pine", 480.0, 160.0, 303, 0.00),
+    )
+    for species, height, radius, seed, max_unshrouded in cases:
+        parts = forge_plant(
+            SpriteRef("species", species), height, radius, seed=seed, lod=LOD0, cache=None
+        )
+        wood = next(p.mesh for p in parts if p.name == PART_WOOD).positions.astype(np.float64)
+        foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+        tri = foliage.positions.astype(np.float64)[foliage.indices]
+        rings: list[np.ndarray] = []
+        for j in range(trunk_segs):
+            seg = wood[j * 2 * sides:(j + 1) * 2 * sides]
+            if j == 0:
+                rings.append(seg[:sides].mean(axis=0))
+            rings.append(seg[sides:].mean(axis=0))
+        centres = np.asarray(rings, dtype=np.float64)
+        zs = centres[:, 2]
+        unshrouded = 0
+        samples = 0
+        for z in np.linspace(0.25 * height, 0.84 * height, 5):
+            origin = np.array([
+                np.interp(z, zs, centres[:, 0]),
+                np.interp(z, zs, centres[:, 1]),
+                z,
+            ])
+            for elevation in elevations:
+                directions = np.column_stack([
+                    np.sin(azimuths) * math.cos(elevation),
+                    np.cos(azimuths) * math.cos(elevation),
+                    np.full(len(azimuths), math.sin(elevation)),
+                ])
+                samples += 1
+                if not _trunk_slice_is_hidden(origin, directions, tri):
+                    unshrouded += 1
+        share = unshrouded / samples
+        if species == "pine":
+            assert share > 0.8, (species, share)
+        else:
+            assert share < max_unshrouded, (species, radius, share)
 
 
 @pytest.mark.parametrize("species", CONIFER_SPECIES)

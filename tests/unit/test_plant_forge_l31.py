@@ -700,6 +700,38 @@ class TestL31TreeHabits:
             assert float(sk.positions[:, 2].min()) >= 0.0
             assert float(sk.positions[:, 2].max()) <= height + 1e-6
 
+    @pytest.mark.parametrize("seed", [7, 303, 1024])
+    def test_birch_leader_apex_tapers_into_fine_twigs(self, seed: int) -> None:
+        """#1231 P2: the leader tip is thin and takes the first fine-twig pass."""
+        from open_garden_planner.core.plant_forge.skeleton import FINE_TWIG_ORDER
+
+        sk = _habit_skeleton("birch", 950.0, 400.0, seed, 0)
+        lead = np.flatnonzero(sk.order == 0)
+        top = int(lead[np.argmax(sk.positions[lead, 2])])
+        assert 2.0 * float(sk.radii[top]) < 5.5
+        children = np.flatnonzero(sk.parents == top)
+        assert len(children) > 0
+        assert bool((sk.order[children] == FINE_TWIG_ORDER).any())
+
+    def test_side_branch_socket_ring_is_capped_to_the_child_radius(self) -> None:
+        """#1231 P2: a side-branch root ring never flares to the parent's full radius."""
+        from open_garden_planner.core.plant_forge.skeleton import Skeleton
+        from open_garden_planner.core.plant_forge.tube import limb_tubes
+
+        skeleton = Skeleton(
+            positions=np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 100.0], [40.0, 0.0, 30.0]]),
+            parents=np.array([-1, 0, 0], dtype=np.int32),
+            radii=np.array([5.0, 4.0, 1.0], dtype=np.float64),
+            order=np.array([0, 0, 1], dtype=np.int32),
+            tip_indices=np.array([2], dtype=np.int32),
+            continuation=np.array([1, -1, -1], dtype=np.int32),
+        )
+        geo = limb_tubes(skeleton, sides=6, color_rgba=(0.2, 0.1, 0.05, 1.0))
+        # Root chain [0, 1] uses two rings (12 vertices); the side chain [0, 2] opens next.
+        side_root_ring = geo.pos[12:18].astype(np.float64)
+        radius = np.linalg.norm(side_root_ring, axis=1).mean()
+        assert float(radius) == pytest.approx(1.15, abs=1e-4)
+
     @pytest.mark.parametrize("species", ["oak", "birch"])
     @pytest.mark.parametrize("seed", [7, 303, 1024])
     def test_mature_principal_limbs_subdivide_beyond_every_limb(

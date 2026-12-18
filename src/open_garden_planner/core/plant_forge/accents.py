@@ -1062,9 +1062,10 @@ def _curved_scape_geo(
 ) -> RawGeo:
     """Two-segment scape whose top ring is centred on ``base`` and tangent to ``facing``.
 
-    The quadratic Bezier's control point lies half a ``bend`` back along the face axis,
-    so the upper scape bends gently into the flower's face axis and its top ring sits
-    exactly in the flower's base plane (#1243)."""
+    The quadratic Bezier's control point lies ``bend`` of the scape length back along the
+    face axis, so the upper scape bends gently into the flower's face axis and its top
+    ring sits exactly in the flower's base plane (#1243). The middle ring makes one
+    smooth arc for every bulb: no sideways S-bow and no sharp elbow partway up."""
     s = max(int(sides), 3)
     delta = base - root
     dist = float(np.linalg.norm(delta))
@@ -1212,7 +1213,7 @@ def sculpted_bulb_units_geo(
         )
         scape = _curved_scape_geo(
             root, base, facing, float(scape_radius), geometry.scape_sides, stem_color,
-            bend=0.38 if kind == "daffodil" else 0.5,
+            bend=0.08 if kind == "daffodil" else 0.5,
         )
         flower_geo = RawGeo(
             pos=(local.pos.astype(np.float64) + base[None, :]).astype(np.float32),

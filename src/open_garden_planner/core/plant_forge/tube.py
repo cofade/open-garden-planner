@@ -171,7 +171,9 @@ def limb_tubes(
     visited_as_child = np.zeros(n_nodes, dtype=bool)
     visited_as_child[0] = True
 
-    chains: list[list[int]] = []
+    # Each chain is paired with whether it is a side-branch socket (start > 0):
+    # its root ring sits on the parent node and is capped to the child's thickness.
+    chains: list[tuple[list[int], bool]] = []
     for start in range(n_nodes):
         if start > 0 and visited_as_child[start]:
             continue
@@ -188,13 +190,13 @@ def limb_tubes(
             chain.append(nxt)
             cur = nxt
         if len(chain) >= 2:
-            chains.append(chain)
+            chains.append((chain, start > 0))
 
     if not chains:
         return empty_geo()
 
-    total_rings = sum(len(c) for c in chains)
-    total_segs = sum(len(c) - 1 for c in chains)
+    total_rings = sum(len(c) for c, _side in chains)
+    total_segs = sum(len(c) - 1 for c, _side in chains)
     pos = np.zeros((total_rings * s, 3), dtype=np.float32)
     nrm = np.zeros((total_rings * s, 3), dtype=np.float32)
     col = np.zeros((total_rings * s, 4), dtype=np.float32)
@@ -211,12 +213,21 @@ def limb_tubes(
     t_cursor = 0
 
     ring_node_indices: list[int] = []
+    ring_radii_list: list[np.ndarray] = []
     ring_tangents_list: list[np.ndarray] = []
     ring_refs_list: list[np.ndarray] = []
 
-    for chain in chains:
+    for chain, is_side in chains:
         m = len(chain)
         ring_node_indices.extend(chain)
+        chain_radii = skeleton.radii[chain].astype(np.float64).copy()
+        if is_side:
+            # Cap a side-branch socket ring to its child's thickness so the parent's
+            # radius never pokes out under the branch as a flared fin (#1231).
+            chain_radii[0] = min(
+                float(chain_radii[0]), float(skeleton.radii[chain[1]]) * 1.15
+            )
+        ring_radii_list.append(chain_radii)
         chain_pts = skeleton.positions[chain]
         seg_vecs = chain_pts[1:] - chain_pts[:-1]
         seg_tangents = normalize_vec(seg_vecs)
@@ -257,7 +268,7 @@ def limb_tubes(
     # (R, s, 3)
     radial_all = cos_a[None, :, :] * u_all[:, None, :] + sin_a[None, :, :] * v_all[:, None, :]
     centers_all = skeleton.positions[node_idx_arr]
-    radii_all = skeleton.radii[node_idx_arr]
+    radii_all = np.concatenate(ring_radii_list, axis=0)
     orders_all = skeleton.order[node_idx_arr]
 
     pos = (centers_all[:, None, :] + radii_all[:, None, None] * radial_all).reshape(-1, 3).astype(np.float32)

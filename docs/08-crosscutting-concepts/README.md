@@ -10377,17 +10377,22 @@ x0.58 radius per segment) inside spare node and triangle capacity, so the trunk 
 inflates. Every fork continues through its thickest child, LOD1 keeps order <= 1 plus the
 most important order-2 limbs, LOD2 keeps trunk + main limbs, and main fork directions are
 identical across LODs. `tube.limb_tubes(..., fine_sides=3)` keeps its fast path for macro
-skeletons and concatenates fine frusta after the macro tubes. Measured at 950/400 cm seed
-7/303/1024: true terminals roughly double (oak 59-83 -> 143-152, birch 62-76 -> 120-249);
-post-fit minimum terminal diameters drop from 5.6-6.9 cm to 1.25-1.33 cm (oak) and from
-4.1-4.4 cm to 0.77-0.82 cm (birch); LOD0 oak 950/400 seed 7 goes 7,652 -> 9,952 triangles
-and birch 15,454 -> 20,368, LOD1 stays at 3,266 / 5,872 and LOD2 at 596 / 784. Birch's
-downturned terminal fraction exceeds oak's in every seed and dimension at LOD0/1 (950/400
-LOD0: 0.87/0.81/0.78 vs 0.17/0.12/0.19; LOD1 0.64/0.75/0.63 vs 0.21/0.18/0.28) while oak's
-strong-lateral share exceeds birch's (LOD0 0.82/0.89/0.88 vs 0.68/0.74/0.71). Only the oak
-and birch tree goldens (8 entries) and
-three oak baseline digests changed; apple, palm and the other 32 golden trees are
-unchanged. FR-3D-FORGE-11, ADR-064 addendum 10.
+skeletons and concatenates fine frusta after the macro tubes; each side-branch chain root
+ring is capped to `min(parent, child * 1.15)` so flared socket collars no longer poke out
+under birch limbs. The terminal leader boost is damped to `1.0 + 0.6 * leader_persistence`
+and the leader apex is prepended to the fine-twig ranking (birch apex z 916.8 cm, 5.03 cm
+diameter, two fine-twig children). Measured at 950/400 cm seed 7/303/1024: true terminals
+roughly double (oak 59-83 -> 143-152, birch 62-76 -> 120-249); post-fit minimum terminal
+diameters drop from 5.6-6.9 cm to 1.19-1.34 cm (oak) and from 4.1-4.4 cm to 0.77-0.82 cm
+(birch); LOD0 oak 950/400 seed 7 goes 7,652 -> 9,952 triangles and birch 15,454 -> 20,368,
+LOD1 stays at 3,266 / 5,872 and LOD2 at 596 / 784. Birch's downturned terminal fraction
+exceeds oak's in every seed and dimension at LOD0/1 (950/400 LOD0: 0.88/0.81/0.78 vs
+0.17/0.12/0.20; LOD1 0.64/0.75/0.63 vs 0.21/0.18/0.28) while oak's strong-lateral share
+exceeds birch's (LOD0 0.82/0.89/0.88 vs 0.68/0.74/0.71). The golden tree diff is 25 of 40
+entries: the 8 oak/birch entries from the habit and leader work, plus plum/cherry/magnolia
+wood and mounted blossoms and willow/olive wood from the shared socket cap; 15 entries
+(apple, pear, maple, one willow, two olive) stay byte-identical, and four baseline keys
+(three oak, apple LOD0 wood) change. FR-3D-FORGE-11, ADR-064 addendum 10.
 
 **Rosette leaf whorls (#1238).** `traits3d.RosetteTraits` defines five immutable profiles
 (`closed_heart` cabbage, `open_whorl` lettuce, `upright_ribbed` chard, `ruffled` kale,
@@ -10395,34 +10400,49 @@ neutral fallback) with explicit recipe cues taking precedence; `head` recipes, c
 the floating water lily keep their separate builders. `herbaceous.build_forged_rosette`
 keeps the golden-angle spiral and emits batched three-rail strips (centre rib + two side
 rails, 4 triangles per step) with signed cup/roll, edge waviness, recomputed shading
-normals and a rib tint; `RosetteTraits.tip_width` rounds the width curve instead of
-collapsing every blade to a spike, the four pilots remove scattered diamonds and spend
-the triangles on folds and margins while the neutral fallback keeps a reduced filler (60
-at LOD0, 16 at LOD1, none at LOD2), LOD1 cuts longitudinal samples, LOD2 keeps a readable
-core/fan without loose diamond filler. All 17 shared rosettes differ at 80/40/303,
-35/20/7 and 100/35/1024 at every LOD (unique foliage buffers 1 -> 15 of 17; 4 of 4 pilots;
-pilot top-mask IoU 0.51-0.71 and oblique IoU 0.65-0.79 against the identical 1.0 before),
-with z = 0 ground contact and exact height; pilot LOD0 foliage is 1,176-1,288 triangles /
-62-68 kB (was 820 / 75.5 kB). FR-3D-FORGE-12, ADR-064 addendum 10.
+normals and a rib tint; `RosetteTraits.tip_width` rounds the width curve and the outer
+rails pull back `0.35 * half_w` along `-tangent` so tips are not square-cut. Every
+rosette sets `n_micro = 0` at every LOD (no floating diamond shards); non-pilot rosettes
+raise their three-rail blades to 42 at LOD0 and 24 at LOD1, the petiole splay is
+`0.22 * pre + 0.78 * u**0.92`, `stalk_share` is 0.22 (kale) / 0.24 (chard), the basal
+crown stem is centred and low (`0.01-0.04 R`, `z = 0.10 H`), and a deterministic
+per-stem neutral salt distinguishes neutral-profile species. All 17 shared rosettes differ
+at 80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique foliage buffers 1 -> 17 of 17;
+4 of 4 pilots; pilot top-mask IoU 0.595-0.772 and oblique IoU 0.667-0.788 against the
+identical 1.0 before), with z = 0 ground contact and exact height; pilot LOD0 foliage is
+1,176-1,288 triangles / 62-68 kB (was 820 / 75.5 kB) and 100 repeated cabbages cost 1.32
+ms/plant, 129,800 triangles and 6,904,800 bytes (was 1.08 ms, 83,000 triangles,
+7,610,400 bytes). FR-3D-FORGE-12, ADR-064 addendum 10.
 
 **Conifer boughs and folded sprays (#1242).** `woody.py` keeps each bough's identity
 (`_ConiferBranch`), spray (`_ConiferSpray`) and plan (`_ConiferPlan`). Wood curves use
 2-3 segments ending at s = 0.85 with controls sagging slightly below the spray axis; the
-primary bough ends at `branch.end`, and a `collar_share` wood-anchoring blend (conifer
-lowest tier height, capped at 0.18) keeps branch wood under its bough as the foliage is
-centred. Boughs carry a primary folded spray (3 lobes at LOD0/1, 1 coarse lobe at LOD2)
-and deterministic stratified secondary sprays allocated as whole units from measured base
-coverage toward 1.6x surface area (`weights = length x exposure`), thinned whole-unit
-first. Spruce secondary sprays droop, pine fans ascend inside the umbrella crown, juniper
-sprays stay tight; the leader, adaptive tier count and generic conifer stay. Each spray
-carries its own wind phase in UV.y and tints are clamped to [44, 232]/255; wind/season-only
-rebuilds are byte-identical. Tall spruce 877/127 seed 77 LOD0: wood 1,284 -> 3,120
-triangles, foliage 22,916 -> 19,560, occupied rows 497 -> 462 (448-506 across six seeds
-and three LODs), area ratio 1.86 -> 1.68, maximum vertical gap 0 -> 11 rows (<= 20),
-leader/top rows preserved, exposed crown-zone wood 0/14 px at seed 77 (0-8.6 % across
-seeds/LODs); all 33 measured cases stay under caps. Pine mid-band width is 1.17-1.43x the
-lower band; mean axis z is spruce -0.80 / pine +0.58 / juniper +0.85. FR-3D-FORGE-13,
-ADR-064 addendum 10.
+primary bough ends at `branch.end`, and `fit_forged_parts` blends the crowning offset with
+`collar_share = 0.50` and `smooth_collar = True` across the lower half of wood and foliage
+so the 8-segment LOD0 trunk leaves the ground straight (max segment bend 9.1 degrees;
+`asym` damped to 0.08). Primary cores stay narrow (aspect 0.20 spruce / 0.18 pine / 0.14
+juniper; width caps 0.75 / 0.45 / 0.55); only secondary sprays scale with the area
+allowance at LOD0/1, and each secondary takes an alternating lateral yaw of 0.45-0.85 rad.
+Bough attachments stagger by +/-0.35 `dz_tier` (+/-0.40 pine), `gap_tier` is 0.85, juniper
+boughs rise `0.28-0.42 * b_len`, pine boughs rise `0.18-0.33 * b_len`, and pine
+secondaries cluster on 0.45-0.98 of the branch. Juniper and spruce also carry short
+single-lobe `role="trunk"` fans turned around the stem (juniper every tier, spruce above
+the lowest quarter; 2 segments at LOD0/1) so no bare central pole shows between tiers;
+a CPU ray-cast test keeps juniper and spruce trunk slices hidden while the umbrella pine
+keeps its bare lower trunk. Boughs carry a primary folded spray (3 lobes at LOD0/1, 1
+coarse lobe at LOD2) and deterministic stratified secondary sprays allocated as whole
+units from measured base coverage (leader + primary + trunk) toward 1.6x surface area
+(`weights = length x exposure`), thinned whole-unit first. Each spray carries its own wind
+phase in UV.y and tints are clamped to [44, 232]/255; wind/season-only rebuilds are
+byte-identical. Tall spruce 877/127 seed 77 LOD0: wood 1,284 -> 3,156 triangles, foliage
+22,916 -> 21,828 (total 24,984 within 25k), occupied rows 497 -> 484 (483-511 across six
+seeds and three LODs), area ratio 1.86 -> 1.694, maximum vertical gap 0 -> 0 rows (LOD0
+0-5, LOD1/2 0), leader/top rows preserved, crown-zone wood 0 px in 16 of 18 cases (seed 77
+LOD0 7/79 px, seed 101 LOD0 10/53 px); 45-degree z-buffer exposed wood 0.9-1.7 % (juniper)
+and 1.9-2.3 % (tall spruce), down from 2.6-4.5 % and 3.2-7.2 %; all 33 measured cases stay
+under caps (LOD2 area ratio 1.46-1.72). Pine mid-band width is 1.29-1.67x the lower band;
+mean axis / spread / aspect are spruce -0.80 / 0.50 / 0.38, pine +0.62 / 0.90 / 0.62,
+juniper +0.88 / 0.48 / 0.42. FR-3D-FORGE-13, ADR-064 addendum 10.
 
 **Sculpted bulb flowers (#1243).** `budget.SCULPTED_BULB_SPECIES` (tulip, daffodil,
 crocus), `BulbFlowerLayout`, `sculpted_bulb_kind`, `bulb_flower_layout` and
@@ -10430,8 +10450,10 @@ crocus), `BulbFlowerLayout`, `sculpted_bulb_kind`, `bulb_flower_layout` and
 LOD0 sculpted builders in `accents.py` give tulip and crocus two staggered overlapping
 two-sided curved-tepal rings (centre ridge, widening middle, rim curling in or opening
 out), daffodil an open hollow 8-sided corona with flared rim above flat petals, a coherent
-seed tilt, one phase across scape/faces/centre and a 2-segment bent scape attached exactly
-to the flower base. Strap leaves, wood, far patches, phenology and frost logic are
+seed tilt, one phase across scape/faces/centre and a 2-segment bent scape (`t =
+[0, 0.5, 1.0]`, daffodil pullback `bend = 0.08`) attached exactly to the flower base with
+its top ring perpendicular to the facing; measured max elbow 9.2-10.7 degrees and bow
+1.19-1.50 cm (old daffodil kinked 39.8-44.3 degrees). Strap leaves, wood, far patches, phenology and frost logic are
 unchanged; LOD1 uses the economical petal path with matching facing, LOD2 keeps its far
 colour cue. LOD0 whole clumps: tulip 5 flowers 270 -> 1,340 triangles (50/10) and 54 -> 268
 (15/5); daffodil 216 -> 1,296 and 54 -> 324; crocus 2 flowers 108 -> 536; 24-flower clumps

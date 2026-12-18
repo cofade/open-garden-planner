@@ -198,7 +198,7 @@ def _rosette_blades_geo(
     stalk = np.clip(stalk_shares[:, None], 0.0, 0.55)
     u = np.clip((s - stalk) / np.maximum(1.0 - stalk, 1e-4), 0.0, 1.0)
     pre = np.where(stalk > 1e-4, np.clip(s / np.maximum(stalk, 1e-4), 0.0, 1.0), 0.0)
-    radial_prog = 0.04 * pre + 0.96 * (u ** 0.92)
+    radial_prog = 0.22 * pre + 0.78 * (u ** 0.92)
     return_gate = np.clip((s - 0.45) / 0.55, 0.0, 1.0) ** 2
     radial_prog = radial_prog * (
         1.0 - np.clip(tip_returns[:, None], 0.0, 0.95) * return_gate
@@ -280,6 +280,11 @@ def _rosette_blades_geo(
     left = spine + side_r * half_w[..., None] + up_r * edge_lift[..., None]
     mid = spine + up_r * rib_raise[..., None]
     right = spine - side_r * half_w[..., None] + up_r * edge_lift[..., None]
+    # Round every tip organically: the two outer corner rails pull back along the
+    # blade tangent while the centre rib keeps its reach (#1238).
+    tip_pull = 0.35 * half_w[:, -1, None] * tangent[:, -1, :]
+    left[:, -1, :] -= tip_pull
+    right[:, -1, :] -= tip_pull
     rails = np.stack([left, mid, right], axis=2)  # (B, S+1, 3, 3)
     verts = rails.reshape(-1, 3).astype(np.float32)
 
@@ -562,7 +567,8 @@ def build_forged_rosette(
     the neutral profile with its recipe cues (``heart``, ``leaf_scale``, ``rib_color``,
     ``rib_width``, ``n_out``). Each blade is a three-rail strip (centre rib and two
     side rails, four triangles per longitudinal step) with a single wind phase.
-    Scattered diamond filler is gone on the four named profiles and at LOD2."""
+    Every rosette is built only from these connected leaf strips at every LOD: no
+    scattered diamond filler remains anywhere."""
     validate_lod(lod)
     if recipe_for(traits.sprite).get("floating"):
         return _build_floating_lily(traits, height_cm, radius_cm, seed, lod=lod)
@@ -573,27 +579,25 @@ def build_forged_rosette(
     count_scale = min(max(outer_cue / 12.0, 0.75), 1.35)
 
     if lod == LOD0:
-        base_blades = 46 if is_pilot else 36
+        base_blades = 46 if is_pilot else 42
         segs = 7 if is_pilot else 5
-        n_micro = 0 if is_pilot else 60
         sides = 5
     elif lod == LOD1:
-        base_blades = 26 if is_pilot else 20
+        base_blades = 26 if is_pilot else 24
         segs = 5 if is_pilot else 4
-        n_micro = 0 if is_pilot else 16
         sides = 4
     else:
         base_blades = 12
         segs = 3
-        n_micro = 0
         sides = 4
     n_blades = max(8, int(round(base_blades * count_scale)))
 
-    # Short basal crown stem (`PART_WOOD`)
+    # Short centred basal crown stem (`PART_WOOD`): low and nearly upright so it stays
+    # buried in the leaf bases instead of poking out beneath kale or chard (#1238).
     lean_az = float(rng.uniform(0.0, 2.0 * math.pi))
-    lean_xy = radius_cm * float(rng.uniform(0.08, 0.22))
+    lean_xy = radius_cm * float(rng.uniform(0.01, 0.04))
     crown_top = np.array(
-        [math.cos(lean_az) * lean_xy, math.sin(lean_az) * lean_xy, height_cm * 0.22],
+        [math.cos(lean_az) * lean_xy, math.sin(lean_az) * lean_xy, height_cm * 0.10],
         dtype=np.float64,
     )
     stem_r = max(radius_cm * 0.08, 0.6)
@@ -715,28 +719,7 @@ def build_forged_rosette(
         center,
     )
 
-    if n_micro > 0:
-        # Reduced frilly/lobed filler for the other rosettes (never on the named profiles
-        # or at LOD2, so a far rosette keeps its core and outer fan without loose diamonds).
-        m_az = rng.uniform(0.0, 2.0 * math.pi, size=n_micro)
-        m_f = rng.uniform(0.12, 0.95, size=n_micro)
-        m_asym = 1.0 + 0.25 * np.cos(m_az - dom_az)
-        m_r = radius_cm * m_f * m_asym
-        m_z = height_cm * (0.88 - 0.58 * m_f) * rng.uniform(0.75, 1.15, size=n_micro)
-        m_pts = np.column_stack([m_r * np.cos(m_az), m_r * np.sin(m_az), m_z])
-        m_out = normalize_vec(m_pts - center[None, :])
-        m_cols = palette_leaf_colors(
-            traits.palette, traits.sprite, m_z / max(height_cm, 1.0), m_f, rng
-        )
-        m_len = max(min(height_cm, radius_cm) * 0.18, 2.0) * rng.uniform(0.75, 1.25, size=n_micro)
-        m_wid = m_len * traits.leaf.width_ratio
-        micro_geo = micro_leaves(
-            m_pts, m_out, m_len, m_wid, m_cols, rng, center=center, spherize=0.70,
-            droop=0.12, cup=0.08,
-        )
-        foliage = concat_geo([blades_geo, micro_geo])
-    else:
-        foliage = blades_geo
+    foliage = blades_geo
     accent_geo = accents if accents is not None else empty_geo()
     return fit_forged_parts(wood, foliage, accent_geo, height_cm, radius_cm)
 

@@ -213,12 +213,12 @@ _ROSETTE_PROFILES: Final[dict[str, RosetteTraits]] = {
     ),
     "upright_ribbed": RosetteTraits(
         profile="upright_ribbed", inner_wrap=0.30, arch_drop=0.38, leaf_width=1.02,
-        cup=0.16, roll=0.03, waviness=0.08, stalk_share=0.34, tip_width=0.52,
+        cup=0.16, roll=0.03, waviness=0.08, stalk_share=0.24, tip_width=0.52,
         rib_width=1.6, stagger=0.36,
     ),
     "ruffled": RosetteTraits(
         profile="ruffled", inner_wrap=0.26, arch_drop=0.36, leaf_width=0.80,
-        cup=0.14, roll=0.36, waviness=0.92, stalk_share=0.38, tip_width=0.42,
+        cup=0.14, roll=0.36, waviness=0.92, stalk_share=0.22, tip_width=0.42,
         rib_width=1.1, stagger=0.48,
     ),
     "neutral": RosetteTraits(),
@@ -244,6 +244,18 @@ def _rosette_traits_for(stem: str, recipe: Mapping[str, object]) -> RosetteTrait
     """
     base = _ROSETTE_PROFILES[_ROSETTE_SPECIES_PROFILES.get(stem, "neutral")]
     changes: dict[str, object] = {}
+    if base.profile == "neutral":
+        # Give each neutral rosette species its own deterministic whorl character so
+        # recipes sharing palette/leaf cues never emit byte-identical foliage (#1238).
+        seed_word = sum((i + 1) * ord(ch) for i, ch in enumerate(stem))
+        stagger_salt = ((seed_word * 37) % 101) / 100.0 * 2.0 - 1.0
+        cup_salt = ((seed_word * 61) % 97) / 96.0 * 2.0 - 1.0
+        changes["stagger"] = round(
+            min(max(base.stagger + 0.12 * stagger_salt, 0.28), 0.62), 4
+        )
+        changes["cup"] = round(
+            min(max(base.cup + 0.10 * cup_salt, 0.04), 0.30), 4
+        )
     if "heart" in recipe and not bool(recipe["heart"]):
         changes["inner_wrap"] = min(base.inner_wrap, 0.28)
     rib_color = recipe.get("rib_color")
@@ -263,7 +275,7 @@ def _rosette_traits_for(stem: str, recipe: Mapping[str, object]) -> RosetteTrait
         and n_out >= 4.0
     ):
         changes["outer_count"] = int(round(float(n_out)))
-    return replace(base, **changes) if changes else base
+    return replace(base, **changes)
 
 
 #: Where a plant's flowers stand (``FlowerTraits.habit``, #940).

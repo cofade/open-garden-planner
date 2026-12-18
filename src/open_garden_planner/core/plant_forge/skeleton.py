@@ -1137,7 +1137,7 @@ def _grow_habit_skeleton(
     has_child = np.zeros(n, dtype=bool)
     has_child[parent[1:]] = True
     leader_terms = (~has_child) & (role == 0)
-    accum[leader_terms] *= 1.0 + 2.0 * habit.leader_persistence
+    accum[leader_terms] *= 1.0 + 0.6 * habit.leader_persistence
     continuation = np.full(n, -1, dtype=np.int32)
     best_child_weight = np.full(n, -1.0, dtype=np.float64)
     for i in range(n - 1, 0, -1):
@@ -1184,6 +1184,14 @@ def _grow_habit_skeleton(
             zfrac = pos[:n, 2] / max(height_cm, 1e-6)
             score = path_len + 0.35 * height_cm * np.clip(radial, 0.0, 2.0) + 0.15 * height_cm * zfrac
             ranked = terms[np.lexsort((terms, -score[terms]))]
+            # The leader apex always takes the first fine-twig pass, so the crown
+            # top tapers into twigs instead of ending in a blunt stub (#1231).
+            leader_terms = np.flatnonzero((~has_child) & (role == 0))
+            if len(leader_terms):
+                leader_apex = int(leader_terms[np.argmax(pos[leader_terms, 2])])
+                ranked = np.concatenate(
+                    ([leader_apex], ranked[ranked != leader_apex])
+                )
             base_wood_tris = 2 * 7 * max(n - 1, 0)
             tri_spare = triangle_budget_for_lod(lod) - base_wood_tris - 12000
             max_fine_nodes = min(cap - n, max(0, tri_spare // 6))

@@ -225,12 +225,12 @@ def _rosette_lod_counts(traits: object, lod: int) -> tuple[int, int, int]:
     outer_cue = rosette.outer_count if rosette.outer_count is not None else 12
     scale = min(max(outer_cue / 12.0, 0.75), 1.35)
     if lod == LOD0:
-        base, segs, micro = (46, 7, 0) if pilot else (36, 5, 60)
+        base, segs = (46, 7) if pilot else (42, 5)
     elif lod == LOD1:
-        base, segs, micro = (26, 5, 0) if pilot else (20, 4, 16)
+        base, segs = (26, 5) if pilot else (24, 4)
     else:
-        base, segs, micro = (12, 3, 0)
-    return max(8, round(base * scale)), segs, micro
+        base, segs = (12, 3)
+    return max(8, round(base * scale)), segs, 0
 
 
 def _silhouette(parts: tuple, *, grid: int = 160, oblique: bool = False) -> np.ndarray:
@@ -302,9 +302,14 @@ class TestL33RosetteWhorls:
         assert profiles["chard"].rib_width == pytest.approx(1.1)
         assert profiles["kale"].outer_count == 11
         assert profiles["kale"].inner_wrap <= 0.28
-        # Fallback: every other shared rosette is neutral with safe cues.
+        # Fallback: every other shared rosette is neutral with safe cues, and a
+        # deterministic per-species whorl salt keeps them visually distinct.
         fallback = traits_for(SpriteRef("species", "spinach")).rosette
         assert fallback is not None and fallback.profile == "neutral"
+        vegetable = traits_for(SpriteRef("categories", "vegetable")).rosette
+        assert vegetable is not None and vegetable.profile == "neutral"
+        assert (fallback.stagger, fallback.cup) != (vegetable.stagger, vegetable.cup)
+        assert traits_for(SpriteRef("species", "spinach")).rosette == fallback
         celery = traits_for(SpriteRef("species", "celery")).rosette
         assert celery.rib_color == "#cde8a0" and celery.rib_width == pytest.approx(1.3)
         # Head recipes keep the separate head builder and carry no rosette profile;
@@ -313,6 +318,24 @@ class TestL33RosetteWhorls:
             assert traits_for(SpriteRef("species", head)).archetype == "head"
             assert traits_for(SpriteRef("species", head)).rosette is None
         assert traits_for(SpriteRef("species", "cactus")).rosette is None
+
+    @pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+    @pytest.mark.parametrize(
+        "height,radius,seed", [(80.0, 40.0, 303), (35.0, 20.0, 7), (100.0, 35.0, 1024)]
+    )
+    def test_all_17_shared_rosettes_emit_distinct_foliage(
+        self, height: float, radius: float, seed: int, lod: int
+    ) -> None:
+        """#1238: all 17 shared rosettes produce distinct foliage buffers at every LOD."""
+        assert len(SHARED_ROSETTES) == 17
+        by_digest: dict[str, list[str]] = {}
+        for sprite in SHARED_ROSETTES:
+            parts = forge_plant(sprite, height, radius, seed=seed, lod=lod, cache=None)
+            foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+            digest = hashlib.sha256(foliage.positions.tobytes()).hexdigest()
+            by_digest.setdefault(digest, []).append(f"{sprite.group}/{sprite.name}")
+        duplicates = [names for names in by_digest.values() if len(names) > 1]
+        assert not duplicates, (lod, height, radius, seed, duplicates)
 
     @pytest.mark.parametrize("sprite", SHARED_ROSETTES, ids=lambda s: f"{s.group}/{s.name}")
     @pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
@@ -356,15 +379,12 @@ class TestL33RosetteWhorls:
         n_blades, segs, n_micro = _rosette_lod_counts(traits, lod)
         parts = build_forged_rosette(traits, 80.0, 40.0, seed=303, lod=lod)
         foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
-        # LOD2 never carries loose diamond filler; the named profiles have none at
-        # any LOD (their triangles go to edges and folds).
+        # No rosette carries loose diamond filler at any LOD: every vertex belongs
+        # to a connected three-rail leaf strip.
+        assert n_micro == 0
         blade_verts = n_blades * (segs + 1) * 3
-        if n_micro == 0:
-            assert foliage.vertex_count == blade_verts
-            assert foliage.triangle_count == n_blades * 4 * segs
-        else:
-            assert foliage.vertex_count > blade_verts
-            assert foliage.triangle_count >= n_blades * 4 * segs
+        assert foliage.vertex_count == blade_verts
+        assert foliage.triangle_count == n_blades * 4 * segs
         arr = foliage.positions.astype(np.float64)[:blade_verts].reshape(
             n_blades, segs + 1, 3, 3
         )
@@ -374,6 +394,22 @@ class TestL33RosetteWhorls:
         base = arr[:, 0, :, :].reshape(-1, 3)
         assert float(base[:, 2].max()) <= 0.10 * 80.0
         assert float(np.hypot(base[:, 0], base[:, 1]).max()) <= 0.45 * 40.0
+
+    @pytest.mark.parametrize("sprite", SHARED_ROSETTES, ids=lambda s: f"{s.group}/{s.name}")
+    def test_basal_crown_stem_is_centred_and_low(self, sprite: SpriteRef) -> None:
+        """#1238 P1: no bare pedestal or leaning stem pokes out beneath a rosette."""
+        traits = traits_for(sprite)
+        parts = build_forged_rosette(traits, 40.0, 20.0, seed=7, lod=LOD0)
+        wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+        foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+        wood_pos = wood.positions.astype(np.float64)
+        crown = wood_pos[np.argmax(wood_pos[:, 2])]
+        n_blades, segs, _ = _rosette_lod_counts(traits, LOD0)
+        blade_pos = foliage.positions.astype(np.float64).reshape(n_blades, segs + 1, 3, 3)
+        leaf_bases = blade_pos[:, 0, :, :].reshape(-1, 3)
+        base_xy = leaf_bases[:, :2].mean(axis=0)
+        assert float(np.hypot(*(crown[:2] - base_xy))) <= 0.10 * 20.0
+        assert float(crown[2]) <= 0.13 * 40.0
 
     @pytest.mark.parametrize(
         "height,radius,seed", [(80.0, 40.0, 303), (35.0, 20.0, 7), (100.0, 35.0, 1024)]
@@ -428,9 +464,9 @@ class TestL33RosetteWhorls:
                 assert float(ratios[:, segs // 2].mean()) > float(ratios[:, 0].mean())
                 assert float(ratios[:, 0].mean()) < float(ratios[:, -1].mean()) + 0.05
         assert high_center["cabbage"] > 1.3 * high_center["lettuce"]
-        assert edges["kale"] > 1.1 * edges["cabbage"]
-        assert stalks["kale"] > stalks["cabbage"] + 0.15
-        assert stalks["chard"] > stalks["cabbage"] + 0.15
+        assert edges["kale"] > 1.05 * edges["cabbage"]
+        assert stalks["kale"] > stalks["cabbage"] + 0.10
+        assert stalks["chard"] > stalks["cabbage"] + 0.10
         # chard's rib colour is a visible tint on the centre rail, distinct from the sides
         chard = next(p.mesh for p in parts["chard"] if p.name == PART_FOLIAGE)
         traits = traits_for(SpriteRef("species", "chard"))
@@ -481,6 +517,12 @@ class TestL33RosetteWhorls:
         assert widths[0] < 0.4 * widths.max()
         assert int(np.argmax(widths)) in (2, 3, 4)
         assert widths[-1] < widths[3]
+        # rounded tip: the outer corner rails pull back behind the centre rib tip
+        spine = plus[:, 1, :]
+        tip_tangent = spine[-1] - spine[-2]
+        tip_tangent /= np.linalg.norm(tip_tangent)
+        corners_mid = 0.5 * (plus[-1, 0, :] + plus[-1, 2, :])
+        assert float((corners_mid - spine[-1]) @ tip_tangent) < -0.1
         # signed roll twists the two edges opposite ways and flips with the sign
         twist_plus = build(cup=0.0, roll=0.4)[3, 0, 2] - build(cup=0.0, roll=0.4)[3, 2, 2]
         twist_minus = build(cup=0.0, roll=-0.4)[3, 0, 2] - build(cup=0.0, roll=-0.4)[3, 2, 2]

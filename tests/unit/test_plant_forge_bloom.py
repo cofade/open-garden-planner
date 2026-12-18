@@ -1198,14 +1198,20 @@ def test_daffodil_open_trumpet_and_bent_scape_attachment() -> None:
     top_ring = arr[layout.scape_vertices - layout.scape_sides:layout.scape_vertices]
     np.testing.assert_allclose((top_ring - base) @ up, 0.0, atol=1e-5)
     assert np.allclose(np.linalg.norm(top_ring - base, axis=1), 0.3 * 0.78, atol=1e-5)
-    # scape root and middle ring: the quadratic bends towards the face axis
+    # scape root and middle ring: the quadratic bends gently towards the face axis;
+    # the daffodil's horizontal trumpet meets the stalk over one smooth arc (#1243 P1).
     root = arr[:layout.scape_sides].mean(axis=0)
     middle = arr[layout.scape_sides:2 * layout.scape_sides].mean(axis=0)
     offset = middle - 0.5 * (root + base)
     assert float(np.linalg.norm(offset)) > 0.02 * float(np.linalg.norm(base - root))
-    chord = base - middle
-    chord /= np.linalg.norm(chord)
-    assert float(chord @ up) > 0.70
+    u_root = middle - root
+    u_top = base - middle
+    u_root /= np.linalg.norm(u_root)
+    u_top /= np.linalg.norm(u_top)
+    elbow_deg = math.degrees(math.acos(float(np.clip(u_root @ u_top, -1.0, 1.0))))
+    assert elbow_deg < 20.0, elbow_deg
+    assert float(np.linalg.norm((middle - root) - np.dot(middle - root, base - root) /
+                                np.dot(base - root, base - root) * (base - root))) < 2.5
     assert float(root[2]) < float(base[2]) and float(base[2] - root[2]) > 1.0
 
     petals_start = layout.scape_vertices

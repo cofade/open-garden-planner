@@ -145,6 +145,7 @@ def fit_forged_parts(
     accents_name: str = PART_ACCENTS,
     frame_vertices: int | None = None,
     collar_share: float = 0.18,
+    smooth_collar: bool = False,
 ) -> tuple[MeshPart, ...]:
     """Fit ``(wood, foliage, accents)`` to ``height_cm`` and ``radius_cm`` and wrap as ``MeshPart``s.
 
@@ -165,11 +166,12 @@ def fit_forged_parts(
     transformed and clamped to the frame, so the protected crown and wood keep the exact
     positions they had without extra detail.
 
-    ``collar_share`` (#1242): the height share of the trunk over which the wood's
-    horizontal centring blends from anchored (z = 0) to the crown offset. A conifer
-    passes its lowest tier height (``crown.trunk_share``, capped at 0.18) so every
-    bough, which starts at or above that height, shares the foliage's exact offset and
-    branch wood stays under its folded bough."""
+    ``collar_share`` (#1242): the height share over which the horizontal centring
+    blends from anchored (z = 0) to the crown offset. A conifer spreads this over the
+    lower half of the plant with ``smooth_collar``: cubic smoothstep easing (zero
+    slope at both ends) applies to wood and foliage alike, so the trunk leaves the
+    ground vertically and curves gently into the crown axis without a base dogleg
+    while low boughs keep their branch wood exactly aligned."""
     raw_list = [
         (PART_WOOD, "vc", wood),
         (PART_FOLIAGE, "foliage", foliage),
@@ -242,9 +244,13 @@ def fit_forged_parts(
     for name, mat, geo in non_empty:
         p = geo.pos.copy()
         p[:, 2] = (p[:, 2] - z_min) * sz
-        # Smoothly blend horizontal centring above ground so trunk base doesn't jump off-centre
-        if name == PART_WOOD:
+        # Smoothly blend horizontal centring above ground so trunk base doesn't jump
+        # off-centre. With ``smooth_collar`` every part follows the same eased blend so
+        # a conifer's low boughs stay attached to the wood that carries them.
+        if name == PART_WOOD or smooth_collar:
             collar = np.clip(p[:, 2] / max(float(height_cm) * collar_share, 1e-3), 0.0, 1.0)
+            if smooth_collar:
+                collar = collar * collar * (3.0 - 2.0 * collar)
             p[:, 0] = (p[:, 0] - cx * collar) * sxy
             p[:, 1] = (p[:, 1] - cy * collar) * sxy
         else:
