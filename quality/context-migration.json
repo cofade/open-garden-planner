@@ -1338,7 +1338,7 @@
         {
           "path": ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
           "sha256": "6b0f9a4a55034eeafcbc45749e56d6af8dec1ba995187fe06036c525c0c7e3cb",
-          "current_sha256": "b2aaf6c5e94a63a2af32ba25715b2105afaaf1cbe9db1386c11819712e364bbe"
+          "current_sha256": "545fd23505d0228978864412bfff633cdf10af62dfee0a171bea29eff4d84810"
         }
       ]
     },
@@ -2738,7 +2738,7 @@
         {
           "path": ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
           "sha256": "6b0f9a4a55034eeafcbc45749e56d6af8dec1ba995187fe06036c525c0c7e3cb",
-          "current_sha256": "b2aaf6c5e94a63a2af32ba25715b2105afaaf1cbe9db1386c11819712e364bbe"
+          "current_sha256": "545fd23505d0228978864412bfff633cdf10af62dfee0a171bea29eff4d84810"
         }
       ]
     },
@@ -3179,6 +3179,14 @@
       "fragments": [
         ".agents/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md",
         ".claude/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md"
+      ]
+    },
+    {
+      "issue": 1242,
+      "reason": "The #1242 owner manual retest rejected pine inner secondary fans; the owner taste log 008 records the rejection, the terminal single-lobe needle fix and the plain-language checklist rule in both libraries. Original migration hashes are preserved.",
+      "fragments": [
+        ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md"
       ]
     }
   ]
