@@ -191,8 +191,8 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   pine, 0.0-0.98 juniper) are allocated as whole units from measured base coverage toward
   the 1.6x surface target and thinned whole-unit first, after alternating lateral yaw,
   staggered bough attachments and risen, bowed juniper/pine boughs. Secondary sprays trim
-  beneath the crown ceiling for their final scale so no folded lobe is sheared flat at the
-  plant height. Slim 3-lobed trunk-hugging fans (6 per tier at LOD0/1, 3 single-lobed at
+  beneath the crown's radial domed ceiling for their final scale so no folded lobe is
+  sheared flat at the plant height. Slim 3-lobed trunk-hugging fans (6 per tier at LOD0/1, 3 single-lobed at
   LOD2; raw aspect <= 0.246, spruce core width <= 10 cm) shroud the juniper and spruce
   trunk while the umbrella pine keeps its intentional bare lower trunk and its crown ends
   beneath a gently domed umbrella ceiling; their triangles are optional and paid for from

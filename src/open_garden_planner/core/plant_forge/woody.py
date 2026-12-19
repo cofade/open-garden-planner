@@ -894,7 +894,17 @@ def _conifer_secondary_sprays(
         widths / np.maximum(lengths, 1e-9)
     )
     guard = max(float(scale_guard), 1e-6)
-    headroom = np.maximum(height_cm * 0.975 - origins[:, 2], 0.0)
+    # Keep folded lobes under a radial dome matching the pine/juniper bough ceiling
+    # (a flat plane sheared LOD1/LOD2 pine apex sprays into a shelf, #1242 review).
+    if kind in ("pine", "juniper"):
+        r_frac = np.minimum(
+            np.hypot(origins[:, 0], origins[:, 1]) / max(radius_cm, 1.0), 1.2
+        )
+        dome_drop = 0.10 if kind == "pine" else 0.14
+        ceiling_z = height_cm * (0.975 - dome_drop * (r_frac ** 2))
+    else:
+        ceiling_z = height_cm * 0.975
+    headroom = np.maximum(ceiling_z - origins[:, 2], 0.0)
     max_length = headroom / np.maximum(z_slope * guard, 0.10)
     fit = np.minimum(1.0, max_length / np.maximum(lengths, 1e-9))
     lengths = np.maximum(lengths * fit, 0.5)

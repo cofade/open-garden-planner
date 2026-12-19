@@ -10437,8 +10437,9 @@ sprays scale with the area allowance at LOD0/1. At LOD2 secondary widths carry t
 allowance while leader, primary and trunk-fan widths are capped at 3.5x so the tall-spruce
 apex keeps a slim spire. Secondaries take an alternating lateral yaw, bough attachments
 stagger in height, `gap_tier` is softened, pine and juniper boughs rise and bow inside a
-rounded dome, pine/juniper secondary sprays are trimmed beneath `0.975 x height` for their
-final scale, and juniper secondaries fill the bush in 3-D around each bough. Juniper
+rounded dome, pine/juniper secondary sprays are trimmed beneath a radial domed headroom
+ceiling for their final scale, and juniper secondaries fill the bush in 3-D around each
+bough. Juniper
 carries a denser kind schedule (13 tiers x 7 branches at LOD0) and a ground-full,
 top-rounded ovoid envelope so it reads as a dense upright bush with its trunk shrouded;
 trunk fans are paid strictly from the budget left after wood, leader and primary boughs

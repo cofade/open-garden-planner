@@ -972,6 +972,43 @@ def test_conifer_kind_axes_pine_bands_and_juniper_upright_sprays() -> None:
 
 
 @pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+@pytest.mark.parametrize(
+    "height,radius,seed",
+    [
+        (480.0, 130.0, 7),
+        (480.0, 195.0, 303),
+        (320.0, 120.0, 303),
+        (300.0, 110.0, 303),
+    ],
+)
+def test_pine_apex_stays_inside_a_radial_dome_at_every_lod(
+    height: float, radius: float, seed: int, lod: int,
+) -> None:
+    """#1242 round-6 P1: LOD1/LOD2 pine secondaries used to shear flat against a
+    0.975 h horizontal plane across 0.79-0.93 R (140-295 vertices at LOD1, 19-52 at
+    LOD2). The radial headroom dome keeps every vertex above 0.96 h within 0.72 R and
+    leaves only an isolated few vertices in the 0.97-0.98 h band."""
+    plan, _wood = _conifer_plan("pine", height, radius, seed, lod=lod)
+    assert max(float(br.end[2]) for br in plan.branches) <= 0.93 * height
+    parts = forge_plant(
+        SpriteRef("species", "pine"), height, radius, seed=seed, lod=lod, cache=None
+    )
+    foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+    positions = foliage.positions.astype(np.float64)
+    z = positions[:, 2]
+    r_xy = np.hypot(positions[:, 0], positions[:, 1])
+    at_top = z >= float(z.max()) - 1e-3
+    assert int(at_top.sum()) <= 2, (height, radius, seed, lod, int(at_top.sum()))
+    assert float(r_xy[at_top].max()) <= 0.25 * radius
+    apex = z >= 0.96 * height
+    assert float(r_xy[apex].max()) <= 0.72 * radius, (
+        height, radius, seed, lod, float(r_xy[apex].max()) / radius
+    )
+    shelf = (z >= 0.97 * height) & (z < 0.98 * height)
+    assert int(shelf.sum()) <= 8, (height, radius, seed, lod, int(shelf.sum()))
+
+
+@pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
 @pytest.mark.parametrize("seed", [7, 303, 1024])
 @pytest.mark.parametrize("species", CONIFER_SPECIES)
 def test_conifer_narrow_and_wide_examples_hold_truth_and_palette(
