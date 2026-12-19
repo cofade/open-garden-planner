@@ -236,7 +236,9 @@ def _juniper_envelope(frac: float) -> float:
     soil, widest around 40-45 % height, then rounding smoothly into the leader with no
     wide flat-cut top."""
     tau = min(max(float(frac), 0.0), 1.0)
-    return math.sin(math.pi * (0.12 + 0.86 * tau)) ** 0.58 * (1.0 - 0.18 * tau)
+    return float(
+        math.sin(math.pi * (0.12 + 0.86 * tau)) ** 0.58 * (1.0 - 0.18 * tau)
+    )
 
 
 def _conifer_kind(traits: Traits3D) -> str:
