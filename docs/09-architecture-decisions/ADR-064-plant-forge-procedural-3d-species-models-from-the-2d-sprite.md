@@ -697,7 +697,7 @@ the primary folded spray ends exactly at `branch.end` (tip error 0), and
 `fit_forged_parts` uses `collar_share = 0.50` with `smooth_collar = True` so the
 crown-centring offset blends over the lower half of both wood and foliage. Across the six
 reviewer configurations x six seeds the measured maximum trunk-segment bend is 4.3 degrees
-(juniper), 5.1 (spruce) and 5.4 (pine) (the old `collar_share = 0.18` kinked 10.8-44.7
+(juniper), 5.1 (spruce) and 5.3 (pine) (the old `collar_share = 0.18` kinked 10.8-44.7
 degrees). Branch wood starts at 0.11 x trunk radius (was 0.28) and sags under its spray
 (spruce -0.04 x bough length, pine -0.03, juniper bows +0.16 x bough length outward), so
 the wood-end allowance ratio `dist / (0.30 x width + 0.5)` stays at most 0.537 (was 0.611)
@@ -741,7 +741,8 @@ end beneath a gently domed umbrella ceiling `0.93 - 0.10 x (b_len / R)^2` (+/-0.
 juniper boughs rise `0.65 - 0.25 x frac` x `b_len` beneath `0.93 - 0.14 x (b_len / R)^2`,
 so no branch tip or needle plume sits on `height_cm` (measured pine branch ends
 0.879-0.915 h; only the leader's single central tip vertex reaches the top, at radius
-0.06-0.12 R, with 1-2 vertices within 1 mm of the top across the owner configurations).
+0.02-0.12 R across LODs / 0.06-0.12 R at LOD0, with 1-2 vertices within 1 mm of the top
+across the owner configurations).
 Juniper carries a denser kind schedule (13 tiers x 7 branches at LOD0, 8 x 5 at LOD1,
 4 x 2 at LOD2), an ovoid-column envelope `sin(pi x (0.12 + 0.86 x tau)) ** 0.58 x
 (1 - 0.18 x tau)` full from near the ground, `trunk_share = max(traits x 0.25, 0.02)`,
