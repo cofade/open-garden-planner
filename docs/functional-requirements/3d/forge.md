@@ -179,23 +179,29 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   edit/undo integration test in `tests/integration/test_plant_forge.py`.
 - **FR-3D-FORGE-13** (#1242, ADR-064 addendum 10): Conifer boughs keep their branch
   start/tip/axis/tier identity through layout. Branch wood uses 2-3 curved segments that end
-  at 85% reach, with controls sagging below the spray axis, a primary bough ending exactly
-  at the branch tip and a smoothstep collar over the lower half (8-segment LOD0 trunk, max
-  bend under 10 degrees) so the wood stays under its bough without a base dogleg. Primary
-  boughs keep narrow cores and only secondary sprays scale with the area allowance;
-  secondaries take alternating lateral yaw, bough attachments stagger vertically and
-  juniper/pine boughs rise. Each bough carries a primary folded spray of a few tapered
-  lobes (3 at LOD0/1, 1 at LOD2) with a darker inner side and lighter growing end, and
-  deterministic stratified secondary sprays are allocated as whole units from measured base
-  coverage (including short trunk-hugging fans on juniper and spruce) toward the area
-  target and thinned whole-unit first. Trunk-hugging fans are optional and paid for from
-  the budget left after wood, leader and primary boughs (evenly subsampled or omitted when
-  tight), so tall/narrow LOD2 crowns never exceed the 800-triangle ceiling. Spruce sprays
-  point downward on secondary shoots, Scots pine fans rise irregularly inside the umbrella
-  crown and juniper sprays stay upright; the tall adaptive tier count and straight spruce
-  leader remain. Tints clamp to
-  the palette range, each spray has its own wind phase, and wind/season-only updates are
-  geometry-stable. Pinned by `tests/unit/test_plant_forge_l32.py` and
+  at 85% reach, with gently sagging controls, a primary bough ending exactly at the branch
+  tip and a smoothstep collar over the lower half (8-segment LOD0 trunk, max bend under 10
+  degrees) so the wood stays under its bough without a base dogleg. Every spray lobe is a
+  slim folded ribbon rather than a broad blade: primary folded sprays (3 tapered lobes at
+  LOD0/1, 1 at LOD2, darker inner side and lighter growing end) stay within aspect 0.056
+  with half-forks at most 0.217 of bough length, the straight leader spire stays within 0.063
+  (spruce), 0.057 (pine) and 0.101 (juniper), and only secondary sprays scale with the area
+  allowance at LOD0/1 (aspect 0.22 spruce, 0.14 pine, 0.24 juniper). Deterministic
+  stratified secondary sprays (bounds 0.08-0.96 spruce, 0.45-0.98 pine, 0.03-0.96 juniper)
+  are allocated as whole units from measured base coverage toward the 1.6x surface target
+  and thinned whole-unit first, after alternating lateral yaw, staggered bough attachments
+  and risen juniper/pine boughs. Slim single-lobe trunk-hugging fans (6 per tier on juniper
+  and spruce above the lowest quarter, aspect <= 0.224) shroud the central pole while the
+  umbrella pine keeps its intentional bare lower trunk; their triangles are optional and
+  paid for from the budget left after wood, leader and primary boughs (evenly subsampled or
+  omitted when tight), so tall/narrow LOD2 crowns never exceed the 800-triangle ceiling.
+  Juniper carries a denser 13-tier/7-branch LOD0 schedule and an ovoid-column envelope full
+  from about 3 % of height, so it reads as a dense upright bush instead of a sparse cone.
+  Spruce sprays point downward on secondary shoots, Scots pine fans rise irregularly inside
+  the umbrella crown and juniper sprays stay upright; the tall adaptive tier count and
+  straight spruce leader remain. Tints clamp to the palette range, each spray has its own
+  wind phase, and wind/season-only updates are geometry-stable. Pinned by
+  `tests/unit/test_plant_forge_l32.py` (including narrow-spray and dense-juniper tests) and
   `tests/unit/test_plant_forge_review.py`.
 - **FR-3D-FORGE-14** (#1243, ADR-064 addendum 10): Tulip, crocus and daffodil bloom at LOD0
   with sculpted whole-flower units whose cost (back faces, stalk, centre) shares the

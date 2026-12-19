@@ -858,7 +858,9 @@ def test_conifer_stratified_sprays_unique_boughs_and_jittered_tiers(
 
 def test_conifer_kind_axes_pine_bands_and_juniper_upright_sprays() -> None:
     """#1242: spruce secondaries hang downward in narrow sprays, pine fans ascend under
-    the broad umbrella in the widest pads, juniper keeps upright feathery sprays."""
+    the broad umbrella in the widest pads, juniper keeps upright feathery sprays.
+    Pine needles are the slimmest sprays; juniper's upright fur is a little broader than
+    the hanging spruce twigs."""
     axis_z: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
     spreads: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
     aspects: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
@@ -880,8 +882,8 @@ def test_conifer_kind_axes_pine_bands_and_juniper_upright_sprays() -> None:
     assert mean_z["juniper"] > mean_z["pine"] > mean_z["spruce"]
     assert float(np.mean(spreads["juniper"])) < float(np.mean(spreads["spruce"]))
     assert float(np.mean(spreads["spruce"])) < float(np.mean(spreads["pine"]))
+    assert float(np.mean(aspects["pine"])) < float(np.mean(aspects["spruce"]))
     assert float(np.mean(aspects["spruce"])) < float(np.mean(aspects["juniper"]))
-    assert float(np.mean(aspects["juniper"])) < float(np.mean(aspects["pine"]))
     # Scots pine stays an umbrella: broad flat-topped head, no bare lower stick
     for seed in (7, 303, 1024):
         for lod in (LOD0, LOD1, LOD2):
@@ -1107,3 +1109,114 @@ def test_conifer_sprays_carry_own_wind_phase_and_rebuild_identically(
     foliage = next(p.mesh for p in first if p.name == PART_FOLIAGE)
     uv_phase = foliage.uvs[:, 1]
     assert len(np.unique(np.round(uv_phase, 6))) >= 0.5 * len(plan.sprays)
+
+
+@pytest.mark.parametrize("lod", [LOD0, LOD1])
+@pytest.mark.parametrize(
+    "species,height,radius,seed",
+    [
+        ("spruce", 877.0, 127.0, 77),
+        ("spruce", 800.0, 120.0, 101),
+        ("spruce", 480.0, 160.0, 7),
+        ("pine", 480.0, 130.0, 7),
+        ("pine", 480.0, 195.0, 303),
+        ("juniper", 150.0, 50.0, 7),
+        ("juniper", 150.0, 95.0, 303),
+        ("juniper", 160.0, 55.0, 303),
+    ],
+)
+def test_conifer_sprays_stay_narrow_without_palm_blades(
+    species: str, height: float, radius: float, seed: int, lod: int,
+) -> None:
+    """#1242 owner manual test: no spray reads as a broad palm blade. Primary boughs,
+    leader spire and trunk fans are slim folded twigs, and the secondary needle volume
+    stays slender at LOD0/LOD1. The old 3-lobed primary/leader fans (0.14-0.24 aspect,
+    side lobes 0.62-0.78 x length) and single-blade trunk fans (up to 0.83 aspect) read
+    as palm fronds on the spruce and an inner palm on the pine."""
+    plan, _wood = _conifer_plan(species, height, radius, seed, lod=lod)
+    limits = {"leader": 0.12, "primary": 0.09, "trunk": 0.25, "secondary": 0.28}
+    for role, limit in limits.items():
+        sprays = [s for s in plan.sprays if s.role == role]
+        if role in ("leader", "primary", "secondary"):
+            assert sprays, (species, lod, role)
+        for spray in sprays:
+            aspect = spray.width / max(spray.length, 1e-9)
+            assert aspect <= limit, (species, lod, role, aspect, spray.width, spray.length)
+    primaries = [s for s in plan.sprays if s.role == "primary"]
+    for spray in primaries:
+        fork_span = (
+            abs(math.sin(spray.spread)) * max(spray.side_a, spray.side_b) * spray.length
+            + 0.5 * spray.width
+        ) / max(spray.length, 1e-9)
+        assert fork_span <= 0.24, (species, lod, fork_span, spray.spread)
+
+
+@pytest.mark.parametrize(
+    "height,radius,seed",
+    [(150.0, 50.0, 7), (150.0, 95.0, 303), (160.0, 55.0, 303), (160.0, 55.0, 101)],
+)
+def test_juniper_is_a_dense_ovoid_bush_not_a_bare_pole(
+    height: float, radius: float, seed: int,
+) -> None:
+    """#1242 owner manual test: the juniper reads as a dense columnar/ovoid juniper
+    shrub full to the ground, not as a bare trunk with a few tufts. The old conical
+    schedule (54 boughs, 9 tiers) kept a bare pole and sparse tufts; the ovoid envelope
+    and denser tier schedule keep the crown filled and the trunk shrouded."""
+    from PIL import Image, ImageDraw
+
+    parts = forge_plant(
+        SpriteRef("species", "juniper"), height, radius, seed=seed, lod=LOD0, cache=None
+    )
+    foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+    wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+    z = foliage.positions[:, 2]
+    assert float(z.min()) <= 0.06 * height, (height, radius, seed, float(z.min()))
+    assert float(z.max()) == pytest.approx(height, abs=0.03 * height)
+    # Dense silhouette: covered share of the front projection box over the ovoid ranges
+    # (measured 0.56-0.67; the sparse cone sat well below half).
+    width, rows = 256, 512
+    image = Image.new("1", (width, rows))
+    draw = ImageDraw.Draw(image)
+    projected = foliage.positions[:, [0, 2]] * [
+        (width - 1) / (2.0 * radius), (rows - 1) / height,
+    ] + [(width - 1) / 2.0, 0.0]
+    for triangle in foliage.indices:
+        draw.polygon([tuple(projected[index]) for index in triangle], fill=1)
+    occupancy = float(np.asarray(image).mean())
+    assert occupancy >= 0.50, (height, radius, seed, occupancy)
+    plan, _wood = _conifer_plan("juniper", height, radius, seed, lod=LOD0)
+    assert len([s for s in plan.sprays if s.role == "primary"]) >= 90
+    assert len([s for s in plan.sprays if s.role == "secondary"]) >= 2_500
+    # The trunk is hidden across the crown (measured unshrouded 0.00-0.21; the old
+    # sparse cone exposed the pole).
+    sides, trunk_segs = 6, 8
+    wpos = wood.positions.astype(np.float64)
+    rings: list[np.ndarray] = []
+    for j in range(trunk_segs):
+        segment = wpos[j * 2 * sides:(j + 1) * 2 * sides]
+        if j == 0:
+            rings.append(segment[:sides].mean(axis=0))
+        rings.append(segment[sides:].mean(axis=0))
+    centres = np.asarray(rings, dtype=np.float64)
+    zs = centres[:, 2]
+    tri = foliage.positions.astype(np.float64)[foliage.indices]
+    azimuths = np.linspace(0.0, 2.0 * math.pi, 6, endpoint=False)
+    elevations = (0.0, math.radians(25.0))
+    unshrouded = 0
+    samples = 0
+    for zq in np.linspace(0.20 * height, 0.86 * height, 7):
+        origin = np.array([
+            np.interp(zq, zs, centres[:, 0]),
+            np.interp(zq, zs, centres[:, 1]),
+            zq,
+        ])
+        for elevation in elevations:
+            directions = np.column_stack([
+                np.sin(azimuths) * math.cos(elevation),
+                np.cos(azimuths) * math.cos(elevation),
+                np.full(len(azimuths), math.sin(elevation)),
+            ])
+            samples += 1
+            if not _trunk_slice_is_hidden(origin, directions, tri):
+                unshrouded += 1
+    assert unshrouded / samples <= 0.30, (height, radius, seed, unshrouded, samples)

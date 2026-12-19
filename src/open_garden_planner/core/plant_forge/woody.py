@@ -39,21 +39,30 @@ def _seed_rng(seed: int, salt: int) -> np.random.Generator:
 
 # ── #1242: conifer boughs, folded sprays and tier coverage ─────────────────────────
 
-#: Per LOD: (base tiers, branches per tier, wood tube sides, leader spray count).
-_CONIFER_LOD: dict[int, tuple[int, int, int, int]] = {
-    LOD0: (9, 6, 6, 6),
-    LOD1: (6, 5, 5, 4),
-    LOD2: (4, 2, 4, 3),
+#: Per kind and LOD: (base tiers, branches per tier, wood tube sides, leader spray
+#: count). Juniper carries a denser tier schedule so its ovoid bush reads full from the
+#: ground into the rounded crown rather than as a sparse cone.
+_CONIFER_LOD: dict[str, dict[int, tuple[int, int, int, int]]] = {
+    "spruce": {LOD0: (9, 6, 6, 6), LOD1: (6, 5, 5, 4), LOD2: (4, 2, 4, 3)},
+    "pine": {LOD0: (9, 6, 6, 6), LOD1: (6, 5, 5, 4), LOD2: (4, 2, 4, 3)},
+    "juniper": {LOD0: (12, 7, 6, 6), LOD1: (8, 5, 5, 4), LOD2: (4, 2, 4, 3)},
+    "conifer": {LOD0: (9, 6, 6, 6), LOD1: (6, 5, 5, 4), LOD2: (4, 2, 4, 3)},
 }
 
-#: Folded-spray shape and orientation per conifer kind (#1242). Spruce boughs droop
-#: with downward secondary sprays; pine fans ascend irregularly under the broad
-#: umbrella; juniper keeps tighter upright sprays; the generic conifer stays
-#: conservative.
+#: Folded-spray shape and orientation per conifer kind (#1242). Every lobe is a narrow
+#: folded ribbon: primaries fork into thin twigs, leader sprays form a slim spire, and
+#: secondary sprays carry the feathery needle volume. Spruce boughs droop with downward
+#: secondary sprays; pine fans ascend irregularly under the broad umbrella; juniper keeps
+#: tighter upright sprays; the generic conifer stays conservative.
 _CONIFER_STYLE: dict[str, dict[str, float]] = {
     "spruce": {
-        "primary_aspect": 0.20,
-        "secondary_aspect": 0.38,
+        "primary_aspect": 0.050,
+        "primary_cap": 0.28,
+        "leader_aspect": 0.055,
+        "primary_side_scale": 0.55,
+        "primary_spread_scale": 0.65,
+        "trunk_aspect": 0.14,
+        "secondary_aspect": 0.22,
         "spread": 0.50,
         "spread_jitter": 0.10,
         "side_lo": 0.62,
@@ -63,8 +72,13 @@ _CONIFER_STYLE: dict[str, dict[str, float]] = {
         "secondary_len": 1.5,
     },
     "pine": {
-        "primary_aspect": 0.18,
-        "secondary_aspect": 0.62,
+        "primary_aspect": 0.035,
+        "primary_cap": 0.20,
+        "leader_aspect": 0.050,
+        "primary_side_scale": 0.40,
+        "primary_spread_scale": 0.55,
+        "trunk_aspect": 0.16,
+        "secondary_aspect": 0.14,
         "spread": 0.90,
         "spread_jitter": 0.16,
         "side_lo": 0.52,
@@ -74,8 +88,13 @@ _CONIFER_STYLE: dict[str, dict[str, float]] = {
         "secondary_len": 1.0,
     },
     "juniper": {
-        "primary_aspect": 0.14,
-        "secondary_aspect": 0.42,
+        "primary_aspect": 0.060,
+        "primary_cap": 0.30,
+        "leader_aspect": 0.090,
+        "primary_side_scale": 0.60,
+        "primary_spread_scale": 0.65,
+        "trunk_aspect": 0.20,
+        "secondary_aspect": 0.24,
         "spread": 0.48,
         "spread_jitter": 0.05,
         "side_lo": 0.55,
@@ -85,8 +104,13 @@ _CONIFER_STYLE: dict[str, dict[str, float]] = {
         "secondary_len": 1.45,
     },
     "conifer": {
-        "primary_aspect": 0.24,
-        "secondary_aspect": 0.34,
+        "primary_aspect": 0.055,
+        "primary_cap": 0.28,
+        "leader_aspect": 0.060,
+        "primary_side_scale": 0.55,
+        "primary_spread_scale": 0.65,
+        "trunk_aspect": 0.15,
+        "secondary_aspect": 0.24,
         "spread": 0.48,
         "spread_jitter": 0.08,
         "side_lo": 0.64,
@@ -102,11 +126,12 @@ _CONIFER_STYLE: dict[str, dict[str, float]] = {
 _CONIFER_SECONDARY_BASE: Final[float] = 0.82
 
 #: Along-branch strata bounds per conifer kind (#1242): every secondary unit sits at the
-#: centre of its own equal stratum, never at random or with replacement.
+#: centre of its own equal stratum, never at random or with replacement. Spruce and
+#: juniper start near the stem so needle sprays shroud the trunk along each bough.
 _CONIFER_SECONDARY_BOUNDS: dict[str, tuple[float, float]] = {
-    "spruce": (0.14, 0.96),
+    "spruce": (0.08, 0.96),
     "pine": (0.45, 0.98),
-    "juniper": (0.10, 0.96),
+    "juniper": (0.03, 0.96),
     "conifer": (0.12, 0.96),
 }
 
@@ -196,6 +221,16 @@ class _ConiferPlan:
     scale_length_flags: np.ndarray
     nominal_secondary: int
     thinned_units: int
+
+
+def _juniper_envelope(frac: float) -> float:
+    """The dense ovoid-column crown envelope of a juniper (#1242): full from near the
+    ground, widest around 40 % height, rounding into the leader instead of a cone skirt."""
+    tau = min(max(float(frac), 0.0), 1.0)
+    env = 0.62 + 0.38 * math.sin(math.pi * (0.14 + 0.80 * tau))
+    if tau > 0.72:
+        env *= 1.0 - 0.50 * ((tau - 0.72) / 0.28) ** 1.5
+    return env
 
 
 def _conifer_kind(traits: Traits3D) -> str:
@@ -504,7 +539,9 @@ def _conifer_leader_sprays(
     tip = np.array([apex_xy[0], apex_xy[1], height_cm], dtype=np.float64)
     axis = normalize_vec((tip - start)[None, :])[0]
     length = float(np.linalg.norm(tip - start))
-    leader_aspect = 0.22 if kind != "juniper" else 0.24
+    leader_aspect = float(style["leader_aspect"])
+    side_scale = float(style["primary_side_scale"])
+    spread_scale = float(style["primary_spread_scale"])
     a_az = float(rng.uniform(0.0, 2.0 * math.pi))
     hint = np.array([math.cos(a_az), math.sin(a_az), 0.0], dtype=np.float64)
     central = _ConiferSpray(
@@ -513,9 +550,9 @@ def _conifer_leader_sprays(
         length=length,
         width=length * leader_aspect * float(rng.uniform(0.9, 1.1)),
         lift_hint=hint,
-        spread=style["spread"] * 0.72,
-        side_a=float(rng.uniform(style["side_lo"], style["side_hi"])),
-        side_b=float(rng.uniform(style["side_lo"], style["side_hi"])),
+        spread=style["spread"] * 0.72 * spread_scale,
+        side_a=float(rng.uniform(style["side_lo"], style["side_hi"])) * side_scale,
+        side_b=float(rng.uniform(style["side_lo"], style["side_hi"])) * side_scale,
         ascend=style["ascend"] * 0.6,
         segments=3 if lod == LOD0 else (2 if lod == LOD1 else 1),
         lobes=1 if lod == LOD2 else 3,
@@ -563,9 +600,9 @@ def _conifer_leader_sprays(
                 length=side_len,
                 width=side_len * leader_aspect * float(rng.uniform(0.85, 1.15)),
                 lift_hint=np.array([radial[0], radial[1], 0.0], dtype=np.float64),
-                spread=style["spread"] * float(rng.uniform(0.75, 1.05)),
-                side_a=float(rng.uniform(style["side_lo"], style["side_hi"])),
-                side_b=float(rng.uniform(style["side_lo"], style["side_hi"])),
+                spread=style["spread"] * float(rng.uniform(0.75, 1.05)) * spread_scale,
+                side_a=float(rng.uniform(style["side_lo"], style["side_hi"])) * side_scale,
+                side_b=float(rng.uniform(style["side_lo"], style["side_hi"])) * side_scale,
                 ascend=style["ascend"] * 0.6,
                 segments=1 if lod == LOD2 else (2 if lod == LOD0 and j == 0 else 1),
                 lobes=1 if lod == LOD2 else 3,
@@ -603,12 +640,16 @@ def _conifer_primary_spray(
     # then sits under the bough ribbon instead of poking below a lifted juniper spray.
     axis = normalize_vec((branch.end - root)[None, :])[0]
     length = float(np.linalg.norm(branch.end - root))
-    width_cap = {"pine": 0.45, "spruce": 0.75, "juniper": 0.55, "conifer": 0.75}[kind]
     width = min(
         length * style["primary_aspect"] * float(rng.uniform(0.88, 1.12)),
-        max(base_len_ref * width_cap, 0.5),
+        max(base_len_ref * style["primary_cap"], 0.6),
     )
-    spread = style["spread"] * float(rng.uniform(0.86, 1.14))
+    spread = (
+        style["spread"]
+        * float(rng.uniform(0.86, 1.14))
+        * float(style["primary_spread_scale"])
+    )
+    side_scale = float(style["primary_side_scale"])
     ascend = style["ascend"] + float(rng.uniform(-style["ascend_jitter"], style["ascend_jitter"]))
     hint = normalize_vec((up + radial * 0.35)[None, :])[0]
     return _ConiferSpray(
@@ -618,8 +659,8 @@ def _conifer_primary_spray(
         width=width,
         lift_hint=hint,
         spread=spread,
-        side_a=float(rng.uniform(style["side_lo"], style["side_hi"])),
-        side_b=float(rng.uniform(style["side_lo"], style["side_hi"])),
+        side_a=float(rng.uniform(style["side_lo"], style["side_hi"])) * side_scale,
+        side_b=float(rng.uniform(style["side_lo"], style["side_hi"])) * side_scale,
         ascend=ascend,
         segments=segments,
         lobes=lobes,
@@ -826,7 +867,6 @@ def _conifer_trunk_sprays(
     style: dict[str, float],
     height_cm: float,
     radius_cm: float,
-    trunk_r0: float,
     apex_xy: np.ndarray,
     tier_heights: np.ndarray,
     trunk_share: float,
@@ -848,15 +888,18 @@ def _conifer_trunk_sprays(
     dz = height_cm * span / max(n_tiers - 1, 1)
     lobes = 1
     segments = 1 if lod == LOD2 else 2
-    n_fans = 3
+    n_fans = 6
     tilt = 0.22 if kind == "spruce" else 0.16
-    aspect = 0.30 if kind == "spruce" else 0.34
+    aspect = float(style["trunk_aspect"])
     sprays: list[_ConiferSpray] = []
     for ti, z in enumerate(tier_heights):
         frac = min(max((float(z) / max(height_cm, 1e-6) - trunk_share) / span, 0.0), 1.0)
         if kind == "spruce" and frac < 0.25:
             continue
-        env = (1.0 - 0.78 * (frac ** 0.92)) * (0.85 + 0.15 * math.sin(frac * math.pi))
+        if kind == "juniper":
+            env = _juniper_envelope(frac)
+        else:
+            env = (1.0 - 0.78 * (frac ** 0.92)) * (0.85 + 0.15 * math.sin(frac * math.pi))
         reach = max(radius_cm * env, radius_cm * 0.16)
         z0 = max(float(z) - 0.40 * dz, height_cm * max(trunk_share, 0.03) * 0.85)
         gap = float(tier_heights[ti + 1] - tier_heights[ti]) if ti + 1 < n_tiers else dz
@@ -885,13 +928,12 @@ def _conifer_trunk_sprays(
             length = min(max(gap * 1.55, dz * 1.15), max_len)
             if length <= 0.5:
                 continue
-            trunk_radius = trunk_r0 * (1.0 - 0.82 * t)
             width = min(
                 max(
                     length * aspect * float(rng.uniform(0.88, 1.12)),
-                    4.2 * trunk_radius,
+                    1.4,
                 ),
-                max(0.65 * reach, 2.0),
+                max(0.22 * reach, 2.0),
             )
             sprays.append(
                 _ConiferSpray(
@@ -959,10 +1001,14 @@ def _plan_conifer(
     style = _CONIFER_STYLE[kind]
     rng = _seed_rng(seed, 0xC041FE12)
 
-    base_tiers, branches_per_tier, sides, leader_n = _CONIFER_LOD[lod]
-    if lod == LOD0 and traits.crown.shape == "columnar":
-        base_tiers = 11
-    trunk_share = max(traits.crown.trunk_share, 0.10)
+    base_tiers, branches_per_tier, sides, leader_n = _CONIFER_LOD[kind][lod]
+    if lod == LOD0 and kind == "juniper":
+        base_tiers += 1
+    if kind == "juniper":
+        # A juniper is a ground-hugging bush: its foliage starts just above the soil.
+        trunk_share = max(traits.crown.trunk_share * 0.5, 0.03)
+    else:
+        trunk_share = max(traits.crown.trunk_share, 0.10)
     crown_height = height_cm * (0.95 - trunk_share)
     n_tiers = max(
         base_tiers,
@@ -975,9 +1021,9 @@ def _plan_conifer(
     )
 
     trunk_r0 = max(
-        height_cm * traits.branching.trunk_base_ratio * 1.35,
-        radius_cm * 0.08,
-        1.2,
+        height_cm * traits.branching.trunk_base_ratio,
+        radius_cm * 0.06,
+        1.0 if kind == "juniper" else 1.2,
     )
     trunk_segs = 8 if lod == LOD0 else 3
     z_vals = np.linspace(0.0, height_cm * 0.94, trunk_segs + 1)
@@ -1018,6 +1064,10 @@ def _plan_conifer(
             env = (0.75 + 0.25 * math.sin(shoulder * math.pi / 2.0)) * (
                 1.0 - 0.30 * max(float(frac) - 0.80, 0.0) / 0.20
             )
+        elif kind == "juniper":
+            # Dense ovoid column (juniperus communis): full from near the ground, widest
+            # around 40 % height, rounding into the leader instead of a conical skirt.
+            env = _juniper_envelope(float(frac))
         elif traits.crown.shape == "columnar":
             env = (0.55 + 0.45 * math.sin(float(frac) * math.pi * 0.88)) * (
                 1.0 - 0.35 * float(frac)
@@ -1075,20 +1125,20 @@ def _plan_conifer(
             lateral = np.array([-math.sin(az), math.cos(az), 0.0], dtype=np.float64)
             mid = 0.5 * (start + end)
             if kind == "spruce":
-                control = mid + np.array([0.0, 0.0, -0.11 * b_len])
+                control = mid + np.array([0.0, 0.0, -0.04 * b_len])
             elif kind == "pine":
                 # A slight downward sag and a small lateral sweep keep the branch
-                # wood beneath its folded fan ribbon instead of poking through the tail.
+                # wood beneath its slim folded twig instead of poking through the tail.
                 control = (
                     mid
                     - np.array([0.0, 0.0, 0.03 * b_len])
                     + lateral * float(rng.uniform(-0.035, 0.035)) * b_len
                 )
             elif kind == "juniper":
-                control = mid - np.array([0.0, 0.0, 0.025 * b_len])
+                control = mid - np.array([0.0, 0.0, 0.012 * b_len])
             else:
                 control = mid - np.array([0.0, 0.0, 0.02 * b_len])
-            br0 = max(trunk_r0 * 0.28 * (1.0 - 0.6 * float(frac)), 0.35)
+            br0 = max(trunk_r0 * 0.11 * (1.0 - 0.6 * float(frac)), 0.35)
             raw_branches.append(
                 _ConiferBranch(
                     branch_id=len(raw_branches),
@@ -1154,7 +1204,7 @@ def _plan_conifer(
         for br in branches
     ]
     trunk = _conifer_trunk_sprays(
-        kind, style, height_cm, radius_cm, trunk_r0, apex_xy, tier_heights, trunk_share,
+        kind, style, height_cm, radius_cm, apex_xy, tier_heights, trunk_share,
         lod, _seed_rng(seed, 0xC0217A11),
     )
     leader_cost = sum(_spray_cost(sp.lobes, sp.segments) for sp in leader)
