@@ -2183,6 +2183,33 @@ def test_growth_of_a_scanner_allow_list_needs_the_label() -> None:
     assert compare_allow_lists(base, head, labelled=True) == []
 
 
+def test_pr_mode_refuses_gui_only_kwargs_growth_without_the_label(tmp_path: Path) -> None:
+    """#1176 P1-10: --exemptions-vs-base refuses growth of GUI_ONLY_KWARGS against
+    the real base unless the pull request carries the owner's label."""
+    root = tmp_path / "git"
+    ops = root / PKG / "core/operations.py"
+    ops.parent.mkdir(parents=True)
+    base = 'GUI_ONLY_KWARGS: dict[str, str] = {\n    "old": "a reason",\n}\n'
+    ops.write_text(base, encoding="utf-8")
+    (root / "quality").mkdir()
+    (root / EXEMPTIONS).write_text("[]\n", encoding="utf-8")
+    _git(root, "init", "-q")
+    _git(root, *GIT_ID, "add", ".")
+    _git(root, *GIT_ID, "commit", "-q", "-m", "base")
+    _git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
+    ops.write_text(base.replace(
+        '"old": "a reason",\n', '"old": "a reason",\n    "new": "another reason",\n'
+    ), encoding="utf-8")
+    errors, note = against_base(root, _env([]))
+    assert errors == [
+        f"{PKG}/core/operations.py: GUI_ONLY_KWARGS gains 'new' against the base. Growth "
+        "of a scanner allow-list needs the owner's agent-parity-exemption label; agents "
+        "never apply it"
+    ], note
+    errors, _note = against_base(root, _env([LABEL]))
+    assert errors == []
+
+
 def test_shrinking_or_keeping_an_allow_list_is_fine() -> None:
     base = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old", "gone")}
     head = {GUI_ONLY: _allow_text("GUI_ONLY_KWARGS", "old")}

@@ -10364,6 +10364,117 @@ flower triangles; a 450-build canopy sweep's maxima are 25,000 / 6,000 / 800 wit
 partial unit or negative budget, and the default path, goldens and the 40 golden tree
 meshes are unchanged. FR-3D-FORGE-10.
 
+**Oak and birch branch habits (#1231).** `skeleton.py` resolves a private immutable
+`TreeHabit` by sprite (`oak`, `birch`, else `NEUTRAL_HABIT`); neutral recipes and the
+five-stem override keep the legacy `grow_skeleton` path byte-for-byte. A bounded primary
+branch plan in normalized coordinates is shared by every LOD: seed lean, staggered forks in
+the crown's fork band, golden-angle azimuths, curved limbs with correlated bend and signed
+terminal slope, two finer orders, and a persistent leader for birch versus wider strong
+laterals for oak. Structure/fine/foliage streams come from `SeedSequence.spawn(3)` (neutral
+keeps one stream). Macro pipe radii are computed first; a LOD0 second pass splits ranked
+true terminal ends into short tapered 3-side twigs (2-3 segments of 0.2-0.5 macro step,
+x0.58 radius per segment) inside spare node and triangle capacity, so the trunk never
+inflates. Every fork continues through its thickest child, LOD1 keeps order <= 1 plus the
+most important order-2 limbs, LOD2 keeps trunk + main limbs, and main fork directions are
+identical across LODs. `tube.limb_tubes(..., fine_sides=3)` keeps its fast path for macro
+skeletons and concatenates fine frusta after the macro tubes; each side-branch chain root
+ring is capped to `min(parent, child * 1.15)` so flared socket collars no longer poke out
+under birch limbs. The terminal leader boost is damped to `1.0 + 0.6 * leader_persistence`
+and the leader apex is prepended to the fine-twig ranking (birch apex z 916.8 cm, 5.03 cm
+diameter, two fine-twig children). Measured at 950/400 cm seed 7/303/1024: true terminals
+roughly double (oak 59-83 -> 143-152, birch 62-76 -> 120-249); post-fit minimum terminal
+diameters drop from 5.6-6.9 cm to 1.19-1.34 cm (oak) and from 4.1-4.4 cm to 0.77-0.82 cm
+(birch); LOD0 oak 950/400 seed 7 goes 7,652 -> 9,952 triangles and birch 15,454 -> 20,368,
+LOD1 stays at 3,266 / 5,872 and LOD2 at 596 / 784. Birch's downturned terminal fraction
+exceeds oak's in every seed and dimension at LOD0/1 (950/400 LOD0: 0.88/0.81/0.78 vs
+0.17/0.12/0.20; LOD1 0.64/0.75/0.63 vs 0.21/0.18/0.28) while oak's strong-lateral share
+exceeds birch's (LOD0 0.82/0.89/0.88 vs 0.68/0.74/0.71). A tiny caller `max_nodes` grows
+the working buffer to the bounded primary plan instead of failing on a broadcast, and the
+fine pass stops at `max_fine_nodes`. The golden tree diff is 25 of 40 entries: the 8
+oak/birch entries from the habit and leader work, plus plum/cherry/magnolia wood and
+mounted blossoms and willow/olive wood from the shared socket cap; 15 entries (apple,
+pear, maple, one willow, two olive) stay byte-identical, and four baseline keys (three
+oak, apple LOD0 wood) change. FR-3D-FORGE-11, ADR-064 addendum 10.
+
+**Rosette leaf whorls (#1238).** `traits3d.RosetteTraits` defines five immutable profiles
+(`closed_heart` cabbage, `open_whorl` lettuce, `upright_ribbed` chard, `ruffled` kale,
+neutral fallback) with explicit recipe cues taking precedence, plus `blade_density`
+(cabbage 1.0, lettuce 0.68, chard 0.56, kale 0.82) and reach `asymmetry` (cabbage 0.10,
+lettuce 0.24, chard 0.16, kale 0.24); `head` recipes, cactus and the floating water lily
+keep their separate builders. `herbaceous.build_forged_rosette` keeps the golden-angle
+spiral and emits batched three-rail strips (centre rib + two side rails, 4 triangles per
+step) with signed cup/roll, edge waviness (width-wave amplitude 0.30; lettuce 0.30, kale
+1.0), recomputed shading normals and a rib tint; `RosetteTraits.tip_width` rounds the
+width curve and the outer rails pull back `0.35 * half_w` along `-tangent` so tips are not
+square-cut. Every rosette sets `n_micro = 0` at every LOD (no floating diamond shards);
+non-pilot rosettes raise their three-rail blades to 42 at LOD0 and 24 at LOD1, the petiole
+splay is `0.22 * pre + 0.78 * u**0.92`, `stalk_share` is 0.22 (kale) / 0.24 (chard), the
+basal crown stem is centred and low (`0.01-0.04 R`, `z = 0.10 H`) and translates rigidly
+with the foliage fit (`collar_share=0.0`, which disables the ground-anchored ramp) so it
+stays vertical beneath the asymmetric fan's centred leaf bases (tilt <= 10.7 degrees, base
+ring within 0.10 R), and a deterministic per-stem neutral salt distinguishes neutral-profile
+species. All 17 shared rosettes differ at
+80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique foliage buffers 1 -> 17 of 17;
+4 of 4 pilots; true top-view `(X, Y)` pilot IoU 0.649-0.746 / 0.676-0.808 / 0.637-0.787
+and oblique IoU 0.604-0.787 / 0.605-0.703 / 0.597-0.764 against the identical 1.0 before),
+with z = 0 ground contact and exact height; at 80/40 pilot top-centre fill is 0.116-0.131,
+centre max-z share 0.874-1.0, top edge undulation 0.101-0.165 and oblique 0.154-0.221
+(before 0.153 / 1.0 / 0.129 / 0.179). Pilot LOD0 foliage is 728-1,288 triangles /
+38.7-68.4 kB (was 820 / 75.5 kB) and 100 repeated cabbages cost 1.34 ms/plant, 129,800
+triangles and 6,904,800 bytes (was 1.17 ms, 83,000 triangles, 7,610,400 bytes).
+FR-3D-FORGE-12, ADR-064 addendum 10.
+
+**Conifer boughs and folded sprays (#1242).** `woody.py` keeps each bough's identity
+(`_ConiferBranch`), spray (`_ConiferSpray`) and plan (`_ConiferPlan`). Wood curves use
+2-3 segments ending at s = 0.85; the primary bough ends at `branch.end`, and
+`fit_forged_parts` blends the crown-centring offset with `collar_share = 0.50` and
+`smooth_collar = True` across the lower half of wood and foliage so the 8-segment LOD0
+trunk leaves the ground without a base dogleg. Every spray lobe is a slim folded ribbon:
+primary folded sprays (3 lobes at LOD0/1, 1 at LOD2), the straight leader spire and the
+3-lobed `role="trunk"` fans (juniper every tier, spruce above the lowest tenth,
+single-lobed at LOD2) stay narrow under `_CONIFER_STYLE` aspects/caps, and only secondary
+sprays scale with the area allowance at LOD0/1. At LOD2 secondary widths carry the
+allowance while leader, primary and trunk-fan widths are capped at 3.5x so the tall-spruce
+apex keeps a slim spire. Secondaries take an alternating lateral yaw, bough attachments
+stagger in height, `gap_tier` is softened, pine and juniper boughs rise and bow inside a
+rounded dome, pine/juniper secondary sprays are trimmed beneath a radial domed headroom
+ceiling for their final scale, and juniper secondaries fill the bush in 3-D around each
+bough. Juniper
+carries a denser kind schedule (13 tiers x 7 branches at LOD0) and a ground-full,
+top-rounded ovoid envelope so it reads as a dense upright bush with its trunk shrouded;
+trunk fans are paid strictly from the budget left after wood, leader and primary boughs
+(thinned or omitted when tight) and never breach the 800-triangle LOD2 ceiling; a CPU
+ray-cast test pins juniper/spruce trunk shrouding while umbrella pine keeps its intentional
+bare lower trunk. Stratified secondary sprays are allocated as whole units toward 1.6x
+surface area (`weights = length x exposure`) and thinned whole-unit first. Each spray
+carries its own wind phase in UV.y and tints are clamped to [44, 232]/255; wind/season-only
+rebuilds are byte-identical. Measured aspect/coverage/area ranges, frame references and the
+narrow-spray/dense-juniper regression tests live in ADR-064 addendum 10; FR-3D-FORGE-13
+states the contract.
+
+**Sculpted bulb flowers (#1243).** `budget.SCULPTED_BULB_SPECIES` (tulip, daffodil,
+crocus), `BulbFlowerLayout`, `sculpted_bulb_kind`, `bulb_flower_layout` and
+`bulb_unit_geometry` share one fixed whole-flower topology between cost and generation.
+`_forged_flowering_bulb` gates the sculpted LOD0 upgrade on the whole plant fitting
+`triangle_budget_for_lod(LOD0)` using `bulb_unit_geometry`, and falls back to the old
+economical petal patch plus straight scapes when a custom recipe or clump cannot fit.
+LOD0 sculpted builders in `accents.py` give tulip and crocus two staggered overlapping
+two-sided curved-tepal rings (centre ridge, widening middle, rim curling in or opening
+out), daffodil an open hollow 8-sided corona with flared rim above flat petals, a coherent
+seed tilt, one phase across scape/faces/centre and a 2-segment bent scape (`t =
+[0, 0.5, 1.0]`, daffodil pullback `bend = 0.08`) attached exactly to the flower base with
+its top ring perpendicular to the facing; measured unfitted max elbow 9.2-10.7 degrees and
+bow 1.19-1.50 cm, fitted 10.6-12.1 degrees and 1.47-1.65 cm across seeds 7/77/303 (old
+daffodil kinked 39.8-44.3 degrees). Strap leaves, wood, far patches, phenology and frost logic are
+unchanged; LOD1 uses the economical petal path with matching facing, LOD2 keeps its far
+colour cue. LOD0 whole clumps: tulip 5 flowers 270 -> 1,340 triangles (50/10) and 54 -> 268
+(15/5); daffodil 216 -> 1,296 and 54 -> 324; crocus 2 flowers 108 -> 536; 24-flower clumps
+stay at 6,432-7,776 triangles, far under 25k. The bundled spring-garden LOD0 snapshot
+grows from 287,362 to 424,314 triangles (flowers 135,286 -> 272,398 on 580 bulb flowers;
+vertex bytes 27.55 -> 34.26 MB) while its LOD1 mass stays 111,498 (was 111,566); its
+plan-budget row in `test_plant_forge_flower_budget.py` is updated to 437,000 / 1.90, the
+other three plans keep their ceilings. FR-3D-FORGE-14, ADR-064 addendum 10.
+
 Tests exercise actual workspace scheduling and render flags, asynchronous stale
 results, camera-only LOD, recovery invalidation, shader-only seasonal updates,
 exact calendar dates, winter wood bounds and sparse tall crowns. They live in
@@ -12227,7 +12338,7 @@ mistakes, not deliberate evasion** (Known holes below).
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method; **and**, inside it, every construction or push in a helper no `@operation` reaches, keyed `file::function::name` (P1-9, #1176) | `scripts/check_agent_parity.py` |
 | G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9); **and** flat plan writes (`.metadata[...]`, an attribute store on a plan receiver, a collection mutator on a scene/manager attribute, an item writing its own plan field) keyed by receiver and name (`G2_flat_writes`, P1-12, #1176) | same |
 | G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
-| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes — the gate does not force every optional parameter into the tool: `delete_object`'s `delete_contained_plants` was such a gap until #1252 passed it, and a planted probe still proves the allowance; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (a constant such as `add_manual_task`'s `task_id=None` passes: G4 proves the name, not that the agent controls the value); **every parameter of every non-exempt `@operation` is passed by at least one registered tool or listed in `GUI_ONLY_KWARGS` with a non-empty reason** (P1-10, #1176); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
 | G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23); counts the 27 input signals (`clicked`, `triggered`, `toggled`, `activated`, `currentIndexChanged`, `valueChanged`, `editingFinished`, `stateChanged`, `textEdited`, `currentTextChanged`, `dateChanged`, `timeChanged`, `sliderReleased`, `pressed`, `released`, `returnPressed`, `textChanged`, `itemClicked`, `itemDoubleClicked`, `itemChanged`, `itemActivated`, `idClicked`, `checkStateChanged`, `currentRowChanged`, `currentItemChanged`, `selectionChanged`, `doubleClicked`) and the `mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent` overrides (`declare_event`, P1-11, #1176) | `scripts/agent_parity_gui_sources.py` |
@@ -12396,13 +12507,30 @@ listed in the
 The remaining holes are the ones listed below: an aliased import, a signal kept in a
 variable, a custom signal that re-emits a click, a key read by `event.text()` or
 `nativeVirtualKey()`, a dialog one call away (G6 is lexical), and a write no chokepoint
-names (a direct `setattr`, a computed attribute name). P1-10 (every operation parameter must
-be passed by a tool or listed in `GUI_ONLY_KWARGS`) is the separate PR (B) of the owner's
-2026-12-13 split and is deliberately not in this package. This package added
+names (a direct `setattr`, a computed attribute name). This package added
 operation-only optional parameters `snap_contexts` (existing), `panel_edit`,
-`plant_category`, `item_type` and `clamp_to_canvas`; they stay outside the label-gated
-`GUI_ONLY_KWARGS` list, and sibling tests in `tests/unit/test_agent_parity_tools.py` prove
-no MCP tool passes any of them.
+`plant_category`, `item_type` and `clamp_to_canvas`; the separate P1-10 PR (B) that
+followed lists them in `GUI_ONLY_KWARGS` (next paragraph).
+
+**Every operation parameter is accounted for (#1176 P1-10; 2026-12-18).** G4 now also
+requires that every parameter of every non-exempt `@operation` is either passed by at
+least one registered tool or listed in `GUI_ONLY_KWARGS` with a non-empty reason. An
+exempt operation is skipped, and an unreadable or missing table reports its own scan
+error instead of flagging every parameter. The check found seven keywords no tool passes
+and the table did not list: the drawing tools' `gallery_category` (renamed from
+`plant_category` so it cannot collide with `place_plant`'s agent-facing name) and
+`item_type`, the polyline's `snap_contexts`, the panel's `panel_edit`, the drag's
+`clamp_to_canvas`, the 3D walk's `preserve_pending_walk`, and the libraries'
+`species_record_data` (renamed from `species` because tools pass `species=` to other
+operations; the rename also stops shadowing the `libraries.species_record` helper). All
+seven are listed with their reasons; every existing entry stays, and no tool gains a
+GUI-only keyword. Growing `GUI_ONLY_KWARGS` still needs the owner's
+`agent-parity-exemption` label in PR mode (`--exemptions-vs-base`), now covered by
+`test_pr_mode_refuses_gui_only_kwargs_growth_without_the_label` in
+`tests/unit/test_agent_parity.py`; the G4 self-tests plant `sparkle: bool = False` on
+`reorder_layers` and prove that an unlisted parameter fails, a listed one with a reason
+passes, a tool passing it passes, and an empty reason fails. The unit tests live in
+`tests/unit/test_agent_parity_tools.py`.
 
 **GUI-only by design (#1177 P2 #1).** These change no plan data and have no tool on purpose:
 Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download & Install,

@@ -129,7 +129,7 @@ def test_summer_foliage_reaches_real_terminal_twigs(species, lod):
 
 
 @pytest.mark.parametrize("lod", [0, 1, 2])
-@pytest.mark.parametrize("seed", [77, 101, 202])
+@pytest.mark.parametrize("seed", [7, 77, 101, 202, 303, 1024])
 def test_tall_spruce_crown_has_no_long_bare_tier_gap(lod, seed):
     from PIL import Image, ImageDraw
 
@@ -149,3 +149,67 @@ def test_tall_spruce_crown_has_no_long_bare_tier_gap(lod, seed):
     # A vertical run of20px is34cm at this recorded877cm height. The original
     # separated pom-poms left32..72px of almost naked pole between tiers.
     assert max(runs, default=0) <= 20
+
+
+@pytest.mark.parametrize("species", ["oak", "birch"])
+@pytest.mark.parametrize("lod", [0, 1, 2])
+def test_habit_crowns_keep_ground_top_reach_and_spread_every_lod(species, lod):
+    """#1231: habit-driven winter wood stays rooted and inside the spread circle."""
+    parts = forge_plant(SpriteRef("species", species), 950.0, 400.0, seed=7, lod=lod, cache=None)
+    wood = next(p.mesh for p in parts if p.name == "wood")
+    assert float(wood.positions[:, 2].min()) == pytest.approx(0.0, abs=0.1)
+    assert float(wood.positions[:, 2].max()) == pytest.approx(950.0, abs=2.0)
+    all_pos = np.concatenate([p.mesh.positions for p in parts if p.mesh.vertex_count], axis=0)
+    assert float(np.hypot(all_pos[:, 0], all_pos[:, 1]).max()) <= 400.0 * 1.0401
+    span = max(float(np.ptp(all_pos[:, 0])), float(np.ptp(all_pos[:, 1])))
+    assert abs(span - 800.0) <= 0.10 * 800.0
+
+
+@pytest.mark.parametrize("seed", [7, 303, 1024])
+def test_birch_terminal_runs_droop_and_oak_strong_laterals_widen_without_colour(seed):
+    """#1231 acceptance: the oak/birch direction holds for every seed in bare geometry."""
+    from open_garden_planner.core.plant_art import traits_for
+    from open_garden_planner.core.plant_forge.lod import lod_skeleton_budget
+    from open_garden_planner.core.plant_forge.skeleton import (
+        grow_skeleton,
+        tree_habit_for,
+    )
+
+    def skeleton(species):
+        traits = traits_for(SpriteRef("species", species))
+        base = (seed * 2654435761 + 0x9E3779B9) & 0xFFFFFFFFFFFFFFFF
+        structure, fine, _leaf = np.random.SeedSequence(base).spawn(3)
+        max_nodes, attractors, _sides = lod_skeleton_budget(0, traits.branching.attractors)
+        return grow_skeleton(
+            950.0, 400.0, traits.crown, traits.branching,
+            np.random.default_rng(structure), max_nodes=max_nodes,
+            attractors=attractors, habit=tree_habit_for(traits.sprite),
+            fine_rng=np.random.default_rng(fine), lod=0,
+        )
+
+    def stats(sk):
+        pos, parent, order = sk.positions, sk.parents, sk.order
+        has_child = np.zeros(len(pos), dtype=bool)
+        has_child[parent[1:]] = True
+        slopes = []
+        for ti in np.flatnonzero(~has_child):
+            p = int(parent[ti])
+            if p >= 0:
+                d = pos[ti] - pos[p]
+                length = float(np.linalg.norm(d))
+                if length > 1e-9:
+                    slopes.append(float(d[2] / length))
+        slopes = np.asarray(slopes)
+        edges = pos[1:] - pos[parent[1:]]
+        lengths = np.linalg.norm(edges, axis=1)
+        horizontal = np.hypot(edges[:, 0], edges[:, 1]) / np.maximum(lengths, 1e-9)
+        lateral = (order[1:] >= 1) & (order[1:] <= 2)
+        return (
+            float((slopes < -0.15).mean()),
+            float((horizontal[lateral] >= 0.65).mean()),
+        )
+
+    oak_down, oak_strong = stats(skeleton("oak"))
+    birch_down, birch_strong = stats(skeleton("birch"))
+    assert birch_down > oak_down, (seed, oak_down, birch_down)
+    assert oak_strong > birch_strong, (seed, oak_strong, birch_strong)

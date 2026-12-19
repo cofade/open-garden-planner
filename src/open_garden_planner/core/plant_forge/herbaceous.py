@@ -14,22 +14,25 @@ import math
 
 import numpy as np
 
-from ..plant_art import recipe_for
-from ..plant_art.traits3d import Traits3D
+from ..plant_art import PALETTES, recipe_for
+from ..plant_art.traits3d import RosetteTraits, Traits3D
 from ..scene3d.color import srgb_to_linear
 from ..scene3d.mesh import MeshPart
 from .accents import (
     FLOWER_PART,
     FLOWER_PHASE_MAX,
     PETAL_RISE_PER_CUP,
+    bulb_flower_facings,
     far_flower_tint,
     far_patches_geo,
     flower_accent_colour,
     flower_part,
     flowers_geo,
+    sculpted_bulb_units_geo,
     with_phase,
 )
 from .assemble import PART_WOOD, fit_forged_parts
+from .budget import bulb_unit_geometry, sculpted_bulb_kind
 from .foliage import (
     RawGeo,
     concat_geo,
@@ -39,7 +42,7 @@ from .foliage import (
     normalize_vec,
     palette_leaf_colors,
 )
-from .lod import LOD0, LOD1, LOD2, validate_lod
+from .lod import LOD0, LOD1, LOD2, triangle_budget_for_lod, validate_lod
 from .trees import bark_linear_rgba
 from .tube import frustum_tubes
 
@@ -149,6 +152,227 @@ def _curved_blades_geo(
     offsets = (np.arange(b, dtype=np.uint32) * v_per_blade)[:, None, None]
     tri = (blade_tris[None, :, :] + offsets).reshape(-1, 3)
     return RawGeo(pos=verts, nrm=nrm, col=cols, uv=uv, tri=tri)
+
+
+def _rosette_blades_geo(
+    origins: np.ndarray,
+    azimuths: np.ndarray,
+    reaches: np.ndarray,
+    peak_z: np.ndarray,
+    tip_z: np.ndarray,
+    base_widths: np.ndarray,
+    stalk_shares: np.ndarray,
+    tip_returns: np.ndarray,
+    cups: np.ndarray,
+    rolls: np.ndarray,
+    wavinesses: np.ndarray,
+    rib_widths: np.ndarray,
+    tip_width_ratio: float,
+    segs: int,
+    colors: np.ndarray,
+    rib_colors: np.ndarray,
+    phases: np.ndarray,
+    center: np.ndarray,
+) -> RawGeo:
+    """Rosette-only leaf strip with a centre rib and two side rails (#1238).
+
+    Each longitudinal step is two quads (four triangles: left-centre and
+    centre-right), so one blade is ``4 * segs`` triangles. The path rises from its
+    basal origin along the petiole (``stalk_shares``), arches out by ``reaches`` and
+    may return inward at the tip (``tip_returns``: the closed cabbage heart). The
+    cross-section carries a continuous signed ``cup`` and ``roll`` along the blade and
+    edge waviness from ``wavinesses``; normals come from the actual strip geometry.
+    Vertex colours tint the centre rail toward the rib colour while staying in the
+    palette's linear range. ``phases`` is one wind phase per blade, carried on every
+    vertex of that blade."""
+    b = len(origins)
+    if b == 0:
+        return empty_geo()
+    n_steps = max(int(segs), 2)
+    s = np.linspace(0.0, 1.0, n_steps + 1, dtype=np.float64)[None, :]  # (1, S+1)
+    cos_az = np.cos(azimuths)[:, None]
+    sin_az = np.sin(azimuths)[:, None]
+
+    # Petiole first, then the blade: radial progress stays near the base while the
+    # stalk share runs, then sweeps to the reach and returns inward by tip_returns.
+    stalk = np.clip(stalk_shares[:, None], 0.0, 0.55)
+    u = np.clip((s - stalk) / np.maximum(1.0 - stalk, 1e-4), 0.0, 1.0)
+    pre = np.where(stalk > 1e-4, np.clip(s / np.maximum(stalk, 1e-4), 0.0, 1.0), 0.0)
+    radial_prog = 0.22 * pre + 0.78 * (u ** 0.92)
+    return_gate = np.clip((s - 0.45) / 0.55, 0.0, 1.0) ** 2
+    radial_prog = radial_prog * (
+        1.0 - np.clip(tip_returns[:, None], 0.0, 0.95) * return_gate
+    )
+    radial = reaches[:, None] * radial_prog
+    px = origins[:, 0:1] + cos_az * radial
+    py = origins[:, 1:2] + sin_az * radial
+    z0 = origins[:, 2:3]
+    zp = peak_z[:, None]
+    zt = tip_z[:, None]
+    pz = np.maximum((1.0 - s) ** 2 * z0 + 2.0 * (1.0 - s) * s * zp + (s ** 2) * zt, 0.0)
+    spine = np.stack([px, py, pz], axis=-1)  # (B, S+1, 3)
+
+    tangent = np.gradient(spine, axis=1)
+    t_len = np.linalg.norm(tangent, axis=-1, keepdims=True)
+    fallback = np.stack(
+        [cos_az * np.ones_like(s), sin_az * np.ones_like(s), np.zeros_like(s * cos_az)],
+        axis=-1,
+    )
+    tangent = np.where(t_len > 1e-9, tangent / np.maximum(t_len, 1e-9), fallback)
+    side0 = np.stack(
+        [
+            -sin_az * np.ones_like(s),
+            cos_az * np.ones_like(s),
+            np.zeros_like(s * cos_az),
+        ],
+        axis=-1,
+    )
+    side = side0 - tangent * (side0 * tangent).sum(axis=-1, keepdims=True)
+    s_len = np.linalg.norm(side, axis=-1, keepdims=True)
+    side = np.where(s_len > 1e-9, side / np.maximum(s_len, 1e-9), side0)
+    up = normalize_vec(np.cross(tangent, side))
+
+    # Signed roll twists the cross-section continuously from root to tip.
+    roll_angle = rolls[:, None] * (0.20 + 0.80 * s)
+    ca = np.cos(roll_angle)[..., None]
+    sa = np.sin(roll_angle)[..., None]
+    side_r = side * ca + up * sa
+    up_r = -side * sa + up * ca
+
+    # Width envelope: narrow petiole, then a broad rounded blade. The rise is a
+    # half-cosine to the widest shoulder at u = 0.5 and the fall rounds off to
+    # ``tip_width_ratio`` of full width at u = 1, so the tip is a rounded leaf edge
+    # rather than a spike; ``blade_env`` still localises the margin waves away from
+    # the petiole and tip.
+    u_clip = np.clip(u, 0.0, 1.0)
+    blade_env = np.sin(u_clip * math.pi) ** 0.78
+    stalk_ratio = np.clip(0.12 * rib_widths, 0.06, 0.30)[:, None]
+    tip_ratio = float(np.clip(tip_width_ratio, 0.05, 0.95))
+    rise = 0.5 - 0.5 * np.cos(math.pi * np.clip(u_clip * 2.0, 0.0, 1.0))
+    fall = 0.5 + 0.5 * np.cos(math.pi * np.clip((u_clip - 0.5) * 2.0, 0.0, 1.0))
+    blade_curve = np.where(
+        u_clip <= 0.5,
+        rise ** 0.74,
+        tip_ratio + (1.0 - tip_ratio) * fall ** 0.85,
+    )
+    width_factor = stalk_ratio + (1.0 - stalk_ratio) * blade_curve
+    wave = wavinesses[:, None]
+    phase = phases[:, None]
+    width_factor = width_factor * (
+        1.0 + 0.30 * wave * np.sin(2.0 * math.pi * 2.0 * s + phase) * blade_env
+    )
+    half_w = 0.5 * base_widths[:, None] * width_factor
+
+    # Signed cup (edges above or below the centre rib) plus curled margin wave.
+    cup_s = cups[:, None] * (0.72 + 0.28 * np.cos(math.pi * s))
+    edge_curl = (
+        wave
+        * half_w
+        * (
+            0.50 * np.sin(2.0 * math.pi * 2.4 * s + phase)
+            + 0.22 * np.sin(2.0 * math.pi * 5.1 * s + 2.0 * phase)
+        )
+        * blade_env
+    )
+    edge_lift = cup_s * half_w + edge_curl
+    rib_raise = 0.025 * rib_widths[:, None] * base_widths[:, None] * blade_env
+
+    left = spine + side_r * half_w[..., None] + up_r * edge_lift[..., None]
+    mid = spine + up_r * rib_raise[..., None]
+    right = spine - side_r * half_w[..., None] + up_r * edge_lift[..., None]
+    # Round every tip organically: the two outer corner rails pull back along the
+    # blade tangent while the centre rib keeps its reach (#1238).
+    tip_pull = 0.35 * half_w[:, -1, None] * tangent[:, -1, :]
+    left[:, -1, :] -= tip_pull
+    right[:, -1, :] -= tip_pull
+    rails = np.stack([left, mid, right], axis=2)  # (B, S+1, 3, 3)
+    verts = rails.reshape(-1, 3).astype(np.float32)
+
+    # Triangle winding: left half then right half of each longitudinal step.
+    k = np.arange(n_steps, dtype=np.uint32)
+    l0, c0, r0 = 3 * k, 3 * k + 1, 3 * k + 2
+    l1, c1, r1 = 3 * (k + 1), 3 * (k + 1) + 1, 3 * (k + 1) + 2
+    local_tris = np.concatenate(
+        [
+            np.stack([l0, c0, c1], axis=1),
+            np.stack([l0, c1, l1], axis=1),
+            np.stack([c0, r0, r1], axis=1),
+            np.stack([c0, r1, c1], axis=1),
+        ],
+        axis=0,
+    ).astype(np.uint32)  # (4*S, 3)
+    v_per_blade = 3 * (n_steps + 1)
+    offsets = (np.arange(b, dtype=np.uint32) * v_per_blade)[:, None, None]
+    tri = (local_tris[None, :, :] + offsets).reshape(-1, 3)
+
+    # Colours: leaf rails, rib-tinted centre rail, shaded along the blade.
+    shade = np.linspace(0.90, 1.06, n_steps + 1, dtype=np.float64)[None, :, None]
+    cols = np.empty((b, n_steps + 1, 3, 4), dtype=np.float32)
+    leaf_rgb = np.clip(
+        colors[:, None, None, :3].astype(np.float64) * shade[..., None], 0.0, 1.0
+    )
+    rib_rgb = np.clip(
+        rib_colors[:, None, None, :3].astype(np.float64) * shade[..., None], 0.0, 1.0
+    )
+    cols[:, :, 0, :3] = leaf_rgb[:, :, 0]
+    cols[:, :, 1, :3] = rib_rgb[:, :, 0]
+    cols[:, :, 2, :3] = leaf_rgb[:, :, 0]
+    cols[..., 3] = 1.0
+    col = cols.reshape(-1, 4).astype(np.float32)
+
+    # Local geometric normals (area-weighted face normals), bent slightly upward.
+    v64 = verts.astype(np.float64)
+    p0 = v64[tri[:, 0]]
+    p1 = v64[tri[:, 1]]
+    p2 = v64[tri[:, 2]]
+    cross = np.cross(p1 - p0, p2 - p0)
+    nrm_acc = np.zeros_like(v64)
+    for corner in range(3):
+        np.add.at(nrm_acc, tri[:, corner], cross)
+    n_len = np.linalg.norm(nrm_acc, axis=-1, keepdims=True)
+    sphere = normalize_vec(v64 - center[None, :])
+    nrm = np.where(n_len > 1e-12, nrm_acc / np.maximum(n_len, 1e-12), sphere)
+    # Orient each blade consistently away from the plant centre.
+    blade_dot = np.einsum(
+        "bik,bk->b", nrm.reshape(b, v_per_blade, 3), normalize_vec(spine.mean(axis=1) - center[None, :])
+    )
+    nrm = nrm.reshape(b, v_per_blade, 3) * np.where(blade_dot < 0.0, -1.0, 1.0)[:, None, None]
+    nrm = normalize_vec(nrm.reshape(-1, 3) + 0.12 * np.array([0.0, 0.0, 1.0]))
+
+    z_max = max(float(verts[:, 2].max()), 1.0)
+    wind = np.clip(verts[:, 2:3] / z_max, 0.0, 1.0)
+    phase_uv = np.repeat(phases.astype(np.float32), v_per_blade)
+    uv = np.concatenate([wind, phase_uv[:, None]], axis=1).astype(np.float32)
+    return RawGeo(pos=verts, nrm=nrm.astype(np.float32), col=col, uv=uv, tri=tri)
+
+
+def _rosette_rib_colors(
+    traits: Traits3D,
+    rosette: RosetteTraits,
+    leaf_cols: np.ndarray,
+) -> np.ndarray:
+    """Per-blade rib colours: explicit recipe ``rib_color`` or a palette light tint.
+
+    The tint stays within the recipe palette's anchors (``t1``) so the foliage hue and
+    albedo gates hold for every rosette."""
+    rib_cols = leaf_cols.copy()
+    palette = PALETTES.get(traits.palette, {})
+    light_hex = palette.get("t1")
+    if rosette.rib_color is not None:
+        rib_lin = srgb_to_linear(rosette.rib_color).astype(np.float64)
+        # The rib is one vertex in three of the foliage buffer, so its colour is
+        # interpolated across a soft central band; a 24% blend keeps that band
+        # readable while the mean foliage hue still stays inside the recipe
+        # palette's anchor band (the #1238 hue gate).
+        blended = 0.24 * rib_lin[None, :] + 0.76 * leaf_cols[:, :3]
+    elif isinstance(light_hex, str) and len(light_hex) == 7 and light_hex.startswith("#"):
+        light_lin = srgb_to_linear(light_hex).astype(np.float64)
+        blended = 0.45 * light_lin[None, :] + 0.55 * leaf_cols[:, :3]
+    else:
+        blended = np.clip(leaf_cols[:, :3] * 1.08, 0.0, 1.0)
+    rib_cols[:, :3] = np.clip(blended, 0.0, 1.0).astype(np.float32)
+    rib_cols[:, 3] = 1.0
+    return rib_cols
 
 
 def _build_floating_lily(
@@ -334,33 +558,46 @@ def build_forged_rosette(
     lod: int = LOD0,
     accents: RawGeo | None = None,
 ) -> tuple[MeshPart, ...]:
-    """Forge a phyllotaxis rosette (`"rosette"` archetype) with cupped blades + micro-leaves."""
+    """Forge a phyllotaxis rosette (`"rosette"` archetype) from real leaf whorls (#1238).
+
+    The resolved :class:`RosetteTraits` picks one habit: a closed cabbage heart whose
+    inner broad blades return inward over the core, an open lettuce whorl of soft
+    overlapping fans, upright chard with a prominent rib widening to the stalk, or
+    ruffled kale with longer lower stalks and curled margins; every other rosette uses
+    the neutral profile with its recipe cues (``heart``, ``leaf_scale``, ``rib_color``,
+    ``rib_width``, ``n_out``). Each blade is a three-rail strip (centre rib and two
+    side rails, four triangles per longitudinal step) with a single wind phase.
+    Every rosette is built only from these connected leaf strips at every LOD: no
+    scattered diamond filler remains anywhere."""
     validate_lod(lod)
     if recipe_for(traits.sprite).get("floating"):
         return _build_floating_lily(traits, height_cm, radius_cm, seed, lod=lod)
     rng = _seed_rng(seed, 0x1205E77E)
+    rosette = traits.rosette if traits.rosette is not None else RosetteTraits()
+    is_pilot = rosette.profile in ("closed_heart", "open_whorl", "upright_ribbed", "ruffled")
+    outer_cue = rosette.outer_count if rosette.outer_count is not None else 12
+    count_scale = min(max(outer_cue / 12.0, 0.75), 1.35)
 
     if lod == LOD0:
-        n_blades = 34
-        segs = 5
-        n_micro = 240
+        base_blades = 46 if is_pilot else 42
+        segs = 7 if is_pilot else 5
         sides = 5
     elif lod == LOD1:
-        n_blades = 20
-        segs = 4
-        n_micro = 90
+        base_blades = 26 if is_pilot else 24
+        segs = 5 if is_pilot else 4
         sides = 4
     else:
-        n_blades = 12
+        base_blades = 12
         segs = 3
-        n_micro = 24
         sides = 4
+    n_blades = max(8, int(round(base_blades * rosette.blade_density * count_scale)))
 
-    # Short basal crown stem (`PART_WOOD`)
+    # Short centred basal crown stem (`PART_WOOD`): low and nearly upright so it stays
+    # buried in the leaf bases instead of poking out beneath kale or chard (#1238).
     lean_az = float(rng.uniform(0.0, 2.0 * math.pi))
-    lean_xy = radius_cm * float(rng.uniform(0.08, 0.22))
+    lean_xy = radius_cm * float(rng.uniform(0.01, 0.04))
     crown_top = np.array(
-        [math.cos(lean_az) * lean_xy, math.sin(lean_az) * lean_xy, height_cm * 0.28],
+        [math.cos(lean_az) * lean_xy, math.sin(lean_az) * lean_xy, height_cm * 0.10],
         dtype=np.float64,
     )
     stem_r = max(radius_cm * 0.08, 0.6)
@@ -373,60 +610,124 @@ def build_forged_rosette(
         color_rgba=bark_linear_rgba(traits.branching),
     )
 
-    # Golden-angle phyllotaxis spiral from inner upright heart to outer spreading leaves
+    # Golden-angle phyllotaxis spiral from the inner heart to spreading outer leaves.
     idx = np.arange(n_blades, dtype=np.float64)
     frac = idx / max(n_blades - 1, 1)
     az0 = float(rng.uniform(0.0, 2.0 * math.pi))
     dom_az = float(rng.uniform(0.0, 2.0 * math.pi))
-    az = az0 + idx * GOLDEN_ANGLE + rng.uniform(-0.18, 0.18, size=n_blades)
+    phases = rng.random(n_blades)
+    whorl = (idx // 5).astype(np.int64)
+    whorl_shift = np.where(whorl % 2 == 0, 0.0, rosette.stagger * 0.55)
+    az = (
+        az0
+        + idx * GOLDEN_ANGLE
+        + whorl_shift
+        + rng.uniform(-0.12, 0.12, size=n_blades)
+    )
 
-    asym = 1.0 + 0.28 * np.cos(az - dom_az)
-    reaches = radius_cm * (0.22 + 0.78 * (frac**0.75)) * asym * rng.uniform(0.85, 1.12, size=n_blades)
-    peak_z = height_cm * (0.98 - 0.48 * (frac**0.85)) * (1.0 + 0.18 * np.sin(az - dom_az))
-    tip_z = height_cm * (0.82 - 0.68 * (frac**0.75)) * rng.uniform(0.82, 1.12, size=n_blades)
-    base_widths = radius_cm * (0.18 + 0.26 * frac) * traits.leaf.width_ratio * 1.35
-
+    asym = 1.0 + rosette.asymmetry * np.cos(az - dom_az)
+    reaches = (
+        radius_cm
+        * (0.36 + 0.64 * (frac ** 0.82))
+        * asym
+        * rng.uniform(0.86, 1.08, size=n_blades)
+    )
+    whorl_z = ((whorl % 2) * 2 - 1) * height_cm * 0.010
     origins = np.column_stack(
         [
-            np.cos(az) * radius_cm * 0.05 * frac,
-            np.sin(az) * radius_cm * 0.05 * frac,
-            height_cm * 0.04 * (1.0 - frac),
+            np.cos(az) * radius_cm * 0.05 * np.sqrt(frac),
+            np.sin(az) * radius_cm * 0.05 * np.sqrt(frac),
+            np.maximum(
+                height_cm * (0.022 + 0.020 * (1.0 - frac)) + whorl_z,
+                height_cm * 0.005,
+            ),
         ]
     )
-    blade_cols = palette_leaf_colors(traits.palette, traits.sprite, 1.0 - 0.65 * frac, frac, rng)
-    center = np.array([0.0, 0.0, height_cm * 0.35], dtype=np.float64)
+    peak_z = origins[:, 2] + (
+        height_cm
+        * (0.93 - rosette.arch_drop * (frac ** 0.88))
+        * (1.0 + 0.10 * np.sin(az - dom_az) + rng.uniform(-0.04, 0.04, size=n_blades))
+    )
+    tip_drop = (
+        height_cm
+        * (0.04 + 0.58 * rosette.arch_drop * (frac ** 1.15))
+        * rng.uniform(0.86, 1.12, size=n_blades)
+    )
+    tip_z = np.maximum(peak_z - tip_drop, origins[:, 2] + height_cm * 0.035)
+    base_widths = (
+        radius_cm
+        * (0.38 + 0.12 * (1.0 - frac))
+        * rosette.leaf_width
+        * traits.leaf.leaf_scale
+        * (traits.leaf.width_ratio / 0.74)
+    )
+    stalk_shares = np.clip(
+        rosette.stalk_share
+        * (0.72 + 0.42 * frac)
+        * (0.90 + 0.20 * rng.random(n_blades)),
+        0.0,
+        0.55,
+    )
+    tip_returns = np.clip(
+        rosette.inner_wrap
+        * ((1.0 - frac) ** 1.6)
+        * (0.90 + 0.15 * rng.random(n_blades)),
+        0.0,
+        0.92,
+    )
+    cups = (
+        rosette.cup
+        * (0.55 + 0.65 * np.cos(1.7 * idx + 0.4))
+        * (0.85 + 0.25 * rng.random(n_blades))
+    )
+    rolls = (
+        rosette.roll
+        * (0.45 + 0.65 * frac)
+        * (0.65 + 0.45 * np.sin(1.3 * idx + 0.8))
+        * np.where(idx % 2 == 0, 1.0, -0.75)
+    )
+    wavinesses = (
+        rosette.waviness
+        * (0.75 + 0.45 * frac)
+        * (0.90 + 0.20 * rng.random(n_blades))
+    )
+    rib_widths = rosette.rib_width * (0.92 + 0.08 * frac)
 
-    blades_geo = _curved_blades_geo(
+    blade_cols = palette_leaf_colors(
+        traits.palette, traits.sprite, 1.0 - 0.55 * frac, frac, rng
+    )
+    rib_cols = _rosette_rib_colors(traits, rosette, blade_cols)
+    center = np.array([0.0, 0.0, height_cm * 0.35], dtype=np.float64)
+    blades_geo = _rosette_blades_geo(
         origins,
         az,
         reaches,
         peak_z,
         tip_z,
         base_widths,
-        0.38 if traits.leaf.narrow else 0.72,
+        stalk_shares,
+        tip_returns,
+        cups,
+        rolls,
+        wavinesses,
+        rib_widths,
+        rosette.tip_width if is_pilot else (0.38 if traits.leaf.narrow else 0.62),
         segs,
         blade_cols,
-        rng,
-        center=center,
-        cup=0.14,
+        rib_cols,
+        phases,
+        center,
     )
 
-    # Add frilly/lobed micro-leaf detail around the rosette whorls
-    m_az = rng.uniform(0.0, 2.0 * math.pi, size=n_micro)
-    m_f = rng.uniform(0.12, 0.95, size=n_micro)
-    m_asym = 1.0 + 0.25 * np.cos(m_az - dom_az)
-    m_r = radius_cm * m_f * m_asym
-    m_z = height_cm * (0.88 - 0.58 * m_f) * rng.uniform(0.75, 1.15, size=n_micro)
-    m_pts = np.column_stack([m_r * np.cos(m_az), m_r * np.sin(m_az), m_z])
-    m_out = normalize_vec(m_pts - center[None, :])
-    m_cols = palette_leaf_colors(traits.palette, traits.sprite, m_z / max(height_cm, 1.0), m_f, rng)
-    m_len = max(min(height_cm, radius_cm) * 0.18, 2.0) * rng.uniform(0.75, 1.25, size=n_micro)
-    m_wid = m_len * traits.leaf.width_ratio
-    micro_geo = micro_leaves(m_pts, m_out, m_len, m_wid, m_cols, rng, center=center, spherize=0.70, droop=0.12, cup=0.08)
-
-    foliage = concat_geo([blades_geo, micro_geo])
+    foliage = blades_geo
     accent_geo = accents if accents is not None else empty_geo()
-    return fit_forged_parts(wood, foliage, accent_geo, height_cm, radius_cm)
+    # The short basal stem translates rigidly with the centred foliage whorl
+    # (`collar_share=0.0` disables the ground-anchored ramp): an asymmetric fan
+    # (lettuce, kale) then keeps the stem directly under the leaf bases instead of
+    # leaving it off-centre or tilting it into a diagonal kickstand (#1238 review P1).
+    return fit_forged_parts(
+        wood, foliage, accent_geo, height_cm, radius_cm, collar_share=0.0
+    )
 
 
 def build_forged_grass(
@@ -591,16 +892,12 @@ def _forged_flowering_bulb(
     reach = np.maximum(reach - 0.4 * r_f, 0.0) if n_flowers > 1 else reach * 0.0
     # how far a flower stands above its scape's tip (the fit takes the rest)
     rise = r_f * np.maximum(PETAL_RISE_PER_CUP * flower.cup * flower.face_up, 1.0 - flower.face_up)
-    tip_z = (height_cm - rise) * rng.uniform(0.86, 1.0, size=n_flowers)
+    height_draws = rng.uniform(0.86, 1.0, size=n_flowers)
     tallest = int(rng.integers(0, n_flowers))
-    tip_z[tallest] = height_cm - rise[tallest]
-    tips = np.column_stack([np.cos(az) * reach, np.sin(az) * reach, tip_z])
-    roots = np.column_stack([np.cos(az) * radius_cm * 0.06, np.sin(az) * radius_cm * 0.06,
-                             np.zeros(n_flowers)])
+    kind = sculpted_bulb_kind(traits.sprite.name, flower)
     scape_r = max(min(height_cm, radius_cm) * 0.02, 0.22)
     stem_rgba = bark_linear_rgba(traits.branching)
-    scapes = frustum_tubes(roots, tips, np.full(n_flowers, scape_r), np.full(n_flowers, scape_r * 0.7),
-                           sides=sides, color_rgba=stem_rgba)
+
     # the bulb's neck, where its leaves and scapes leave the ground: its wood all year
     neck = frustum_tubes(np.zeros((1, 3)), np.array([[0.0, 0.0, max(height_cm * BULB_NECK, 0.5)]]),
                          np.array([scape_r * 2.4]), np.array([scape_r * 1.6]),
@@ -624,6 +921,35 @@ def _forged_flowering_bulb(
     foliage = _curved_blades_geo(origins, b_az, reaches, peak_z, blade_tip_z, widths, 0.30,
                                  segs, cols, rng, center=center, cup=0.10)
 
+    # #1243: the sculpted LOD0 upgrade must fit the whole plant's triangle budget.
+    # Share the unit cost helper with the emitter; fall back to the old patch + straight
+    # scapes when a custom recipe (e.g. extra petals / a huge clump) cannot fit.
+    sculpted_lod0 = False
+    if kind is not None and lod == LOD0:
+        unit_tris, _unit_verts = bulb_unit_geometry(
+            kind, flower, lod, scape_sides=sides
+        )
+        base_tris = neck.triangle_count + foliage.triangle_count
+        sculpted_lod0 = base_tris + n_flowers * unit_tris <= triangle_budget_for_lod(lod)
+    if sculpted_lod0:
+        # #1243: the new flower owns its height; the tallest flower's top is exactly
+        # the plant's planned height (the fit frames wood and foliage on it).
+        top_heights = height_cm * height_draws
+        top_heights[tallest] = height_cm
+        tip_z = top_heights - rise
+    else:
+        top_heights = np.zeros(0)
+        tip_z = (height_cm - rise) * height_draws
+        tip_z[tallest] = height_cm - rise[tallest]
+    tips = np.column_stack([np.cos(az) * reach, np.sin(az) * reach, tip_z])
+    roots = np.column_stack([np.cos(az) * radius_cm * 0.06, np.sin(az) * radius_cm * 0.06,
+                             np.zeros(n_flowers)])
+    scapes = (
+        frustum_tubes(roots, tips, np.full(n_flowers, scape_r), np.full(n_flowers, scape_r * 0.7),
+                      sides=sides, color_rgba=stem_rgba)
+        if not sculpted_lod0 else empty_geo()
+    )
+
     if lod == LOD2:
         # #971/#948: the scapes are the flowers' stalks, so they go with the flowers
         # out of bloom - a bulb in July was a bunch of bare stalks. Each carries a far
@@ -641,10 +967,25 @@ def _forged_flowering_bulb(
             neck, foliage, concat_geo([with_phase(scapes, phase), far]),
             height_cm, radius_cm, accents_name=FLOWER_PART,
         )
-    out = np.column_stack([np.cos(az), np.sin(az), np.zeros(n_flowers)])
-    facing = normalize_vec((1.0 - flower.face_up) * out + flower.face_up * np.array([0.0, 0.0, 1.0])
-                           + rng.normal(0.0, 0.10, size=(n_flowers, 3)))
-    phase = rng.random(n_flowers) * FLOWER_PHASE_MAX
+    if kind is not None:
+        # #1243: the sculpted LOD0 flowers and the economical LOD1 patch draw the same
+        # facing and phases from this dedicated stream (main rng is foliage's alone).
+        flower_rng = _seed_rng(seed, 0xB01F10E5)
+        facing = bulb_flower_facings(kind, flower, az, flower_rng)
+        phase = flower_rng.random(n_flowers) * FLOWER_PHASE_MAX
+        if sculpted_lod0:
+            units = sculpted_bulb_units_geo(
+                kind, flower, str(traits.blossom_spec or "white"), az, reach, r_f, facing,
+                top_heights, phase, flower_rng, radius_cm=radius_cm, scape_radius=scape_r,
+                scape_sides=sides, stem_color=stem_rgba,
+            )
+            return fit_forged_parts(neck, foliage, units, height_cm, radius_cm,
+                                    accents_name=FLOWER_PART)
+    else:
+        out = np.column_stack([np.cos(az), np.sin(az), np.zeros(n_flowers)])
+        facing = normalize_vec((1.0 - flower.face_up) * out + flower.face_up * np.array([0.0, 0.0, 1.0])
+                               + rng.normal(0.0, 0.10, size=(n_flowers, 3)))
+        phase = rng.random(n_flowers) * FLOWER_PHASE_MAX
     flowers = flowers_geo(flower, str(traits.blossom_spec or "white"), tips, facing, r_f, rng,
                           lod=lod, phase=phase)
     # A scape is its flower's stalk: it rises with the flower and goes with it, so ten

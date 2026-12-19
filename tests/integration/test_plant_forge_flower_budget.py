@@ -18,6 +18,13 @@ wildlife garden  466k         607k    544k (116k)                560k
 
 At LOD1: 121k -> 112k, 144k -> 133k, 218k -> 176k, 235k -> 203k.
 
+#1243 replaced the LOD0 bulb flower patch with sculpted tulip/crocus cups and daffodil
+trumpets: at LOD0 the spring garden now measures 424,314 triangles (272,398 flowers on
+166 bulbs' 580 flowers) against its previous 287,362 (135,286 flowers); its LOD1 mass is
+unchanged at 111,498 triangles (was 111,566). The spring-garden ceiling and flower share
+below are updated for the sculpted LOD0 flower cloud; the other three plans stay within
+their existing ceilings.
+
 The structure is exact here (a plan's flowers never exceed its wood and foliage by the
 stated share); the totals are ceilings. The engine case (``perf`` marker) draws the
 wildlife garden on its showcase day in bloom and out of it, same camera.
@@ -42,7 +49,9 @@ from tests.integration.quick3d_render_support import render_alone
 #: A plan's plant triangles at LOD0, every plant forged (a ceiling: the measured total and
 #: about 3 %), and the most its flowers may be of its wood and foliage.
 PLAN_CEILINGS = {
-    "spring-garden": (296_000, 0.95),     # the flower cloud: more flower than wood and leaf
+    # the flower cloud: sculpted LOD0 bulbs (#1243) carry 272,398 flower triangles on
+    # 150,542 wood and leaf triangles at 424,314 total (was 287,362 / 135,286 flowers)
+    "spring-garden": (437_000, 1.90),
     "cottage-garden": (368_000, 0.45),
     "food-forest": (477_000, 0.58),
     "wildlife-garden": (560_000, 0.32),

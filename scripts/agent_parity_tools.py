@@ -25,14 +25,15 @@ What the gate checks:
 - every call binds its arguments the way ``OperationSpec.bind`` does: by name only
   (a positional argument fails), every name it passes is a parameter of the
   operation (a misspelt or unknown name fails), and every REQUIRED parameter (one
-  without a default) is passed.
+  without a default) is passed;
+- every parameter of every non-exempt ``@operation`` is either passed by at least one
+  registered tool or listed in ``GUI_ONLY_KWARGS`` with its reason (#1176 P1-10, owner
+  decision 2026-12-13). An exempted operation (no tool may reach it) is skipped. The
+  GUI-only list is label-gated against the base by ``check_agent_parity.py``.
 
-The limits, stated plainly. An optional parameter a tool does not pass is allowed
-(owner decision, ADR-084 #814 addendum: no exemption table): a tool may keep a GUI-only
-option to itself, as ``delete_object``'s ``delete_contained_plants`` did until #1252
-added it. And G4 proves that a call NAMES a parameter, not that the agent controls its
-value: ``add_manual_task`` passes ``task_id=None``, a constant, and passes the check. The
-scenarios and review cover the rest.
+The limits, stated plainly. G4 proves that a call NAMES a parameter, not that the agent
+controls its value: ``add_manual_task`` passes ``task_id=None``, a constant, and passes
+the check. The scenarios and review cover the rest.
 """
 
 from __future__ import annotations
@@ -104,6 +105,9 @@ class Surface:
     operation_modules: int
     #: ``GUI_ONLY_KWARGS``' names, read from the source.
     gui_only: frozenset[str] = frozenset()
+    #: False when the table could not be read (the scan error already says why); the
+    #: parameter completeness check is skipped then so one defect is reported once.
+    gui_only_found: bool = True
 
     def tools(self) -> list[Handler]:
         return [h for h in self.handlers if h.kind == "tool"]
@@ -183,8 +187,9 @@ def _calls(fn: ast.AST) -> tuple[Call, ...]:
     return tuple(found)
 
 
-def _gui_only(base: Path, errors: list[str]) -> frozenset[str]:
-    """The keys of ``GUI_ONLY_KWARGS``, a dict literal in ``core/operations.py``."""
+def _gui_only(base: Path, errors: list[str]) -> tuple[frozenset[str], bool]:
+    """The keys of ``GUI_ONLY_KWARGS``, a dict literal in ``core/operations.py``, and
+    whether the table was read at all."""
     path = base / GUI_ONLY_MODULE
     where = f"{PACKAGE}/{GUI_ONLY_MODULE}"
     if path.is_file():
@@ -202,18 +207,28 @@ def _gui_only(base: Path, errors: list[str]) -> frozenset[str]:
                 if isinstance(value, ast.Dict) else []
             )
             if keys and all(isinstance(k, str) for k in keys):
-                return frozenset(k for k in keys if k)
+                for key, reason in zip(keys, value.values, strict=True):
+                    if not (
+                        isinstance(reason, ast.Constant)
+                        and isinstance(reason.value, str)
+                        and reason.value.strip()
+                    ):
+                        errors.append(
+                            f"{where}: G4: {GUI_ONLY_NAME} entry {key!r} needs a non-empty "
+                            "reason string"
+                        )
+                return frozenset(k for k in keys if k), True
             errors.append(f"{where}: G4: {GUI_ONLY_NAME} is not a dict literal of names")
-            return frozenset()
+            return frozenset(), False
     errors.append(f"{where}: G4: {GUI_ONLY_NAME} not found; the GUI-only rule cannot run")
-    return frozenset()
+    return frozenset(), False
 
 
 def scan_surface(root: Path) -> Surface:
     """The operations and the handlers, read from the source under ``root``."""
     base = root / PACKAGE
     errors: list[str] = []
-    gui_only = _gui_only(base, errors)
+    gui_only, gui_only_found = _gui_only(base, errors)
     operations: dict[str, OpDecl] = {}
     op_files = list(_files(base / OPERATIONS_DIR))
     for path in op_files:
@@ -266,7 +281,8 @@ def scan_surface(root: Path) -> Surface:
                     name = name or node.name
                 handlers.append(Handler(kind, name, rel, node.lineno, _calls(node)))
     return Surface(
-        operations, tuple(handlers), tuple(errors), len(tool_files), len(op_files), gui_only
+        operations, tuple(handlers), tuple(errors), len(tool_files), len(op_files), gui_only,
+        gui_only_found,
     )
 
 
@@ -327,6 +343,27 @@ def check_g4(surface: Surface, exemptions: Any) -> list[str]:
                 "add the MCP tool that calls it in the same pull request (ogp-agent-parity "
                 "skill); only the owner may exempt it, in quality/agent-parity-exemptions.json"
             )
+        if name not in exempt and surface.gui_only_found:
+            passed = {
+                keyword
+                for handler in surface.tools()
+                for call in handler.calls
+                if call.operation == name
+                for keyword in call.keywords
+            }
+            unlisted = sorted(
+                param.name for param in spec.params
+                if param.name not in passed and param.name not in surface.gui_only
+            )
+            if unlisted:
+                errors.append(
+                    f"{PACKAGE}/{spec.rel}:{spec.line}: G4: the operation {name} has "
+                    f"parameter(s) {', '.join(unlisted)} that no tool passes and "
+                    f"{GUI_ONLY_NAME} does not list. Fix: pass each one from its MCP tool "
+                    "if an agent may set it, or list it in "
+                    f"{PACKAGE}/{GUI_ONLY_MODULE} {GUI_ONLY_NAME} with its reason (the "
+                    "list is label-gated)"
+                )
     for name in sorted(exempt):
         if name not in ops:
             errors.append(
