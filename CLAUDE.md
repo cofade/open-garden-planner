@@ -292,7 +292,7 @@ powershell -File smoke.ps1
     budget (#1232, ADR-064 add. 9); pond non-soil plant parent, floating water-lily form
     and water-surface lift (#947, ADR-014/031 add.); lawn tufts and forge control baseline
     (#1246/#1230, ADR-059 add., FR-3D-FORGE-09); 3D plant realism (#1231/#1238/#1242/#1243,
-    ADR-064 add. 10) and #1176 P1-10 (G4 completeness, PR-mode `GUI_ONLY_KWARGS` label gate,
+    ADR-064 add. 10-11) and #1176 P1-10 (G4 completeness, PR-mode `GUI_ONLY_KWARGS` label gate,
     ADR-084 add.).
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1-2 shipped; groups A, B, C
     of the baseline burnt down (#1160, #1163); remaining owner decisions (TD-043), Fable

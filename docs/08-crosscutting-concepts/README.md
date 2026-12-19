@@ -10437,8 +10437,8 @@ only secondary sprays scale with the area allowance at LOD0/1. Pine secondaries 
 terminal single-lobe needles (bounds 0.55-0.99, aspect 0.06): folded two-triangle needles
 at LOD0 and flat one-triangle needles at LOD1/LOD2, with a 2.4x LOD2 base-length scale and
 2.0x LOD2 area target so no 3-lobe palm-frond fans sit inside the crown and far-LOD
-needles stay long and slim (final width/length <= 0.34, post-fit area/surface >= 0.98
-across six sizes x four seeds); spruce and juniper secondary geometry stays byte-identical
+needles stay long and slim (measured contract ranges: ADR-064 addendum 10); spruce and
+juniper secondary geometry stays byte-identical
 to the pre-retest build. At LOD2 secondary widths carry the allowance while leader,
 primary and trunk-fan widths are capped at 3.5x so the tall-spruce apex keeps a slim
 spire (pine instead uses its longer flat needles, not width-only paddles). Secondaries

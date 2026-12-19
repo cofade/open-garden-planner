@@ -788,7 +788,7 @@ juniper LOD0 weighted spray axis z is
 spread / aspect is spruce -0.808 / 0.50 / 0.22, pine +0.664 / 0.90 / 0.06 (raw mean 0.060,
 max 0.0708) and juniper +0.298 / 0.68 / 0.25. Pine's change leaves spruce and juniper
 geometry byte-identical: SHA-256 over wood + foliage positions, indices, UVs and colours
-matches the pre-retest build in all 24 owner/bundled spruce+juniper cases x 3 LODs. Pinned
+matches the pre-retest build in all 8 owner/bundled spruce+juniper cases x 3 LODs (24 hashes; 72/72 across the independent 24-case review sweep). Pinned
 by `tests/unit/test_plant_forge_l32.py` (including the trunk-base kink, trunk-shroud,
 tall-narrow LOD2 cap, `test_conifer_sprays_stay_narrow_without_palm_blades`,
 `test_juniper_is_a_dense_ovoid_bush_not_a_bare_pole`, the pine domed-ceiling and radial-dome
@@ -847,8 +847,9 @@ at LOD1/LOD2; LOD2 raises the base needle length 2.4x and targets 2.0x surface, 
 width scaling over long slim needles rather than wide paddles; LOD0/1 additionally cap
 outward/high tips that would cross 0.94 h beyond 0.62 R before the fit. The change is
 confined to the pine path: a SHA-256 comparison over wood and foliage geometry (positions,
-indices, UVs, colours) is identical for all 24 owner/bundled spruce+juniper cases x LODs
-against `04e463d66`, so the accepted Fichte/Juniper look is untouched. Measured ranges and
-pins live in addendum 10, FR-3D-FORGE-13 and section 8.29.11; the recurring-lesson record
+indices, UVs, colours) is identical for all 8 owner/bundled spruce+juniper cases x 3 LODs
+(24 hashes; 72/72 across the independent 24-case review sweep) against `04e463d66`, so the
+accepted Fichte/Juniper look is untouched. Measured ranges live in addendum 10; pins and
+behavioural contracts in FR-3D-FORGE-13 and section 8.29.11; the recurring-lesson record
 is PF-L3D-56, debug-verbose case study 321 and the 2026-12-19 owner taste log entries.
 The PR stays a draft until the owner confirms the retest.

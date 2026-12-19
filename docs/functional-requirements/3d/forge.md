@@ -194,8 +194,8 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   juniper/pine boughs. Scots pine secondaries are terminal single-lobe needles at every
   LOD (folded 2-triangle at LOD0, flat 1-triangle at LOD1/LOD2, 2.4x base length at LOD2)
   so no 3-lobe palm-frond fans sit inside the crown and far-LOD needles stay longer than
-  wide (final width/length <= 0.34, post-fit area/surface >= 0.98 across the 24-case pine
-  sweep). Spruce and juniper keep their 3-lobe LOD0/1 and 1-lobe LOD2 folded secondaries
+  wide (measured contract ranges: ADR-064 addendum 10). Spruce and juniper keep their
+  3-lobe LOD0/1 and 1-lobe LOD2 folded secondaries
   byte-identically. Secondary sprays trim beneath the crown's radial domed ceiling for
   their final scale (plus an outward/high tip cap for pine at LOD0/1) so no folded lobe or
   flat needle is sheared flat at the plant height. Slim 3-lobed trunk-hugging fans (6 per
@@ -207,8 +207,8 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   tight), so tall/narrow crowns never exceed the 800-triangle LOD2 ceiling. At LOD2,
   leader, primary and trunk-fan widths are capped at 3.5x while secondary widths carry the
   area allowance, keeping the spruce apex a slim spire; the pine's LOD2 base-length scale
-  and 2.0x target replace width-only paddles (its width<length at every needle and final
-  aspect <= 0.34). Juniper carries a denser kind
+  and 2.0x target replace width-only paddles (its needles stay longer than wide). Juniper
+  carries a denser kind
   schedule (13 tiers x 7 branches at LOD0, 8 x 5 at LOD1, 4 x 2 at LOD2) and a ground-full,
   top-rounded ovoid envelope (foliage from within 1% of height) so it reads as a dense
   upright bush instead of a sparse cone or bare pole. Spruce sprays point downward on

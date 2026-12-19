@@ -45,8 +45,8 @@ the repeat looked like a stale-exe or a single stray triangle.
   rendered owner view and raw mesh triangles, not plan fields. (2) When a species is
   rejected twice for the same look, re-open its contract (style constants and bounds),
   not just the code path that implements it. (3) Prove "untouched" with a geometry hash:
-  spruce and juniper wood+foliage hashes are identical to `04e463d66` in all 24
-  owner/bundled cases x 3 LODs. (4) Owner-facing checklists must name concrete views
+  spruce and juniper wood+foliage hashes are identical to `04e463d66` in all 8 owner/bundled
+  spruce+juniper cases x 3 LODs (24 hashes; independent 24-case sweep 72/72). (4) Owner-facing checklists must name concrete views
   ("scroll close into the crown; look for broad flat blades; rotate around the tree; zoom
   out step by step"), never renderer jargon like "Near/Mid/Far-Orbit" or "LOD-Wechsel":
   the owner said the previous wording was unintelligible.
