@@ -701,19 +701,29 @@ reviewer configurations x six seeds the measured maximum trunk-segment bend is 4
 degrees). Branch wood starts at 0.11 x trunk radius (was 0.28) and sags under its spray
 (spruce -0.04 x bough length, pine -0.03, juniper bows +0.16 x bough length outward), so
 the wood-end allowance ratio `dist / (0.30 x width + 0.5)` stays at most 0.537 (was 0.611)
-without a brown spoke past the foliage. Every spray lobe is a narrow folded ribbon rather
-than a broad fan: primary folded sprays (3 lobes at LOD0/1, 1 at LOD2) use `primary_aspect`
+without a brown spoke past the foliage. Every spray lobe is a narrow folded ribbon or flat
+needle triangle rather than a broad fan: primary folded sprays (3 lobes at LOD0/1, 1 at
+LOD2) use `primary_aspect`
 0.050 spruce / 0.035 pine / 0.060 juniper (caps 0.28 / 0.20 / 0.30 of `base_len_ref`,
 side-lobe scale 0.55 / 0.40 / 0.60, spread scale 0.65 / 0.55 / 0.65), measured primary
 aspect <= 0.056 spruce / <= 0.039 pine / <= 0.067 juniper and half-fork span under 0.23 of
 the bough length; the leader uses `leader_aspect` 0.055 / 0.050 / 0.090, measured <= 0.063
-/ <= 0.057 / <= 0.103; secondary sprays use `secondary_aspect` 0.22 / 0.14 / 0.25
-(`secondary_len` 1.5 / 1.0 / 1.45), measured mean/max 0.22/0.253 spruce, 0.14/0.165 pine,
-0.25/0.28 juniper. Only secondary sprays grow with the area allowance at LOD0/1 (both
-length and width); at LOD2 lengths stay fixed, secondary widths carry the allowance and
-leader/primary/trunk widths are capped at 3.5x (`width_scale_other`), keeping the tall
-spruce apex leader at <= 23.6 cm and aspect <= 0.217 (was an 89.9 cm, `scale = 13.33`
-bowtie). Juniper- and spruce-trunk fans are optional 3-lobed slim ribbons at LOD0/1
+/ <= 0.057 / <= 0.103; secondary sprays use `secondary_aspect` 0.22 / 0.06 / 0.25
+(`secondary_len` 1.5 / 1.0 / 1.45), measured mean/max 0.22/0.253 spruce, 0.060/0.0708
+pine, 0.25/0.28 juniper. Pine secondaries are terminal single-lobe needles (bounds
+0.55-0.99, style aspect 0.06) rather than 3-lobe fans spread from 0.45; at LOD0 they are
+folded two-triangle needles and at LOD1/LOD2 flat one-triangle needles (`flat` in
+`_folded_sprays_geo`), with a 2.4x base-length scale at LOD2 (`_PINE_LOD2_LENGTH_SCALE`).
+Only secondary sprays grow with the area allowance at LOD0/1 (both
+length and width); at LOD2 lengths stay fixed for spruce/juniper, secondary widths carry
+the allowance and leader/primary/trunk widths are capped at 3.5x (`width_scale_other`),
+keeping the tall spruce apex leader at <= 23.6 cm and aspect <= 0.217 (was an 89.9 cm,
+`scale = 13.33` bowtie). Pine LOD2 instead solves width scaling over its longer baked
+needle lengths toward 2.0x surface: final width/length is 0.220-0.235 mean and <= 0.276
+max across the four owner pines (<= 0.336 and scale <= 4.75 across the six-size x four-seed
+sweep), coverage is 1.116-1.171 surface on the owner pines (min 0.983 sweep, 784
+triangles), and no needle is wider than long (was 1.08-1.30 width/length on the tall
+0.14-aspect folded paddles). Juniper- and spruce-trunk fans are optional 3-lobed slim ribbons at LOD0/1
 (single-lobed at LOD2, `trunk_aspect` 0.14 spruce / 0.22 juniper, 6 fans per tier at
 LOD0/1 and 3 at LOD2, spruce above the lowest tenth, reach floor 0.06 x radius juniper),
 measured trunk aspect <= 0.156 spruce with core width capped at 10.0 cm and <= 0.246
@@ -721,28 +731,33 @@ juniper; they are paid strictly from the budget after wood, leader and primary b
 most one third of the leftover, thinned evenly across tiers, omitted when none fit), so
 32-tier tall/narrow LOD2 crowns keep secondary coverage under the 800-triangle cap.
 Secondary sprays sit at deterministic stratified positions along each branch (bounds
-0.08-0.96 spruce, 0.45-0.98 pine, 0.0-0.98 juniper), allocated as whole units from the
-exact measured base area (leader + primary + trunk fans) toward 1.6x surface area, thinned
-whole-unit only, weighted by length x exposure. Each secondary fans across its bough with
-an alternating lateral yaw of 0.45-0.85 rad, bough attachment heights stagger by +/-0.35
-`dz_tier` (0.65 juniper, 0.40 pine) and `gap_tier` is softened to 0.85. Spruce secondaries
-hang downward; pine secondaries ascend irregularly inside the umbrella crown; juniper
-secondaries mix `0.45 dir_h + 0.30 radial + U(-0.15, 0.65) up + N(0, 0.22)` in 3-D with
-their origins jittered by +/-0.10 x `base_len`, filling the gaps between tiers instead of
-forming vertical comb teeth. Every secondary is trimmed beneath the crown ceiling for its
-final scale (LOD0/1 regenerate from the saved RNG state with the solved `scale_guard`, up
-to five passes), including all three side lobes: pine and juniper use a radial headroom
-dome `0.975 - 0.10 x (r / R)^2` and `0.975 - 0.14 x (r / R)^2` matching their bough
-domes (spruce and generic keep 0.975), so LOD1/LOD2 pine apex sprays cannot shear into a
-flat shelf (measured across owner pine sizes, seeds and LODs every vertex above 0.96 h
-stays within 0.70 R and the 0.97-0.98 h band holds at most 3 isolated vertices, versus
-140-295 shelf vertices at LOD1 and 19-52 at LOD2 before the radial dome). Pine branches
+0.08-0.96 spruce, 0.55-0.99 pine, 0.0-0.98 juniper), allocated as whole units from the
+exact measured base area (leader + primary + trunk fans) toward 1.6x surface area (2.0x for
+pine LOD2), thinned whole-unit only, weighted by length x exposure. Each secondary fans
+across its bough with an alternating lateral yaw of 0.45-0.85 rad, bough attachment heights
+stagger by +/-0.35 `dz_tier` (0.65 juniper, 0.40 pine) and `gap_tier` is softened to 0.85.
+Spruce secondaries
+hang downward; pine secondaries are slim single needles ascending irregularly inside the
+umbrella crown from the outer 55-99 % of each bough (bare orange inner twigs stay visible);
+juniper secondaries mix `0.45 dir_h + 0.30 radial + U(-0.15, 0.65) up + N(0, 0.22)` in 3-D
+with their origins jittered by +/-0.10 x `base_len`, filling the gaps between tiers instead
+of forming vertical comb teeth. Every secondary is trimmed beneath the crown ceiling for
+its final scale (LOD0/1 regenerate from the saved RNG state with the solved `scale_guard`,
+up to five passes), including all three side lobes: pine and juniper use a radial headroom
+dome `0.975 - 0.10 x (r / R)^2` and `0.975 - 0.14 x (r / R)^2` matching their bough domes
+(spruce and generic keep 0.975), and pine at LOD0/1 additionally caps only tips that would
+cross 0.94 h beyond 0.62 R before the fit's slight stretch/scaling (single slim needles
+pointing outward from inner origins reached 0.74-0.85 R above 0.96 h on seeds 77/303 after
+the 3-lobe fans were replaced). Measured over 60 pine cases (5 sizes x 4 seeds x 3 LODs)
+every vertex above 0.96 h stays within 0.63 R (owner pines <= 0.56 R) and the 0.97-0.98 h
+band holds 0 vertices (versus 140-295 shelf vertices at LOD1 and 19-52 at LOD2 before the
+radial dome). Pine branches
 end beneath a gently domed umbrella ceiling `0.93 - 0.10 x (b_len / R)^2` (+/-0.02) and
 juniper boughs rise `0.65 - 0.25 x frac` x `b_len` beneath `0.93 - 0.14 x (b_len / R)^2`,
 so no branch tip or needle plume sits on `height_cm` (measured pine branch ends
-0.879-0.915 h; only the leader's single central tip vertex reaches the top, at radius
-0.02-0.12 R across LODs / 0.06-0.12 R at LOD0, with 1-2 vertices within 1 mm of the top
-across the owner configurations).
+0.879-0.915 h; only the leader's single central tip vertex reaches the top on the owner
+pines, with 1-2 vertices within 1 mm of the top across the 12 owner/bundled conifer
+configurations, at radius 0.04-0.18 R across LODs / 0.05-0.09 R at LOD0).
 Juniper carries a denser kind schedule (13 tiers x 7 branches at LOD0, 8 x 5 at LOD1,
 4 x 2 at LOD2), an ovoid-column envelope `sin(pi x (0.12 + 0.86 x tau)) ** 0.58 x
 (1 - 0.18 x tau)` full from near the ground, `trunk_share = max(traits x 0.25, 0.02)`,
@@ -761,20 +776,24 @@ phase in UV.y, so conifers no longer flash as one unit; wind-only and season-onl
 keep the geometry unchanged (byte-identical rebuilds). Measured on tall spruce 877/127
 seed 77: LOD0 wood 3,156 + foliage 21,828 = 24,984 triangles (cap 25,000), LOD1 5,980 and
 LOD2 784; across the 12 owner/bundled conifer configurations x three LODs the totals are
-22,992-24,984 / 5,980-5,984 / 784 and area/surface ratios are 1.29-1.82 / 1.08-1.41 /
-1.17-1.79 (all >= 0.8). Tall spruce 877/127 keeps the leader tip at 877.0 cm (axis z
+22,992-24,984 / 5,980-5,984 / 784 and area/surface ratios are 1.185-1.817 / 1.06-1.414 /
+1.116-1.787 (all >= 0.8). Tall spruce 877/127 keeps the leader tip at 877.0 cm (axis z
 0.9999) with 490-501 occupied rows across six seeds at LOD0, 511 at LOD1 and 505-511 at
 LOD2, maximum vertical gap 0-2 rows at LOD0 and 0 at LOD1/2, and 39 top-band (8 %) rows.
-Scots pine keeps its umbrella: the crown starts at 51-54 % of height, LOD0 mid-band crown
-width is 1.33-1.58x the lower band and the top 5 % band half-width is 0.43-0.48 R (was
-0.90-1.04 R sheared flat at `height_cm`); juniper LOD0 weighted spray axis z is
+Scots pine keeps its umbrella: the foliage crown starts at 53.5-53.7 % of height at LOD0
+(52.8-56.9 % across LODs), LOD0 0.6-0.8 h crown width is 1.41-1.71x the 0.4-0.6 h band and
+the top 5 % band half-width is 0.43-0.48 R (was 0.90-1.04 R sheared flat at `height_cm`);
+juniper LOD0 weighted spray axis z is
 0.285-0.300, spread 0.679-0.681 and secondary aspect 0.250-0.251. Kind mean spray axis z /
-spread / aspect is spruce -0.808 / 0.50 / 0.22, pine +0.640 / 0.90 / 0.14 and juniper
-+0.298 / 0.68 / 0.25. Pinned by `tests/unit/test_plant_forge_l32.py` (including the
-trunk-base kink, trunk-shroud, tall-narrow LOD2 cap,
-`test_conifer_sprays_stay_narrow_without_palm_blades`,
-`test_juniper_is_a_dense_ovoid_bush_not_a_bare_pole`, the pine domed-ceiling and
-radial-dome LOD1/LOD2 checks, the LOD2 non-secondary width cap) and
+spread / aspect is spruce -0.808 / 0.50 / 0.22, pine +0.664 / 0.90 / 0.06 (raw mean 0.060,
+max 0.0708) and juniper +0.298 / 0.68 / 0.25. Pine's change leaves spruce and juniper
+geometry byte-identical: SHA-256 over wood + foliage positions, indices, UVs and colours
+matches the pre-retest build in all 24 owner/bundled spruce+juniper cases x 3 LODs. Pinned
+by `tests/unit/test_plant_forge_l32.py` (including the trunk-base kink, trunk-shroud,
+tall-narrow LOD2 cap, `test_conifer_sprays_stay_narrow_without_palm_blades`,
+`test_juniper_is_a_dense_ovoid_bush_not_a_bare_pole`, the pine domed-ceiling and radial-dome
+LOD1/LOD2 checks, the LOD2 non-secondary width cap and
+`test_pine_secondaries_are_slim_terminal_single_needles`) and
 `tests/unit/test_plant_forge_review.py`.
 
 **Sculpted bulb flowers (#1243).** `budget.py` exports `SCULPTED_BULB_SPECIES` (tulip,
@@ -813,3 +832,23 @@ about 0.50 (two-sided winding) and no permanent stalk exists in the wood part. P
 scape attachment, two-sided winding, phase uniformity, actual cost, bounds, tiny and
 maximum-count clumps, and the over-budget old-path fallback) and the calendar phase tests.
 FR-3D-FORGE-11 to FR-3D-FORGE-14, section 8.29.11.
+
+## ADR-064 addendum 11: Scots pine terminal needles after the owner manual retest (#1242)
+
+On 2026-12-19 the owner retested the rebuilt `#1242` exe: Fichte, Juniper, `#1231`,
+`#1238`, `#1243` and `#1176` P1-10 were accepted, while **Kiefer / Scots pine** was
+rejected again for broad palm-frond-like leaves inside the crown. The rejected frames
+were not palm geometry: pine's secondary sprays were 3-lobe fans (`secondary_aspect 0.14`,
+half-spread 0.90 rad, bounds 0.45-0.98 along each bough, up to `raw aspect 0.165`) and at
+LOD2 width-only scaling turned single needles into paddles wider than long (1.08-1.30).
+The decision: pine secondary sprays become **terminal single-lobe needles** (bounds
+0.55-0.99, aspect 0.06), folded two-triangle needles at LOD0 and flat one-triangle needles
+at LOD1/LOD2; LOD2 raises the base needle length 2.4x and targets 2.0x surface, solving
+width scaling over long slim needles rather than wide paddles; LOD0/1 additionally cap
+outward/high tips that would cross 0.94 h beyond 0.62 R before the fit. The change is
+confined to the pine path: a SHA-256 comparison over wood and foliage geometry (positions,
+indices, UVs, colours) is identical for all 24 owner/bundled spruce+juniper cases x LODs
+against `04e463d66`, so the accepted Fichte/Juniper look is untouched. Measured ranges and
+pins live in addendum 10, FR-3D-FORGE-13 and section 8.29.11; the recurring-lesson record
+is PF-L3D-56, debug-verbose case study 321 and the 2026-12-19 owner taste log entries.
+The PR stays a draft until the owner confirms the retest.

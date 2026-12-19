@@ -10429,17 +10429,24 @@ FR-3D-FORGE-12, ADR-064 addendum 10.
 2-3 segments ending at s = 0.85; the primary bough ends at `branch.end`, and
 `fit_forged_parts` blends the crown-centring offset with `collar_share = 0.50` and
 `smooth_collar = True` across the lower half of wood and foliage so the 8-segment LOD0
-trunk leaves the ground without a base dogleg. Every spray lobe is a slim folded ribbon:
-primary folded sprays (3 lobes at LOD0/1, 1 at LOD2), the straight leader spire and the
-3-lobed `role="trunk"` fans (juniper every tier, spruce above the lowest tenth,
-single-lobed at LOD2) stay narrow under `_CONIFER_STYLE` aspects/caps, and only secondary
-sprays scale with the area allowance at LOD0/1. At LOD2 secondary widths carry the
-allowance while leader, primary and trunk-fan widths are capped at 3.5x so the tall-spruce
-apex keeps a slim spire. Secondaries take an alternating lateral yaw, bough attachments
-stagger in height, `gap_tier` is softened, pine and juniper boughs rise and bow inside a
-rounded dome, pine/juniper secondary sprays are trimmed beneath a radial domed headroom
-ceiling for their final scale, and juniper secondaries fill the bush in 3-D around each
-bough. Juniper
+trunk leaves the ground without a base dogleg. Every spray lobe is a slim folded ribbon or
+flat needle triangle: primary folded sprays (3 lobes at LOD0/1, 1 at LOD2), the straight
+leader spire and the 3-lobed `role="trunk"` fans (juniper every tier, spruce above the
+lowest tenth, single-lobed at LOD2) stay narrow under `_CONIFER_STYLE` aspects/caps, and
+only secondary sprays scale with the area allowance at LOD0/1. Pine secondaries are
+terminal single-lobe needles (bounds 0.55-0.99, aspect 0.06): folded two-triangle needles
+at LOD0 and flat one-triangle needles at LOD1/LOD2, with a 2.4x LOD2 base-length scale and
+2.0x LOD2 area target so no 3-lobe palm-frond fans sit inside the crown and far-LOD
+needles stay long and slim (final width/length <= 0.34, post-fit area/surface >= 0.98
+across six sizes x four seeds); spruce and juniper secondary geometry stays byte-identical
+to the pre-retest build. At LOD2 secondary widths carry the allowance while leader,
+primary and trunk-fan widths are capped at 3.5x so the tall-spruce apex keeps a slim
+spire (pine instead uses its longer flat needles, not width-only paddles). Secondaries
+take an alternating lateral yaw, bough attachments stagger in height, `gap_tier` is
+softened, pine and juniper boughs rise and bow inside a rounded dome, pine/juniper
+secondary sprays are trimmed beneath a radial domed headroom ceiling for their final scale
+(pine LOD0/1 additionally caps outward/high tips that would cross 0.94 h beyond 0.62 R
+before the fit), and juniper secondaries fill the bush in 3-D around each bough. Juniper
 carries a denser kind schedule (13 tiers x 7 branches at LOD0) and a ground-full,
 top-rounded ovoid envelope so it reads as a dense upright bush with its trunk shrouded;
 trunk fans are paid strictly from the budget left after wood, leader and primary boughs

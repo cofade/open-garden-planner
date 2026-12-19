@@ -1269,6 +1269,72 @@ def test_conifer_sprays_stay_narrow_without_palm_blades(
         assert fork_span <= 0.24, (species, lod, fork_span, spray.spread)
 
 
+@pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+@pytest.mark.parametrize(
+    "height,radius,seed",
+    [
+        (480.0, 195.0, 303),
+        (480.0, 130.0, 7),
+        (320.0, 120.0, 303),
+        (877.0, 127.0, 303),
+    ],
+)
+def test_pine_secondaries_are_slim_terminal_single_needles(
+    height: float, radius: float, seed: int, lod: int,
+) -> None:
+    """#1242 owner manual retest: the pine's inner palm-frond look came from 3-lobe
+    secondary fans spread from 0.45 to 0.98 along each bough (raw aspect up to 0.165,
+    spreading 0.90 rad per side) and from width-only scaled LOD2 needles whose width
+    exceeded their length. Pine secondaries are now terminal single-lobe needles
+    (bounds 0.55-0.99, aspect 0.06), flat one-triangle needles at LOD1/LOD2, and the
+    LOD2 base length scale + 2.0x target keeps their final width/length under 0.40
+    while post-fit area coverage stays above 0.9 surface."""
+    from open_garden_planner.core.plant_forge.woody import (
+        _CONIFER_SECONDARY_BOUNDS,
+        _spray_cost,
+    )
+
+    plan, _wood = _conifer_plan("pine", height, radius, seed, lod=lod)
+    secondary = [s for s in plan.sprays if s.role == "secondary"]
+    assert secondary
+    assert _CONIFER_SECONDARY_BOUNDS["pine"] == (0.55, 0.99)
+    for spray in secondary:
+        assert spray.lobes == 1, (lod, spray.lobes)
+        assert spray.segments == 1, (lod, spray.segments)
+        assert spray.flat is (lod != LOD0), (lod, spray.flat)
+        assert 0.55 - 1e-9 <= spray.root_s <= 0.99 + 1e-9, (lod, spray.root_s)
+        assert spray.width / max(spray.length, 1e-9) <= 0.075, (
+            lod, spray.width, spray.length,
+        )
+        if lod == LOD2:
+            final_aspect = spray.width * plan.scale / max(spray.length, 1e-9)
+            assert final_aspect <= 0.40, (height, radius, seed, final_aspect)
+            assert spray.width * plan.scale < spray.length
+    if lod == LOD2:
+        assert plan.scale <= 6.0, (height, radius, seed, plan.scale)
+    unit_cost = 2 if lod == LOD0 else 1
+    assert {_spray_cost(s.lobes, s.segments, s.flat) for s in secondary} == {unit_cost}
+    assert plan.foliage_triangles == sum(
+        _spray_cost(s.lobes, s.segments, s.flat) for s in plan.sprays
+    )
+    parts = forge_plant(
+        SpriteRef("species", "pine"), height, radius, seed=seed, lod=lod, cache=None
+    )
+    foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+    assert foliage.triangle_count == plan.foliage_triangles
+    assert sum(p.mesh.triangle_count for p in parts) <= triangle_budget_for_lod(lod)
+    tri = foliage.positions.astype(np.float64)[foliage.indices]
+    area = float(
+        0.5 * np.linalg.norm(
+            np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1
+        ).sum()
+    )
+    surface = crown_surface_cm2(
+        height, radius, traits_for(SpriteRef("species", "pine")).crown.trunk_share
+    )
+    assert area / surface >= 0.9, (height, radius, seed, lod, area / surface)
+
+
 @pytest.mark.parametrize(
     "species,height,radius,seed",
     [
