@@ -10426,50 +10426,30 @@ FR-3D-FORGE-12, ADR-064 addendum 10.
 
 **Conifer boughs and folded sprays (#1242).** `woody.py` keeps each bough's identity
 (`_ConiferBranch`), spray (`_ConiferSpray`) and plan (`_ConiferPlan`). Wood curves use
-2-3 segments ending at s = 0.85 with controls sagging slightly below the spray axis; the
-primary bough ends at `branch.end`, and `fit_forged_parts` blends the crowning offset with
-`collar_share = 0.50` and `smooth_collar = True` across the lower half of wood and foliage
-so the 8-segment LOD0 trunk leaves the ground straight (max segment bend 9.1 degrees;
-`asym` damped to 0.08). All lobes are slim folded ribbons, not broad fans: primary folded
-sprays (3 lobes at LOD0/1, 1 at LOD2) use `primary_aspect` 0.050 spruce / 0.035 pine / 0.060
-juniper with caps 0.28 / 0.20 / 0.30 of `base_len_ref`, side-lobe scale 0.55 / 0.40 / 0.60
-and spread scale 0.65 / 0.55 / 0.65; the leader uses `leader_aspect` 0.055 / 0.050 / 0.090
-with the same scaling. Only secondary sprays scale with the area allowance at LOD0/1
-(aspect 0.22 / 0.14 / 0.24, `secondary_len` 1.5 / 1.0 / 1.45), so each kind carries its
-needle detail in ~3,000 slim sprays (tall spruce 3,140-3,146) instead of wide paddles.
-Measured LOD0 aspects: leader <= 0.063 spruce / <= 0.057 pine / <= 0.101 juniper; primary
-<= 0.056 with widest half-fork <= 0.217 bough length (pine; 0.164-0.179 spruce/juniper);
-secondary mean/max 0.22/0.253, 0.14/0.165, 0.24/0.269; trunk fans <= 0.156 spruce (width
-<= 14.4 cm on 480/320) and <= 0.224 juniper (width <= 5.6 cm). Each secondary takes an alternating lateral yaw of 0.45-0.85 rad;
-bough attachments stagger by +/-0.35 `dz_tier` (+/-0.40 pine), `gap_tier` is 0.85, juniper
-boughs rise `0.28-0.42 * b_len`, pine boughs rise `0.18-0.33 * b_len`, and secondary strata
-span 0.08-0.96 spruce, 0.45-0.98 pine and 0.03-0.96 juniper. Juniper and spruce carry slim
-single-lobe `role="trunk"` fans turned around the stem (juniper every tier, spruce above
-the lowest quarter; 2 segments at LOD0/1, 6 per tier, trunk aspect 0.14 / 0.16 / 0.20, width
-cap 0.22 x reach) so no bare central pole shows between tiers; their triangles come strictly
-from the budget left after wood, leader and primary boughs (evenly subsampled across height,
-or dropped if none fit), so tall/narrow 32-tier crowns at LOD2 stay within 800 triangles. A
-CPU ray-cast test keeps juniper and spruce trunk slices mostly hidden (3.8-19.2 % juniper,
-23.1 % tall spruce, 57.7 % short spruce not fully hidden vs 96.2 % pine). Juniper has a
-denser kind schedule (13 tiers x 7 branches at LOD0, 8 x 5 at LOD1, 4 x 2 at LOD2) and an
-ovoid-column envelope (`_juniper_envelope`, full to 3.2-3.4 % of height, widest near 40 %,
-tapering above 0.72, trunk share halved to 0.03): 495-496 of 512 rows occupied, zero vertical
-gap. Trunk radius drops the 1.35x flare, branch wood starts at 0.11 x trunk radius (was 0.28)
-and sag is gentler (spruce -0.04 x length, juniper -0.012, pine -0.03). Deterministic
-stratified secondary sprays are allocated as whole units from measured base coverage (leader
-+ primary + trunk) toward 1.6x surface area (`weights = length x exposure`), thinned
-whole-unit first. Each spray carries its own wind phase in UV.y and tints are clamped to
-[44, 232]/255; wind/season-only rebuilds are byte-identical. Tall spruce 877/127 seed 77
-LOD0: wood 1,284 -> 3,156 triangles, foliage 22,916 -> 21,828 (total 24,984 within 25k),
-occupied rows 497 -> 492 (LOD0 490-501, LOD1 511, LOD2 501-511 across six seeds), area ratio
-1.86 -> 1.523, maximum vertical gap 0 -> 0 rows (LOD0 0-4, LOD1/2 0), leader/top rows
-preserved, crown-zone wood 0 px in all 18 cases, wood-end allowance ratio <= 0.537; 45-degree
-z-buffer exposed wood 0.51-0.77 % (juniper, short spruce 0.83 %) and 1.89-1.93 % (tall
-spruce), down from 2.6-4.5 % and 3.2-7.2 % (pine 5.29-7.06 %); all 33 measured cases stay
-under caps (LOD0 total 21,066-24,984, LOD1 5,980-5,984, LOD2 784; LOD2 area ratio
-1.457-1.781). Pine mid-band width is 1.25-1.40x the lower band; mean axis / spread / aspect
-are spruce -0.807 / 0.50 / 0.22, pine +0.650 / 0.90 / 0.14, juniper +0.857 / 0.48 / 0.24.
-FR-3D-FORGE-13, ADR-064 addendum 10.
+2-3 segments ending at s = 0.85; the primary bough ends at `branch.end`, and
+`fit_forged_parts` blends the crown-centring offset with `collar_share = 0.50` and
+`smooth_collar = True` across the lower half of wood and foliage so the 8-segment LOD0
+trunk leaves the ground without a base dogleg. Every spray lobe is a slim folded ribbon:
+primary folded sprays (3 lobes at LOD0/1, 1 at LOD2), the straight leader spire and the
+3-lobed `role="trunk"` fans (juniper every tier, spruce above the lowest tenth,
+single-lobed at LOD2) stay narrow under `_CONIFER_STYLE` aspects/caps, and only secondary
+sprays scale with the area allowance at LOD0/1. At LOD2 secondary widths carry the
+allowance while leader, primary and trunk-fan widths are capped at 3.5x so the tall-spruce
+apex keeps a slim spire. Secondaries take an alternating lateral yaw, bough attachments
+stagger in height, `gap_tier` is softened, pine and juniper boughs rise and bow inside a
+rounded dome, pine/juniper secondary sprays are trimmed beneath `0.975 x height` for their
+final scale, and juniper secondaries fill the bush in 3-D around each bough. Juniper
+carries a denser kind schedule (13 tiers x 7 branches at LOD0) and a ground-full,
+top-rounded ovoid envelope so it reads as a dense upright bush with its trunk shrouded;
+trunk fans are paid strictly from the budget left after wood, leader and primary boughs
+(thinned or omitted when tight) and never breach the 800-triangle LOD2 ceiling; a CPU
+ray-cast test pins juniper/spruce trunk shrouding while umbrella pine keeps its intentional
+bare lower trunk. Stratified secondary sprays are allocated as whole units toward 1.6x
+surface area (`weights = length x exposure`) and thinned whole-unit first. Each spray
+carries its own wind phase in UV.y and tints are clamped to [44, 232]/255; wind/season-only
+rebuilds are byte-identical. Measured aspect/coverage/area ranges, frame references and the
+narrow-spray/dense-juniper regression tests live in ADR-064 addendum 10; FR-3D-FORGE-13
+states the contract.
 
 **Sculpted bulb flowers (#1243).** `budget.SCULPTED_BULB_SPECIES` (tulip, daffodil,
 crocus), `BulbFlowerLayout`, `sculpted_bulb_kind`, `bulb_flower_layout` and
