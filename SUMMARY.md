@@ -20,6 +20,7 @@ Prereleases are left out of the window table (not of the totals).
 
 | Snapshot (UTC) | Window (h) | Installer | SHA256SUMS.txt | Note |
 | --- | ---: | ---: | ---: | --- |
+| 2026-12-20 05:02 | 23.8 | 8 | 1 |  |
 | 2026-12-19 05:14 | 23.8 | 4 | 0 |  |
 | 2026-12-18 05:25 | 23.5 | 5 | 2 |  |
 | 2026-12-17 05:54 | 18.2 | 2 | 2 | window is not about a day |
@@ -49,13 +50,12 @@ Prereleases are left out of the window table (not of the totals).
 | 2026-11-22 06:50 | 23.7 | 6 | 1 |  |
 | 2026-11-21 07:10 | 23.9 | 9 | 6 | new release or asset |
 | 2026-11-20 07:18 | 23.8 | 8 | 5 |  |
-| 2026-11-19 07:27 | 24 | 3 | 4 | new release or asset |
 
-## Totals per release (counters at 2026-12-19T05:14:51Z)
+## Totals per release (counters at 2026-12-20T05:02:58Z)
 
 | Release | Installer | SHA256SUMS.txt |
 | --- | ---: | ---: |
-| v1.55.9 | 7 | 1 |
+| v1.55.9 | 15 | 2 |
 | v1.55.8 | 3 | 2 |
 | v1.55.7 | 2 | 3 |
 | v1.55.6 | 1 | 1 |
@@ -349,4 +349,4 @@ Prereleases are left out of the window table (not of the totals).
 | v1.0.2 | 3 | 2 |
 | v1.0.1 | 6 | 2 |
 | v1.0.0 | 3 | 2 |
-| **All** | 1481 | 486 |
+| **All** | 1489 | 487 |
