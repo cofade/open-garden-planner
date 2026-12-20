@@ -2377,8 +2377,7 @@ and the PR-mode `--exemptions-vs-base` passes with no labels.
 
 ## ADR-084 addendum: every operation parameter is accounted for (#1176 P1-10)
 
-**Status**: this PR (2026-12-18); the `GUI_ONLY_KWARGS` growth needs the owner's
-`agent-parity-exemption` label in PR mode.
+**Status**: Shipped in v1.55.10 (2026-12-20; [PR #1277](https://github.com/cofade/open-garden-planner/pull/1277)) after owner acceptance. The `GUI_ONLY_KWARGS` growth check still needs the owner's `agent-parity-exemption` label in PR mode.
 
 - **G4 completeness (owner decision 2026-12-02, implemented by the 2026-12-13 split).**
   Every parameter of every non-exempt `@operation` must be either passed by at least one

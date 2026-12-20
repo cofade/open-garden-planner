@@ -281,9 +281,9 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list; also read the roadmap's "Current work" section,
   `git status` and `git log --oneline -20`.
-- Current release: **v1.55.9** (2026-12-17). No roadmap phase is active.
-- Next: draft PR for #1231, #1238, #1242, #1243 and #1176 P1-10 (`agent-parity-exemption`
-  label on; #1242 pine awaits retest, ADR-064 add. 13); shipped work: roadmap.
+- Current release: **v1.55.10** (2026-12-20). No roadmap phase is active.
+- Next: no package in flight; all four #1176 parts shipped (P1-10 in v1.55.10, ADR-084
+  add.; Fable review decides epic #810); shipped work: roadmap.
 - Open: #1182, #375, #1176. Owner calls: #809, #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
