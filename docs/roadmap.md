@@ -36,6 +36,7 @@ No roadmap phase is active. Open work is tracked in GitHub issues; the current t
 | 3D rendering quality and performance | #744, #809, #1012 | The 3D view's trust and frame budget. #744's Ultra SSR/photo-blur crash has a workaround (TD-041); #809's real device-loss recovery and #1012's orbit swim (`aoBias` 1.4) wait on owner decisions or hardware. |
 | Documentation before advertising | #939 | The user-facing documents describe today's product before it is shared. |
 | Agent parity (epic #810) | #826, #1176 | Goal: every user action reachable as an MCP tool, enforced by gates (ADR-084). #826 close-out in progress: scaffolding removed; the four #1176 gate parts shipped (P1-9 in [PR #1228](https://github.com/cofade/open-garden-planner/pull/1228), P1-11/P1-12 in [PR #1269](https://github.com/cofade/open-garden-planner/pull/1269), P1-10 in v1.55.10; growing `GUI_ONLY_KWARGS` needs the owner's `agent-parity-exemption` label), and the final Claude Fable review decides when the epic closes. Shipped packages are indexed in the Completed table below. |
+| Garden Assistant (epic #1280) | #1281–#1291 | In-app assistant: a native Qt chat dock on the right that reads and changes the open plan through the existing Agent API tools, with PydanticAI embedded in-process (BYOK cloud or local models, full access with a global read-only switch, undo cards). Issue 01 (#1281) records the design in ADR-092; Stage 1 (engine, worker, read-only dock, preferences) ships first. |
 
 This table is a pointer, not a tracker. Each issue owns its scope and acceptance criteria.
 
