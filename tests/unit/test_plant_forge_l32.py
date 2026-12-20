@@ -32,7 +32,9 @@ from open_garden_planner.core.plant_forge import (
     forge_plant,
     forge_record,
     silhouette_iou,
+    triangle_budget_for_lod,
 )
+from open_garden_planner.core.plant_forge.foliage import crown_surface_cm2
 from open_garden_planner.core.scene3d import (
     Material,
     Params,
@@ -640,3 +642,830 @@ class TestL32ConifersPalmsShrubsHedges:
             durations_ms.append((t1 - t0) * 1000.0)
         median_ms = float(np.median(durations_ms))
         assert median_ms <= 150.0, f"Median cold build time {median_ms:.2f} ms > 150 ms"
+
+
+# ── #1242: boughs, folded sprays, tier coverage and conifer separation ─────────────
+
+CONIFER_SPECIES = ("spruce", "pine", "juniper")
+
+
+def _conifer_plan(species: str, h: float, r: float, seed: int, lod: int = LOD0):
+    from open_garden_planner.core.plant_forge.woody import _plan_conifer
+
+    sprite = (
+        SpriteRef("categories", "conifer")
+        if species == "conifer"
+        else SpriteRef("species", species)
+    )
+    traits = traits_for(sprite)
+    return _plan_conifer(traits, h, r, seed, lod=lod)
+
+
+def _conifer_raster(mesh, h: float, r: float, width: int = 256, height: int = 512):
+    from PIL import Image, ImageDraw
+
+    image = Image.new("1", (width, height))
+    draw = ImageDraw.Draw(image)
+    projected = mesh.positions[:, [0, 2]] * [
+        (width - 1) / (2.0 * r), (height - 1) / h,
+    ] + [(width - 1) / 2.0, 0.0]
+    for triangle in mesh.indices:
+        draw.polygon([tuple(projected[index]) for index in triangle], fill=1)
+    return np.asarray(image)
+
+
+def _conifer_silhouette_metrics(mesh, h: float, r: float) -> dict[str, float]:
+    """Ovoid/gap measurements of a conifer's side-projection silhouette."""
+    mask = _conifer_raster(mesh, h, r)
+    rows_any = mask.any(axis=1)
+    cols_any = mask.any(axis=0)
+    rows = np.flatnonzero(rows_any)
+    cols = np.flatnonzero(cols_any)
+    bbox = mask[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+    n_rows, n_cols = mask.shape
+
+    def band_width(lo: float, hi: float) -> float:
+        y0 = int(lo * n_rows)
+        y1 = max(y0 + 1, int(hi * n_rows))
+        sub = mask[y0:y1]
+        occupied = np.flatnonzero(sub.any(axis=0))
+        return float(occupied[-1] - occupied[0] + 1) / n_cols if len(occupied) else 0.0
+
+    mid = int(0.05 * n_rows)
+    high = int(0.95 * n_rows)
+    return {
+        "bbox_occupancy": float(bbox.mean()),
+        "empty_rows_5_95": float((~rows_any[mid:high]).sum()),
+        "mid": band_width(0.30, 0.65),
+        "upper": band_width(0.80, 0.90),
+        "top": band_width(0.95, 1.00),
+        "low": band_width(0.05, 0.15),
+    }
+
+
+@pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+@pytest.mark.parametrize("seed", [7, 77, 101, 202, 303, 1024])
+def test_tall_spruce_rows_gap_leader_and_wood_ends(seed: int, lod: int) -> None:
+    """#1242: the 877/127 spruce keeps occupied rows and a bounded vertical gap across
+    seeds/LODs, a straight leader reaching the measured top, and each branch's 85 %
+    wood end covered by its primary folded bough (no brown spoke past the foliage)."""
+    sprite = SpriteRef("species", "spruce")
+    plan, _wood = _conifer_plan("spruce", 877.0, 127.0, seed, lod=lod)
+    parts = forge_plant(sprite, 877.0, 127.0, seed=seed, lod=lod, cache=None)
+    foliage = next(part.mesh for part in parts if part.name == PART_FOLIAGE)
+    projected = foliage.positions[:, [0, 2]] * [255 / 254, 511 / 877] + [127.5, 0]
+    from PIL import Image, ImageDraw
+
+    image = Image.new("1", (256, 512))
+    draw = ImageDraw.Draw(image)
+    for triangle in foliage.indices:
+        draw.polygon([tuple(projected[index]) for index in triangle], fill=1)
+    widths = np.asarray(image).sum(axis=1)
+    assert int((widths > 0).sum()) >= 430
+    narrow = widths[int(512 * 0.2):int(512 * 0.85)] < 20
+    transitions = np.flatnonzero(np.diff(np.r_[False, narrow, False]))
+    runs = transitions[1::2] - transitions[::2]
+    assert max(runs, default=0) <= 20, (seed, lod, runs.tolist())
+    # the leader plume covers the top 8 % of rows
+    assert int((widths[512 - int(512 * 0.08):] > 0).sum()) >= 32
+    leaders = [s for s in plan.sprays if s.role == "leader"]
+    assert len(leaders) >= 3
+    central = max(
+        leaders, key=lambda s: float(s.origin[2] + s.length * s.axis[2])
+    )
+    tip = central.origin + central.axis * central.length
+    assert float(tip[2]) == pytest.approx(877.0, abs=0.5)
+    assert float(central.axis[2]) > 0.98
+    assert all(float(s.axis[2]) > 0.85 for s in leaders)
+    # every branch has a primary bough whose tip is the branch tip and whose width
+    # contains the 85 % wood end
+    primary = {s.branch_id: s for s in plan.sprays if s.role == "primary"}
+    assert len(primary) == len(plan.branches) > 0
+    for branch in plan.branches:
+        spray = primary[branch.branch_id]
+        spray_tip = spray.origin + spray.axis * spray.length
+        assert float(np.linalg.norm(spray_tip - branch.end)) < 1e-4
+        wood_end = branch.point(0.85)
+        rel = wood_end - spray.origin
+        closest = spray.origin + spray.axis * float(
+            np.clip(np.dot(rel, spray.axis), 0.0, spray.length)
+        )
+        distance = float(np.linalg.norm(wood_end - closest))
+        assert distance <= 0.30 * spray.width + 0.5, (seed, lod, distance, spray.width)
+
+
+def test_conifer_area_allowance_is_recalculated_and_whole_secondaries_thin() -> None:
+    """#1242: available triangles are measured after the changed wood cost; the area
+    allowance fills whole secondary units and only whole secondary units are thinned
+    first when more wood/accent triangles leave less room."""
+    for lod in (LOD0, LOD1, LOD2):
+        plan, wood = _conifer_plan("spruce", 877.0, 127.0, 77, lod=lod)
+        budget = triangle_budget_for_lod(lod)
+        assert plan.available_triangles == budget - wood.triangle_count - 16
+        assert wood.triangle_count + plan.foliage_triangles <= budget
+        assert plan.foliage_triangles <= plan.available_triangles
+        secondary = [s for s in plan.sprays if s.role == "secondary"]
+        assert secondary
+        unit_cost = 2 if lod == LOD2 else 6
+        assert all(
+            (1 if s.lobes == 1 else 3) * (4 * s.segments - 2) == unit_cost
+            for s in secondary
+        )
+        assert plan.foliage_triangles == sum(
+            (1 if s.lobes == 1 else 3) * (4 * s.segments - 2) for s in plan.sprays
+        )
+        assert plan.thinned_units == max(0, plan.nominal_secondary - len(secondary))
+    # tall narrow spruce thins whole units; adding accent cost thins more
+    plan_a, _ = _conifer_plan("spruce", 877.0, 127.0, 7, lod=LOD0)
+    from open_garden_planner.core.plant_forge.woody import _plan_conifer
+
+    traits = traits_for(SpriteRef("species", "spruce"))
+    _pa, wood_a = _plan_conifer(traits, 877.0, 127.0, 7, lod=LOD0, accent_triangles=0)
+    plan_c, wood_c = _plan_conifer(
+        traits, 877.0, 127.0, 7, lod=LOD0, accent_triangles=5000
+    )
+    assert plan_c.available_triangles == plan_a.available_triangles - 5000
+    assert wood_c.triangle_count == wood_a.triangle_count
+    assert [
+        (round(float(s.origin[0]), 9), round(float(s.length), 9), round(float(s.width), 9))
+        for s in plan_a.sprays if s.role in ("leader", "primary")
+    ] == [
+        (round(float(s.origin[0]), 9), round(float(s.length), 9), round(float(s.width), 9))
+        for s in plan_c.sprays if s.role in ("leader", "primary")
+    ]
+    sec_a = sum(1 for s in plan_a.sprays if s.role == "secondary")
+    sec_c = sum(1 for s in plan_c.sprays if s.role == "secondary")
+    assert sec_c < sec_a
+    assert (plan_a.foliage_triangles - plan_c.foliage_triangles) % 6 == 0
+    assert plan_c.foliage_triangles <= plan_c.available_triangles
+    assert plan_c.thinned_units > plan_a.thinned_units
+
+
+@pytest.mark.parametrize(
+    "species,height,radius",
+    [
+        ("juniper", 600.0, 50.0),
+        ("juniper", 500.0, 40.0),
+        ("juniper", 1500.0, 100.0),
+        ("spruce", 1500.0, 100.0),
+        ("spruce", 2500.0, 180.0),
+    ],
+)
+@pytest.mark.parametrize("seed", [7, 77, 303, 1024])
+def test_tall_narrow_conifer_lod2_stays_in_triangle_cap(
+    species: str, height: float, radius: float, seed: int
+) -> None:
+    """#1242 review P0: tall/narrow crowns with many tiers never let trunk-hugging
+    fans push the hard LOD2 800-triangle ceiling; the emitted parts match the plan."""
+    parts = forge_plant(
+        SpriteRef("species", species), height, radius, seed=seed, lod=LOD2, cache=None
+    )
+    counts = {p.name: p.mesh.triangle_count for p in parts}
+    plan, wood = _conifer_plan(species, height, radius, seed, lod=LOD2)
+    assert wood.triangle_count == plan.wood_triangles == counts[PART_WOOD]
+    assert plan.foliage_triangles == counts[PART_FOLIAGE]
+    assert plan.foliage_triangles <= plan.available_triangles
+    total = sum(counts.values())
+    assert total == plan.wood_triangles + plan.foliage_triangles
+    assert total <= LOD2_TRIANGLE_BUDGET == 800
+
+
+@pytest.mark.parametrize("species", CONIFER_SPECIES)
+@pytest.mark.parametrize("seed", [7, 303, 1024])
+def test_conifer_stratified_sprays_unique_boughs_and_jittered_tiers(
+    species: str, seed: int,
+) -> None:
+    """#1242: secondary units sit at deterministic equal-stratum centres along their
+    branch, every tier has coverage, tier pitch is jittered and no two boughs are
+    identical rotated copies."""
+    from open_garden_planner.core.plant_forge.woody import _CONIFER_SECONDARY_BOUNDS
+
+    for h, r in ((877.0, 127.0), (480.0, 160.0)):
+        plan, _wood = _conifer_plan(species, h, r, seed, lod=LOD0)
+        primary = [s for s in plan.sprays if s.role == "primary"]
+        secondary = [s for s in plan.sprays if s.role == "secondary"]
+        assert primary and secondary
+        keys = {
+            (
+                round(s.length, 6), round(s.width, 6), round(s.spread, 6),
+                round(s.side_a, 6), round(s.side_b, 6), round(s.ascend, 6),
+            )
+            for s in primary
+        }
+        assert len(keys) == len(primary), "primary boughs must not repeat as rotated copies"
+        sec_keys = {
+            (
+                round(s.length, 6), round(s.width, 6), round(s.spread, 6),
+                round(s.side_a, 6), round(s.side_b, 6),
+            )
+            for s in secondary
+        }
+        assert len(sec_keys) >= 0.98 * len(secondary)
+        # deterministic equal-stratum positions per branch
+        s0, s1 = _CONIFER_SECONDARY_BOUNDS[plan.kind]
+        by_branch: dict[int, list[float]] = {}
+        for spray in secondary:
+            by_branch.setdefault(spray.branch_id, []).append(spray.root_s)
+        assert by_branch
+        for positions in by_branch.values():
+            ordered = sorted(positions)
+            count = len(ordered)
+            expected = [s0 + (j + 0.5) / count * (s1 - s0) for j in range(count)]
+            np.testing.assert_allclose(ordered, expected, atol=1e-9)
+            assert len({round(value, 9) for value in ordered}) == count
+        tier_prim = {s.tier for s in primary}
+        tier_sec = {s.tier for s in secondary}
+        assert tier_prim == set(range(plan.n_tiers))
+        assert tier_sec == set(range(plan.n_tiers))
+        # no repeated rings at a single pitch: height gaps and branch lengths vary
+        gaps = np.diff(plan.tier_heights)
+        assert gaps.size >= 3
+        assert float(np.ptp(gaps)) > 0.002 * h
+        assert float(np.std(gaps) / max(float(np.mean(gaps)), 1e-9)) > 0.01
+        tier_lengths = [
+            [br.length for br in plan.branches if br.tier == tier]
+            for tier in range(plan.n_tiers)
+        ]
+        assert all(len(row) == len(tier_lengths[0]) for row in tier_lengths)
+        assert all(max(row) > 1.05 * min(row) for row in tier_lengths if len(row) > 1)
+
+
+def test_conifer_kind_axes_pine_bands_and_juniper_upright_sprays() -> None:
+    """#1242: spruce secondaries hang downward in narrow sprays, pine fans ascend under
+    the broad umbrella, and juniper's upright-leaning sprays radiate in 3-D to fill the
+    gaps between tiers. Pine needles are the slimmest sprays; juniper's upright fur is a
+    little broader than the hanging spruce twigs."""
+    axis_z: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
+    spreads: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
+    aspects: dict[str, list[float]] = {kind: [] for kind in CONIFER_SPECIES}
+    juniper_low: list[float] = []
+    juniper_neg: list[float] = []
+    for species in CONIFER_SPECIES:
+        for seed in (7, 303, 1024):
+            for h, r in ((877.0, 127.0), (480.0, 160.0)):
+                plan, _wood = _conifer_plan(species, h, r, seed, lod=LOD0)
+                sprays = [s for s in plan.sprays if s.role in ("primary", "secondary")]
+                weights = np.asarray([s.length for s in sprays], dtype=np.float64)
+                zs = np.asarray([s.axis[2] for s in sprays], dtype=np.float64)
+                axis_z[species].append(float((weights * zs).sum() / weights.sum()))
+                sec = [s for s in sprays if s.role == "secondary"]
+                spreads[species].extend(s.spread for s in sec)
+                aspects[species].extend(s.width / max(s.length, 1e-9) for s in sec)
+                if species == "juniper":
+                    sec_z = np.asarray([s.axis[2] for s in sec], dtype=np.float64)
+                    juniper_low.append(float((sec_z < 0.30).mean()))
+                    juniper_neg.append(float((sec_z < 0.0).mean()))
+    mean_z = {kind: float(np.mean(values)) for kind, values in axis_z.items()}
+    # Juniper stays upright-leaning overall, but its secondary sprays radiate in 3-D
+    # (measured mean z 0.30, 23 % pointing downward) instead of forming vertical comb
+    # teeth with empty slits below each tier.
+    assert 0.20 < mean_z["juniper"] < 0.55
+    assert mean_z["pine"] > 0.55
+    assert mean_z["spruce"] < -0.10
+    assert mean_z["pine"] > mean_z["juniper"] > mean_z["spruce"]
+    assert float(np.mean(spreads["spruce"])) < float(np.mean(spreads["juniper"]))
+    assert float(np.mean(spreads["juniper"])) < float(np.mean(spreads["pine"]))
+    assert float(np.mean(aspects["pine"])) < float(np.mean(aspects["spruce"]))
+    assert float(np.mean(aspects["spruce"])) < float(np.mean(aspects["juniper"]))
+    assert 0.35 <= float(np.mean(juniper_low)) <= 0.70
+    assert float(np.mean(juniper_neg)) >= 0.10
+    # Scots pine stays a broad umbrella, but with a gently domed crown: branch tips end
+    # below the ceiling, no plume is sheared flat at z = height_cm, and every band's
+    # branch wood sits inside its needle sprays.
+    for seed in (7, 303, 1024):
+        for lod in (LOD0, LOD1, LOD2):
+            plan, _wood = _conifer_plan("pine", 480.0, 160.0, seed, lod=lod)
+            assert max(float(br.end[2]) for br in plan.branches) <= 0.93 * 480.0
+            parts = forge_plant(
+                SpriteRef("species", "pine"), 480.0, 160.0, seed=seed, lod=lod, cache=None
+            )
+            foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+            z = foliage.positions[:, 2]
+            assert float(z.min()) > 0.35 * 480.0
+            # Only the leader's central tip vertex may sit at the top; the old flat-cut
+            # crown clamped 600-1,200 needle vertices into one plane at height_cm.
+            at_top = z >= float(z.max()) - 1e-3
+            assert int(at_top.sum()) <= 2, (seed, lod, int(at_top.sum()))
+            top_r = np.hypot(foliage.positions[at_top, 0], foliage.positions[at_top, 1])
+            assert float(top_r.max()) <= 0.25 * 160.0, (seed, lod, float(top_r.max()))
+            if lod == LOD0:
+                metrics = _conifer_silhouette_metrics(foliage, 480.0, 160.0)
+                # The old sheared ceiling left a 0.90-1.04 R wide top band; the domed
+                # umbrella tapers to 0.52-0.64 R (width as a fraction of 2 R).
+                assert metrics["top"] <= 0.80, (seed, lod, metrics)
+            bands = []
+            for low, high in ((0.4, 0.6), (0.6, 0.8), (0.8, 0.95)):
+                band = foliage.positions[(z >= low * 480.0) & (z < high * 480.0)]
+                bands.append(float(np.ptp(band[:, 0])) if len(band) else 0.0)
+            assert bands[1] >= 0.8 * bands[0], (seed, lod, bands)
+            wood = next(p.mesh for p in parts if p.name == PART_WOOD).positions
+            for low, high in ((0.5, 0.7), (0.7, 0.9)):
+                branch = wood[(wood[:, 2] >= low * 480.0) & (wood[:, 2] < high * 480.0)]
+                needles = foliage.positions[
+                    (foliage.positions[:, 2] >= low * 480.0)
+                    & (foliage.positions[:, 2] < high * 480.0)
+                ]
+                assert len(branch) and len(needles)
+                assert float(np.hypot(branch[:, 0], branch[:, 1]).max()) <= float(
+                    np.hypot(needles[:, 0], needles[:, 1]).max()
+                ), (seed, lod, low, high)
+
+
+@pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+@pytest.mark.parametrize(
+    "height,radius,seed",
+    [
+        (480.0, 130.0, 7),
+        (480.0, 195.0, 303),
+        (320.0, 120.0, 303),
+        (300.0, 110.0, 303),
+    ],
+)
+def test_pine_apex_is_a_dense_conical_tuft_above_a_shortened_trunk(
+    height: float, radius: float, seed: int, lod: int,
+) -> None:
+    """#1242 owner retest 4: the old crown ended as a bare brown trunk pole (wood to
+    0.94 h) ringed by flat horizontal tier spokes: above 0.95 h its foliage spanned
+    up to 0.99-1.00 R at LOD2 (0.57-0.63 R at LOD0), and at 0.90-0.95 h it still
+    reached 0.88-1.04 R. The apex is now whorls of ascending needle-tufted shoots
+    over a trunk that stops at 0.84 h; every upper band tapers inward (<= 0.78 R at
+    0.90-0.95 h, <= 0.62 R above 0.95 h), the top wraps the axis in all twelve
+    azimuth sectors, and still one central tip reaches height_cm inside 0.25 R."""
+    plan, _wood = _conifer_plan("pine", height, radius, seed, lod=lod)
+    assert max(float(br.end[2]) for br in plan.branches) <= 0.93 * height
+    parts = forge_plant(
+        SpriteRef("species", "pine"), height, radius, seed=seed, lod=lod, cache=None
+    )
+    wood = next(p.mesh for p in parts if p.name == PART_WOOD).positions.astype(np.float64)
+    sides = 6
+    trunk_segs = 8 if lod == LOD0 else 3
+    trunk_top = float(wood[: trunk_segs * 2 * sides, 2].max())
+    assert trunk_top <= 0.86 * height, (
+        height, radius, seed, lod, trunk_top / height
+    )
+    foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+    positions = foliage.positions.astype(np.float64)
+    z = positions[:, 2]
+    r_xy = np.hypot(positions[:, 0], positions[:, 1])
+    at_top = z >= float(z.max()) - 1e-3
+    assert int(at_top.sum()) <= 2, (height, radius, seed, lod, int(at_top.sum()))
+    assert float(r_xy[at_top].max()) <= 0.25 * radius
+    apex = z >= 0.96 * height
+    assert float(r_xy[apex].max()) <= 0.72 * radius, (
+        height, radius, seed, lod, float(r_xy[apex].max()) / radius
+    )
+    upper = (z >= 0.90 * height) & (z < 0.95 * height)
+    top = z >= 0.95 * height
+    assert upper.any() and top.any()
+    assert float(r_xy[upper].max()) <= 0.78 * radius, (
+        height, radius, seed, lod, float(r_xy[upper].max()) / radius
+    )
+    assert float(r_xy[top].max()) <= 0.62 * radius, (
+        height, radius, seed, lod, float(r_xy[top].max()) / radius
+    )
+    high = positions[z >= 0.88 * height]
+    azimuth = np.degrees(np.arctan2(high[:, 1], high[:, 0])) % 360.0
+    sectors = np.histogram(azimuth, bins=12, range=(0.0, 360.0))[0]
+    assert int(sectors.min()) >= (8 if lod == LOD2 else 20), (
+        height, radius, seed, lod, sectors.tolist()
+    )
+
+
+@pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+@pytest.mark.parametrize("seed", [7, 303, 1024])
+@pytest.mark.parametrize("species", CONIFER_SPECIES)
+def test_conifer_narrow_and_wide_examples_hold_truth_and_palette(
+    species: str, seed: int, lod: int,
+) -> None:
+    """#1242 acceptance sweep: narrow and wide examples of all three conifers over
+    seeds 7/303/1024 at every LOD stay inside caps/dimensions, keep the palette
+    albedo band and hue anchors, and carry seasonless geometry with a real top."""
+    sprite = SpriteRef("species", species)
+    pal = PALETTES[palette_key(recipe_for(sprite))]
+    anchor_hues = [
+        _hue_deg(
+            np.array(
+                [int(pal[k][1:3], 16), int(pal[k][3:5], 16), int(pal[k][5:7], 16)],
+                dtype=np.float64,
+            ) / 255.0
+        )
+        for k in ("t0", "t1", "b0", "b1")
+    ]
+    centre = anchor_hues[0]
+    anchor_offsets = [(ah - centre + 180.0) % 360.0 - 180.0 for ah in anchor_hues]
+    cap = triangle_budget_for_lod(lod)
+    for h, r in ((877.0, 127.0), (480.0, 160.0)):
+        parts = forge_plant(sprite, h, r, seed=seed, lod=lod, cache=None)
+        assert sum(p.mesh.triangle_count for p in parts) <= cap
+        foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+        wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+        assert foliage.triangle_count > 0 and wood.triangle_count > 0
+        all_pos = np.concatenate([p.mesh.positions for p in parts]).astype(np.float64)
+        assert float(all_pos[:, 2].min()) == pytest.approx(0.0, abs=1e-3)
+        assert abs(float(all_pos[:, 2].max()) - h) <= 0.03 * h
+        assert float(np.hypot(foliage.positions[:, 0], foliage.positions[:, 1]).max()) <= (
+            1.10 * r
+        )
+        assert float(np.hypot(wood.positions[:, 0], wood.positions[:, 1]).max()) <= (
+            1.10 * r
+        )
+        span = max(float(np.ptp(all_pos[:, 0])), float(np.ptp(all_pos[:, 1])))
+        assert abs(span - 2.0 * r) <= 0.10 * 2.0 * r
+        srgb = _linear_to_srgb01(foliage.colors[:, :3].astype(np.float64))
+        luma = srgb @ np.array([0.2126, 0.7152, 0.0722]) * 255.0
+        assert float(luma.min()) >= 40.0
+        assert float(luma.max()) <= 240.0
+        mean_hue = _hue_deg(srgb.mean(axis=0))
+        mean_offset = (mean_hue - centre + 180.0) % 360.0 - 180.0
+        assert min(anchor_offsets) - 5.0 <= mean_offset <= max(anchor_offsets) + 5.0
+        # a real leader reaches the top
+        assert float(foliage.positions[:, 2].max()) == pytest.approx(h, abs=0.03 * h)
+        # every conifer keeps its seasonal/area coverage: surface area ratio guard
+        surface = crown_surface_cm2(h, r, traits_for(sprite).crown.trunk_share)
+        tri = foliage.positions.astype(np.float64)[foliage.indices]
+        area = float(
+            np.linalg.norm(
+                np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1
+            ).sum() / 2.0
+        )
+        assert area / surface >= 0.8
+
+
+@pytest.mark.parametrize(
+    "species,height,radius,seed",
+    [
+        ("spruce", 877.0, 127.0, 7),
+        ("spruce", 480.0, 160.0, 202),
+        ("pine", 480.0, 130.0, 7),
+        ("pine", 480.0, 195.0, 303),
+        ("juniper", 150.0, 50.0, 7),
+        ("juniper", 150.0, 95.0, 1024),
+    ],
+)
+def test_conifer_trunk_base_has_no_dogleg_kink(
+    species: str, height: float, radius: float, seed: int,
+) -> None:
+    """#1242 P1: cubic smoothstep collar over the lower half keeps every trunk segment
+    bend small (the old short linear collar kinked 16-45 degrees at the base)."""
+    parts = forge_plant(
+        SpriteRef("species", species), height, radius, seed=seed, lod=LOD0, cache=None
+    )
+    wood = next(p.mesh for p in parts if p.name == PART_WOOD).positions.astype(np.float64)
+    sides = 6
+    trunk_segs = 8
+    rings: list[np.ndarray] = []
+    for j in range(trunk_segs):
+        seg = wood[j * 2 * sides:(j + 1) * 2 * sides]
+        r0 = seg[:sides].mean(axis=0)
+        r1 = seg[sides:].mean(axis=0)
+        if j == 0:
+            rings.append(r0)
+        rings.append(r1)
+    deltas = np.diff(np.asarray(rings), axis=0)
+    unit = deltas / np.maximum(np.linalg.norm(deltas, axis=1, keepdims=True), 1e-9)
+    angles = [
+        float(np.degrees(np.arccos(np.clip(float(unit[i] @ unit[i - 1]), -1.0, 1.0))))
+        for i in range(1, len(unit))
+    ]
+    assert max(angles) < 12.0, (species, seed, angles)
+
+
+def _trunk_slice_is_hidden(
+    origin: np.ndarray, directions: np.ndarray, triangles: np.ndarray,
+) -> bool:
+    """True when every camera ray from ``origin`` reaches foliage before the sky."""
+    v0 = triangles[:, 0]
+    e1 = triangles[:, 1] - v0
+    e2 = triangles[:, 2] - v0
+    for direction in directions:
+        pvec = np.cross(direction[None, :], e2)
+        det = (e1 * pvec).sum(axis=1)
+        ok = np.abs(det) > 1e-10
+        inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        tvec = origin - v0
+        u = (tvec * pvec).sum(axis=1) * inv
+        qvec = np.cross(tvec, e1)
+        v = (qvec @ direction) * inv
+        t = (e2 * qvec).sum(axis=1) * inv
+        hit = (
+            ok & (u >= -1e-5) & (v >= -1e-5) & (u + v <= 1.0 + 1e-5) & (t > 1e-4)
+        )
+        if not bool(hit.any()):
+            return False
+    return True
+
+
+def _trunk_centres(wood_positions: np.ndarray) -> np.ndarray:
+    """Centreline ring centres of the LOD0 eight-segment, six-sided trunk tube."""
+    sides, trunk_segs = 6, 8
+    rings: list[np.ndarray] = []
+    for j in range(trunk_segs):
+        seg = wood_positions[j * 2 * sides:(j + 1) * 2 * sides]
+        if j == 0:
+            rings.append(seg[:sides].mean(axis=0))
+        rings.append(seg[sides:].mean(axis=0))
+    return np.asarray(rings, dtype=np.float64)
+
+
+def _trunk_unshrouded_share(
+    wood_positions: np.ndarray,
+    foliage,
+    height: float,
+    z_fractions: np.ndarray,
+) -> float:
+    """Share of trunk samples where at least one horizontal/25-degree ray misses foliage."""
+    centres = _trunk_centres(wood_positions.astype(np.float64))
+    zs = centres[:, 2]
+    tri = foliage.positions.astype(np.float64)[foliage.indices]
+    azimuths = np.linspace(0.0, 2.0 * math.pi, 6, endpoint=False)
+    elevations = (0.0, math.radians(25.0))
+    unshrouded = 0
+    samples = 0
+    for fraction in z_fractions:
+        zq = float(fraction) * height
+        origin = np.array([
+            np.interp(zq, zs, centres[:, 0]),
+            np.interp(zq, zs, centres[:, 1]),
+            zq,
+        ])
+        for elevation in elevations:
+            directions = np.column_stack([
+                np.sin(azimuths) * math.cos(elevation),
+                np.cos(azimuths) * math.cos(elevation),
+                np.full(len(azimuths), math.sin(elevation)),
+            ])
+            samples += 1
+            if not _trunk_slice_is_hidden(origin, directions, tri):
+                unshrouded += 1
+    return unshrouded / max(samples, 1)
+
+
+def test_conifer_trunk_is_shrouded_by_foliage() -> None:
+    """#1242 P1: juniper and spruce foliage hides the central trunk from every sampled
+    horizontal/oblique view between 25 % and 84 % height; an umbrella pine keeps its
+    intentional bare lower trunk."""
+    z_samples = np.linspace(0.25, 0.84, 5)
+    cases = (
+        ("juniper", 150.0, 50.0, 303, 0.30),
+        ("juniper", 150.0, 95.0, 303, 0.30),
+        ("spruce", 877.0, 127.0, 77, 0.30),
+        ("spruce", 480.0, 160.0, 303, 0.30),
+        ("pine", 480.0, 160.0, 303, 0.80),
+    )
+    for species, height, radius, seed, limit in cases:
+        parts = forge_plant(
+            SpriteRef("species", species), height, radius, seed=seed, lod=LOD0, cache=None
+        )
+        wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+        foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+        share = _trunk_unshrouded_share(wood.positions, foliage, height, z_samples)
+        if species == "pine":
+            assert share > limit, (species, share)
+        else:
+            assert share < limit, (species, radius, share)
+
+
+@pytest.mark.parametrize("species", CONIFER_SPECIES)
+def test_conifer_sprays_carry_own_wind_phase_and_rebuild_identically(
+    species: str,
+) -> None:
+    """#1242: every spray owns a distinct wind phase (no whole-crown flash) and a
+    rebuild of the same seed is byte-stable (no shape change on wind/season updates)."""
+    plan, _wood = _conifer_plan(species, 480.0, 160.0, 303, lod=LOD0)
+    phases = [sp.phase for sp in plan.sprays]
+    assert len({round(value, 6) for value in phases}) >= 0.95 * len(phases)
+    assert min(phases) >= 0.0 and max(phases) < 1.0
+    sprite = SpriteRef("species", species)
+    first = forge_plant(sprite, 480.0, 160.0, seed=303, lod=LOD0, cache=None)
+    second = forge_plant(sprite, 480.0, 160.0, seed=303, lod=LOD0, cache=None)
+    assert [p.name for p in first] == [p.name for p in second]
+    for a, b in zip(first, second, strict=True):
+        assert np.array_equal(a.mesh.positions, b.mesh.positions)
+        assert np.array_equal(a.mesh.indices, b.mesh.indices)
+        assert np.array_equal(a.mesh.uvs, b.mesh.uvs)
+    foliage = next(p.mesh for p in first if p.name == PART_FOLIAGE)
+    uv_phase = foliage.uvs[:, 1]
+    assert len(np.unique(np.round(uv_phase, 6))) >= 0.5 * len(plan.sprays)
+
+
+@pytest.mark.parametrize("lod", [LOD0, LOD1])
+@pytest.mark.parametrize(
+    "species,height,radius,seed",
+    [
+        ("spruce", 877.0, 127.0, 77),
+        ("spruce", 800.0, 120.0, 101),
+        ("spruce", 480.0, 160.0, 7),
+        ("pine", 480.0, 130.0, 7),
+        ("pine", 480.0, 195.0, 303),
+        ("juniper", 150.0, 50.0, 7),
+        ("juniper", 150.0, 95.0, 303),
+        ("juniper", 160.0, 55.0, 303),
+        ("conifer", 520.0, 140.0, 101),
+    ],
+)
+def test_conifer_sprays_stay_narrow_without_palm_blades(
+    species: str, height: float, radius: float, seed: int, lod: int,
+) -> None:
+    """#1242 owner manual test: no spray reads as a broad palm blade. Primary boughs,
+    leader spire, trunk-hugging 3-lobed fans and secondary needle volume all stay slim
+    folded ribbons at LOD0/LOD1, including the conservative generic conifer."""
+    plan, _wood = _conifer_plan(species, height, radius, seed, lod=lod)
+    limits = {"leader": 0.12, "primary": 0.09, "trunk": 0.25, "secondary": 0.281}
+    for role, limit in limits.items():
+        sprays = [s for s in plan.sprays if s.role == role]
+        if role in ("leader", "primary", "secondary"):
+            assert sprays, (species, lod, role)
+        for spray in sprays:
+            aspect = spray.width / max(spray.length, 1e-9)
+            assert aspect <= limit, (species, lod, role, aspect, spray.width, spray.length)
+    if species == "spruce":
+        # Wide spruce trunk fans are capped at 10 cm (3-lobed at LOD0/LOD1), so the
+        # upper trunk no longer wears a 23 cm smooth single-blade green wrap.
+        trunk = [s for s in plan.sprays if s.role == "trunk"]
+        assert trunk and max(s.width for s in trunk) <= 10.1
+    primaries = [s for s in plan.sprays if s.role == "primary"]
+    for spray in primaries:
+        fork_span = (
+            abs(math.sin(spray.spread)) * max(spray.side_a, spray.side_b) * spray.length
+            + 0.5 * spray.width
+        ) / max(spray.length, 1e-9)
+        assert fork_span <= 0.24, (species, lod, fork_span, spray.spread)
+
+
+@pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
+@pytest.mark.parametrize(
+    "height,radius,seed",
+    [
+        (480.0, 195.0, 303),
+        (480.0, 130.0, 7),
+        (320.0, 120.0, 303),
+        (877.0, 127.0, 303),
+    ],
+)
+def test_pine_secondaries_are_slim_terminal_single_needles(
+    height: float, radius: float, seed: int, lod: int,
+) -> None:
+    """#1242 owner manual retests 1-4: the pine's palm-frond/plank look came from
+    3-lobe folded primary boughs and leader ribbon (up to 6.4 cm wide x 2 m), wide
+    folded needles (4.5 cm x 63 cm) and then a coarse blade look at LOD1/LOD2.
+    Every pine spray is now one slim flat 1-triangle needle at every LOD (budget
+    cost 1): the apex is a central shoot plus whorls of ascending terminal shoots
+    each carrying slim needles, primaries are bare inner boughs carrying a single
+    terminal shoot from root_s 0.50, secondaries are terminal needles at raw aspect
+    <= 0.07 (final aspect <= 0.06, max fitted width <= 8 cm). Post-fit area coverage
+    stays >= 0.9 crown surface at every LOD, and the LOD2 fixed-point solve stays
+    below the 8.0 runaway cap."""
+    from open_garden_planner.core.plant_forge.woody import (
+        _CONIFER_SECONDARY_BOUNDS,
+        _spray_cost,
+    )
+
+    plan, _wood = _conifer_plan("pine", height, radius, seed, lod=lod)
+    secondary = [s for s in plan.sprays if s.role == "secondary"]
+    assert secondary
+    assert _CONIFER_SECONDARY_BOUNDS["pine"] == (0.55, 0.99)
+    for spray in plan.sprays:
+        if spray.role not in ("leader", "primary", "secondary"):
+            continue
+        assert spray.lobes == 1, (lod, spray.role, spray.lobes)
+        assert spray.segments == 1, (lod, spray.role, spray.segments)
+        assert spray.flat is True, (lod, spray.role, spray.flat)
+        aspect = spray.width / max(spray.length, 1e-9)
+        assert aspect <= 0.07, (
+            lod, spray.role, aspect, spray.width, spray.length,
+        )
+    for spray in secondary:
+        assert 0.55 - 1e-9 <= spray.root_s <= 0.99 + 1e-9, (lod, spray.root_s)
+        if lod == LOD2:
+            assert spray.width * plan.scale < spray.length
+    primaries = [s for s in plan.sprays if s.role == "primary"]
+    assert all(s.root_s == pytest.approx(0.50) for s in primaries)
+    if lod == LOD2:
+        # A runaway solve hits the 8.0 cap with only ~0.3-0.5 surface coverage; the
+        # radial-headroom cap and fixed-point guard keep every case <= 4.0.
+        assert 1.5 <= plan.scale <= 4.5, (height, radius, seed, plan.scale)
+    unit_cost = 1
+    assert {_spray_cost(s.lobes, s.segments, s.flat) for s in secondary} == {unit_cost}
+    assert plan.foliage_triangles == sum(
+        _spray_cost(s.lobes, s.segments, s.flat) for s in plan.sprays
+    )
+    parts = forge_plant(
+        SpriteRef("species", "pine"), height, radius, seed=seed, lod=lod, cache=None
+    )
+    foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+    assert foliage.triangle_count == plan.foliage_triangles
+    assert sum(p.mesh.triangle_count for p in parts) <= triangle_budget_for_lod(lod)
+    tri = foliage.positions.astype(np.float64)[foliage.indices]
+    area = float(
+        0.5 * np.linalg.norm(
+            np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1
+        ).sum()
+    )
+    surface = crown_surface_cm2(
+        height, radius, traits_for(SpriteRef("species", "pine")).crown.trunk_share
+    )
+    assert area / surface >= 0.9, (height, radius, seed, lod, area / surface)
+    # The emitted mesh itself carries no broad blade: every foliage triangle stays
+    # a long slim needle (aspect <= 0.06, at most 8 cm wide across these cases).
+    tri_area = 0.5 * np.linalg.norm(
+        np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1
+    )
+    edges = np.stack(
+        [
+            np.linalg.norm(tri[:, 1] - tri[:, 0], axis=1),
+            np.linalg.norm(tri[:, 2] - tri[:, 1], axis=1),
+            np.linalg.norm(tri[:, 0] - tri[:, 2], axis=1),
+        ],
+        axis=1,
+    )
+    longest = edges.max(axis=1)
+    width = 2.0 * tri_area / np.maximum(longest, 1e-9)
+    assert float((width / np.maximum(longest, 1e-9)).max()) <= 0.06, (
+        height, radius, seed, lod,
+    )
+    assert float(width.max()) <= 8.0, (height, radius, seed, lod, float(width.max()))
+
+
+@pytest.mark.parametrize(
+    "species,height,radius,seed",
+    [
+        ("spruce", 877.0, 127.0, 77),
+        ("spruce", 800.0, 240.0, 77),
+        ("spruce", 800.0, 120.0, 101),
+    ],
+)
+def test_lod2_non_secondary_widths_are_capped_so_spires_stay_slim(
+    species: str, height: float, radius: float, seed: int,
+) -> None:
+    """#1242 review P2: tall-spruce LOD2 widths used to multiply leader/trunk fans by
+    13x into a 90 cm bowtie; only secondary needles carry the full far-LOD scale, while
+    leader, primary boughs and trunk fans are capped at 3.5x and never exceed ~35 cm."""
+    plan, _wood = _conifer_plan(species, height, radius, seed, lod=LOD2)
+    assert plan.scale > 3.5, (height, radius, seed, plan.scale)
+    other = min(plan.scale, 3.5)
+    for role in ("leader", "primary"):
+        sprays = [s for s in plan.sprays if s.role == role]
+        assert sprays
+        max_aspect = max(s.width * other / max(s.length, 1e-9) for s in sprays)
+        assert max_aspect <= 0.23, (role, max_aspect, plan.scale)
+    for spray in (s for s in plan.sprays if s.role == "trunk"):
+        assert spray.width * other <= 35.1, (spray.width, plan.scale)
+    parts = forge_plant(
+        SpriteRef("species", species), height, radius, seed=seed, lod=LOD2, cache=None
+    )
+    foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+    tri = foliage.positions.astype(np.float64)[foliage.indices]
+    area = float(
+        0.5 * np.linalg.norm(
+            np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1
+        ).sum()
+    )
+    surface = crown_surface_cm2(
+        height, radius, traits_for(SpriteRef("species", species)).crown.trunk_share
+    )
+    assert area / surface >= 0.8
+
+
+@pytest.mark.parametrize(
+    "height,radius,seed",
+    [(150.0, 50.0, 7), (150.0, 95.0, 303), (160.0, 55.0, 303), (160.0, 55.0, 101)],
+)
+def test_juniper_is_a_dense_ovoid_bush_not_a_bare_pole(
+    height: float, radius: float, seed: int,
+) -> None:
+    """#1242 owner manual test: the juniper reads as a dense ovoid/columnar bush full
+    from near the soil, with a rounded (not inverted-trapezoid) crown, no horizontal
+    comb slits, 3-D needle fill between tiers and a shrouded trunk."""
+    parts = forge_plant(
+        SpriteRef("species", "juniper"), height, radius, seed=seed, lod=LOD0, cache=None
+    )
+    foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+    wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+    z = foliage.positions[:, 2]
+    assert float(z.min()) <= 0.06 * height, (height, radius, seed, float(z.min()))
+    assert float(z.max()) == pytest.approx(height, abs=0.03 * height)
+    at_top = z >= float(z.max()) - 1e-3
+    assert int(at_top.sum()) <= 2, (height, radius, seed, int(at_top.sum()))
+    metrics = _conifer_silhouette_metrics(foliage, height, radius)
+    # Dense silhouette with no empty horizontal rows between 5 % and 95 % height,
+    # full from near the ground, widest in the middle and rounded at the top (the old
+    # comb had top bands 0.73-0.84 of the mid width and a flat ceiling cut).
+    assert metrics["bbox_occupancy"] >= 0.49, (height, radius, seed, metrics)
+    assert metrics["empty_rows_5_95"] == 0, (height, radius, seed, metrics)
+    mid = metrics["mid"]
+    assert mid > 0.0
+    assert metrics["top"] <= 0.60 * mid, (height, radius, seed, metrics)
+    assert metrics["upper"] <= 0.95 * mid, (height, radius, seed, metrics)
+    assert metrics["low"] >= 0.35 * mid, (height, radius, seed, metrics)
+    plan, _wood = _conifer_plan("juniper", height, radius, seed, lod=LOD0)
+    assert len([s for s in plan.sprays if s.role == "primary"]) >= 90
+    secondary = [s for s in plan.sprays if s.role == "secondary"]
+    assert len(secondary) >= 2_000
+    sec_z = np.asarray([s.axis[2] for s in secondary], dtype=np.float64)
+    assert 0.15 <= float(sec_z.mean()) <= 0.55
+    assert float((sec_z < 0.30).mean()) >= 0.35
+    assert float((sec_z < 0.0).mean()) >= 0.10
+    share = _trunk_unshrouded_share(
+        wood.positions, foliage, height, np.linspace(0.20, 0.86, 7)
+    )
+    assert share <= 0.40, (height, radius, seed, share)

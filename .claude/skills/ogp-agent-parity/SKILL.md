@@ -31,9 +31,13 @@ one stack (`CommandManager`); only `execute(cmd)` or `register_applied(cmd)` add
 surface's `readers`, `GUI_ONLY_BY_DESIGN`) needs the owner's `agent-parity-exemption` label;
 the comparison reads the base and head source, so a PR cannot approve its own entries. G5
 also asserts that a not-undoable view/file/app-data operation leaves the plan unchanged and
-that a read leaves the libraries and settings unchanged. #1176's widened G7/G2/G4 scans are
-not in the tree yet: new keys in a present baseline section need the label. The full rules:
-section 8.38 and the ADR-084 addendum.
+that a read leaves the libraries and settings unchanged. **G4 now requires every parameter
+of every non-exempt `@operation` to be either passed by at least one registered tool or
+listed in `core/operations.GUI_ONLY_KWARGS` with its reason (#1176 P1-10);** a new GUI-only
+parameter means listing it there (label-gated) or passing it from the tool, and a keyword
+a tool passes must not be listed. #1176's widened G7/G2 scans are in the tree (`g7_v2`,
+`G2_flat_writes`): new keys in a present baseline section need the label. The full rules:
+section 8.38 and the ADR-084 addenda.
 
 **How a call travels.** Tool handler -> `providers.call("name", param=value, ...)` (named
 arguments only; a positional value is a `TypeError`; `providers` is the app's

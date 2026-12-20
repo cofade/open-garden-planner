@@ -144,6 +144,8 @@ def fit_forged_parts(
     reach_max: float = REACH_MAX,
     accents_name: str = PART_ACCENTS,
     frame_vertices: int | None = None,
+    collar_share: float = 0.18,
+    smooth_collar: bool = False,
 ) -> tuple[MeshPart, ...]:
     """Fit ``(wood, foliage, accents)`` to ``height_cm`` and ``radius_cm`` and wrap as ``MeshPart``s.
 
@@ -162,7 +164,16 @@ def fit_forged_parts(
     ``frame_vertices`` (#1232): when given, only the first ``frame_vertices`` vertices
     of the foliage part define the fit frame; appended discretionary leaves are still
     transformed and clamped to the frame, so the protected crown and wood keep the exact
-    positions they had without extra detail."""
+    positions they had without extra detail.
+
+    ``collar_share`` (#1242): the height share over which the horizontal centring
+    blends from anchored (z = 0) to the crown offset. A conifer spreads this over the
+    lower half of the plant with ``smooth_collar``: cubic smoothstep easing (zero
+    slope at both ends) applies to wood and foliage alike, so the trunk leaves the
+    ground vertically and curves gently into the crown axis without a base dogleg
+    while low boughs keep their branch wood exactly aligned. A non-positive
+    ``collar_share`` disables the ramp: wood translates rigidly with the foliage,
+    keeping a short basal rosette stem vertical under its shifted leaf bases."""
     raw_list = [
         (PART_WOOD, "vc", wood),
         (PART_FOLIAGE, "foliage", foliage),
@@ -227,15 +238,21 @@ def fit_forged_parts(
         sxy = 1.0
     inv_scale = np.array([1.0 / max(sxy, 1e-5), 1.0 / max(sxy, 1e-5), 1.0 / max(sz, 1e-5)], dtype=np.float32)
 
-    limit_r = float(radius_cm) * float(reach_max)
+    # A leaning recipe's measured reach is checked without tolerance, so keep a tiny
+    # margin for the float32 rounding of the clamp itself.
+    limit_r = float(radius_cm) * float(reach_max) * (0.99999 if anchor > 0.0 else 1.0)
     parts: list[MeshPart] = []
 
     for name, mat, geo in non_empty:
         p = geo.pos.copy()
         p[:, 2] = (p[:, 2] - z_min) * sz
-        # Smoothly blend horizontal centring above ground so trunk base doesn't jump off-centre
-        if name == PART_WOOD:
-            collar = np.clip(p[:, 2] / max(float(height_cm) * 0.18, 1e-3), 0.0, 1.0)
+        # Smoothly blend horizontal centring above ground so trunk base doesn't jump
+        # off-centre. With ``smooth_collar`` every part follows the same eased blend so
+        # a conifer's low boughs stay attached to the wood that carries them.
+        if (name == PART_WOOD or smooth_collar) and collar_share > 0.0:
+            collar = np.clip(p[:, 2] / max(float(height_cm) * collar_share, 1e-3), 0.0, 1.0)
+            if smooth_collar:
+                collar = collar * collar * (3.0 - 2.0 * collar)
             p[:, 0] = (p[:, 0] - cx * collar) * sxy
             p[:, 1] = (p[:, 1] - cy * collar) * sxy
         else:

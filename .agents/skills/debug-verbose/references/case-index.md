@@ -318,3 +318,6 @@
 | Case study: a ground pond and a raised pool showed different water (#1273) | [Read](318-case-study-ground-pond-water-plan-picture-1273.md) |
 | Case study: handing an embedded 3D view to the unseen window crashed (#1271) | [Read](319-case-study-qwindowcontainer-show-unseen-1271.md) |
 | Case study: a transparent caster lent a neighbour's shade (#855) | [Read](320-case-study-transparent-caster-union-855.md) |
+| Case study: the pine's "inner palm fronds" were its secondary sprays (#1242) | [Read](321-case-study-pine-inner-fronds-were-secondary-sprays-1242.md) |
+| Case study: folded LOD0 "needles" still read as palm fronds (#1242) | [Read](322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md) |
+| Case study: pine apex was a bare pole with flat spokes, then LOD2 slivers read as boards (#1242) | [Read](323-case-study-pine-apex-bare-pole-flat-spokes-and-lod2-slabs-1242.md) |

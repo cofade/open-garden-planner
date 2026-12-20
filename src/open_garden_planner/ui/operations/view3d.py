@@ -366,7 +366,12 @@ def set_3d_walk(
     eye_height_cm: float | None = None,
     preserve_pending_walk: bool = False,
 ) -> dict[str, Any]:
-    """Walk through the garden at eye height, or stop; or change the eye height."""
+    """Walk through the garden at eye height, or stop; or change the eye height.
+
+    ``preserve_pending_walk`` is the GUI's height-only action reach: it keeps a walk
+    pending build completion alive (#1061). It is listed in
+    ``core.operations.GUI_ONLY_KWARGS`` (#1176 P1-10), so no tool passes it.
+    """
     from open_garden_planner.core.scene3d.walk import EYE_HEIGHTS_CM
 
     if not isinstance(on, bool):

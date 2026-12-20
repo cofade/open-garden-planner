@@ -148,3 +148,67 @@ def test_summer_flowering_and_winter_keep_one_forged_shape(qtbot) -> None:
         assert allocations[0].total_planned_triangles <= allocations[0].budget
     finally:
         scene.clear()
+
+
+@pytest.mark.parametrize("species", ["oak", "birch"])
+def test_oak_and_birch_habit_survive_a_real_calendar_pass(qtbot, species: str) -> None:
+    """#1231: a real December -> June -> December date change keeps one forged habit.
+
+    The shape, habit skeleton and budget allocation stay identical across the year;
+    the calendar only drives the leaf-density phase (winter bare, summer full).
+    """
+    from open_garden_planner.core.plant_art import SpriteRef, traits_for
+    from open_garden_planner.core.plant_forge import (
+        LOD0,
+        PART_WOOD,
+        forge_record,
+        plan_forge_allocation,
+        resolved_plant_height_cm,
+    )
+
+    sprite = SpriteRef("species", species)
+    dates = [dt.date(2027, 12, 15), dt.date(2027, 6, 15), dt.date(2027, 12, 15)]
+    scene = CanvasScene(1000, 1000)
+    item = CircleItem(
+        500, 500, 160, object_type=ObjectType.TREE,
+        metadata={"height_cm": 460.0, "plant_species": {"common_name": species}},
+    )
+    item.plant_species = species
+    scene.addItem(item)
+    try:
+        shapes = []
+        states = []
+        allocations = []
+        for day in dates:
+            record = snapshot_records(scene, day)[str(item.item_id)]
+            states.append(
+                evaluate_phenology_for_records((record,), day, latitude_deg=50.0)[str(item.item_id)]
+            )
+            height = resolved_plant_height_cm(record)
+            assert height is not None
+            radius = float(record.params["radius_cm"])
+            parts = forge_record(record, lod=LOD0, cache=None)
+            shapes.append(parts)
+            wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+            assert float(wood.positions[:, 2].min()) == pytest.approx(0.0, abs=0.1)
+            assert float(wood.positions[:, 2].max()) == pytest.approx(height, abs=2.0)
+            allocations.append(plan_forge_allocation(
+                traits_for(sprite), float(height), radius, lod=LOD0,
+                wood_triangles=wood.triangle_count, wood_vertices=wood.vertex_count,
+            ))
+        assert states[0].leaf_density == 0.0 and states[1].leaf_density == 1.0
+        assert states[2].leaf_density == 0.0
+        reference = shapes[0]
+        assert {p.name for p in reference} >= {PART_WOOD, "foliage"}
+        for parts in shapes[1:]:
+            assert [p.name for p in parts] == [p.name for p in reference]
+            for part, base in zip(parts, reference, strict=True):
+                assert part.mesh.triangle_count == base.mesh.triangle_count
+                for field in ("positions", "normals", "colors", "uvs", "indices"):
+                    np.testing.assert_array_equal(
+                        getattr(part.mesh, field), getattr(base.mesh, field),
+                    )
+        assert allocations[0] == allocations[1] == allocations[2]
+        assert allocations[0].total_planned_triangles <= allocations[0].budget
+    finally:
+        scene.clear()

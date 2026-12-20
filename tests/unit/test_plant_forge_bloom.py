@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import colorsys
 import datetime
+import math
 from dataclasses import replace
 
 import numpy as np
@@ -37,13 +38,24 @@ from open_garden_planner.core.plant_forge import (
 from open_garden_planner.core.plant_forge.accents import (
     CROWN_SHELL,
     FLOWER_PART,
+    FLOWER_PHASE_MAX,
     blossom_count,
+    bulb_flower_facings,
+    bulb_flower_layout,
+    bulb_unit_geometry,
     crown_flower_anchors,
     flower_triangles,
     flowers_geo,
+    sculpted_bulb_kind,
+    sculpted_bulb_units_geo,
 )
 from open_garden_planner.core.plant_forge.foliage import crown_surface_cm2
-from open_garden_planner.core.plant_forge.herbaceous import BULB_LEAF_TOP, BULB_NECK
+from open_garden_planner.core.plant_forge.herbaceous import (
+    BULB_FLOWERS_MAX,
+    BULB_LEAF_TOP,
+    BULB_NECK,
+    bulb_flower_count,
+)
 from open_garden_planner.core.plant_forge.trees import bark_linear_rgba
 
 FLOWERING: tuple[SpriteRef, ...] = tuple(
@@ -1019,3 +1031,545 @@ def test_apple_and_pear_flower_among_half_their_leaves_on_their_leaves(species: 
         if previous is not None:
             assert abs(density - previous) <= 0.1, day
         previous = density
+
+
+# ── #1243: sculpted close-view bulb flowers (tulip, crocus, daffodil) ───────────────
+
+SCULPTED_BULBS: tuple[str, ...] = ("tulip", "crocus", "daffodil")
+
+
+def _raw_sculpted_flower(
+    species: str, *, facing: tuple[float, float, float] | None = None, seed: int = 7,
+) -> tuple[object, object, object, np.ndarray]:
+    """One raw (unfitted) sculpted LOD0 flower unit at the origin, with its scape."""
+    sprite = SpriteRef("species", species)
+    flower = traits_for(sprite).flower
+    assert flower is not None
+    kind = sculpted_bulb_kind(species, flower)
+    assert kind == species
+    layout = bulb_flower_layout(kind, flower)
+    up = (np.array([0.0, 0.0, 1.0]) if facing is None
+          else np.asarray(facing, dtype=np.float64) / np.linalg.norm(facing))
+    geo = sculpted_bulb_units_geo(
+        kind, flower, str(traits_for(sprite).blossom_spec or "white"),
+        azimuths=np.array([0.0]), reaches=np.array([0.0]),
+        radii=np.array([flower.radius_cm]), facings=up[None, :],
+        top_heights=np.array([20.0]), phases=np.array([0.5]),
+        rng=np.random.default_rng(seed), radius_cm=10.0, scape_radius=0.3,
+        scape_sides=layout.scape_sides, stem_color=(0.2, 0.15, 0.1, 1.0),
+    )
+    return geo, layout, flower, up
+
+
+@pytest.mark.parametrize("species", SCULPTED_BULBS)
+def test_sculpted_bulb_cost_is_shared_with_generation_tiny_and_max(species: str) -> None:
+    """#1243: one whole-unit count helper (both faces, scape and centre) matches every
+    generated unit at every LOD, for a tiny one-flower clump and the 24-flower cap."""
+    sprite = SpriteRef("species", species)
+    traits = traits_for(sprite)
+    flower = traits.flower
+    assert flower is not None
+    kind = sculpted_bulb_kind(species, flower)
+    assert kind == species
+    layout = bulb_flower_layout(kind, flower)
+    if kind == "daffodil":
+        assert layout.rings == (flower.petals,) == (6,)
+        assert layout.corona_sides == 8 and layout.corona_segments == 3
+        assert layout.centre_sides == 8
+    else:
+        assert layout.rings == (3, 3)
+        assert layout.corona_sides == 0 and layout.centre_sides == 4
+    assert layout.petal_count == flower.petals == 6
+    assert layout.tepal_vertices == 2 * 3 * (layout.tepal_segments + 1)
+    assert layout.tepal_triangles == 2 * 4 * layout.tepal_segments
+    assert layout.vertices == (
+        layout.scape_vertices + layout.petal_count * layout.tepal_vertices
+        + layout.centre_vertices
+    )
+    assert layout.triangles == (
+        layout.scape_triangles + layout.petal_count * layout.tepal_triangles
+        + layout.centre_triangles
+    )
+    assert bulb_unit_geometry(kind, flower, LOD0) == (layout.triangles, layout.vertices)
+    assert bulb_unit_geometry(kind, flower, LOD1)[0] < layout.triangles
+
+    for height, radius, wanted in ((15.0, 4.0, 1), (60.0, 200.0, BULB_FLOWERS_MAX)):
+        assert bulb_flower_count(radius, flower.radius_cm, flower.cover) == wanted
+        assert wanted == 1 or wanted == 24
+        for lod in (LOD0, LOD1, LOD2):
+            parts = forge_plant(sprite, height, radius, seed=7, lod=lod, cache=None)
+            flowers = _part(parts, FLOWER_PART)
+            unit_tris, unit_verts = bulb_unit_geometry(kind, flower, lod)
+            assert flowers.triangle_count == wanted * unit_tris, (lod, wanted)
+            assert flowers.vertex_count == wanted * unit_verts, (lod, wanted)
+            assert sum(p.mesh.triangle_count for p in parts) <= triangle_budget_for_lod(lod)
+            pos = np.concatenate([p.mesh.positions for p in parts]).astype(np.float64)
+            assert float(pos[:, 2].min()) == pytest.approx(0.0, abs=1e-3)
+            assert abs(float(pos[:, 2].max()) - height) <= 0.03 * height
+            assert float(np.hypot(flowers.positions[:, 0], flowers.positions[:, 1]).max()) <= (
+                radius * 1.04 + 1e-3
+            )
+    # one tiny flower unit has exactly the layout topology
+    raw = _raw_sculpted_flower(species)[0]
+    assert raw.vertex_count == layout.vertices and raw.triangle_count == layout.triangles
+
+
+def test_sculpted_bulb_over_budget_falls_back_to_old_path() -> None:
+    """#1243 review P0: a recipe whose sculpted LOD0 unit cannot fit the plant budget
+    falls back to the economical petal patch plus straight scapes, using the same
+    shared unit cost to make the decision."""
+    from open_garden_planner.core.plant_forge import build_forged_grass
+    from open_garden_planner.core.plant_forge.budget import frustum_triangle_count
+
+    sprite = SpriteRef("species", "daffodil")
+    base = traits_for(sprite)
+    assert base.flower is not None
+    custom_flower = replace(base.flower, petals=30)
+    custom = replace(base, flower=custom_flower)
+    height, radius = 60.0, 200.0
+    n = bulb_flower_count(radius, custom_flower.radius_cm, custom_flower.cover)
+    assert n == BULB_FLOWERS_MAX == 24
+    kind = sculpted_bulb_kind(sprite.name, custom_flower)
+    assert kind == "daffodil"
+    unit_tris, _unit_verts = bulb_unit_geometry(kind, custom_flower, LOD0, scape_sides=5)
+    old_unit = flower_triangles(custom_flower, LOD0) + frustum_triangle_count(1, 5)
+    assert unit_tris > old_unit
+    parts = build_forged_grass(custom, height, radius, seed=7, lod=LOD0)
+    flowers = _part(parts, FLOWER_PART)
+    total = sum(p.mesh.triangle_count for p in parts)
+    assert flowers.triangle_count == n * old_unit == 1_680
+    assert total <= triangle_budget_for_lod(LOD0)
+    fixed_cost = total - flowers.triangle_count
+    assert fixed_cost > 0
+    assert fixed_cost + n * unit_tris > triangle_budget_for_lod(LOD0)
+
+
+@pytest.mark.parametrize("species", ["tulip", "crocus"])
+def test_goblet_two_staggered_overlapping_rings_and_signed_cross_section(species: str) -> None:
+    """#1243: two staggered rings of overlapping curved tepals, signed cup depth with a
+    centre ridge, widening middle, and a rim that curls in (tulip) or opens (crocus)."""
+    geo, layout, flower, _up = _raw_sculpted_flower(species)
+    arr = geo.pos.astype(np.float64).reshape(layout.vertices, 3)
+    base = arr[:layout.scape_vertices][-layout.scape_sides:].mean(axis=0)
+    segs = layout.tepal_segments
+    v_face = 3 * (segs + 1)
+    mid = segs // 2
+    assert layout.rings == (3, 3)
+    widths_by_ring: list[np.ndarray] = []
+    centres_by_ring: list[list[float]] = []
+    top_by_ring: list[float] = []
+    tip_ratios: list[float] = []
+    for ring_index, n_petals in enumerate(layout.rings):
+        first = 0 if ring_index == 0 else layout.rings[0]
+        sector = 2.0 * math.pi / n_petals
+        petal_widths: list[np.ndarray] = []
+        petal_centres: list[float] = []
+        for p in range(first, first + n_petals):
+            start = layout.scape_vertices + p * layout.tepal_vertices
+            front = arr[start:start + v_face].reshape(segs + 1, 3, 3)
+            rel = front - base
+            radial = np.hypot(rel[..., 0], rel[..., 1])
+            angles = np.arctan2(rel[..., 1], rel[..., 0])
+            width = np.abs((angles[:, 2] - angles[:, 0] + math.pi) % (2.0 * math.pi) - math.pi)
+            petal_widths.append(width)
+            assert float(radial[mid, 1] - 0.5 * (radial[mid, 0] + radial[mid, 2])) > (
+                0.02 * flower.radius_cm
+            ), (species, ring_index, p)   # centre ridge + cupped edges, signed positive
+            assert radial[mid, 1] > radial[mid, 0] and radial[mid, 1] > radial[mid, 2]
+            petal_centres.append(float(angles[mid, 1]))
+            profile = radial[:, 1]
+            tip_ratios.append(float(profile[-1] / profile.max()))
+            if species == "tulip":
+                assert profile[-1] < 0.99 * profile.max()   # rim curls inward
+            else:
+                assert profile[-1] > 1.05 * profile[mid]    # rim opens outward
+            assert profile[-1] > 0.0
+            top_by_ring.append(float(front[:, 1, 2].max()))
+        mean_width = np.mean(np.stack(petal_widths), axis=0)
+        assert float(mean_width.max()) > sector   # neighbours overlap in angle
+        assert float(mean_width[0]) < 0.55 * float(mean_width.max())  # narrow foot
+        assert float(mean_width[-1]) < 0.75 * float(mean_width.max())  # tapered tip
+        widths_by_ring.append(mean_width)
+        centres_by_ring.append(sorted(c % (2.0 * math.pi) for c in petal_centres))
+    # outer ring wider, inner ring taller and staggered half a sector
+    assert float(widths_by_ring[0].max()) > 1.05 * float(widths_by_ring[1].max())
+    outer_top = top_by_ring[:3]
+    inner_top = top_by_ring[3:]
+    assert float(np.mean(inner_top)) > float(np.mean(outer_top))
+    half_sector = math.pi / 3.0
+    for centre in centres_by_ring[1]:
+        distance = min(
+            abs((centre - outer - half_sector + math.pi) % (2.0 * math.pi) - math.pi)
+            for outer in centres_by_ring[0]
+        )
+        assert distance < math.radians(9.0), distance
+    # seeded opening varies the rim a little, deterministically
+    other = _raw_sculpted_flower(species, seed=19)[0]
+    other_arr = other.pos.astype(np.float64).reshape(layout.vertices, 3)
+    p0 = arr[layout.scape_vertices:layout.scape_vertices + v_face].reshape(segs + 1, 3, 3)
+    p1 = other_arr[layout.scape_vertices:layout.scape_vertices + v_face].reshape(segs + 1, 3, 3)
+    r0 = np.hypot(*(p0[:, 1, :2] - base[:2]).T)
+    r1 = np.hypot(*(p1[:, 1, :2] - base[:2]).T)
+    assert abs(float(r0.max() - r1.max())) > 0.01
+    again = _raw_sculpted_flower(species)[0]
+    np.testing.assert_array_equal(geo.pos, again.pos)
+    assert not np.array_equal(geo.pos, other.pos)
+
+
+def test_daffodil_open_trumpet_and_bent_scape_attachment() -> None:
+    """#1243: the daffodil's hollow trumpet opens and flares above the petal plane; its
+    upper scape bends into the face axis and its top ring is exactly the flower base."""
+    facing = np.array([0.94, 0.12, 0.32])
+    facing /= np.linalg.norm(facing)
+    geo, layout, flower, up = _raw_sculpted_flower("daffodil", facing=tuple(facing))
+    arr = geo.pos.astype(np.float64).reshape(layout.vertices, 3)
+    nrm = geo.nrm.astype(np.float64).reshape(layout.vertices, 3)
+    base = arr[:layout.scape_vertices][-layout.scape_sides:].mean(axis=0)
+    top_ring = arr[layout.scape_vertices - layout.scape_sides:layout.scape_vertices]
+    np.testing.assert_allclose((top_ring - base) @ up, 0.0, atol=1e-5)
+    assert np.allclose(np.linalg.norm(top_ring - base, axis=1), 0.3 * 0.78, atol=1e-5)
+    # scape root and middle ring: the quadratic bends gently towards the face axis;
+    # the daffodil's horizontal trumpet meets the stalk over one smooth arc (#1243 P1).
+    root = arr[:layout.scape_sides].mean(axis=0)
+    middle = arr[layout.scape_sides:2 * layout.scape_sides].mean(axis=0)
+    offset = middle - 0.5 * (root + base)
+    assert float(np.linalg.norm(offset)) > 0.02 * float(np.linalg.norm(base - root))
+    u_root = middle - root
+    u_top = base - middle
+    u_root /= np.linalg.norm(u_root)
+    u_top /= np.linalg.norm(u_top)
+    elbow_deg = math.degrees(math.acos(float(np.clip(u_root @ u_top, -1.0, 1.0))))
+    assert elbow_deg < 20.0, elbow_deg
+    assert float(np.linalg.norm((middle - root) - np.dot(middle - root, base - root) /
+                                np.dot(base - root, base - root) * (base - root))) < 2.5
+    assert float(root[2]) < float(base[2]) and float(base[2] - root[2]) > 1.0
+
+    petals_start = layout.scape_vertices
+    corona_start = petals_start + layout.petal_count * layout.tepal_vertices
+    sides = layout.corona_sides
+    wall_n = sides * (layout.corona_segments + 1)
+    outer = arr[corona_start:corona_start + wall_n].reshape(-1, sides, 3)
+    inner_start = corona_start + wall_n
+    inner_nrm = nrm[inner_start:inner_start + wall_n].reshape(-1, sides, 3)
+    floor_start = inner_start + wall_n
+    floor = arr[floor_start:floor_start + sides + 1]
+    cap = arr[floor_start + sides + 1:floor_start + 2 * (sides + 1)]
+    depth = flower.radius_cm * flower.disc_depth
+    cap_centre = cap[sides]
+    expected_base = cap_centre + up * (0.035 * depth)
+    np.testing.assert_allclose(base, expected_base, atol=1e-5)   # centre-to-scape attachment
+    rel = outer - base
+    proj = rel @ up
+    radial_vec = rel - proj[..., None] * up[None, None, :]
+    radii = np.linalg.norm(radial_vec, axis=-1).mean(axis=1)
+    heights = proj.mean(axis=1)
+    assert radii[-1] > 2.0 * radii[0]          # flared mouth over a short throat
+    assert heights[-1] > heights[0] + 0.4 * flower.radius_cm
+    assert float(heights[-1]) == pytest.approx(0.98 * depth, abs=0.03)
+    petal_pts = arr[petals_start:corona_start]
+    petal_proj = (petal_pts - base) @ up
+    assert float(heights[-1]) > float(petal_proj.max()) + 0.25 * flower.radius_cm
+    # inner wall faces the hollow centre; the cavity along the axis is empty
+    unit_radial = radial_vec / np.maximum(
+        np.linalg.norm(radial_vec, axis=-1, keepdims=True), 1e-12
+    )
+    assert float(np.mean((inner_nrm * unit_radial).sum(axis=-1))) < -0.2
+    floor_h = float((floor[sides] - base) @ up)
+    head = arr[petals_start:]
+    rel_h = head - base
+    proj_h = rel_h @ up
+    radial_h = np.linalg.norm(rel_h - proj_h[:, None] * up[None, :], axis=1)
+    cavity = (proj_h > floor_h + 0.08 * depth) & (proj_h < 0.92 * depth)
+    assert np.all(radial_h[cavity] > 0.30 * radii[0])
+    # centre ridge and petal edges: soft forward cup depth
+    segs = layout.tepal_segments
+    v_face = 3 * (segs + 1)
+    front = arr[petals_start:petals_start + v_face].reshape(segs + 1, 3, 3)
+    proj_p = (front - base) @ up
+    assert np.all(proj_p[1:-1, 1] > proj_p[1:-1, 0])
+    assert np.all(proj_p[1:-1, 1] > proj_p[1:-1, 2])
+
+
+@pytest.mark.parametrize("species", SCULPTED_BULBS)
+def test_sculpted_bulb_phase_winding_colours_and_normals(species: str) -> None:
+    """#1243: one phase covers a flower's scape, both faces and centre; petals are
+    double-sided; colours stay in the plant palette gate; normals are bent unit vectors."""
+    sprite = SpriteRef("species", species)
+    traits = traits_for(sprite)
+    flower = traits.flower
+    assert flower is not None
+    kind = sculpted_bulb_kind(species, flower)
+    assert kind == species
+    layout = bulb_flower_layout(kind, flower)
+    n = bulb_flower_count(10.0, flower.radius_cm, flower.cover)
+    parts = forge_plant(sprite, 50.0, 10.0, seed=7, lod=LOD0, cache=None)
+    flowers = _part(parts, FLOWER_PART)
+    phase = flowers.uvs[:, 1]
+    tri_phase = phase[flowers.indices]
+    assert float(np.abs(tri_phase - tri_phase[:, :1]).max()) == 0.0
+    assert float(np.abs(flowers.uvs[:, 0]).max()) == 0.0
+    assert float(phase.min()) >= 0.0 and float(phase.max()) < 1.0
+    blocks = phase.reshape(n, layout.vertices)
+    np.testing.assert_allclose(blocks, np.broadcast_to(blocks[:, :1], blocks.shape), atol=1e-6)
+    assert len(np.unique(np.round(blocks[:, 0], 5))) >= 3
+    assert float(blocks[:, 0].max() - blocks[:, 0].min()) > 0.5
+
+    raw = forge_plant(sprite, 50.0, 10.0, seed=7, lod=LOD0, cache=None)
+    raw_flowers = _part(raw, FLOWER_PART)
+    colours = raw_flowers.colors.astype(np.float64).reshape(n, layout.vertices, 4)
+    head_cols = colours[:, layout.scape_vertices:, :3]
+    assert float(head_cols.min()) >= 0.019
+    assert float(head_cols.max()) <= 0.90 + 1e-6
+    norms = np.linalg.norm(raw_flowers.normals.astype(np.float64), axis=1)
+    np.testing.assert_allclose(norms, 1.0, atol=1e-3)
+    # head triangles face with their vertex normals (no black backs), both windings show
+    tri = raw_flowers.indices
+    offsets = tri % layout.vertices
+    head_tri = tri[(offsets >= layout.scape_vertices).all(axis=1)]
+    assert len(head_tri) > 0
+    pts = raw_flowers.positions.astype(np.float64)
+    cross = np.cross(pts[head_tri[:, 1]] - pts[head_tri[:, 0]],
+                     pts[head_tri[:, 2]] - pts[head_tri[:, 0]])
+    area = np.linalg.norm(cross, axis=1)
+    normal_geo = cross / np.maximum(area[:, None], 1e-12)
+    avg_n = raw_flowers.normals.astype(np.float64)[head_tri].mean(axis=1)
+    avg_n /= np.maximum(np.linalg.norm(avg_n, axis=1, keepdims=True), 1e-12)
+    dots = (normal_geo * avg_n).sum(axis=1)
+    assert float(np.mean(dots)) > 0.5 and float(dots.min()) > 0.1
+
+    # raw single flower: every petal front face has its reversed twin (two-sided winding)
+    geo, layout1, flower1, _up = _raw_sculpted_flower(species)
+    raw_pos = geo.pos.astype(np.float64)
+    raw_tri = geo.tri
+    groups: dict[tuple, list[tuple[int, int, int]]] = {}
+    rounded = np.round(raw_pos, 5)
+    for a, b, c in raw_tri:
+        key = tuple(sorted((tuple(rounded[a]), tuple(rounded[b]), tuple(rounded[c]))))
+        groups.setdefault(key, []).append((int(a), int(b), int(c)))
+    paired = 0
+    for triples in groups.values():
+        if len(triples) < 2:
+            continue
+        coords = [tuple(rounded[i]) for i in triples[0]]
+        if any(
+            [tuple(rounded[i]) for i in triple] == coords[::-1]
+            for triple in triples[1:]
+        ):
+            paired += len(triples) // 2
+    petal_pairs = layout1.petal_count * (layout1.tepal_triangles // 2)
+    wall_pairs = (2 * layout1.corona_sides * layout1.corona_segments
+                  if layout1.corona_sides > 0 else 0)
+    assert paired >= petal_pairs + wall_pairs, (paired, petal_pairs, wall_pairs)
+    # linear colour gradient along each front tepal's centre rail
+    segs = layout1.tepal_segments
+    v_face = 3 * (segs + 1)
+    for p in range(layout1.petal_count):
+        start = layout1.scape_vertices + p * layout1.tepal_vertices
+        col = geo.col[start:start + v_face].astype(np.float64).reshape(segs + 1, 3, 4)
+        centre_luma = col[:, 1, :3] @ np.array([0.2126, 0.7152, 0.0722])
+        assert float(centre_luma[-1]) > float(centre_luma[0]) + 0.005
+        assert float(np.ptp(centre_luma)) > 0.01
+
+
+@pytest.mark.parametrize("species", SCULPTED_BULBS)
+def test_sculpted_bulb_facing_lod1_match_units_and_bounds(species: str, monkeypatch) -> None:
+    """#1243: coherent facing, identical LOD0/LOD1 facing, the cheaper LOD1 layout,
+    the LOD2 colour cue, measured top, residual neck and strap leaves clearly lower."""
+    from open_garden_planner.core.plant_forge import herbaceous as hb
+
+    sprite = SpriteRef("species", species)
+    traits = traits_for(sprite)
+    flower = traits.flower
+    assert flower is not None
+    kind = sculpted_bulb_kind(species, flower)
+    assert kind == species
+    layout = bulb_flower_layout(kind, flower)
+
+    az = np.linspace(0.0, 2.0 * math.pi, 12, endpoint=False)
+    facings = bulb_flower_facings(kind, flower, az, np.random.default_rng(7))
+    again = bulb_flower_facings(kind, flower, az, np.random.default_rng(7))
+    np.testing.assert_allclose(facings, again, atol=1e-12)
+    np.testing.assert_allclose(np.linalg.norm(facings, axis=1), 1.0, atol=1e-6)
+    out = np.column_stack([np.cos(az), np.sin(az), np.zeros(len(az))])
+    if kind == "daffodil":
+        assert float(np.mean((facings * out).sum(axis=1))) > 0.75
+        assert 0.05 <= float(facings[:, 2].mean()) <= 0.35
+    else:
+        assert float(facings[:, 2].min()) > 0.90
+        mean_xy = facings[:, :2].mean(axis=0)
+        assert float(np.linalg.norm(mean_xy)) > 0.05   # clump leans together
+
+    captured: list[np.ndarray] = []
+    lod1_facing: list[np.ndarray] = []
+    real_facings = hb.bulb_flower_facings
+    real_flowers = hb.flowers_geo
+
+    def spy_facings(kind_, flower_, az_, rng_):
+        arr = real_facings(kind_, flower_, az_, rng_)
+        captured.append(np.asarray(arr).copy())
+        return arr
+
+    def spy_flowers(flower_, spec_, centers_, facing_, radii_, rng_, *, lod=0, phase=None):
+        lod1_facing.append(np.asarray(facing_).copy())
+        return real_flowers(flower_, spec_, centers_, facing_, radii_, rng_, lod=lod, phase=phase)
+
+    monkeypatch.setattr(hb, "bulb_flower_facings", spy_facings)
+    monkeypatch.setattr(hb, "flowers_geo", spy_flowers)
+    height, radius, seed = 50.0, 10.0, 7
+    parts = {
+        lod: forge_plant(sprite, height, radius, seed=seed, lod=lod, cache=None)
+        for lod in (LOD0, LOD1, LOD2)
+    }
+    assert len(captured) == 2 and len(lod1_facing) == 1
+    np.testing.assert_allclose(captured[0], captured[1], atol=1e-6)
+    np.testing.assert_allclose(lod1_facing[0], captured[1], atol=1e-6)
+    n = bulb_flower_count(radius, flower.radius_cm, flower.cover)
+    for lod in (LOD0, LOD1, LOD2):
+        unit_tris, unit_verts = bulb_unit_geometry(kind, flower, lod)
+        fl = _part(parts[lod], FLOWER_PART)
+        assert fl.triangle_count == n * unit_tris
+        assert fl.vertex_count == n * unit_verts
+        pos = np.concatenate([p.mesh.positions for p in parts[lod]]).astype(np.float64)
+        assert float(pos[:, 2].min()) == pytest.approx(0.0, abs=1e-3)
+        assert float(pos[:, 2].max()) == pytest.approx(height, abs=1e-3)
+        span = max(float(np.ptp(pos[:, 0])), float(np.ptp(pos[:, 1])))
+        assert abs(span - 2.0 * radius) <= 0.10 * 2.0 * radius
+        leaves = _part(parts[lod], PART_FOLIAGE)
+        leaf_top = float(leaves.positions[:, 2].max())
+        assert 0.40 * height <= leaf_top <= BULB_LEAF_TOP * height + 1e-3
+        wood = _part(parts[lod], PART_WOOD)
+        if lod == LOD2:
+            assert float(wood.positions[:, 2].max()) <= 0.10 * height
+        else:
+            assert float(wood.positions[:, 2].max()) <= BULB_NECK * height * 1.05
+    # the scapes live in the flowers part, coloured as stems; the wood is only the neck
+    stem = np.asarray(bark_linear_rgba(traits.branching)[:3], dtype=np.float32)
+    fl0 = _part(parts[LOD0], FLOWER_PART)
+    is_stem = np.abs(fl0.colors[:, :3] - stem[None, :]).max(axis=1) < 1e-4
+    assert int(is_stem.sum()) >= n * layout.scape_vertices
+    assert _part(parts[LOD0], PART_WOOD).vertex_count == 2 * layout.scape_sides
+    # LOD2 keeps its far colour cue inside the flowers part
+    assert _part(parts[LOD2], FLOWER_PART).triangle_count == n * bulb_unit_geometry(
+        kind, flower, LOD2
+    )[0]
+    # bullet: LOD0 unit heights are staggered; one tallest flower holds the measured top
+    blocks = fl0.positions.astype(np.float64).reshape(n, layout.vertices, 3)
+    tops = blocks[:, :, 2].max(axis=1)
+    assert float(tops.max()) == pytest.approx(height, abs=1e-3)
+    if n > 1:
+        assert int(np.sum(tops >= height - 1e-2)) == 1
+        assert float(tops.min()) < height * 0.99
+
+
+def test_crocus_is_short_and_grounded_within_the_users_dimensions() -> None:
+    """#1243: the crocus cup is a short goblet (tulip is a deeper one), its flower stays
+    small against a 15 cm clump, and every vertex is grounded and inside the plan size."""
+    results = {}
+    for species in ("crocus", "tulip"):
+        geo, layout, flower, _up = _raw_sculpted_flower(species)
+        head = geo.pos.astype(np.float64)[layout.scape_vertices:]
+        extent = float(head[:, 2].max() - head[:, 2].min())
+        results[species] = (extent, flower.radius_cm)
+        parts = forge_plant(SpriteRef("species", species), 15.0, 4.0, seed=7,
+                            lod=LOD0, cache=None)
+        fl = _part(parts, FLOWER_PART)
+        pos = fl.positions.astype(np.float64)
+        assert float(pos[:, 2].min()) >= -1e-4
+        assert float(pos[:, 2].max()) == pytest.approx(15.0, abs=1e-3)
+        assert float(np.hypot(pos[:, 0], pos[:, 1]).max()) <= 4.0 * 1.04 + 1e-3
+    assert results["crocus"][0] <= 1.15 * results["crocus"][1]
+    assert results["tulip"][0] >= 1.40 * results["tulip"][1]
+    crocus = forge_plant(SpriteRef("species", "crocus"), 15.0, 4.0, seed=7,
+                         lod=LOD0, cache=None)
+    crocus_fl = _part(crocus, FLOWER_PART).positions.astype(np.float64)
+    _, _, crocus_flower, _ = _raw_sculpted_flower("crocus")
+    layout = bulb_flower_layout("crocus", crocus_flower)
+    crocus_head = crocus_fl.reshape(-1, layout.vertices, 3)[0, layout.scape_vertices:]
+    assert float(np.ptp(crocus_head[:, 2])) <= 0.22 * 15.0
+
+
+def _bulb_stage_dates(sprite: SpriteRef, latitude: float) -> dict[str, datetime.date]:
+    """The six seasonal stages for a spring bulb from the shared phenology."""
+    days = list(_days())
+    states = {day: evaluate_phenology(sprite, day, latitude_deg=latitude) for day in days}
+    bloom_days = [day for day in days if states[day].bloom > 0.0]
+    full_days = [day for day in bloom_days if states[day].bloom >= 1.0 - 1e-9]
+    leaf_days = [day for day in days if states[day].leaf_density >= 0.99]
+    after_full = full_days[-1]
+    return {
+        "dormant": leaf_days[0] - datetime.timedelta(days=30),
+        "first_bloom": bloom_days[0],
+        "half_bloom": min(bloom_days, key=lambda d: abs(states[d].bloom - 0.5)),
+        "full_bloom": full_days[len(full_days) // 2],
+        "foliage_only": next(
+            day for day in days
+            if day > after_full and states[day].bloom == 0.0 and states[day].leaf_density >= 0.99
+        ),
+        "late_summer": leaf_days[-1] + datetime.timedelta(days=25),
+    }
+
+
+@pytest.mark.parametrize("species", SCULPTED_BULBS)
+@pytest.mark.parametrize("latitude", [50.0, -35.0])
+def test_sculpted_bulbs_hold_their_seasonal_stages_at_every_lod(
+    species: str, latitude: float,
+) -> None:
+    """#1243: dormant, first bloom, half, full, foliage-only and late summer in both
+    hemispheres; the shape is the seasonless forged one at every LOD. Out of bloom no
+    bare scape exists anywhere: scapes live in the flowers part with one phase per
+    flower, wood is only the residual neck, and the leaf-only plant stands at 40-60% of
+    its height inside the 14-day fade."""
+    sprite = SpriteRef("species", species)
+    traits = traits_for(sprite)
+    flower = traits.flower
+    assert flower is not None
+    kind = sculpted_bulb_kind(species, flower)
+    assert kind == species
+    stages = _bulb_stage_dates(sprite, latitude)
+    state = {name: evaluate_phenology(sprite, day, latitude_deg=latitude)
+             for name, day in stages.items()}
+    assert state["dormant"].leaf_density == 0.0 and state["dormant"].bloom == 0.0
+    assert 0.0 < state["first_bloom"].bloom < 0.5
+    assert 0.25 <= state["half_bloom"].bloom <= 0.75
+    assert state["full_bloom"].bloom == 1.0
+    assert state["foliage_only"].bloom == 0.0 and state["foliage_only"].leaf_density >= 0.99
+    assert state["late_summer"].leaf_density == 0.0 and state["late_summer"].bloom == 0.0
+    # southern season is the same season six months later
+    if latitude < 0:
+        north = _bulb_stage_dates(sprite, -latitude)
+        assert stages["first_bloom"].month != north["first_bloom"].month
+
+    height, radius = 45.0, 9.0
+    sides_by_lod = {LOD0: 5, LOD1: 4, LOD2: 4}
+    for lod in (LOD0, LOD1, LOD2):
+        parts = forge_plant(sprite, height, radius, seed=7, lod=lod, cache=None)
+        leaves = _part(parts, PART_FOLIAGE)
+        flowers = _part(parts, FLOWER_PART)
+        wood = _part(parts, PART_WOOD)
+        leaf_top = float(leaves.positions[:, 2].max())
+        assert 0.40 * height <= leaf_top <= BULB_LEAF_TOP * height + 1e-3, (lod, leaf_top)
+        assert float(flowers.positions[:, 2].max()) == pytest.approx(height, abs=1e-3)
+        # the residual neck: short, grounded, and the whole of the wood
+        assert 0.02 * height <= float(wood.positions[:, 2].max())
+        if lod == LOD2:
+            assert float(wood.positions[:, 2].max()) <= 0.10 * height
+        else:
+            assert float(wood.positions[:, 2].max()) <= BULB_NECK * height * 1.05
+        assert float(wood.positions[:, 2].min()) <= 0.02 * height
+        assert wood.vertex_count == 2 * sides_by_lod[lod]
+        assert leaf_top > 2.0 * float(wood.positions[:, 2].max())
+        # no permanent stalk: scapes are in the flowers part and carry a phase < 1,
+        # so hiding the flowers part out of bloom leaves no stick standing.
+        phases = flowers.uvs[:, 1]
+        assert float(phases.min()) >= 0.0 and float(phases.max()) <= FLOWER_PHASE_MAX
+        tri_phase = phases[flowers.indices]
+        assert float(np.abs(tri_phase - tri_phase[:, :1]).max()) == 0.0
+        stem = np.asarray(bark_linear_rgba(traits.branching)[:3], dtype=np.float32)
+        is_stem = np.abs(flowers.colors[:, :3] - stem[None, :]).max(axis=1) < 1e-4
+        n = bulb_flower_count(radius, flower.radius_cm, flower.cover)
+        assert int(is_stem.sum()) >= n * 5
+        assert float(flowers.positions[is_stem, 2].min()) >= 0.0
+        # the same forged shape serves every seasonal stage
+        again = forge_plant(sprite, height, radius, seed=7, lod=lod, cache=None)
+        assert _part(again, FLOWER_PART).triangle_count == flowers.triangle_count
+        assert np.array_equal(_part(again, FLOWER_PART).positions, flowers.positions)

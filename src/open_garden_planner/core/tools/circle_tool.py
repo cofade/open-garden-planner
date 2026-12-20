@@ -191,7 +191,7 @@ class CircleTool(BaseTool):
                     radius=radius,
                     name=None,
                     species=(self._plant_species or None) if is_plant else None,
-                    plant_category=category,
+                    gallery_category=category,
                     item_type="circle",
                 )
             except OperationRefused as refused:

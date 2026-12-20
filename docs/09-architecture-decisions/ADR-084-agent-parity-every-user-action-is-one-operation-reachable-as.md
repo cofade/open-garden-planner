@@ -1811,9 +1811,9 @@ implemented. Record them as owner-confirmed in the ADR-084 group-B addendum").
   `project_name`, `progress_callback`, `bounded`, `refresh_species`, `species_record`,
   `while_busy`, `prompts`, `hide_recording`, `zoom_at_cursor`); gate G4 fails a tool call
   that passes one, or that spreads arguments into an operation taking one. The later
-  drawing/panel-only optional keywords (`snap_contexts`, `panel_edit`, `plant_category`,
-  `item_type`, `clamp_to_canvas`) are deliberately left outside the label-gated list for
-  #1176 PR (B) and are guarded by sibling tests until then (see the addendum below).
+  drawing/panel-only optional keywords (`snap_contexts`, `panel_edit`,
+  `gallery_category`, `item_type`, `clamp_to_canvas`) were left outside the list when this
+  package shipped and are listed by #1176 PR (B) (see the final addendum).
 - **The vertex menus** (Insert Before/After, Delete Vertex, Add Vertex Here) run
   `add_vertex` / `delete_vertex`; the vertex bodies' refusals carry codes
   (`geometry.VERTEX_MENU_CODES`, the agent's text unchanged) and each has its own text. A
@@ -2310,13 +2310,12 @@ the old section is removed. Two scans landed under that rule:
 - **P1-10 is the owner-decided PR (B), deliberately not in this package.** The owner's
   2026-12-13 split makes P1-10 a small follow-up PR. This package adds operation-only
   optional keywords that no tool passes: `snap_contexts` already existed, and
-  `panel_edit`, `plant_category`, `item_type` and `clamp_to_canvas` are new. They stay
-  outside `GUI_ONLY_KWARGS` because growing that list needs the owner's
+  `panel_edit`, `plant_category`, `item_type` and `clamp_to_canvas` are new. They stayed
+  outside `GUI_ONLY_KWARGS` at that point because growing that list needs the owner's
   `agent-parity-exemption` label; sibling tests in
-  `tests/unit/test_agent_parity_tools.py` guard that no tool passes any of them.
-  PR (B)'s completeness check must settle the still-unlisted optional parameters (the
-  four the issue measured plus these package keywords) under the owner-governed label
-  gate; no tool gains a GUI-only keyword here.
+  `tests/unit/test_agent_parity_tools.py` guarded that no tool passed any of them.
+  PR (B) settles the unlisted optional parameters (see the final addendum); no tool
+  gains a GUI-only keyword.
 
 **Properties panel Position and Size routing (#1255).** The Position fields call
 `set_object_position(..., frame="geometric_top_left")` through the item's context. The
@@ -2375,3 +2374,42 @@ mapping and honest remaining call sites are recorded once in the
 [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md)'s
 "Final package baseline against master". No existing baseline key rose against the base
 and the PR-mode `--exemptions-vs-base` passes with no labels.
+
+## ADR-084 addendum: every operation parameter is accounted for (#1176 P1-10)
+
+**Status**: this PR (2026-12-18); the `GUI_ONLY_KWARGS` growth needs the owner's
+`agent-parity-exemption` label in PR mode.
+
+- **G4 completeness (owner decision 2026-12-02, implemented by the 2026-12-13 split).**
+  Every parameter of every non-exempt `@operation` must be either passed by at least one
+  registered MCP tool or listed in `core/operations.GUI_ONLY_KWARGS` with a non-empty
+  reason. Exempt operations are skipped; a missing or unreadable table reports its own
+  scan error and skips the completeness pass so one defect is named once. The rule lives
+  in `scripts/agent_parity_tools.py::check_g4`; the planted self-tests in
+  `tests/unit/test_agent_parity_tools.py` add `sparkle: bool = False` to
+  `reorder_layers` and prove an unlisted parameter fails, a listed one with a reason
+  passes, a tool passing the parameter passes, an empty reason fails, and an exempt
+  operation is skipped. The `reorder_layers` tool itself is unchanged.
+- **The keywords the check found.** Seven parameters no tool passed were unlisted:
+  - `add_plant_list_entry` / `set_favorite`: `species` renamed to `species_record_data`
+    (tools pass `species=` to other operations, and `libraries.species_record` is a
+    helper function). Its callers in `ui/library_actions.py`,
+    `ui/panels/plant_lists_panel.py` and the unit tests follow the rename.
+  - `create_object`: `plant_category` renamed to `gallery_category` (so it cannot
+    collide with `place_plant`'s agent-facing `plant_category`) and `item_type` listed.
+  - `create_object`'s `snap_contexts`, `resize_object`'s `panel_edit`, `move_object`'s
+    `clamp_to_canvas` and `set_3d_walk`'s `preserve_pending_walk` listed with their
+    reasons, replacing the stale "deliberately outside `GUI_ONLY_KWARGS`" comments in
+    the operation docstrings.
+  Every existing entry keeps its reason and no tool gains a GUI-only keyword
+  (`delete_object`'s `delete_contained_plants` became a tool parameter in #1252).
+- **Label gate self-test.** `GUI_ONLY_KWARGS` is in `ALLOW_LISTS`;
+  `tests/unit/test_agent_parity.py::test_pr_mode_refuses_gui_only_kwargs_growth_without_the_label`
+  drives `against_base` against a temporary git base and proves growth is refused
+  without the owner's label and accepted with it. Agents never apply the label, and the
+  PR that adds these seven entries reports the unmet label gate until the owner applies
+  it.
+- **Pinned by:** `tests/unit/test_agent_parity_tools.py` (the G4 completeness
+  self-tests) and `tests/unit/test_agent_parity.py` (the PR-mode allow-list growth
+  test), plus the existing sibling tests that prove no tool passes the drawing,
+  panel, drag and walk keywords.

@@ -1338,7 +1338,7 @@
         {
           "path": ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
           "sha256": "6b0f9a4a55034eeafcbc45749e56d6af8dec1ba995187fe06036c525c0c7e3cb",
-          "current_sha256": "b2aaf6c5e94a63a2af32ba25715b2105afaaf1cbe9db1386c11819712e364bbe"
+          "current_sha256": "cd7370275432dfe402fa67a777226e48d0af47c54c5b85895a3e931d47a688d8"
         }
       ]
     },
@@ -2738,7 +2738,7 @@
         {
           "path": ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
           "sha256": "6b0f9a4a55034eeafcbc45749e56d6af8dec1ba995187fe06036c525c0c7e3cb",
-          "current_sha256": "b2aaf6c5e94a63a2af32ba25715b2105afaaf1cbe9db1386c11819712e364bbe"
+          "current_sha256": "cd7370275432dfe402fa67a777226e48d0af47c54c5b85895a3e931d47a688d8"
         }
       ]
     },
@@ -3179,6 +3179,38 @@
       "fragments": [
         ".agents/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md",
         ".claude/skills/ogp-lush-cinematic/references/004-4-material-value-ranges-pbr-roughness-0-1.md"
+      ]
+    },
+    {
+      "issue": 1242,
+      "reason": "The #1242 owner manual retest rejected pine inner secondary fans; the owner taste log 008 records the rejection, the terminal single-lobe needle fix and the plain-language checklist rule in both libraries. Original migration hashes are preserved.",
+      "fragments": [
+        ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md"
+      ]
+    },
+    {
+      "issue": 1242,
+      "reason": "The third #1242 owner retest rejected folded LOD0 pine needles/primaries/leader; the owner taste log 008 records the 2026-12-20 rejection, the single-triangle needle contract and the 4 px/cm close-up lesson, and debug-verbose case study 322 records the investigation (case study 321 updated with a pointer) in both libraries. Original migration hashes are preserved.",
+      "fragments": [
+        ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".agents/skills/debug-verbose/references/321-case-study-pine-inner-fronds-were-secondary-sprays-1242.md",
+        ".claude/skills/debug-verbose/references/321-case-study-pine-inner-fronds-were-secondary-sprays-1242.md",
+        ".agents/skills/debug-verbose/references/322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md",
+        ".claude/skills/debug-verbose/references/322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md"
+      ]
+    },
+    {
+      "issue": 1242,
+      "reason": "The fourth #1242 owner retest (rebuilt 61c27b0fc exe) rejected the pine crown apex as a bare brown trunk pole ringed by flat tier spokes; the owner taste log 008 records the owner's words, the conical tufted apex fix (trunk 0.84 h, envelope 0.10 R, ceiling 0.992 - 0.200 (r/R)^0.92, whorled leader, LOD2 anti-board settings and uniform pre-fit trim), measured old/new ranges and the apex-inspection lesson, and debug-verbose case study 323 records the investigation (case study 322 updated with a pointer) in both libraries. Original migration hashes are preserved.",
+      "fragments": [
+        ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".agents/skills/debug-verbose/references/322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md",
+        ".claude/skills/debug-verbose/references/322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md",
+        ".agents/skills/debug-verbose/references/323-case-study-pine-apex-bare-pole-flat-spokes-and-lod2-slabs-1242.md",
+        ".claude/skills/debug-verbose/references/323-case-study-pine-apex-bare-pole-flat-spokes-and-lod2-slabs-1242.md"
       ]
     }
   ]

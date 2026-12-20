@@ -153,7 +153,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "772ca9fcfc673f20b8b53ee1b6a619fec11f2206c09e36d8165f7704cfba8562",
+        "sha256": "ac3abd2316bf7a18e2a848893dd6b9df57f53bf49c9e1f44160fefd5660947a2",
         "shape": [
           2779,
           3
@@ -298,260 +298,260 @@
     }
   },
   "oak_lod0_bucketed": {
-    "foliage": {
-      "colors": {
+    "wood": {
+      "positions": {
+        "shape": [
+          4888,
+          3
+        ],
         "dtype": "<f4",
-        "sha256": "93e856d83a9e5ad9dbcb404e1e94f78a64fa8368e068cb605e209be29c243ff6",
+        "sha256": "232e67bb616b88a12f4c307942bd5fac8874c44851257526408e330a712647b1"
+      },
+      "normals": {
+        "shape": [
+          4888,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "12e6307535618bd625efd3a81015679e06dfe8d04a082dd14d0fadc03597198e"
+      },
+      "colors": {
+        "shape": [
+          4888,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "38949a547af7d235b827abfc7814ed978c3516ef0bb77641a6829b6f0095716e"
+      },
+      "uvs": {
+        "shape": [
+          4888,
+          2
+        ],
+        "dtype": "<f4",
+        "sha256": "85cb22d49c2aa938408affaa7c0039909f425bb4ad4a912a17941720178776dd"
+      },
+      "indices": {
+        "shape": [
+          7072,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "e3c131a250be5d188fb9ed57ed9b5d7abf0694205b72cd8e7808363dcd2521b1"
+      }
+    },
+    "foliage": {
+      "positions": {
+        "shape": [
+          7484,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "be940512fd0d3ff53324cd8a475252f63796e31eefd69963c4295e386f9d7483"
+      },
+      "normals": {
+        "shape": [
+          7484,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "3a90aa10b39adf50d4916d9f3dc40edbbc6643933e75cfa9d20b8e62d604e4cc"
+      },
+      "colors": {
         "shape": [
           7484,
           4
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "9c85444f5809630bfd49255b06144be17a2684416192ca748f18cd3818776822"
+      },
+      "uvs": {
+        "shape": [
+          7484,
+          2
+        ],
+        "dtype": "<f4",
+        "sha256": "40e9829067440845e6a9ad9bd18130c564fa64046e720b4e7115b3f19af6ca68"
       },
       "indices": {
-        "dtype": "<u4",
-        "sha256": "f59b85e20fc5ab159d5d3399bc545e00384f51947b9bc73ee5d4239a785f3f4c",
         "shape": [
           3742,
           3
-        ]
-      },
-      "normals": {
-        "dtype": "<f4",
-        "sha256": "9b9164146f946f9675b33370c3c6247d66e0092252ed7fcf1107473492353599",
-        "shape": [
-          7484,
-          3
-        ]
-      },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "0a47daef0bf60d225868de667e2d7add48b7ad1df2cda1d1d760a11cbe098d6d",
-        "shape": [
-          7484,
-          3
-        ]
-      },
-      "uvs": {
-        "dtype": "<f4",
-        "sha256": "9de313cc738b3dbf2febdf71c6d15bd62472786b2638c696485865c4c45cadb8",
-        "shape": [
-          7484,
-          2
-        ]
-      }
-    },
-    "wood": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "9d8983158866be6d9c83ef8ffd00cbfc9d4e7c1fb4a40aa26b82e00dbcfd3ec1",
-        "shape": [
-          2450,
-          4
-        ]
-      },
-      "indices": {
+        ],
         "dtype": "<u4",
-        "sha256": "b7d46cbb7f923134ee6726d7eb6af7edba992a2cb50c9235942073248e538a25",
-        "shape": [
-          3906,
-          3
-        ]
-      },
-      "normals": {
-        "dtype": "<f4",
-        "sha256": "affcea9ec22a3fc21c51f5d2f684b61c73d33d2bf137be2e437f46ed83d1b5f2",
-        "shape": [
-          2450,
-          3
-        ]
-      },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "e2744bb766017e8147d7cf2e309ebfd28937278527a76a1267c814693bdfa7a5",
-        "shape": [
-          2450,
-          3
-        ]
-      },
-      "uvs": {
-        "dtype": "<f4",
-        "sha256": "10dcecb051667d16f32f994b2dbb0013cc19f87cd7da8b88b19f07d29915ff2a",
-        "shape": [
-          2450,
-          2
-        ]
+        "sha256": "f59b85e20fc5ab159d5d3399bc545e00384f51947b9bc73ee5d4239a785f3f4c"
       }
     }
   },
   "oak_lod0_exact": {
-    "foliage": {
-      "colors": {
+    "wood": {
+      "positions": {
+        "shape": [
+          5567,
+          3
+        ],
         "dtype": "<f4",
-        "sha256": "44aa570a2c88f8f23cfb43d1e2329ab311a774e1ca74075f9bacdc337691bae9",
+        "sha256": "02d54c703299b1502fb3424a984719f89d6f435ef47e216cb985ab137cc5950f"
+      },
+      "normals": {
+        "shape": [
+          5567,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "30a6cf6bbf5a3f1f21aa78673e7d8600a3e0a957addff5a941e7bc8342351834"
+      },
+      "colors": {
+        "shape": [
+          5567,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "cc6db0afdbe3071e4e7050b3b4589433261537d73355428d883cd04a432ad446"
+      },
+      "uvs": {
+        "shape": [
+          5567,
+          2
+        ],
+        "dtype": "<f4",
+        "sha256": "c0571d0a3033d3de2d50b83b40643a3637c1de8a0cb2755d8a5a4e451be7d19a"
+      },
+      "indices": {
+        "shape": [
+          7856,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "7180fde010d936e620902a05393ab697b90937e7dbcb112b0b5072ba3d4fd4e9"
+      }
+    },
+    "foliage": {
+      "positions": {
+        "shape": [
+          7440,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "c4f5c30f4e26ace71b2d3430be2df3a33a8b8e290afb3693c9b5ecfba6466be3"
+      },
+      "normals": {
+        "shape": [
+          7440,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "0f51a19f74e9108bd37bb584dacdf3493194b4dc96e37b2a88e79d9152ae0897"
+      },
+      "colors": {
         "shape": [
           7440,
           4
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "de33077b38068932ebc159ee62dc429b9a585ea1befc62289a8c14d5da77c0c0"
+      },
+      "uvs": {
+        "shape": [
+          7440,
+          2
+        ],
+        "dtype": "<f4",
+        "sha256": "8b5469a5a26256263024a162570dbe90336467af3f9c3c01de21a6fcd3bf0b50"
       },
       "indices": {
-        "dtype": "<u4",
-        "sha256": "eb5348e1260d7745e6432667e942ef3062ceffb989d2231d5df34dbd8fd2d39b",
         "shape": [
           3720,
           3
-        ]
-      },
-      "normals": {
-        "dtype": "<f4",
-        "sha256": "62097e8483f9d04343c841f31ade217f864dfe54e54db42dee0930bd6bb61045",
-        "shape": [
-          7440,
-          3
-        ]
-      },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "bbf746ff5b770101680c42553ec480d80f1ced47ce2bb87e1a7973a3e0a3e3a7",
-        "shape": [
-          7440,
-          3
-        ]
-      },
-      "uvs": {
-        "dtype": "<f4",
-        "sha256": "5f8fdf99f4f12796f404e3dc37d993a66982a2403af57a043417a6128c301a32",
-        "shape": [
-          7440,
-          2
-        ]
-      }
-    },
-    "wood": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "9bf8bd22fe86aaa6c0ba350e8016f7859a2b6a797164efb6fdf37c2f59fd91db",
-        "shape": [
-          2338,
-          4
-        ]
-      },
-      "indices": {
+        ],
         "dtype": "<u4",
-        "sha256": "e958d5f9a925519e1cc0b7a070777bba5b7606af13a7934fad90cdedc4136d43",
-        "shape": [
-          3780,
-          3
-        ]
-      },
-      "normals": {
-        "dtype": "<f4",
-        "sha256": "3f7f6cd73aa4dbd0a599bda8485df458350a5487b71ebd8505c481fe16812f5c",
-        "shape": [
-          2338,
-          3
-        ]
-      },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "3cfa33058436ced7a6b3839709e2ad81a8043ad4fcd98086a044cca948607087",
-        "shape": [
-          2338,
-          3
-        ]
-      },
-      "uvs": {
-        "dtype": "<f4",
-        "sha256": "5ad849ba138bf8ac338d948607588fc2d38b69c81c3573bd86309ff3325ec042",
-        "shape": [
-          2338,
-          2
-        ]
+        "sha256": "eb5348e1260d7745e6432667e942ef3062ceffb989d2231d5df34dbd8fd2d39b"
       }
     }
   },
   "oak_lod2_exact": {
-    "foliage": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "750c0cce461bf4fbfa0ecd50bb469e22ca03136095a0bd36359ebc6ea1a2ace5",
+    "wood": {
+      "positions": {
         "shape": [
-          684,
-          4
-        ]
-      },
-      "indices": {
-        "dtype": "<u4",
-        "sha256": "d6e7a4d20f21ee01592f6a19a01667f678be6247fccaa8b4afd4db801cc7c49b",
-        "shape": [
-          342,
+          180,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "cd8839ff0ba53c506e59ec0ed6b422fd550313c96142f4f0d6cd4bd688cf911c"
       },
       "normals": {
-        "dtype": "<f4",
-        "sha256": "ef2338480d3b988908267d344a0b4cfef1310ff096ac6eb69cd23eac26202b38",
         "shape": [
-          684,
+          180,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "e7b7e9cbcf84770aad227654a691b4f7c3861999b459af62f512c34e5b37f193"
       },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "eedc2fa1b9c3c3607fca9a1eff972723c7d2cf556a68824592568d14de38e937",
+      "colors": {
         "shape": [
-          684,
-          3
-        ]
+          180,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "67979f57860e92a064029b1bd8e9227124d15f3c95dfc95315331ac5d21b71db"
       },
       "uvs": {
-        "dtype": "<f4",
-        "sha256": "395d64bacde2234b7a60c55e79808308b71b54b0dc7533c3876c13c5859cd40f",
         "shape": [
-          684,
+          180,
           2
-        ]
-      }
-    },
-    "wood": {
-      "colors": {
+        ],
         "dtype": "<f4",
-        "sha256": "f031e43fd916530c0a09ba0c0a4617d4e198d224a54be8f9534a5963c796da44",
-        "shape": [
-          144,
-          4
-        ]
+        "sha256": "52dbd4365b026555e3382c056240376d3aa319c7e46c1aa7c38caa4883570517"
       },
       "indices": {
-        "dtype": "<u4",
-        "sha256": "0c7f0585a3f93c436a08bf30a681993378302e51b467d26fb3aeeac9165f9960",
         "shape": [
           248,
           3
-        ]
+        ],
+        "dtype": "<u4",
+        "sha256": "42456a5c52a3f276fe08850024e5fb615abe2d56d819c540197c6a40e0c3d436"
+      }
+    },
+    "foliage": {
+      "positions": {
+        "shape": [
+          684,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "1904701ee93f90b446ec5b15215d7bbe7c530a5610e3fc16f5a7255cc8900dd3"
       },
       "normals": {
-        "dtype": "<f4",
-        "sha256": "13765a72bd5dbde5fdf2bd52ba4faf9faf83e165c5ad284bd26bf8eb70ad29f7",
         "shape": [
-          144,
+          684,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "9dd715a2eca606d47318a3895f4513f94a9fea0a5346a503fa8ff460a74961bf"
       },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "e4749caaf2a69179775ef0230b032934ebec5de970f0157db7814c6255e102a3",
+      "colors": {
         "shape": [
-          144,
-          3
-        ]
+          684,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "406d0f96b68bf52e14cedadb349b0f13f8a381234783c7c6f3398536dfa0e26e"
       },
       "uvs": {
-        "dtype": "<f4",
-        "sha256": "4cf9816ed1062189ff0c8d427fba5e912cc68fc9af76cf7f08fd255977de3b33",
         "shape": [
-          144,
+          684,
           2
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "c0a20e38d119dd1c0d9e9e913e3c7969a1ff67b2b5242ab7a61cfa3ec1207ab1"
+      },
+      "indices": {
+        "shape": [
+          342,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "d6e7a4d20f21ee01592f6a19a01667f678be6247fccaa8b4afd4db801cc7c49b"
       }
     }
   },

@@ -42,7 +42,7 @@ from .foliage import (
     palette_leaf_colors,
 )
 from .lod import LOD0, LOD2, lod_skeleton_budget, triangle_budget_for_lod, validate_lod
-from .skeleton import Skeleton, _sample_crown_attractors, grow_skeleton
+from .skeleton import Skeleton, _sample_crown_attractors, grow_skeleton, tree_habit_for
 from .tube import limb_tubes
 
 
@@ -69,6 +69,8 @@ def build_tree_foliage_from_skeleton(
     planned_leaf_count: int | None = None,
     planned_leaf_length: float | None = None,
     reference_leaf_count: int | None = None,
+    envelope_scale: float = 1.0,
+    anchored_jitter_scale: float = 1.0,
 ) -> RawGeo:
     """Spawn micro-leaf clusters around ``skeleton.tip_indices`` within ``lod``'s triangle budget.
 
@@ -105,6 +107,11 @@ def build_tree_foliage_from_skeleton(
         # A tall crown can have very few terminal twigs. Sampling its seeded lobe
         # envelope prevents those few tips becoming isolated leaf pom-poms.
         leaf_pts = _sample_crown_attractors(count, height_cm, radius_cm, traits.crown, rng)
+        if envelope_scale != 1.0:
+            # A far narrow habit carries large leaf patches at LOD2: tighten the sampled
+            # envelope so the span fit does not shrink leaf coverage (#1231).
+            leaf_pts[:, 0] *= float(envelope_scale)
+            leaf_pts[:, 1] *= float(envelope_scale)
         # The silhouette's lobes must also cover the actual woody skeleton. A
         # separate random envelope alone can leave whole lateral twigs exposed.
         # Include every affordable tip exactly once, then surround those tips with
@@ -115,7 +122,8 @@ def build_tree_foliage_from_skeleton(
         if anchored > tip_count:
             selected = rng.integers(0, len(tips), size=anchored - tip_count)
             leaf_pts[tip_count:anchored] = skeleton.positions[tips[selected]] + rng.normal(
-                0.0, leaf_length * 0.48, size=(anchored - tip_count, 3),
+                0.0, leaf_length * 0.48 * float(anchored_jitter_scale),
+                size=(anchored - tip_count, 3),
             )
         outward = normalize_vec(leaf_pts - crown_center[None, :])
 
@@ -179,7 +187,19 @@ def build_forged_tree_with_allocation(
             "the current leaf emitter draws the reference coarse leaf template; "
             "changed leaf template costs are planner-only until that template ships"
         )
-    rng = np.random.default_rng((int(seed) * 2654435761 + 0x9E3779B9) & 0xFFFFFFFFFFFFFFFF)
+    base_seed = (int(seed) * 2654435761 + 0x9E3779B9) & 0xFFFFFFFFFFFFFFFF
+    base_rng = np.random.default_rng(base_seed)
+    habit = tree_habit_for(traits.sprite)
+    if habit.is_neutral():
+        rng = base_rng
+        fine_rng = None
+        foliage_rng = base_rng
+    else:
+        # Separate streams for structure, fine growth and later leaves (#1231).
+        structure_seed, fine_seed, leaf_seed = np.random.SeedSequence(base_seed).spawn(3)
+        rng = np.random.default_rng(structure_seed)
+        fine_rng = np.random.default_rng(fine_seed)
+        foliage_rng = np.random.default_rng(leaf_seed)
     max_nodes, attr_count, limb_sides = lod_skeleton_budget(lod, traits.branching.attractors)
 
     skeleton = grow_skeleton(
@@ -190,11 +210,15 @@ def build_forged_tree_with_allocation(
         rng,
         max_nodes=max_nodes,
         attractors=attr_count,
+        habit=habit,
+        fine_rng=fine_rng,
+        lod=lod,
     )
     wood = limb_tubes(
         skeleton,
         sides=limb_sides,
         color_rgba=bark_linear_rgba(traits.branching),
+        fine_sides=3,
     )
     accent_geo = accents if accents is not None else empty_geo()
     wood_tris = wood.triangle_count + accent_geo.triangle_count
@@ -212,12 +236,14 @@ def build_forged_tree_with_allocation(
         traits,
         height_cm,
         radius_cm,
-        rng,
+        foliage_rng,
         lod,
         wood_tris,
         planned_leaf_count=allocation.leaf_count,
         planned_leaf_length=allocation.reference_leaf_length_cm,
         reference_leaf_count=allocation.reference_leaf_count,
+        envelope_scale=0.80 if (not habit.is_neutral() and lod == LOD2 and habit.name == "birch") else 1.0,
+        anchored_jitter_scale=0.65 if (not habit.is_neutral() and lod == LOD2 and habit.name == "birch") else 1.0,
     )
     anchor = lean_anchor_weight(traits.crown.lobe_bias_strength)
     reference_vertices = allocation.reference_leaf_count * LEAF_VERTICES

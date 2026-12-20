@@ -66,7 +66,7 @@ def create_object(
     text: str | None = None,
     box_dx: float | None = None,
     box_dy: float | None = None,
-    plant_category: str | None = None,
+    gallery_category: str | None = None,
     item_type: str | None = None,
     snap_contexts: list[Any] | None = None,
 ) -> dict[str, Any]:
@@ -104,18 +104,19 @@ def create_object(
     ``snap_contexts`` is the drawing tools' own reach and no tool passes it: the
     ``SnapCandidate | None`` list a PolylineTool collected while drawing, one entry
     per vertex. With it, the constraints those snaps emitted ride in the create
-    step's ONE undo step (#1259) instead of following it as extra stack entries. It is
-    deliberately outside `GUI_ONLY_KWARGS` - adding a keyword there needs the owner's
-    allow-list label (#1177 P2 #5) - so the guard is
-    `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts`,
-    and listing it awaits an owner-labelled PR under #1177 P2 #5.
+    step's ONE undo step (#1259) instead of following it as extra stack entries. It
+    is listed in ``core.operations.GUI_ONLY_KWARGS`` (#1176 P1-10), so G4 refuses a
+    tool that passes it and the sibling test
+    `tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts`
+    guards heuristics too.
 
-    ``plant_category`` and ``item_type`` are the drawing tools' own reach (#1258):
+    ``gallery_category`` and ``item_type`` are the drawing tools' own reach (#1258):
     the gallery category a CircleTool picked and the tool's undo label ("rectangle",
-    "circle", "ellipse", "polygon", "polyline"). No tool passes either; guarded by the
-    same sibling test. Every shape drawing tool commits through this operation
-    (#1258), with the house's ridge and a plant's auto-assigned permaculture layer
-    inside the one step.
+    "circle", "ellipse", "polygon", "polyline"). No tool passes either; both are
+    listed in ``GUI_ONLY_KWARGS``. ``gallery_category`` is the GUI-only name so it
+    cannot be confused with ``place_plant``'s agent-facing ``plant_category``.
+    Every shape drawing tool commits through this operation (#1258), with the
+    house's ridge and a plant's auto-assigned permaculture layer inside the one step.
     """
 
     from open_garden_planner.core.agent import creates
@@ -156,14 +157,14 @@ def create_object(
         raise ValueError(f"Could not build a {object_type} from those parameters.")
 
     if creates.is_plant_type_name(object_type):
-        if plant_category:
+        if gallery_category:
             from open_garden_planner.core.plant_renderer import PlantCategory
 
             try:
-                category = PlantCategory[plant_category.upper()]
+                category = PlantCategory[gallery_category.upper()]
             except KeyError as error:
                 raise ValueError(
-                    f"Unknown plant_category {plant_category!r}."
+                    f"Unknown gallery_category {gallery_category!r}."
                 ) from error
             cast(Any, item).plant_category = category
         if species:
@@ -290,8 +291,9 @@ def move_object(
 
     ``clamp_to_canvas=False`` is the drill-down drag's own reach (#1256): a member
     inside a rotated group can have a scene bounding box partly past the canvas edge
-    and its scene delta must still be applied as asked. It is deliberately outside
-    ``GUI_ONLY_KWARGS`` (allow-list growth needs the owner's label) and guarded by
+    and its scene delta must still be applied as asked. It is listed in
+    ``core.operations.GUI_ONLY_KWARGS`` (#1176 P1-10), so G4 refuses a tool that
+    passes it, and guarded by
     ``test_no_tool_passes_the_panel_only_resize_keyword``'s sibling test.
     """
     from PyQt6.QtCore import QPointF

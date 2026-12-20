@@ -14,10 +14,13 @@ from __future__ import annotations
 
 import datetime
 import time
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from PyQt6.QtCore import QPointF
 
+from open_garden_planner.core.object_height import standing_base_cm
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.plant_art import ARCHETYPES, CATEGORIES, SPECIES, SpriteRef
 from open_garden_planner.core.plant_forge import (
@@ -35,12 +38,17 @@ from open_garden_planner.core.plant_forge import (
     forge_plant,
     register_forged_plants,
 )
+from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.core.scene3d import RecordingSink, SceneSync
 from open_garden_planner.core.scene3d.builders import production_registry
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
 from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
+from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.geometry import resize_object
+from open_garden_planner.ui.operations.properties import set_object_height
 from open_garden_planner.ui.view3d.forge_worker import ForgeWorker
 from open_garden_planner.ui.view3d.snapshot import snapshot_records
 
@@ -71,6 +79,40 @@ def _add_plant_circle(
         item.parent_bed_id = parent_bed_id
     scene.addItem(item)
     return item
+
+
+class _FixedDateContext(OpContext):
+    """App-free operation context with a fixed plan date."""
+
+    def plan_date(self) -> datetime.date:
+        return datetime.date(2026, 6, 15)
+
+
+def _rosette_leaf_clearances(
+    scene: CanvasScene,
+    plants: dict[str, CircleItem],
+    bed: RectangleItem,
+    at_date: datetime.date,
+) -> dict[str, tuple[Any, float, float, float]]:
+    """Forge every plant at LOD0 and return (record, local leaf min z, world leaf
+    min z, soil surface cm) per species."""
+    records = snapshot_records(scene, at_date)
+    sink = RecordingSink()
+    registry = production_registry()
+    register_forged_plants(registry, lod=LOD0)
+    sync = SceneSync(sink, registry, validate=True)
+    sync.apply(records)
+    assert len(sync.failures) == 0
+    soil = float(standing_base_cm(bed.object_type, bed.metadata, at_date=at_date))
+    result: dict[str, tuple[Any, float, float, float]] = {}
+    for species, item in plants.items():
+        record = records[str(item.item_id)]
+        parts = sink.item(str(item.item_id)).parts
+        foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
+        local_min = min(float(z) for z in foliage.positions[:, 2])
+        world_min = float(record.transform.base_cm) + local_min
+        result[species] = (record, local_min, world_min, soil)
+    return result
 
 
 class TestPlantForgeEndToEndIntegration:
@@ -110,6 +152,90 @@ class TestPlantForgeEndToEndIntegration:
         # Apple tree, lilac, sunflower, radish, dill all have seasonal accents at LOD1
         apple_id = next(k for k, r in records.items() if r.params.get("sprite_species") == "apple_tree")
         assert SEASONAL_PARTS & {p.name for p in sink.item(apple_id).parts}
+
+    def test_rosette_raised_bed_edits_and_undo_keep_leaves_above_soil(
+        self, qtbot: Any
+    ) -> None:
+        """#1238: a repeated row of the four rosettes in a real raised bed keeps every
+        outer leaf at or above the soil surface through height/radius measurement edits
+        and their undos, through the operations and the forged 3D snapshot path."""
+        _ = qtbot
+        scene = CanvasScene(2000, 1200)
+        view = CanvasView(scene=scene)
+        qtbot.addWidget(view)
+        ctx = _FixedDateContext(SimpleNamespace(
+            canvas_scene=scene, canvas_view=view, _project_manager=ProjectManager()))
+        at_date = ctx.plan_date()
+        bed = RectangleItem(
+            100.0, 100.0, 800.0, 300.0,
+            object_type=ObjectType.RAISED_BED,
+            metadata={"object_height_cm": 40.0},
+        )
+        scene.addItem(bed)
+        # species, initial height/radius, edited height/radius
+        specs = (
+            ("cabbage", 80.0, 40.0, 110.0, 46.0),
+            ("lettuce", 35.0, 20.0, 55.0, 26.0),
+            ("kale", 100.0, 35.0, 120.0, 42.0),
+            ("chard", 45.0, 25.0, 65.0, 30.0),
+        )
+        plants: dict[str, CircleItem] = {}
+        for index, (species, height, radius, _edit_h, _edit_r) in enumerate(specs):
+            item = CircleItem(
+                200.0 + 180.0 * index,
+                250.0,
+                radius,
+                object_type=ObjectType.PERENNIAL,
+                metadata={
+                    "object_height_cm": height,
+                    "plant_species": {"common_name": species},
+                },
+            )
+            item.plant_species = species
+            item.parent_bed_id = str(bed.item_id)
+            scene.addItem(item)
+            plants[species] = item
+
+        initial = _rosette_leaf_clearances(scene, plants, bed, at_date)
+        for species, height, radius, _edit_h, _edit_r in specs:
+            rec, _local, world_min, soil = initial[species]
+            assert rec.transform.base_cm == pytest.approx(soil)
+            assert rec.height_cm == pytest.approx(height)
+            assert rec.params["radius_cm"] == pytest.approx(radius)
+            assert world_min >= soil - 1e-3
+
+        def assert_all_clear(result: dict[str, tuple[Any, float, float, float]]) -> None:
+            for name in plants:
+                _rec, local_min, world_min, soil = result[name]
+                assert local_min >= -1e-4, (name, local_min)
+                assert world_min >= soil - 1e-3, (name, world_min, soil)
+
+        for species, height, radius, edit_h, edit_r in specs:
+            item = plants[species]
+            item_id = str(item.item_id)
+            changed = set_object_height(ctx, item_id=item_id, height_cm=edit_h)
+            assert changed["changed"] is True
+            resized = resize_object(
+                ctx, item_id=item_id, width=None, height=None, radius=edit_r
+            )
+            assert resized["radius"] == pytest.approx(edit_r)
+            edited = _rosette_leaf_clearances(scene, plants, bed, at_date)
+            assert edited[species][0].height_cm == pytest.approx(edit_h)
+            assert edited[species][0].params["radius_cm"] == pytest.approx(edit_r)
+            assert_all_clear(edited)
+
+            ctx.command_manager.undo()
+            radius_undone = _rosette_leaf_clearances(scene, plants, bed, at_date)
+            assert radius_undone[species][0].height_cm == pytest.approx(edit_h)
+            assert radius_undone[species][0].params["radius_cm"] == pytest.approx(radius)
+            assert_all_clear(radius_undone)
+
+            ctx.command_manager.undo()
+            both_undone = _rosette_leaf_clearances(scene, plants, bed, at_date)
+            assert both_undone[species][0].height_cm == pytest.approx(height)
+            assert both_undone[species][0].params["radius_cm"] == pytest.approx(radius)
+            assert_all_clear(both_undone)
+        scene.clear()
 
     def test_climber_support_end_to_end_on_canvas(self, qtbot: object) -> None:
         _ = qtbot

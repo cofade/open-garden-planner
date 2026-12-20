@@ -65,7 +65,9 @@ READ_REASON = "A read changes nothing."
 #: a reach the agent's tool does not have, and NO tool ever passes it. Gate G4
 #: (``scripts/agent_parity_tools.py``) fails a ``providers.call(...)`` in
 #: ``agent_api/tools/`` that names one, so this table is the one list; an operation's
-#: docstring that says "GUI-only" points here. Name -> what the GUI keeps with it.
+#: docstring that says "GUI-only" points here. G4 also refuses an operation parameter
+#: that no registered tool passes and this table does not list with a non-empty reason
+#: (#1176 P1-10). Name -> what the GUI keeps with it.
 GUI_ONLY_KWARGS: dict[str, str] = {
     "onto_locked": "set_objects_layer: the layer menus list a locked target layer too",
     "allow_constrained": "apply_species_record, apply_custom_species: Load/Create Custom Plant reach a constrained plant",
@@ -91,24 +93,26 @@ GUI_ONLY_KWARGS: dict[str, str] = {
     "bounded": "set_guides: a dragged guide may lie off the canvas",
     "refresh_species": "update_plant_list_entry: the selected plant's species record",
     "species_record": "create_plant_grid, place_plant: the search/drop record, an online one too",
+    "species_record_data": "add_plant_list_entry, set_favorite: the GUI's finished species record from a search result or a plant snapshot (an agent names species_key or item_id)",
     "tour_spec": "record_3d_tour: the Camera Tour dialog's pre-built TourSpec",
     "on_started": "record_3d_tour: callback for the Camera Tour dialog to bind progress/cancel to the live TourRecorder",
+    # Listed by #1176 P1-10 (owner decision 2026-12-13): the GUI-only reach the
+    # parity packages added, found by the G4 completeness check.
+    "snap_contexts": "create_object: the PolylineTool's collected SnapCandidate list (#1259), so its snaps and the drawn line are one undo step",
+    "panel_edit": "resize_object: the Properties panel's top-left anchoring, looser constrained path and single-step live solve (#1255)",
+    "gallery_category": "create_object: CircleTool's gallery category picks the plant category's default sprite (#1258)",
+    "item_type": "create_object: the drawing tools' undo label (rectangle, circle, ellipse, polygon, polyline; #1258)",
+    "clamp_to_canvas": "move_object: the drill-down drag's scene delta inside a rotated group is applied unclamped (#1256)",
+    "preserve_pending_walk": "set_3d_walk: the GUI's height-only walk action keeps a walk pending build completion (#1061)",
 }
-# Not listed, though no tool passes them: ``species`` (add_plant_list_entry and
-# set_favorite take the GUI's finished record under a name other tools pass as an
-# agent's species name), ``preserve_pending_walk``, and the drawing/panel-only reach
-# of this package: ``snap_contexts`` (the PolylineTool's collected SnapCandidate list,
-# #1259), ``panel_edit`` (resize_object's Properties-panel anchor/live-solve mode,
-# #1255), ``plant_category`` and ``item_type`` (CircleTool's gallery category and the
-# drawing tools' undo labels, #1258) and ``clamp_to_canvas`` (the drill-down drag's
-# scene delta, #1256). ``delete_object``'s ``delete_contained_plants`` used to be a
-# parity gap (#817) and its tool now passes it (#1252). They are deliberately NOT in
-# the table above: adding a keyword there is growth the allow-list label gate wants an
-# owner to approve (#1177 P2 #5), and an agent must not smuggle one in. G4 therefore
-# cannot see a tool that passes one, so tests are the guards:
-# ``tests/unit/test_agent_parity_tools.py::test_no_tool_passes_the_polyline_only_snap_contexts``
-# and ::test_no_tool_passes_the_panel_only_resize_keyword. PR (B) of #1176 (P1-10)
-# owns listing them under that owner-governed gate.
+# Every non-exempt operation parameter is either passed by at least one registered
+# MCP tool or listed in the table above with its reason; gate G4
+# (``scripts/agent_parity_tools.py``) enforces both sides, and no tool may pass a
+# listed keyword. Growing the table needs the owner's ``agent-parity-exemption``
+# label in PR mode. ``prompts`` is the one legacy entry no operation takes today
+# (``CanvasView.set_active_tool``'s GUI-only arming switch); it stays so no GUI
+# reach is silently dropped. ``delete_object``'s ``delete_contained_plants`` is a
+# tool parameter since #1252.
 
 #: How long the dispatcher waits for the main thread by default, in seconds. The
 #: same default as ``agent_api.bridge.DEFAULT_TIMEOUT_S``.

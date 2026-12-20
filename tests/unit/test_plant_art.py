@@ -545,6 +545,10 @@ class TestResolution:
         assert apart(without_file, as_category) < 0.05
         assert apart(without_file, own) > 2.0
 
+    @pytest.mark.slow_ok(ceiling=40, reason=(
+        "compares 90,000+ missing-file resolve_sprite answers through the golden script's "
+        "differential over every fifth question; 8-21 s by runner speed and reached "
+        "20.7 s on CI (#1059)"))
     @pytest.mark.guard
     def test_the_rule_is_the_old_one_with_files_missing(self, qtbot) -> None:
         """The differential the golden cannot make (the shipped set is complete): the

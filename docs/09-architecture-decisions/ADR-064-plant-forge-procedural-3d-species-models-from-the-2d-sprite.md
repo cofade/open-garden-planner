@@ -591,3 +591,461 @@ units or negative budgets. FR-3D-FORGE-10; pinned by
 `tests/unit/test_plant_forge_budget.py`, the real-calendar phase-preservation case in
 `tests/integration/test_plant_forge_calendar.py`, and the existing flower-budget and
 blossom LOD suites.
+
+## ADR-064 addendum 10: oak/birch habits, rosette whorls, conifer boughs and sculpted bulb flowers (#1231, #1238, #1242, #1243)
+
+Four Plant Forge forms changed inside the existing caps (25,000 / 6,000 / 800 triangles),
+public tools and file format; no new dependency, no schema change and no change to the
+palm, hedge, grass, head, cactus or floating water-lily builders. The shared side-branch
+socket cap (#1231) shrinks flared branch root rings across the forge, so the 40-tree
+golden set keeps 15 entries byte-identical (apple, pear, maple, one willow, two olive) and
+changes 25 (oak/birch 8, plum/cherry 8, magnolia 4, willow 3, olive 2); the mesh baseline
+changes four keys (three oak, apple LOD0 wood) while tomato and lavender stay
+byte-identical.
+
+**Oak and birch habits (#1231).** `core/plant_forge/skeleton.py` adds a private immutable
+`TreeHabit` record resolved by sprite (`tree_habit_for`: `oak`, `birch`, else
+`NEUTRAL_HABIT`); neutral recipes and multi-stem overrides keep the legacy `grow_skeleton`
+path byte-for-byte. A bounded primary plan is built in normalized
+coordinates before LOD attraction and shared by all LODs: seed lean, staggered forks in
+the crown's fork-height band, golden-angle azimuths, curved limbs with correlated bend and
+signed terminal slope, and two finer orders. Oak reaches wider with more strong laterals
+(horizontal share >= 0.65 at orders 1-2); birch keeps a persistent upright leader and
+drooping terminal runs. Structure, fine-growth and foliage streams split from
+`SeedSequence.spawn(3)` (neutral keeps its single stream). The visual interpretation
+fields live in the habit record (leader persistence, fork band, lateral angle, widening,
+droop, bend correlation, child counts, fine ends) while explicit crown trunk share, fork
+count, lean and shape stay authoritative. The macro pipe model runs before a LOD0-only
+second pass of ranked true terminal ends (oak 30 / birch 28 ends, 2-3 segments of
+0.2-0.5 macro step, 3 sides, radius x0.58 per segment, floor 0.05 cm, capped by spare
+nodes and the triangle budget after wood cost), so the trunk/base radii do not inflate.
+Fork continuation is always the thickest child (planned continuation wins ties). The
+terminal leader boost is damped to `1.0 + 0.6 * leader_persistence`, and the leader apex
+is prepended to the fine-twig ranking, so the birch crown top tapers into twigs rather
+than ending in a blunt 6.35 cm stub (measured apex z 916.8 cm, diameter 5.03 cm, two fine
+twig children). The finished scaffold is sheared toward the recipe lean azimuth by at most
+`LEAN_OFFSET_SHARE` of the reach. LOD thinning keeps order<=1 and the highest-importance
+order-2 limbs at LOD1 and only trunk + main limbs at LOD2; the same main fork directions
+cross LODs. When a caller's `max_nodes` is smaller than the bounded primary plan, the
+working buffer grows to the plan size instead of broadcasting into a smaller array, and
+the fine pass never adds more than its `max_fine_nodes` allowance. `tube.py` keeps
+`limb_tubes` unchanged without fine nodes, builds fine twigs with 3-side frusta
+concatenated after the macro tubes, and caps every side-branch chain root ring to
+`min(parent radius, child radius * 1.15)`, removing the flared triangular socket collars
+under birch limbs (parent/child ratios reached 5.83-10.90x before the cap).
+Measured at 950/400 cm seed 7/303/1024: true terminals 59-83 -> 143-152 (oak) and
+62-76 -> 120-249 (birch) at LOD0; post-fit terminal diameters drop from 5.6-6.9 cm to
+1.19-1.34 cm minimum (oak) and from 4.1-4.4 cm to 0.77-0.82 cm (birch); oak 950/400 seed 7
+grows 7,652 -> 9,952 triangles, birch 15,454 -> 20,368 (LOD0), LOD1 stays at 3,266 / 5,872
+and LOD2 at 596 / 784. Direction in every seed/dimension at LOD0/1: birch downturned
+terminal fraction (slope < -0.15) is greater than oak (0.88 vs 0.17, 0.81 vs 0.12, 0.78 vs
+0.20 at 950/400; LOD1 0.64/0.75/0.63 vs 0.21/0.18/0.28), and oak's strong-lateral share is
+greater than birch's (0.82 vs 0.68, 0.89 vs 0.74, 0.88 vs 0.71; LOD1 0.83/0.88/0.86 vs
+0.66/0.65/0.64). All skeletons remain single-rooted acyclic with finite positive radii,
+zero-length edges 0, parent radius >= child, a finer order beyond every principal limb
+and thickest-child continuation. Pinned by
+`tests/unit/test_plant_forge_l31.py::TestL31TreeHabits` (including the leader-apex taper,
+side-branch socket cap and tiny-`max_nodes` survival), `tests/unit/test_plant_forge_review.py`
+and the real date change in `tests/integration/test_plant_forge_calendar.py`; golden
+changes are the 25-entry scope above (8 oak/birch entries from the habit and leader work;
+the other 17 wood entries and their mounted blossoms from the shared socket cap) and four
+baseline keys (three oak, apple LOD0 wood).
+
+**Rosette whorls (#1238).** `traits3d.py` adds immutable `RosetteTraits` profiles
+(`closed_heart` cabbage, `open_whorl` lettuce, `upright_ribbed` chard, `ruffled` kale,
+`neutral` fallback) with explicit recipe cues (`heart`, `rib_color`, `rib_width`,
+`n_out`) taking precedence over the species profile; `head`
+(broccoli/cauliflower/artichoke), cactus and floating water lily keep their own builders.
+Profiles set `blade_density` (cabbage 1.0, lettuce 0.68, chard 0.56, kale 0.82) and
+one-sided reach `asymmetry` (cabbage 0.10, lettuce 0.24, chard 0.16, kale 0.24), with a
+wider blade width wave (amplitude 0.30) and waviness 0.30 (lettuce) / 1.0 (kale).
+`herbaceous.build_forged_rosette` keeps the golden-angle spiral and emits batched
+three-rail strips (centre rib + two side rails, 4 triangles per longitudinal step) with
+signed cup and roll, recomputed shading normals, edge waviness and a vertex rib tint.
+Every rosette sets `n_micro = 0` at every LOD (no floating diamond filler anywhere);
+non-pilot rosettes raise their three-rail blade counts to 42 at LOD0 and 24 at LOD1
+instead. LOD1 reduces longitudinal samples before dropping broad wrapper leaves, LOD2
+keeps a readable core and outer fan, and a deterministic per-stem neutral salt varies
+`stagger`/`cup` for the neutral-profile species so no two recipes emit identical foliage.
+`RosetteTraits.tip_width` rounds the blade width curve (a half-cosine rise and rounded
+fall to the profile tip share instead of a spike), the outer rails are pulled back
+`0.35 * half_w` along `-tangent` so blade tips are rounded rather than square-cut, and the
+petiole splay uses `radial_prog = 0.22 * pre + 0.78 * u**0.92` with `stalk_share` 0.22
+(ruffled kale) and 0.24 (upright chard). The basal crown stem is centred and low
+(`lean_xy` 0.01-0.04 R, `z` 0.10 H) and translates rigidly with the foliage fit
+(`collar_share=0.0`, disabling the ground-anchored collar ramp in `fit_forged_parts`), so
+an asymmetric open fan keeps a vertical stem directly beneath its centred leaf bases
+(tilt <= 10.7 degrees, base ring within 0.10 R) without a diagonal kickstand.
+All 17 shared rosettes differ at 80/40/303, 35/20/7 and 100/35/1024 at every LOD (unique
+foliage buffers 1 -> 17 of 17, 4 of 4 pilots; true top-view `(X, Y)` pilot IoU
+0.649-0.746 / 0.676-0.808 / 0.637-0.787 and oblique IoU 0.604-0.787 / 0.605-0.703 /
+0.597-0.764 where all were 1.0), fit inside the radius envelope with ground contact at
+z = 0 and exact height. At 80/40 the pilot top-centre fill is 0.116-0.131 (all 0.153
+before), centre max-z share 0.874-1.0, true top edge undulation 0.101-0.165 and oblique
+undulation 0.154-0.221 (was 0.129 / 0.179). Pilot LOD0 foliage is 728-1,288 triangles /
+38.7-68.4 kB (was 820 / 75.5 kB); 100 repeated cabbages cost 1.34 ms/plant, 129,800
+triangles and 6,904,800 bytes (was 1.17 ms, 83,000 triangles, 7,610,400 bytes). Grass,
+head, bulb and tuber control paths are untouched; pinned by
+`tests/unit/test_plant_forge_l33.py::TestL33RosetteWhorls` (true top/oblique masks,
+zero-filler assertion, distinct 17/17 foliage buffers and the centred/low basal stem
+check) and the raised-bed edit/undo integration test in
+`tests/integration/test_plant_forge.py`.
+
+**Conifer boughs and folded sprays (#1242).** `woody.py` keeps `_ConiferBranch`,
+`_ConiferSpray` and `_ConiferPlan`: branch wood uses 2-3 curved segments ending at s = 0.85,
+the primary folded spray ends exactly at `branch.end` (tip error 0), and
+`fit_forged_parts` uses `collar_share = 0.50` with `smooth_collar = True` so the
+crown-centring offset blends over the lower half of both wood and foliage. Across the six
+reviewer configurations x six seeds the measured maximum trunk-segment bend is 4.3 degrees
+(juniper), 5.1 (spruce) and 5.3 (pine) (the old `collar_share = 0.18` kinked 10.8-44.7
+degrees). Branch wood starts at 0.11 x trunk radius (was 0.28) and sags under its spray
+(spruce -0.04 x bough length, pine -0.03, juniper bows +0.16 x bough length outward), so
+the wood-end allowance ratio `dist / (0.30 x width + 0.5)` stays at most 0.537 (was 0.611)
+without a brown spoke past the foliage. Every spray lobe is a narrow folded ribbon or flat
+needle triangle rather than a broad fan: primary folded sprays (3 lobes at LOD0/1, 1 at
+LOD2) use `primary_aspect`
+0.050 spruce / 0.035 pine / 0.060 juniper (caps 0.28 / 0.20 / 0.30 of `base_len_ref`,
+side-lobe scale 0.55 / 0.40 / 0.60, spread scale 0.65 / 0.55 / 0.65), measured primary
+aspect <= 0.056 spruce / <= 0.039 pine / <= 0.067 juniper and half-fork span under 0.23 of
+the bough length; the leader uses `leader_aspect` 0.055 / 0.050 / 0.090, measured <= 0.063
+/ <= 0.057 / <= 0.103; secondary sprays use `secondary_aspect` 0.22 / 0.06 / 0.25
+(`secondary_len` 1.5 / 1.0 / 1.45), measured mean/max 0.22/0.253 spruce, 0.060/0.0708
+pine, 0.25/0.28 juniper. Pine secondaries are terminal single-lobe needles (bounds
+0.55-0.99, style aspect 0.06) rather than 3-lobe fans spread from 0.45; at LOD0 they are
+folded two-triangle needles and at LOD1/LOD2 flat one-triangle needles (`flat` in
+`_folded_sprays_geo`), with a 2.4x base-length scale at LOD2 (`_PINE_LOD2_LENGTH_SCALE`).
+Only secondary sprays grow with the area allowance at LOD0/1 (both
+length and width); at LOD2 lengths stay fixed for spruce/juniper, secondary widths carry
+the allowance and leader/primary/trunk widths are capped at 3.5x (`width_scale_other`),
+keeping the tall spruce apex leader at <= 23.6 cm and aspect <= 0.217 (was an 89.9 cm,
+`scale = 13.33` bowtie). Pine LOD2 instead solves width scaling over its longer baked
+needle lengths toward 2.0x surface: final width/length is 0.220-0.235 mean and <= 0.276
+max across the four owner pines (<= 0.336 and scale <= 4.75 across the six-size x four-seed
+sweep), coverage is 1.116-1.171 surface on the owner pines (min 0.983 sweep, 784
+triangles), and no needle is wider than long (was 1.08-1.30 width/length on the tall
+0.14-aspect folded paddles). Juniper- and spruce-trunk fans are optional 3-lobed slim ribbons at LOD0/1
+(single-lobed at LOD2, `trunk_aspect` 0.14 spruce / 0.22 juniper, 6 fans per tier at
+LOD0/1 and 3 at LOD2, spruce above the lowest tenth, reach floor 0.06 x radius juniper),
+measured trunk aspect <= 0.156 spruce with core width capped at 10.0 cm and <= 0.246
+juniper; they are paid strictly from the budget after wood, leader and primary boughs (at
+most one third of the leftover, thinned evenly across tiers, omitted when none fit), so
+32-tier tall/narrow LOD2 crowns keep secondary coverage under the 800-triangle cap.
+Secondary sprays sit at deterministic stratified positions along each branch (bounds
+0.08-0.96 spruce, 0.55-0.99 pine, 0.0-0.98 juniper), allocated as whole units from the
+exact measured base area (leader + primary + trunk fans) toward 1.6x surface area (2.0x for
+pine LOD2), thinned whole-unit only, weighted by length x exposure. Each secondary fans
+across its bough with an alternating lateral yaw of 0.45-0.85 rad, bough attachment heights
+stagger by +/-0.35 `dz_tier` (0.65 juniper, 0.40 pine) and `gap_tier` is softened to 0.85.
+Spruce secondaries
+hang downward; pine secondaries are slim single needles ascending irregularly inside the
+umbrella crown from the outer 55-99 % of each bough (bare orange inner twigs stay visible);
+juniper secondaries mix `0.45 dir_h + 0.30 radial + U(-0.15, 0.65) up + N(0, 0.22)` in 3-D
+with their origins jittered by +/-0.10 x `base_len`, filling the gaps between tiers instead
+of forming vertical comb teeth. Every secondary is trimmed beneath the crown ceiling for
+its final scale (LOD0/1 regenerate from the saved RNG state with the solved `scale_guard`,
+up to five passes), including all three side lobes: pine and juniper use a radial headroom
+dome `0.975 - 0.10 x (r / R)^2` and `0.975 - 0.14 x (r / R)^2` matching their bough domes
+(spruce and generic keep 0.975), and pine at LOD0/1 additionally caps only tips that would
+cross 0.94 h beyond 0.62 R before the fit's slight stretch/scaling (single slim needles
+pointing outward from inner origins reached 0.74-0.85 R above 0.96 h on seeds 77/303 after
+the 3-lobe fans were replaced). Measured over 60 pine cases (5 sizes x 4 seeds x 3 LODs)
+every vertex above 0.96 h stays within 0.63 R (owner pines <= 0.56 R) and the 0.97-0.98 h
+band holds 0 vertices (versus 140-295 shelf vertices at LOD1 and 19-52 at LOD2 before the
+radial dome). Pine branches
+end beneath a gently domed umbrella ceiling `0.93 - 0.10 x (b_len / R)^2` (+/-0.02) and
+juniper boughs rise `0.65 - 0.25 x frac` x `b_len` beneath `0.93 - 0.14 x (b_len / R)^2`,
+so no branch tip or needle plume sits on `height_cm` (measured pine branch ends
+0.879-0.915 h; only the leader's single central tip vertex reaches the top on the owner
+pines, with 1-2 vertices within 1 mm of the top across the 12 owner/bundled conifer
+configurations, at radius 0.04-0.18 R across LODs / 0.05-0.09 R at LOD0).
+Juniper carries a denser kind schedule (13 tiers x 7 branches at LOD0, 8 x 5 at LOD1,
+4 x 2 at LOD2), an ovoid-column envelope `sin(pi x (0.12 + 0.86 x tau)) ** 0.58 x
+(1 - 0.18 x tau)` full from near the ground, `trunk_share = max(traits x 0.25, 0.02)`,
+tier-reach floor 0.06 x radius, attachment floor 0.015 h, end floor 0.02 h, and a slim
+trunk `max(height x trunk_base_ratio x 0.6, radius x 0.012, 0.6)`; measured LOD0 foliage
+starts at 0.01-0.64 % of height, fills 0.50-0.58 of its bounding box with zero empty rows
+between 5 % and 95 % height, middle band width 0.95-0.99 of 2 R, lower band 0.40-0.60 of
+the middle band, top 5 % band half-width 0.21-0.41 of the middle band (was 0.73-0.84 wide,
+wider than the base), secondary weighted mean axis z 0.275-0.291 (22-23 % downward, 46-49
+% below z = 0.3), weighted spray axis z 0.26-0.32 across all LODs, and the CPU ray-cast
+test measures unshrouded trunk slices at 20 % (both owner juniper cases), 10 % tall
+spruce, 0 % short spruce and 100 % on the umbrella pine's intentional bare trunk. The
+straight spruce leader, adaptive tall-tree tier count and conservative generic conifer
+remain. Palette tints clamp to [44, 232]/255 in sRGB and each spray carries its own wind
+phase in UV.y, so conifers no longer flash as one unit; wind-only and season-only updates
+keep the geometry unchanged (byte-identical rebuilds). Measured on tall spruce 877/127
+seed 77: LOD0 wood 3,156 + foliage 21,828 = 24,984 triangles (cap 25,000), LOD1 5,980 and
+LOD2 784; across the 12 owner/bundled conifer configurations x three LODs the totals are
+22,992-24,984 / 5,980-5,984 / 784 and area/surface ratios are 1.185-1.817 / 1.06-1.414 /
+1.116-1.787 (all >= 0.8). Tall spruce 877/127 keeps the leader tip at 877.0 cm (axis z
+0.9999) with 490-501 occupied rows across six seeds at LOD0, 511 at LOD1 and 505-511 at
+LOD2, maximum vertical gap 0-2 rows at LOD0 and 0 at LOD1/2, and 39 top-band (8 %) rows.
+Scots pine keeps its umbrella: the foliage crown starts at 53.5-53.7 % of height at LOD0
+(52.8-56.9 % across LODs), LOD0 0.6-0.8 h crown width is 1.41-1.71x the 0.4-0.6 h band and
+the top 5 % band half-width is 0.43-0.48 R (was 0.90-1.04 R sheared flat at `height_cm`);
+juniper LOD0 weighted spray axis z is
+0.285-0.300, spread 0.679-0.681 and secondary aspect 0.250-0.251. Kind mean spray axis z /
+spread / aspect is spruce -0.808 / 0.50 / 0.22, pine +0.664 / 0.90 / 0.06 (raw mean 0.060,
+max 0.0708) and juniper +0.298 / 0.68 / 0.25. Pine's change leaves spruce and juniper
+geometry byte-identical: SHA-256 over wood + foliage positions, indices, UVs and colours
+matches the pre-retest build in all 8 owner/bundled spruce+juniper cases x 3 LODs (24 hashes; 72/72 across the independent 24-case review sweep). Pinned
+by `tests/unit/test_plant_forge_l32.py` (including the trunk-base kink, trunk-shroud,
+tall-narrow LOD2 cap, `test_conifer_sprays_stay_narrow_without_palm_blades`,
+`test_juniper_is_a_dense_ovoid_bush_not_a_bare_pole`, the pine domed-ceiling and radial-dome
+LOD1/LOD2 checks, the LOD2 non-secondary width cap and
+`test_pine_secondaries_are_slim_terminal_single_needles`) and
+`tests/unit/test_plant_forge_review.py`.
+
+**Sculpted bulb flowers (#1243).** `budget.py` exports `SCULPTED_BULB_SPECIES` (tulip,
+daffodil, crocus), `BulbFlowerLayout`, `sculpted_bulb_kind`, `bulb_flower_layout` and
+`bulb_unit_geometry`, so the whole-unit cost (back faces, stalk, centre) uses the same
+fixed topology as generation. `_forged_flowering_bulb` gates the sculpted LOD0 upgrade on
+`neck + foliage + flowers * bulb_unit_geometry(...) <= triangle_budget_for_lod(LOD0)` and
+falls back to the old economical petal patch plus straight scapes when a custom recipe or
+large clump cannot fit (for example a 30-petal daffodil clump: 24 x 1,092 sculpted units
+would exceed 25,000, so the old 24 x 70-triangle path at 1,910 total is emitted). LOD0
+only uses sculpted builders in `accents.py`: tulip and
+crocus get two staggered rings of overlapping curved two-sided tepals with a centre ridge,
+widening middle and a rim that curls in (tulip) or opens out (crocus); daffodil gets an
+open hollow 8-sided corona with a flared rim above flat petals. Each flower keeps a
+coherent seed-driven tilt and opening, one phase across scape, both faces and centre, and
+its scape is a 2-segment bent Bezier tube (`t = [0, 0.5, 1.0]`, daffodil tangent pullback
+`bend = 0.08`) whose top ring is exactly the flower base and stays perpendicular to the
+face axis while bending into it. This measured unfitted max elbow 9.2-10.7 degrees and
+max bow 1.19-1.50 cm across seeds 7/77/303; after the plant fit, an independent review
+measured 10.6-12.1 degrees elbow and 1.47-1.65 cm bow (the previous daffodil scape kinked 39.8-44.3
+degrees; a trial `bend = 0.09` with intermediate ring at `t = 0.80` still measured 31
+degrees and was rejected). Strap leaves, neck/wood, phenology windows, frost logic and
+far patches are unchanged; LOD1 reuses the economical petal path with matching facing and
+LOD2 keeps the far colour cue with its seasonal stalk. Measured LOD0 clumps (5/4/2 flowers
+at 50/45/15 cm): tulip flowers 270 -> 1,340 triangles (50/10) and 54 -> 268 (15/5),
+daffodil 216 -> 1,296 and 54 -> 324, crocus 378 -> 1,876; the maximum 24-flower clumps
+(6,432 tulip/crocus, 7,776 daffodil) stay well inside 25k. The bundled spring-garden plan
+at LOD0 (all 191 plants forged) measures 424,314 triangles, 272,398 of them flowers on the
+166 bulbs' 580 flowers (was 287,362 / 135,286) and 34.26 MB vertex bytes (was 27.55 MB);
+its LOD1 distance mass is unchanged at 111,498 (was 111,566). The spring-garden entry in
+`tests/integration/test_plant_forge_flower_budget.py` carries that measured LOD0 total and
+flower share (437,000 / 1.90); the other three plan ceilings are unchanged. Top/height fit
+is exact, the strap foliage top is unchanged (leaves clearly lower), upward area share is
+about 0.50 (two-sided winding) and no permanent stalk exists in the wood part. Pinned by
+`tests/unit/test_plant_forge_bloom.py` (cross-section depth, ring overlap, throat opening,
+scape attachment, two-sided winding, phase uniformity, actual cost, bounds, tiny and
+maximum-count clumps, and the over-budget old-path fallback) and the calendar phase tests.
+FR-3D-FORGE-11 to FR-3D-FORGE-14, section 8.29.11.
+
+## ADR-064 addendum 11: Scots pine terminal needles after the owner manual retest (#1242)
+
+On 2026-12-19 the owner retested the rebuilt `#1242` exe: Fichte, Juniper, `#1231`,
+`#1238`, `#1243` and `#1176` P1-10 were accepted, while **Kiefer / Scots pine** was
+rejected again for broad palm-frond-like leaves inside the crown. The rejected frames
+were not palm geometry: pine's secondary sprays were 3-lobe fans (`secondary_aspect 0.14`,
+half-spread 0.90 rad, bounds 0.45-0.98 along each bough, up to `raw aspect 0.165`) and at
+LOD2 width-only scaling turned single needles into paddles wider than long (1.08-1.30).
+The decision: pine secondary sprays become **terminal single-lobe needles** (bounds
+0.55-0.99, aspect 0.06), folded two-triangle needles at LOD0 and flat one-triangle needles
+at LOD1/LOD2; LOD2 raises the base needle length 2.4x and targets 2.0x surface, solving
+width scaling over long slim needles rather than wide paddles; LOD0/1 additionally cap
+outward/high tips that would cross 0.94 h beyond 0.62 R before the fit. The change is
+confined to the pine path: a SHA-256 comparison over wood and foliage geometry (positions,
+indices, UVs, colours) is identical for all 8 owner/bundled spruce+juniper cases x 3 LODs
+(24 hashes; 72/72 across the independent 24-case review sweep) against `04e463d66`, so the
+accepted Fichte/Juniper look is untouched. Measured ranges live in addendum 10; pins and
+behavioural contracts in FR-3D-FORGE-13 and section 8.29.11; the recurring-lesson record
+is PF-L3D-56, debug-verbose case study 321 and the 2026-12-19 owner taste log entries.
+The PR stays a draft until the owner confirms the retest.
+
+## ADR-064 addendum 12: Scots pine single-triangle needles after the third owner rejection (#1242)
+
+On 2026-12-20 the owner manually retested the rebuilt exe from `5b5606c84` (code
+`01fed8a90`, the addendum-11 fix) and rejected **Kiefer / Scots pine a third time**, with a
+close-up screenshot (`Screenshot 2026-12-20 010858.png`, 1017 x 765) showing broad flat
+palm-frond-like blades inside the crown. Decoding the pixels put the frame at **LOD0 at
+about 4.2 px/cm**, not a far LOD: the broad blades were still present at the finest LOD
+whenever the crown was inspected close up. Root causes in the addendum-11 build:
+
+- LOD0 secondaries were still **folded two-triangle** lobes, each a tent ribbon up to 4.5 cm
+  wide x 63 cm long rather than a single thin needle;
+- LOD0 primaries and the leader were still 3-lobe folded ribbons (primaries up to 6.4 cm
+  wide x 2.0 m; the leader ribbon 2.88 cm x 57.6 cm, the solid dark "spire blade");
+- flat LOD1/LOD2 triangles were allowed up to 8 cm / 54 cm wide, and the width-only legacy
+  path was only partly replaced.
+
+The decision (confined to the pine path):
+
+- Every pine spray (secondary, primary, leader) is **one slim flat 1-triangle needle at
+  every LOD** (`lobes=1, segments=1, flat=True`), using the 0.62 x width root base and tip
+  at `origin + axis * length`. Its three vertices carry **cylindrical needle normals**:
+  left/right base normals lean `-1.15 * side + 0.05 * axis` and `+1.15 * side + 0.05 * axis`,
+  the tip normal is `lift + 0.12 * axis` (all normalized), so a face-on triangle shades as
+  a rounded needle with a darker rim instead of a uniform flat plank.
+- Primaries stay bare orange-brown wood for their inner 50 % (`_PINE_PRIMARY_ROOT_S =
+  0.50`); one slim green flat terminal shoot (`_PINE_PRIMARY_ASPECT = 0.012`, <= ~1 cm
+  wide at LOD0) runs from `root_s = 0.50` to the branch tip, with no side lobes.
+- The leader is a thin flat central shoot (0.5-0.8 cm wide) ending exactly at `height_cm`,
+  plus a deterministic ring of 8 / 5 / 3 short single-triangle needles (`_PINE_LEADER_TUFT`,
+  `_PINE_LEADER_TIP_FRACTIONS` avoiding the 0.97-0.98 h apex shelf, lengths
+  `_PINE_LEADER_LEN_FACTOR` 1.0 / 1.2 / 1.6 of the allometric base); no 3-lobe ribbon.
+- `_PINE_NEEDLE_LOD` holds the per-LOD values: `lod_scale` 1.00 / 1.50 / 4.70, `aspect`
+  0.060 / 0.035 / 0.038, `target_area` 1.22 / 1.60 / 1.25, `dir_h` 0.34 / 0.45 / 0.20,
+  `radial` 0.24 / 0.30 / 0.30, `up` 0.68 / 0.65 / 0.62, `noise` 0.36 / 0.18 / 0.14,
+  `z_floor` 0.14 / -0.20 / -0.50, `ceiling_floor` 0.965 / 0.965 / 0.955; LOD1 adds
+  `circ` 0.08, `up_knee` 0.82, `up_drop` 0.75, `inward` 0.0; LOD2 adds `circ` 0.35,
+  `up_knee` 0.62, `up_drop` 1.35, `inward` 1.00, `radial_reach` 1.20. Lengths and widths
+  jitter within the table's `length_lo/hi` and `width_lo/hi`.
+- Every pine LOD solves a **uniform** scale (length and width together) toward
+  `target_area` x crown surface, never width-only. The fixed-point loop runs 16 passes for
+  pine only (5 for every other kind, RNG state restored each pass, so non-pine output is
+  byte-identical). LOD2 allocation weights branches by `sqrt(headroom below the ceiling)`
+  so far-LOD slivers use lower boughs with room; a radial headroom cap keeps LOD2 tips
+  inside `1.20 R` (raw crown), stopping the raw span from inflating the fit and shrinking
+  the crown; all tips stay under `height * min(ceiling_floor, 0.975 - 0.055 * (r/R)^2)`.
+
+Measured on six cases (480x195 s303, 480x130 s7, 320x120 s303, 300x110 s303, 877x127 s303,
+480x160 s303) x 3 LODs (`metrics/pine_new_probe.json`):
+
+- Triangles 24,984 / 5,984 / 784 (caps 25,000 / 6,000 / 800); secondary needles
+  23,205 / 5,508-5,618 / 612-684.
+- LOD0: area/surface 0.955-1.018, max triangle width 0.85-1.48 cm, max length
+  52.3-122.8 cm (secondary max 36.4 cm), triangle aspect <= 0.050, apex radius
+  <= 0.574 R, 0 vertices in the 0.97-0.98 h shelf, foliage zmin 54.0-55.4 % h, scales
+  1.17-1.614.
+- LOD1: area/surface 0.945-1.075, max width <= 2.92 cm, max length <= 122.8 cm, triangle
+  aspect <= 0.036, apex radius <= 0.594 R, shelf 0, zmin 53.5-56.5 % h, scales 2.739-3.363.
+- LOD2: area/surface 0.991-1.011, max width <= 6.93 cm, max length <= 329.5 cm (tall
+  877x127; 264.4 cm on 480x195), triangle aspect <= 0.029, apex radius 0.123-0.155 R,
+  shelf 0, zmin 48.7-54.2 % h, scales 2.077-3.886 (cap 8.0).
+- Spruce and juniper meshes are byte-identical to `04e463d66`: SHA-256 over wood and
+  foliage positions, normals, colours, UVs and indices matches 15/15 cases x 3 LODs for
+  each kind (`metrics/conifer_hashes_04e463d66.json` vs `metrics/conifer_hashes_cleaned.json`);
+  pine differs 15/15.
+- **LOD2 budget trade-off, stated honestly:** with the 800-triangle cap and the post-fit
+  area floor (>= 0.8 general, >= 0.9 pine test), LOD2 needles are necessarily long
+  slivers (aspect <= 0.029, e.g. 6.93 cm x 264.4 cm on the 480x195 pine). At forced
+  close-up they read as coarse thin slats; at the production LOD2 distance (LOD1 reach is
+  `max(4500, 18 * height)` cm, so LOD2 starts beyond 86 m for a 4.8 m pine) they read as a
+  small plausible pine. Alternatives tried and rejected by render inspection: 3-sided
+  rods (looked like straws/tubes), 3- and 4-needle tufts (looked like yucca rosettes),
+  diamond / 2-triangle needles (needed ~27 % larger dimensions for the same area), and
+  outward/tangent/vertical thin-aspect configs (failed to converge or hit the scale cap
+  or clipped the ceiling/ground).
+
+Documentation: FR-3D-FORGE-13 and section 8.29.11 state the contract and link here;
+PF-L3D-56 carries the recurring lesson; debug-verbose case study 322 records the
+investigation; the 2026-12-19 and 2026-12-20 owner taste log entries record both
+rejections and the plain-language checklist rule. Evidence: `pkg-1229-evidence`
+(`metrics/pine_new_probe.json`, `renders/final_v1`, `renders/final_sweep`, independent 3D
+review round 9). The PR stays a draft until the owner confirms the retest.
+
+## ADR-064 addendum 13: Scots pine conical tufted apex after the fourth owner retest (#1242)
+
+On 2026-12-20 the owner manually retested the rebuilt exe from `61c27b0fc` (the
+addendum-12 single-triangle-needle build) and said: "Besser, aber was die Spitze angeht,
+sind wir noch nicht am Ziel" - the needles and body had improved, but the **crown apex**
+was still wrong: the top ended as a **bare brown trunk pole surrounded by horizontal or
+drooping tier spokes** instead of the dense, upward-growing conical/rounded tufted top of
+a real pine (owner reference photos). The fourth rejection is a silhouette/termination
+defect, not a needle-width defect:
+
+- the trunk wood still ran to 0.94 h, visibly through the crown top;
+- the upper bough envelope kept 70 % reach almost to the top (peak at tier fraction
+  0.80, only a 30 % drop to the last tier), so upper boughs spread as a nearly flat ring;
+- upper bough tips drooped/capped under the attachment with a near-flat ceiling
+  (`min(ceiling_floor, 0.975 - 0.055 (r/R)^2)`), so the top read as a flat shelf of
+  spokes;
+- the leader was only a thin central shoot plus an 8 / 5 / 3 needle ring (9 / 6 / 4
+  triangles), leaving the stem and gaps exposed from normal viewing angles.
+
+The decision (all changes confined to the pine path; spruce, juniper and generic conifer
+stay byte-identical):
+
+- **Broad umbrella transitioning into a cone.** `_pine_envelope(frac)` widens the
+  lower/middle boughs to 1.0 R around 38 % of the bough span, then shrinks along a
+  rounded cone to a 0.10 R terminal ring (`_PINE_ENVELOPE_PEAK = 0.38`,
+  `_PINE_ENVELOPE_FLOOR = 0.10`). Pine bough tiers keep their 0.55 h crown start but now
+  end at `_PINE_BOUGH_TOP = 0.820` instead of 0.95 h, and bough tips follow a smooth
+  rising contour `0.585 + 0.330 * frac^0.85` (+-0.015 jitter, clamped 0.50-0.925 h), so
+  upper tier tips climb instead of forming a wide shelf. Branch ends stay <= 0.925 h.
+- **Trunk stops below the tuft.** Pine trunk wood ends at `_PINE_TRUNK_TOP = 0.840`
+  (was 0.94 h) with taper 0.88 (was 0.82); the apex above it is needles and terminal
+  shoots, not a brown pole. Bare orange-brown inner boughs of the lower/mid crown are
+  kept as the owner accepted them.
+- **Rounded-conical needle ceiling.** The near-flat radial cap is replaced by
+  `z <= height * (0.992 - 0.200 * (r/R)^0.92)` (`_PINE_CEILING_BASE = 0.992`,
+  `_PINE_CEILING_DROP = 0.200`, `_PINE_CEILING_POWER = 0.92`): ~0.99 h on the axis,
+  0.95 h at 0.2 R, 0.91 h at 0.4 R, 0.79 h at 1 R. LOD0/LOD1 apply it by root radial
+  fraction; LOD2 solves a **tip-based** ceiling along each long needle ray with
+  `_pine_cone_tip_limit` (24 samples + 16 bisection steps, inside the 1.20 R radial
+  reach), so a sliver cannot shoot sideways through z > 0.96 h from a low root.
+- **Whorled, needle-tufted leader.** `_PINE_LEADER_WHORLS` places a central shoot to
+  the exact height plus whorls of short ascending terminal shoots with dense
+  single-triangle needles fanned around each shoot (0.10-0.50 radial, +-0.75 tangential,
+  -0.05..0.35 up, noise sigma 0.26; mean direction still ascending):
+  LOD0 5 whorls at 0.735 / 0.785 / 0.845 / 0.895 / 0.938 h with 7 / 6 / 5 / 4 / 4
+  shoots and 48 / 55 / 55 / 50 / 36 needles each (1,285 needles + 27 shoot triangles =
+  1,312 leader triangles), LOD1 14 shoots + 250 needles (265), LOD2 7 shoots + 45
+  needles + central (53). Shoot tips stay <= 0.985 h, needles <= 0.993 h and the
+  central shoot alone reaches `height_cm`.
+- **Far-LOD anti-board settings.** LOD1's upper spray rise changes to `up_knee 0.75`,
+  `up_drop 0.15` (was 0.82 / 0.75), never a droop. LOD2 changes to `lod_scale 5.50`,
+  `aspect 0.046`, `target_area 1.35`, `up 0.50`, `up_knee 0.70`, `up_drop 0.50`,
+  `inward 2.50` with radial bias `max(r_frac0, 0.35)` (active inward pull on narrow top
+  boughs too), `noise 0.50` and `z_floor -0.20`. After the first retest-4 draft still
+  showed broad flat **emergent** slabs in LOD2 production/close renders (many cohesive
+  parallel inward slivers; each triangle was only <= 4.8 cm wide), the larger angular
+  noise, inward floor and tip-cone solve broke the parallel bundles; production 6000 cm
+  and 2500 cm crops now read as dense rounded crowns with no slab swaths.
+- **Uniform pre-fit trim.** `_trim_pine_sprays_to_fit` checks the exact pre-fit bbox
+  half-span and 0.50 h smoothstep collar transform and shortens any offending pine
+  needle uniformly in length and width around its root until every vertex lies inside
+  `_PINE_FIT_REACH_MARGIN = 1.035` half-spans (under `assemble.REACH_MAX = 1.04`). This
+  replaced tip-only global clamping, which could turn a diagonal needle into a fat shard;
+  raw needle aspects are preserved (measured emitted max aspect <= 0.052).
+
+Measured on the 15-case sweep (seeds 7/303/1024 x five sizes 877x127, 480x160, 480x195,
+480x130, 320x120) x 3 LODs (`retest4_final_metrics.json` / `retest4_old_metrics.json`,
+old = addendum-12 build `f9cb85154`):
+
+- Triangles 24,984 / 5,984 / 784 (caps 25,000 / 6,000 / 800).
+- Area/surface: LOD0 0.911-1.085, LOD1 0.865-1.160, LOD2 0.949-1.041; the four pinned
+  owner cases used by the pine test are >= 0.9 at LOD0/LOD1 (0.996-1.085 / 0.969-1.069)
+  and >= 0.966 at LOD2, all above the general 0.8 floor. (The 0.865 L1 low is tall-narrow
+  877x127 s1024; LOD1 stays above the general floor.)
+- Emitted needle width: LOD0 <= 1.53 cm, LOD1 <= 3.05 cm, LOD2 <= 8.44 cm over the
+  sweep (pinned owner cases <= 1.53 / 2.86 / 7.77 cm); emitted max aspect <= 0.052 /
+  0.040 / 0.037. LOD2 scales 1.71-4.66 (pinned cases 1.78-3.87, test bound 1.5-4.5).
+- Upper-crown taper (max radius in a band as fraction of R; old -> new):
+  at 0.90-0.95 h: LOD0 0.706-0.935 -> 0.408-0.592, LOD1 0.928-1.040 -> 0.645-0.754,
+  LOD2 1.000-1.008 -> 0.356-0.490; above 0.95 h: LOD0 0.191-0.673 -> 0.270-0.465,
+  LOD1 0.355-0.570 -> 0.439-0.590, LOD2 0.930-1.004 -> 0.254-0.440.
+- Apex (>= 0.96 h) radius <= 0.413 / 0.541 / 0.401 R; exactly 1 vertex reaches the top
+  inside 0.25 R; trunk wood top 0.840 h (old 0.940 h); foliage zmin 0.405-0.563 h.
+  Above 0.88 h, all twelve azimuth sectors contain foliage; the four pinned apex-test
+  cases hold 30-132 / 31-70 / 10-12 vertices per sector (old LOD2 flat top left 3-5 per
+  sector and up to 1.00 R reach at z >= 0.95 h).
+- Forge timing on 480x195 s303: LOD0 357 ms vs 280 ms old, LOD1 110 vs 103 ms,
+  LOD2 18 vs 17 ms (median of 5); the plant-build perf budget test (`test_a_first_build`
+  etc. in `tests/perf/test_scene3d_plants_budget.py`) still passes unchanged.
+- Non-pine byte identity: SHA-256 over all parts' geometry, normals, colours, UVs and
+  indices matches the old build 54/54 cases (spruce 18/18, juniper 18/18, generic conifer
+  18/18, six cases x 3 LODs each; `retest4_hashes_new.json` / `retest4_hashes_old.json`).
+
+Tests: the obsolete radial-shelf assertion was replaced by
+`test_pine_apex_is_a_dense_conical_tuft_above_a_shortened_trunk` (trunk top <= 0.86 h,
+0.90-0.95 h band <= 0.78 R, above 0.95 h <= 0.62 R, >= 8/20 vertices in every one of
+twelve azimuth sectors above 0.88 h, one top vertex <= 0.25 R, apex <= 0.72 R); the
+needle test docstring now records the retest-4 whorled leader. Full `test_plant_forge_l32.py`
+passes (379 passed, 1 deselected).
+
+Honest limit: at forced close-up the 800-triangle LOD2 is still a dense spiky tuft of
+long slivers (up to 8.44 cm wide x ~3.4 m on the tall 877x127 case); at its production
+distance (LOD1 reaches `max(4500, 18 * height)` cm, ~45-86 m for a 3.2-4.8 m pine) it
+reads as a rounded conifer crown and the old parallel-board swaths are gone. No
+close-up render inspection of LOD2 at the owner's zoom is claimed.
+
+Documentation: FR-3D-FORGE-13 and section 8.29.11 updated to this contract; PF-L3D-57
+records the crown-termination/emergent-slab lesson; debug-verbose case study 323
+records the investigation; owner taste log entry for 2026-12-20 (fourth retest) records
+the owner's words and the outcome; evidence `pkg-1229-evidence`
+(`metrics/retest4_final_metrics.json`, `retest4_old_metrics.json`,
+`retest4_hashes_{new,old}.json`, `renders/retest4_h`, `renders/retest4_i`) and a fresh
+independent 3D review round 10. The PR stays a draft until the owner confirms the retest.

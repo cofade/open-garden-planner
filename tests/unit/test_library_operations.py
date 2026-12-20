@@ -188,7 +188,7 @@ def test_a_favourite_outside_the_catalogue_can_be_removed_by_its_key(
     """An online plant is starred from its search result; it is in no catalogue."""
     online = {"scientific_name": "Onlinea plantae", "common_name": "Online plant",
               "data_source": "perenual", "source_id": "perenual-42"}
-    ops.set_favorite(ctx, favorite=True, species=online)
+    ops.set_favorite(ctx, favorite=True, species_record_data=online)
     assert libs.plant_lists.is_favorite(online)
     ops.set_favorite(ctx, species_key="perenual-42", favorite=False)
     assert not libs.plant_lists.is_favorite(online)
