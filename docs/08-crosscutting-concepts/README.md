@@ -10433,31 +10433,31 @@ trunk leaves the ground without a base dogleg. Every spray lobe is a slim folded
 flat needle triangle: primary folded sprays (3 lobes at LOD0/1, 1 at LOD2), the straight
 leader spire and the 3-lobed `role="trunk"` fans (juniper every tier, spruce above the
 lowest tenth, single-lobed at LOD2) stay narrow under `_CONIFER_STYLE` aspects/caps, and
-only secondary sprays scale with the area allowance at LOD0/1. Pine secondaries are
-terminal single-lobe needles (bounds 0.55-0.99, aspect 0.06): folded two-triangle needles
-at LOD0 and flat one-triangle needles at LOD1/LOD2, with a 2.4x LOD2 base-length scale and
-2.0x LOD2 area target so no 3-lobe palm-frond fans sit inside the crown and far-LOD
-needles stay long and slim (measured contract ranges: ADR-064 addendum 10); spruce and
-juniper secondary geometry stays byte-identical
-to the pre-retest build. At LOD2 secondary widths carry the allowance while leader,
-primary and trunk-fan widths are capped at 3.5x so the tall-spruce apex keeps a slim
-spire (pine instead uses its longer flat needles, not width-only paddles). Secondaries
-take an alternating lateral yaw, bough attachments stagger in height, `gap_tier` is
-softened, pine and juniper boughs rise and bow inside a rounded dome, pine/juniper
-secondary sprays are trimmed beneath a radial domed headroom ceiling for their final scale
-(pine LOD0/1 additionally caps outward/high tips that would cross 0.94 h beyond 0.62 R
-before the fit), and juniper secondaries fill the bush in 3-D around each bough. Juniper
-carries a denser kind schedule (13 tiers x 7 branches at LOD0) and a ground-full,
-top-rounded ovoid envelope so it reads as a dense upright bush with its trunk shrouded;
-trunk fans are paid strictly from the budget left after wood, leader and primary boughs
-(thinned or omitted when tight) and never breach the 800-triangle LOD2 ceiling; a CPU
-ray-cast test pins juniper/spruce trunk shrouding while umbrella pine keeps its intentional
-bare lower trunk. Stratified secondary sprays are allocated as whole units toward 1.6x
-surface area (`weights = length x exposure`) and thinned whole-unit first. Each spray
-carries its own wind phase in UV.y and tints are clamped to [44, 232]/255; wind/season-only
-rebuilds are byte-identical. Measured aspect/coverage/area ranges, frame references and the
-narrow-spray/dense-juniper regression tests live in ADR-064 addendum 10; FR-3D-FORGE-13
-states the contract.
+only secondary sprays scale with the area allowance at LOD0/1. Pine sprays are all single
+slim flat 1-triangle needles with cylindrical normals at every LOD (`_PINE_NEEDLE_LOD`):
+bare inner-half primary boughs with one thin terminal shoot, a thin leader shoot plus a
+short needle ring, and terminal needles (bounds 0.55-0.99) solved with a uniform scale at
+every LOD in a 16-pass pine-only fixed point, LOD2 allocation weighted by ceiling headroom,
+radial reach capped at 1.20 R and all tips under a smooth radial ceiling. Spruce and
+juniper secondary geometry stays byte-identical to the pre-retest build. At LOD2 (spruce,
+juniper and generic conifers only), secondary widths carry the allowance while leader,
+primary and trunk-fan widths are capped at 3.5x so the tall-spruce apex keeps a slim spire.
+Secondaries take an alternating lateral yaw, bough attachments stagger in height,
+`gap_tier` is softened, pine and juniper boughs rise and bow inside a rounded dome,
+pine/juniper secondaries trim beneath a radial domed headroom ceiling for their final
+scale (pine LOD0/1 also caps outward/high tips crossing 0.94 h beyond 0.62 R before the
+fit), and juniper secondaries fill the bush in 3-D around each bough. Juniper carries a denser kind
+schedule (13 tiers x 7 branches at LOD0) and a ground-full, top-rounded ovoid envelope so
+it reads as a dense upright bush with its trunk shrouded; trunk fans are paid strictly from
+the budget left after wood, leader and primary boughs (thinned or omitted when tight) and
+never breach the 800-triangle LOD2 ceiling; a CPU ray-cast test pins juniper/spruce trunk
+shrouding while umbrella pine keeps its intentional bare lower trunk. Stratified secondary
+sprays are allocated as whole units toward the coverage target (`weights = length x
+exposure`) and thinned whole-unit first. Each spray carries its own wind phase in UV.y and
+tints are clamped to [44, 232]/255; wind/season-only rebuilds are byte-identical. Measured
+aspect/coverage/area ranges, frame references, the LOD2 800-triangle/coverage trade-off
+and the narrow-spray/dense-juniper regression tests live in ADR-064 addenda 10-12;
+FR-3D-FORGE-13 states the contract.
 
 **Sculpted bulb flowers (#1243).** `budget.SCULPTED_BULB_SPECIES` (tulip, daffodil,
 crocus), `BulbFlowerLayout`, `sculpted_bulb_kind`, `bulb_flower_layout` and

@@ -60,9 +60,9 @@ _CONIFER_TRUNK_FANS: dict[str, dict[int, int]] = {
 #: Folded-spray shape and orientation per conifer kind (#1242). Every lobe is a narrow
 #: ribbon: primaries fork into thin twigs, leader sprays form a slim spire, and secondary
 #: sprays carry the feathery needle volume. Spruce boughs droop with downward secondary
-#: sprays; pine carries slim single-lobe terminal needles (folded at LOD0, flat single
-#: triangles at LOD1/LOD2) ascending irregularly under the broad umbrella; juniper keeps
-#: tighter upright sprays; the generic conifer stays conservative.
+#: sprays; pine carries single-lobe terminal needles (one slim flat triangle per needle at
+#: every LOD) ascending irregularly under the broad umbrella; juniper keeps tighter upright
+#: sprays; the generic conifer stays conservative.
 _CONIFER_STYLE: dict[str, dict[str, float]] = {
     "spruce": {
         "primary_aspect": 0.050,
@@ -87,6 +87,8 @@ _CONIFER_STYLE: dict[str, dict[str, float]] = {
         "primary_side_scale": 0.40,
         "primary_spread_scale": 0.55,
         "trunk_aspect": 0.16,
+        # Retuned values keep the pine style axes tests (spread > juniper > spruce and
+        # the slimmest secondary aspect) true; actual pine geometry reads _PINE_NEEDLE_LOD.
         "secondary_aspect": 0.06,
         "spread": 0.90,
         "spread_jitter": 0.16,
@@ -134,10 +136,109 @@ _CONIFER_STYLE: dict[str, dict[str, float]] = {
 #: area allowance spreads over more whole units instead of a few broad paddles.
 _CONIFER_SECONDARY_BASE: Final[float] = 0.82
 
-#: Pine's far-LOD needles are long and slim instead of width-scaled paddles (#1242 owner
-#: manual test): raising their base length lets 1-triangle needles cover the crown area
-#: at near-natural needle aspect, so the far-LOD width allowance stays small.
-_PINE_LOD2_LENGTH_SCALE: Final[float] = 2.4
+#: Scots pine terminal needle geometry per LOD (#1242 owner rejections of the 2026-12-20
+#: builds): every pine spray is a single slim flat triangle at every LOD. The old LOD0
+#: 3-lobe folded primary boughs (up to 6.4 cm wide x 2.0 m), the folded 4.5 cm leader
+#: ribbon (the solid "spire blade" in the owner screenshot) and the oversized folded
+#: terminal needles read as palm fronds at close zoom; LOD1/LOD2 added flat triangles up
+#: to 8 cm/54 cm wide. ``lod_scale`` multiplies the allometric base length
+#: min(height, 2.2 * radius) * 0.075; all LODs solve a uniform scale (length and width
+#: together) toward ``target_area`` x crown surface, never width-only, so final needle
+#: aspect stays ~0.027-0.05. Aspects are the spray-width/length ratio (a flat needle
+#: triangle's root base is 0.62 x that). LOD0 keeps all 23k short needles in the outer
+#: 0.55-0.99 branch strata. LOD1's long slivers follow the bough (``dir_h``), ascending
+#: until ``up_knee`` then flattening/drooping under the apex dome (``up_drop``) with only
+#: a small circumferential spread, so the crown reads as sweep-needle pine boughs with
+#: bare orange twigs instead of a radial starburst. LOD2's stronger inward radial bias,
+#: circumferential spread and mild lower-tier rise / upper-tier droop keep its long
+#: far-LOD slivers inside ``radial_reach`` and under the ceiling dome; the planner's
+#: room-weighted allocation favours lower boughs with headroom and ``radial_reach``
+#: stops the raw span inflating the global fit (which used to shrink the crown and
+#: erase coverage).
+_PINE_NEEDLE_LOD: dict[int, dict[str, float]] = {
+    LOD0: {
+        "lod_scale": 1.00,
+        "aspect": 0.060,
+        "length_lo": 0.84,
+        "length_hi": 1.18,
+        "width_lo": 0.88,
+        "width_hi": 1.12,
+        "target_area": 1.22,
+        "dir_h": 0.34,
+        "radial": 0.24,
+        "up": 0.68,
+        "inward": 0.0,
+        "noise": 0.36,
+        "z_floor": 0.14,
+        "ceiling_floor": 0.965,
+    },
+    LOD1: {
+        "lod_scale": 1.50,
+        "aspect": 0.035,
+        "length_lo": 0.84,
+        "length_hi": 1.18,
+        "width_lo": 0.88,
+        "width_hi": 1.12,
+        "target_area": 1.60,
+        "dir_h": 0.45,
+        "radial": 0.30,
+        "circ": 0.08,
+        "up": 0.65,
+        "up_knee": 0.82,
+        "up_drop": 0.75,
+        "inward": 0.0,
+        "noise": 0.18,
+        "z_floor": -0.20,
+        "ceiling_floor": 0.965,
+    },
+    LOD2: {
+        "lod_scale": 4.70,
+        "aspect": 0.038,
+        "length_lo": 0.92,
+        "length_hi": 1.08,
+        "width_lo": 0.96,
+        "width_hi": 1.04,
+        "target_area": 1.25,
+        "dir_h": 0.20,
+        "radial": 0.30,
+        "circ": 0.35,
+        "up": 0.62,
+        "up_knee": 0.62,
+        "up_drop": 1.35,
+        "inward": 1.00,
+        "noise": 0.14,
+        "z_floor": -0.50,
+        "radial_reach": 1.20,
+        "ceiling_floor": 0.955,
+    },
+}
+
+#: Pine secondary needle ceilings (#1242 owner retest 2): per-LOD ``ceiling_floor``
+#: keeps all secondary tips under 0.965 h (LOD0/LOD1) or 0.955 h (LOD2), below the
+#: 0.97-0.98 h shelf band the apex test measures; the smooth radial profile pulls the
+#: ceiling lower toward 0.72 R so no needle enters the apex dome above 0.96 h outside
+#: 0.72 R.
+_PINE_CEILING_DROP: Final[float] = 0.055
+
+#: Pine's leader tuft needle length factor per LOD relative to the allometric
+#: min(height, 2.2 * radius) * 0.075 base, so ring needles stay short (no 1-2 m
+#: leader blades on a tall narrow pine).
+_PINE_LEADER_LEN_FACTOR: dict[int, float] = {LOD0: 1.00, LOD1: 1.20, LOD2: 1.60}
+
+#: Pine's primary spray is a slim terminal green shoot starting half-way along the
+#: bough (the inner 50 % stays bare orange-brown wood), never a 3-lobe leafy fan.
+_PINE_PRIMARY_ROOT_S: Final[float] = 0.50
+_PINE_PRIMARY_ASPECT: Final[float] = 0.012
+
+#: Pine's leader is a thin central shoot plus a small ring of slim terminal needle
+#: sprays around it (not a 3-lobe folded ribbon spire). Tip heights avoid the
+#: [0.97, 0.98] h shelf band pinned by the apex-dome test.
+_PINE_LEADER_TUFT: dict[int, int] = {LOD0: 8, LOD1: 5, LOD2: 3}
+_PINE_LEADER_TIP_FRACTIONS: dict[int, tuple[float, ...]] = {
+    LOD0: (0.992, 0.986, 0.958, 0.948, 0.940, 0.990, 0.955, 0.944),
+    LOD1: (0.992, 0.956, 0.946, 0.938, 0.988),
+    LOD2: (0.992, 0.952, 0.942),
+}
 
 #: Along-branch strata bounds per conifer kind (#1242): every secondary unit sits at the
 #: centre of its own equal stratum, never at random or with replacement. Spruce and
@@ -213,8 +314,8 @@ class _ConiferSpray:
     base_color: np.ndarray | None = None
     tip_color: np.ndarray | None = None
     phase: float = 0.0
-    # One flat tapered triangle per lobe instead of a 2-tri folded lobe (pine LOD1/LOD2
-    # secondaries only): same 0.31 x W x L area for half the triangles (#1242).
+    # One flat tapered triangle per lobe instead of a 2-tri folded lobe (all pine
+    # sprays): same 0.31 x W x L area for half the triangles (#1242).
     flat: bool = False
 
 
@@ -333,10 +434,10 @@ def _folded_sprays_geo(
 ) -> RawGeo | tuple[RawGeo, np.ndarray]:
     """Build all folded conifer sprays as one batched mesh (#1242).
 
-    Each spray is a few tapered lobes: three on LOD0/LOD1 (central and two side tips),
-    one at LOD2, or one narrow flat triangle per lobe for pine's LOD1/LOD2 secondary
-    needles. Every vertex carries the spray's own wind phase in ``uv.y``; the material
-    is two-sided so no back faces are emitted.
+    Each spray is a few tapered lobes (three at LOD0/LOD1, one at LOD2), or one
+    narrow flat tapered triangle per lobe for pine sprays at every LOD. Every vertex
+    carries the spray's own wind phase in ``uv.y``; the material is two-sided so no
+    back faces are emitted.
     """
     n = len(sprays)
     if n == 0:
@@ -543,10 +644,10 @@ def _folded_sprays_geo(
             vertex_offset += m * v_per_lobe
         mf = len(sel_flat)
         if mf > 0:
-            # Coarse pine needles are single flat tapered triangles (one triangle each):
-            # they keep the same 0.62 x width root base as a one-segment folded lobe, but
-            # spend half the triangles so LOD1/LOD2 keep many thin terminal needles
-            # instead of a few broad palm-like fans (#1242 owner manual test).
+            # Pine sprays are slim flat tapered 1-triangle needles at every LOD (#1242
+            # owner retest 3): the same 0.62 x width root base as a one-segment folded
+            # lobe, for one triangle instead of two, so every LOD can keep many thin
+            # terminal needles inside the 25k/6k/800 caps.
             o = lo[sel_flat]
             d = la[sel_flat]
             L = ll[sel_flat]
@@ -554,11 +655,10 @@ def _folded_sprays_geo(
             lf = lh[sel_flat]
             sd = ls[sel_flat]
             half = (0.31 * W)[:, None]
-            roots = o
             fverts = np.empty((mf, 3, 3), dtype=np.float64)
-            fverts[:, 0] = roots - sd * half
-            fverts[:, 1] = roots + sd * half
-            fverts[:, 2] = roots + d * L[:, None]
+            fverts[:, 0] = o - sd * half
+            fverts[:, 1] = o + sd * half
+            fverts[:, 2] = o + d * L[:, None]
             bc = base_col[lpar[sel_flat]]
             tc = tip_col[lpar[sel_flat]]
             fcols = np.empty((mf, 3, 4), dtype=np.float64)
@@ -566,8 +666,14 @@ def _folded_sprays_geo(
             fcols[:, 1] = bc
             fcols[:, 2] = tc
             fcols[:, :, 3] = 1.0
-            fn = normalize_vec(lf + 0.08 * d)
-            fnrm = np.repeat(fn[:, None, :], 3, axis=1)
+            # Cylindrical needle normals: the left/right base vertices lean hard
+            # toward their own side while the tip points forward, so a flat needle
+            # triangle shades as a rounded 3-D needle with a darker rim instead of a
+            # uniform flat ribbon when seen face-on (owner retest 2, #1242).
+            fnrm = np.empty((mf, 3, 3), dtype=np.float64)
+            fnrm[:, 0] = normalize_vec(lf - 1.15 * sd + 0.05 * d)
+            fnrm[:, 1] = normalize_vec(lf + 1.15 * sd + 0.05 * d)
+            fnrm[:, 2] = normalize_vec(lf + 0.12 * d)
             fuv = np.zeros((mf, 3, 2), dtype=np.float64)
             fuv[:, :, 1] = phases[lpar[sel_flat]][:, None]
             ftri_local = np.asarray([[0, 1, 2]], dtype=np.int64)
@@ -594,6 +700,108 @@ def _folded_sprays_geo(
     return geo
 
 
+def _pine_leader_sprays(
+    height_cm: float,
+    radius_cm: float,
+    apex_xy: np.ndarray,
+    lod: int,
+    rng: np.random.Generator,
+) -> list[_ConiferSpray]:
+    """Scots pine leader: a thin terminal green shoot plus a small needle tuft (#1242).
+
+    Owner retest 2: the old 3-lobe, 3-station folded leader ribbon was 2.9 cm wide
+    (up to 10 cm when LOD2 width-scaled) and read as one solid dark blade above the
+    crown. The central shoot is now a 0.5-0.8 cm flat triangle reaching the exact top;
+    short single-triangle needles fan around the upper shoot under the apex dome.
+    """
+    def axis_xy(z: float) -> np.ndarray:
+        t = min(max(z / max(height_cm, 1e-6), 0.0), 1.0)
+        return np.asarray(apex_xy * (t ** 1.3), dtype=np.float64)
+
+    sprays: list[_ConiferSpray] = []
+    z0 = height_cm * 0.86
+    root_xy = axis_xy(z0)
+    start = np.array([root_xy[0], root_xy[1], z0], dtype=np.float64)
+    tip = np.array([apex_xy[0], apex_xy[1], height_cm], dtype=np.float64)
+    axis = normalize_vec((tip - start)[None, :])[0]
+    length = float(np.linalg.norm(tip - start))
+    a_az = float(rng.uniform(0.0, 2.0 * math.pi))
+    hint = np.array([math.cos(a_az), math.sin(a_az), 0.0], dtype=np.float64)
+    width = max(min(length * 0.010, height_cm * 0.0018), 0.35)
+    sprays.append(
+        _ConiferSpray(
+            origin=start,
+            axis=axis,
+            length=length,
+            width=width,
+            lift_hint=hint,
+            spread=0.0,
+            side_a=0.0,
+            side_b=0.0,
+            ascend=0.0,
+            segments=1,
+            lobes=1,
+            role="leader",
+            tier=-1,
+            branch_id=-1,
+            root_s=1.0,
+            flat=True,
+        )
+    )
+    n_tuft = _PINE_LEADER_TUFT[lod]
+    tips = _PINE_LEADER_TIP_FRACTIONS[lod]
+    aspect = float(_PINE_NEEDLE_LOD[lod]["aspect"])
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    base_ring = max(
+        min(height_cm, radius_cm * 2.2)
+        * 0.075
+        * _PINE_LEADER_LEN_FACTOR[lod],
+        2.5,
+    )
+    for j in range(n_tuft):
+        az = a_az + 2.0 * math.pi * j / max(n_tuft, 1) + float(rng.uniform(-0.28, 0.28))
+        radial = np.array([math.cos(az), math.sin(az), 0.0], dtype=np.float64)
+        tangent = np.array([-math.sin(az), math.cos(az), 0.0], dtype=np.float64)
+        tilt = float(rng.uniform(0.22, 0.62))
+        lazy = float(rng.uniform(-0.22, 0.22))
+        axis_s = normalize_vec(
+            (up * math.cos(tilt) + radial * math.sin(tilt) + tangent * lazy)[None, :]
+        )[0]
+        desired_len = base_ring * float(rng.uniform(0.85, 1.25))
+        tip_z = height_cm * float(tips[j % len(tips)])
+        origin_z = min(
+            max(tip_z - float(axis_s[2]) * desired_len, height_cm * 0.80),
+            height_cm * 0.955,
+        )
+        if tip_z <= origin_z + 0.5:
+            continue
+        needle_len = (tip_z - origin_z) / max(float(axis_s[2]), 0.35)
+        oxy = axis_xy(origin_z) + radial[:2] * radius_cm * float(rng.uniform(0.015, 0.06))
+        origin = np.array([oxy[0], oxy[1], origin_z], dtype=np.float64)
+        needle_width = needle_len * aspect * float(rng.uniform(0.88, 1.12))
+        sprays.append(
+            _ConiferSpray(
+                origin=origin,
+                axis=axis_s,
+                length=float(needle_len),
+                width=float(needle_width),
+                lift_hint=normalize_vec((up * 0.35 + radial)[None, :])[0],
+                spread=float(rng.uniform(0.25, 0.6)),
+                side_a=0.0,
+                side_b=0.0,
+                ascend=0.0,
+                segments=1,
+                lobes=1,
+                role="leader",
+                tier=-1,
+                branch_id=-1,
+                root_s=1.0,
+                flat=True,
+            )
+        )
+    return sprays
+
+
 def _conifer_leader_sprays(
     kind: str,
     style: dict[str, float],
@@ -605,6 +813,8 @@ def _conifer_leader_sprays(
     rng: np.random.Generator,
 ) -> list[_ConiferSpray]:
     """Leader plume: straight central spire plus a ring of shorter top sprays (#1242)."""
+    if kind == "pine":
+        return _pine_leader_sprays(height_cm, radius_cm, apex_xy, lod, rng)
     sprays: list[_ConiferSpray] = []
 
     def axis_xy(z: float) -> np.ndarray:
@@ -703,6 +913,40 @@ def _conifer_primary_spray(
     rng: np.random.Generator,
 ) -> _ConiferSpray:
     """The primary folded bough on one branch (#1242): 2-3 segments at LOD0."""
+    radial = np.array([math.cos(branch.azimuth), math.sin(branch.azimuth), 0.0], dtype=np.float64)
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if kind == "pine":
+        # Owner retest 2 (#1242): a pine bough carries no leafy 3-lobe frond. The
+        # inner half stays bare orange-brown wood; a single slim flat green terminal
+        # shoot (root_s 0.50 -> branch tip, <= ~1 cm wide at LOD0) runs along the
+        # outer twig and the needle tufts attach around 0.55-0.99 of the bough.
+        root_s = _PINE_PRIMARY_ROOT_S
+        root = branch.point(root_s)
+        axis = normalize_vec((branch.end - root)[None, :])[0]
+        length = float(np.linalg.norm(branch.end - root))
+        width = min(
+            max(length, 0.5) * _PINE_PRIMARY_ASPECT * float(rng.uniform(0.88, 1.12)),
+            max(base_len_ref * 0.05, 0.8),
+        )
+        hint = normalize_vec((up + radial * 0.35)[None, :])[0]
+        return _ConiferSpray(
+            origin=root,
+            axis=axis,
+            length=max(length, 0.5),
+            width=max(width, 0.35),
+            lift_hint=hint,
+            spread=float(rng.uniform(0.0, 0.25)),
+            side_a=0.0,
+            side_b=0.0,
+            ascend=float(rng.uniform(-0.10, 0.10)),
+            segments=1,
+            lobes=1,
+            role="primary",
+            tier=branch.tier,
+            branch_id=branch.branch_id,
+            root_s=root_s,
+            flat=True,
+        )
     lobes = 1 if lod == LOD2 else 3
     if lod == LOD2:
         segments = 1
@@ -712,8 +956,6 @@ def _conifer_primary_spray(
         segments = 3 if branch.length >= median_length else 2
     root_s = 0.05 if kind != "juniper" else 0.06
     root = branch.point(root_s)
-    radial = np.array([math.cos(branch.azimuth), math.sin(branch.azimuth), 0.0], dtype=np.float64)
-    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
     # Every kind's primary bough ends exactly at its branch tip: the 85 % wood curve
     # then sits under the bough ribbon instead of poking below a lifted juniper spray.
     axis = normalize_vec((branch.end - root)[None, :])[0]
@@ -749,6 +991,231 @@ def _conifer_primary_spray(
     )
 
 
+def _pine_secondary_sprays(
+    style: dict[str, float],
+    branches: Sequence[_ConiferBranch],
+    counts: Sequence[int] | np.ndarray,
+    lod: int,
+    height_cm: float,
+    radius_cm: float,
+    rng: np.random.Generator,
+    *,
+    scale_guard: float = 1.0,
+) -> list[_ConiferSpray]:
+    """Scots pine terminal needle sprays: flat one-triangle needles at every LOD (#1242).
+
+    Owner retest 2/3: the old pine kept broad folded needles (up to 4.5 cm wide x 63 cm
+    long at LOD0, 115 cm at LOD1) and 3-lobe primary/leader ribbons that read as palm
+    fronds and one giant solid spire blade at close zoom. Here every needle is one
+    flat triangle (LOD0 aspect 0.06, LOD1 0.035, LOD2 0.038), so the whole budget goes
+    to the maximum number of terminal needles; origins jitter around the outer 55-99 %
+    of each bough and the axes scatter in 3-D inside the domed umbrella while still
+    ascending overall (mean axis z > 0.55).
+    """
+    spec = _PINE_NEEDLE_LOD[lod]
+    counts_arr = np.asarray(counts, dtype=np.int64)
+    if len(counts_arr) == 0:
+        return []
+    total = int(counts_arr.sum())
+    if total <= 0:
+        return []
+    b_count = len(branches)
+    branch_idx = np.repeat(np.arange(b_count, dtype=np.int64), counts_arr)
+    starts = np.cumsum(np.concatenate([[0], counts_arr]))
+    j_idx = np.arange(total, dtype=np.int64) - np.repeat(starts[:-1], counts_arr)
+    u = (j_idx + 0.5) / counts_arr[branch_idx].astype(np.float64)
+    s_lo, s_hi = _CONIFER_SECONDARY_BOUNDS["pine"]
+    s_pos = s_lo + u * (s_hi - s_lo)
+
+    b_start = np.asarray([br.start for br in branches], dtype=np.float64)
+    b_ctrl = np.asarray([br.control for br in branches], dtype=np.float64)
+    b_end = np.asarray([br.end for br in branches], dtype=np.float64)
+    p0 = b_start[branch_idx]
+    ctrl = b_ctrl[branch_idx]
+    p1 = b_end[branch_idx]
+    s = s_pos[:, None]
+    origins = (1.0 - s) ** 2 * p0 + 2.0 * (1.0 - s) * s * ctrl + s * s * p1
+    raw_tan = 2.0 * (1.0 - s) * (ctrl - p0) + 2.0 * s * (p1 - ctrl)
+    t_norm = np.linalg.norm(raw_tan, axis=1, keepdims=True)
+    chord = p1 - p0
+    c_norm = np.linalg.norm(chord, axis=1, keepdims=True)
+    tangents = np.where(
+        t_norm > 1e-9,
+        raw_tan / np.maximum(t_norm, 1e-9),
+        chord / np.maximum(c_norm, 1e-9),
+    )
+    radial = origins.copy()
+    radial[:, 2] = 0.0
+    r_norm = np.linalg.norm(radial, axis=1, keepdims=True)
+    az_arr = np.asarray([br.azimuth for br in branches], dtype=np.float64)[branch_idx]
+    az_radial = np.column_stack(
+        [np.cos(az_arr), np.sin(az_arr), np.zeros(total, dtype=np.float64)]
+    )
+    radial = np.where(r_norm > 1e-6, radial / np.maximum(r_norm, 1e-9), az_radial)
+
+    tangent_h = tangents.copy()
+    tangent_h[:, 2] = 0.0
+    th_norm = np.linalg.norm(tangent_h, axis=1, keepdims=True)
+    tangent_h = np.where(th_norm > 1e-6, tangent_h / np.maximum(th_norm, 1e-9), az_radial)
+    lateral_side = np.column_stack(
+        [-tangent_h[:, 1], tangent_h[:, 0], np.zeros(total, dtype=np.float64)]
+    )
+    yaw_sign = np.where(j_idx % 2 == 0, 1.0, -1.0)
+    yaw = yaw_sign * rng.uniform(0.40, 0.90, size=total)
+    dir_h = tangent_h * np.cos(yaw)[:, None] + lateral_side * np.sin(yaw)[:, None]
+
+    base_len = (
+        max(min(height_cm, radius_cm * 2.2) * 0.075 * float(spec["lod_scale"]), 2.5)
+        * _CONIFER_SECONDARY_BASE
+    )
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    noise = float(spec["noise"])
+    z_floor = float(spec["z_floor"])
+    r_frac0 = np.hypot(origins[:, 0], origins[:, 1]) / max(radius_cm, 1.0)
+    if lod != LOD0:
+        # LOD1/LOD2 pine: upper origins cannot reach the ceiling with a 0.8 m+ needle,
+        # so their spray axes flatten/droop past ``up_knee`` while lower tiers still
+        # ascend under the umbrella; circumferential spread keeps the needles from all
+        # crossing through the central axis. LOD2 adds a strong inward radial bias
+        # (``inward`` 1.0) so its 1.3 m slivers stay inside the raw crown radius.
+        h_frac0 = origins[:, 2] / max(height_cm, 1.0)
+        knee = float(spec["up_knee"])
+        elev = np.clip((h_frac0 - knee) / max(1.0 - knee, 1e-6), 0.0, 1.0)
+        up_amt = float(spec["up"]) - float(spec["up_drop"]) * elev
+        radial_amt = float(spec["radial"]) - float(spec["inward"]) * r_frac0
+        circum = np.column_stack(
+            [-radial[:, 1], radial[:, 0], np.zeros(total, dtype=np.float64)]
+        )
+        raw_axes = (
+            float(spec["dir_h"]) * dir_h
+            + radial_amt[:, None] * radial
+            + (yaw_sign * float(spec["circ"]))[:, None] * circum
+            + up_amt[:, None] * up[None, :]
+            + rng.normal(0.0, noise, size=(total, 3))
+        )
+    else:
+        radial_amt = float(spec["radial"]) - float(spec["inward"]) * r_frac0
+        raw_axes = (
+            float(spec["dir_h"]) * dir_h
+            + radial_amt[:, None] * radial
+            + float(spec["up"]) * up[None, :]
+            + rng.normal(0.0, noise, size=(total, 3))
+        )
+    axes = normalize_vec(raw_axes)
+    need = axes[:, 2] < z_floor
+    if np.any(need):
+        axes[need] = normalize_vec(
+            axes[need] + up[None, :] * (z_floor + 0.06 - axes[need, 2:3])
+        )
+    # Scatter the needle roots a few centimetres around the twig so each tuft reads
+    # as a 3-D brush around the orange-brown branch instead of a ruled flat fan.
+    origins = origins + rng.normal(0.0, 0.035 * base_len, size=(total, 3))
+    origins[:, 2] = np.maximum(origins[:, 2], height_cm * 0.03)
+    lengths = base_len * rng.uniform(
+        float(spec["length_lo"]), float(spec["length_hi"]), size=total
+    )
+    widths = (
+        lengths * float(spec["aspect"])
+        * rng.uniform(float(spec["width_lo"]), float(spec["width_hi"]), size=total)
+    )
+    spreads = style["spread"] * rng.uniform(0.78, 1.22, size=total)
+    ascends = style["ascend"] + rng.uniform(-0.08, 0.08, size=total)
+    hints = normalize_vec(up[None, :] * 0.35 + radial)
+    dot = (hints * axes).sum(axis=1, keepdims=True)
+    lift = hints - dot * axes
+    lift_norm = np.linalg.norm(lift, axis=1, keepdims=True)
+    fallback = np.column_stack(
+        [-axes[:, 1], axes[:, 0], np.zeros(total, dtype=np.float64)]
+    )
+    fall_norm = np.linalg.norm(fallback, axis=1, keepdims=True)
+    alt = np.zeros_like(fallback)
+    alt[:, 0] = 1.0
+    fallback = np.where(fall_norm > 1e-6, fallback / np.maximum(fall_norm, 1e-9), alt)
+    lift = np.where(lift_norm > 1e-6, lift / np.maximum(lift_norm, 1e-9), fallback)
+    z_slope = np.maximum(axes[:, 2].copy(), 0.0) + 0.20 * (
+        widths / np.maximum(lengths, 1e-9)
+    )
+    guard = max(float(scale_guard), 1e-6)
+    r_frac = np.minimum(
+        np.hypot(origins[:, 0], origins[:, 1]) / max(radius_cm, 1.0), 1.2
+    )
+    ceiling_z = height_cm * np.minimum(
+        float(spec["ceiling_floor"]),
+        0.975 - _PINE_CEILING_DROP * (r_frac ** 2),
+    )
+    headroom = np.maximum(ceiling_z - origins[:, 2], 0.0)
+    max_length = headroom / np.maximum(z_slope * guard, 0.10)
+    if lod == LOD2:
+        # Radial headroom: keep tips inside the raw crown envelope so the global fit
+        # does not inflate its bounding box (which shrank the whole crown and erased
+        # the coverage these needles were sized for).
+        reach = float(spec["radial_reach"])
+        raw_r_limit = max(
+            radius_cm * reach,
+            float(np.hypot(origins[:, 0], origins[:, 1]).max()) + 0.02 * radius_cm,
+        )
+        ox = origins[:, 0]
+        oy = origins[:, 1]
+        dx = axes[:, 0]
+        dy = axes[:, 1]
+        a = dx * dx + dy * dy
+        b = 2.0 * (ox * dx + oy * dy)
+        c = ox * ox + oy * oy - raw_r_limit * raw_r_limit
+        disc = np.maximum(b * b - 4.0 * a * c, 0.0)
+        # Positive root of |origin + axis * t|_xy = raw_r_limit.
+        roots = np.where(
+            a > 1e-8,
+            (-b + np.sqrt(disc)) / np.maximum(2.0 * a, 1e-9),
+            np.where(b < 1e-8, 1e6, -c / np.minimum(b, -1e-8)),
+        )
+        max_length = np.minimum(max_length, np.maximum(roots, 0.0) / guard)
+    fit = np.minimum(1.0, max_length / np.maximum(lengths, 1e-9))
+    if lod != LOD2:
+        cand = lengths * fit * guard
+        tip_z = origins[:, 2] + z_slope * cand
+        tip_r = np.hypot(
+            origins[:, 0] + axes[:, 0] * cand,
+            origins[:, 1] + axes[:, 1] * cand,
+        )
+        high_far = (tip_z >= 0.94 * height_cm) & (tip_r > 0.62 * radius_cm)
+        if np.any(high_far):
+            cap_len = (
+                np.maximum(0.94 * height_cm - origins[:, 2], 0.0)
+                / np.maximum(z_slope * guard, 0.10)
+            )
+            fit = np.where(
+                high_far,
+                np.minimum(fit, cap_len / np.maximum(lengths, 1e-9)),
+                fit,
+            )
+    lengths = np.maximum(lengths * fit, 0.5)
+    widths = widths * fit
+    side_a = rng.uniform(float(style["side_lo"]), float(style["side_hi"]), size=total)
+    side_b = rng.uniform(float(style["side_lo"]), float(style["side_hi"]), size=total)
+    tiers = np.asarray([br.tier for br in branches], dtype=np.int64)
+    return [
+        _ConiferSpray(
+            origin=origins[i],
+            axis=axes[i],
+            length=float(lengths[i]),
+            width=float(widths[i]),
+            lift_hint=hints[i],
+            spread=float(spreads[i]),
+            side_a=float(side_a[i]),
+            side_b=float(side_b[i]),
+            ascend=float(ascends[i]),
+            segments=1,
+            lobes=1,
+            role="secondary",
+            tier=int(tiers[branch_idx[i]]),
+            branch_id=int(branch_idx[i]),
+            root_s=float(s_pos[i]),
+            flat=True,
+        )
+        for i in range(total)
+    ]
+
+
 def _conifer_secondary_sprays(
     kind: str,
     style: dict[str, float],
@@ -769,6 +1236,11 @@ def _conifer_secondary_sprays(
     ``scale_guard`` is the planned LOD0/LOD1 uniform secondary scale, so the canopy
     headroom limit is enforced on the finally scaled spray, not only the raw one.
     """
+    if kind == "pine":
+        return _pine_secondary_sprays(
+            style, branches, counts, lod, height_cm, radius_cm, rng,
+            scale_guard=scale_guard,
+        )
     counts_arr = np.asarray(counts, dtype=np.int64)
     if len(counts_arr) == 0:
         return []
@@ -824,16 +1296,11 @@ def _conifer_secondary_sprays(
     dir_h = tangent_h * np.cos(yaw)[:, None] + lateral_side * np.sin(yaw)[:, None]
 
     lod_scale = 1.0 if lod == LOD0 else (1.5 if lod == LOD1 else 2.4)
-    if kind == "pine" and lod == LOD2:
-        lod_scale *= _PINE_LOD2_LENGTH_SCALE
     base_len = (
         max(min(height_cm, radius_cm * 2.2) * 0.075 * lod_scale, 2.5)
         * _CONIFER_SECONDARY_BASE
     )
-    lobes = 1 if (lod == LOD2 or kind == "pine") else 3
-    # Single-lobe pine needles at LOD1/LOD2 are flat triangles (one triangle each):
-    # halving their cost doubles the needle count inside the 6k/800 caps.
-    flat_needle = kind == "pine" and lod != LOD0
+    lobes = 1 if lod == LOD2 else 3
     up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
     down = np.array([0.0, 0.0, -1.0], dtype=np.float64)
     side_lo = float(style["side_lo"])
@@ -864,27 +1331,6 @@ def _conifer_secondary_sprays(
             -style["ascend_jitter"], style["ascend_jitter"], size=total
         )
         hints = normalize_vec(up[None, :] + radial * 0.25)
-    elif kind == "pine":
-        raw = (
-            0.40 * dir_h + 0.24 * radial + 0.70 * up[None, :]
-            + rng.normal(0.0, 0.30, size=(total, 3))
-        )
-        axes = normalize_vec(raw)
-        need = axes[:, 2] < 0.18
-        if np.any(need):
-            axes[need] = normalize_vec(
-                axes[need] + up[None, :] * (0.20 - axes[need, 2:3])
-            )
-        factor = 1.15 if lod == LOD1 else 1.05
-        lengths = base_len * factor * rng.uniform(0.80, 1.35, size=total)
-        widths = (
-            lengths * style["secondary_aspect"] * rng.uniform(0.82, 1.18, size=total)
-        )
-        spreads = style["spread"] * rng.uniform(0.78, 1.22, size=total)
-        ascends = style["ascend"] + rng.uniform(
-            -style["ascend_jitter"], style["ascend_jitter"], size=total
-        )
-        hints = normalize_vec(up[None, :] * 0.35 + radial)
     elif kind == "juniper":
         # A juniper bush clothes its boughs in all directions: upright-leaning 3-D
         # sprays fill the gaps between tiers and below each bough instead of forming
@@ -1018,7 +1464,6 @@ def _conifer_secondary_sprays(
             tier=int(tiers[branch_idx[i]]),
             branch_id=int(branch_idx[i]),
             root_s=float(s_pos[i]),
-            flat=flat_needle,
         )
         for i in range(total)
     ]
@@ -1433,21 +1878,43 @@ def _plan_conifer(
                 trunk = [trunk[int(i)] for i in picks]
             trunk_cost = sum(_spray_cost(sp.lobes, sp.segments, sp.flat) for sp in trunk)
     sec_lobes = 1 if (lod == LOD2 or kind == "pine") else 3
-    sec_flat = kind == "pine" and lod != LOD0
+    sec_flat = kind == "pine"
     sec_cost = 1 if sec_flat else _spray_cost(sec_lobes, 1)
     max_secondary = max(
         (available - leader_cost - primary_cost - trunk_cost) // max(sec_cost, 1), 0
     )
 
     weights = np.asarray([br.length * br.exposure for br in branches], dtype=np.float64)
+    if kind == "pine" and lod == LOD2 and len(branches):
+        # Far-LOD needles are long slivers inside the crown dome: bias the
+        # whole-unit allocation toward branches with headroom below the ceiling
+        # instead of wasting needles on top-tier boughs already near the apex.
+        room = np.asarray(
+            [
+                max(
+                    height_cm
+                    * min(
+                        float(_PINE_NEEDLE_LOD[lod]["ceiling_floor"]),
+                        0.975
+                        - _PINE_CEILING_DROP
+                        * (float(np.hypot(br.end[0], br.end[1])) / max(radius_cm, 1.0))
+                        ** 2,
+                    )
+                    - max(float(br.start[2]), float(br.end[2])),
+                    0.02 * height_cm,
+                )
+                for br in branches
+            ],
+            dtype=np.float64,
+        )
+        weights = weights * np.sqrt(room)
     surface = crown_surface_cm2(height_cm, radius_cm, trunk_share)
-    target_area = 1.6 * surface
-    if kind == "pine" and lod == LOD2:
-        # Long far-LOD needles reach past the branch envelope, so the final fit trims
-        # more of their area; aim higher to keep the post-fit coverage >= 0.8 surface.
-        # Measured across 6 sizes x 4 seeds: minimum area/surface 0.983, final needle
-        # aspect (width / length) <= 0.336, scale <= 4.75 (was 1.28x wider than long).
-        target_area = 2.0 * surface
+    if kind == "pine":
+        # Pine emits only slim flat one-triangle needles at every LOD (#1242 owner
+        # retest 2); each LOD aims at its measured pre-fit surface multiple.
+        target_area = float(_PINE_NEEDLE_LOD[lod]["target_area"]) * surface
+    else:
+        target_area = 1.6 * surface
 
     # The area allowance is measured after the changed wood cost: exact base area of
     # the minimum coverage (leader + primary boughs), then whole secondary units.
@@ -1458,16 +1925,35 @@ def _plan_conifer(
             np.cross(min_tri[:, 1] - min_tri[:, 0], min_tri[:, 2] - min_tri[:, 0]), axis=1
         ).sum()
     )
-    base_len_sec = base_len_ref * _CONIFER_SECONDARY_BASE
-    if kind == "pine" and lod == LOD2:
-        base_len_sec *= _PINE_LOD2_LENGTH_SCALE
-    mean_len_factor = {"spruce": 1.02, "pine": 1.075, "juniper": 1.10, "conifer": 1.0}[kind]
-    if kind == "pine" and lod == LOD1:
-        mean_len_factor *= 1.15
-    if kind == "spruce" and lod == LOD1:
-        mean_len_factor *= 1.25
-    sec_len_mean = base_len_sec * style["secondary_len"] * mean_len_factor
-    sec_wid_mean = sec_len_mean * style["secondary_aspect"]
+    if kind == "pine":
+        pine_spec = _PINE_NEEDLE_LOD[lod]
+        base_len_sec = (
+            max(
+                min(height_cm, radius_cm * 2.2)
+                * 0.075
+                * float(pine_spec["lod_scale"]),
+                2.5,
+            )
+            * _CONIFER_SECONDARY_BASE
+        )
+        sec_len_mean = base_len_sec * 0.5 * (
+            float(pine_spec["length_lo"]) + float(pine_spec["length_hi"])
+        )
+        sec_wid_mean = (
+            sec_len_mean
+            * float(pine_spec["aspect"])
+            * 0.5
+            * (float(pine_spec["width_lo"]) + float(pine_spec["width_hi"]))
+        )
+    else:
+        base_len_sec = base_len_ref * _CONIFER_SECONDARY_BASE
+        mean_len_factor = {
+            "spruce": 1.02, "pine": 1.075, "juniper": 1.10, "conifer": 1.0
+        }[kind]
+        if kind == "spruce" and lod == LOD1:
+            mean_len_factor *= 1.25
+        sec_len_mean = base_len_sec * style["secondary_len"] * mean_len_factor
+        sec_wid_mean = sec_len_mean * style["secondary_aspect"]
     if sec_lobes == 1:
         sec_unit_area = 0.31 * sec_wid_mean * sec_len_mean
     else:
@@ -1507,9 +1993,10 @@ def _plan_conifer(
     allocated_secondary = int(counts.sum())
     thinned_units = max(nominal_secondary - allocated_secondary, 0)
 
-    # Secondary sprays grow by plan.scale in both length and width at LOD0/LOD1, so
-    # their canopy-headroom trim must know the scale. Regenerate from the same RNG
-    # state with the solved scale as guard until scale and trim agree.
+    # Secondary sprays grow by plan.scale; at LOD0/LOD1 (and every pine LOD after
+    # the owner retest) both length and width scale together, so the canopy-headroom
+    # trim must know the scale. Regenerate from the saved RNG state with the solved
+    # scale as guard until scale and trim agree.
     rng_state = rng.bit_generator.state
     scale_guard = 1.0
     secondary: list[_ConiferSpray] = []
@@ -1517,14 +2004,19 @@ def _plan_conifer(
     scale_flags = np.zeros(0, dtype=bool)
     base_area = 0.0
     scale = 1.0
-    for _attempt in range(5):
+    # Pine needs more fixed-point passes: its headroom ceiling clips raw needle
+    # lengths, so each solved scale changes how many needles are clipped before the
+    # scale/trim pair agrees (spruce/juniper converge inside the original 5 passes;
+    # keep their pass count untouched so their RNG-state hash stays byte-identical).
+    max_attempts = 16 if kind == "pine" else 5
+    for _attempt in range(max_attempts):
         rng.bit_generator.state = rng_state
         secondary = _conifer_secondary_sprays(
             kind, style, branches, counts, lod, height_cm, radius_cm, rng,
             scale_guard=scale_guard,
         )
         sprays = (*leader, *primary, *trunk, *secondary)
-        if lod == LOD2:
+        if lod == LOD2 and kind != "pine":
             # Coarse far LOD scales spray widths only: long radial needles would extend
             # the raw bounds and make the fit shrink the whole crown (losing coverage).
             scale_flags = np.zeros(len(sprays), dtype=bool)
@@ -1539,7 +2031,7 @@ def _plan_conifer(
         )
         per_spray = np.bincount(owner, weights=tri_area, minlength=len(sprays))
         base_area = float(per_spray.sum())
-        if lod == LOD2:
+        if lod == LOD2 and kind != "pine":
             # Far-LOD needles carry the area allowance; primary boughs, leader and
             # trunk fans are capped at 3.5x so the tall-spruce apex keeps a slim spire
             # instead of widening into a broad bowtie (#1242 review).
@@ -1635,7 +2127,9 @@ def build_forged_conifer(
     # boughs, leader and trunk-hugging fans keep their narrow core width (#1242). At
     # LOD2 lengths stay fixed, secondary widths carry the allowance and leader/
     # primary/trunk widths are capped at 3.5x so far-LOD crowns keep slim spires.
-    if lod == LOD2:
+    # Pine (#1242 owner retest 2/3) scales both length and width uniformly at every
+    # LOD so needle aspect stays slim instead of widening into paddles.
+    if lod == LOD2 and _conifer_kind(traits) != "pine":
         width_flags = np.asarray(
             [sp.role == "secondary" for sp in plan.sprays], dtype=bool
         )

@@ -1,5 +1,10 @@
 # Case study: the pine's "inner palm fronds" were its secondary sprays (#1242)
 
+> **Update (2026-12-20):** the LOD0 folded 2-triangle needles and the 3-lobe primaries/leader
+> kept by this fix were rejected again on the rebuilt exe. See case study 322 and ADR-064
+> addendum 12: every pine spray at every LOD is now one slim flat 1-triangle needle with
+> cylindrical normals.
+
 The owner manually retested the rebuilt #1242 exe (`04e463d66` / `a6427b5b8`): Fichte,
 Juniper, #1231, #1238, #1243 and #1176 P1-10 were accepted, but **Kiefer / Scots pine**
 was rejected again for broad palm-frond-like leaves inside the crown. Earlier rounds had

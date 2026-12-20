@@ -184,18 +184,27 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   under its bough without a base dogleg. Every spray lobe is a slim ribbon or flat needle
   triangle rather than a broad palm-like blade: primary folded sprays (3 tapered lobes at
   LOD0/1, 1 at LOD2, darker inner side and lighter growing end) stay within aspect 0.067
-  across all kinds (spruce 0.056, pine 0.039, juniper 0.067) with half-forks at most 0.24
-  of bough length; the straight leader spire stays within 0.103 (spruce 0.063, pine 0.057,
-  juniper 0.103); and secondary sprays stay within 0.28 (style aspect 0.22 spruce, 0.06
-  pine, 0.25 juniper). Deterministic stratified secondary sprays (bounds 0.08-0.96 spruce,
-  0.55-0.99 pine, 0.0-0.98 juniper) are allocated as whole units from measured base
-  coverage toward the surface-area target (1.6x, pine LOD2 2.0x) and thinned whole-unit
+  for spruce and juniper (spruce 0.056, juniper 0.067) with half-forks at most 0.24
+  of bough length; the straight leader spire stays within 0.103 (spruce 0.063,
+  juniper 0.103); and their secondary sprays stay within 0.28 (style aspect 0.22 spruce,
+  0.25 juniper). Pine has its own needle contract below. Deterministic stratified
+  secondary sprays (bounds 0.08-0.96 spruce, 0.55-0.99 pine, 0.0-0.98 juniper) are
+  allocated as whole units from measured base coverage toward the surface-area target
+  (1.6x; pine uses its per-LOD targets below) and thinned whole-unit
   first, after alternating lateral yaw, staggered bough attachments and risen, bowed
-  juniper/pine boughs. Scots pine secondaries are terminal single-lobe needles at every
-  LOD (folded 2-triangle at LOD0, flat 1-triangle at LOD1/LOD2, 2.4x base length at LOD2)
-  so no 3-lobe palm-frond fans sit inside the crown and far-LOD needles stay longer than
-  wide (measured contract ranges: ADR-064 addendum 10). Spruce and juniper keep their
-  3-lobe LOD0/1 and 1-lobe LOD2 folded secondaries
+  juniper/pine boughs. Scots pine sprays are single slim flat 1-triangle needles at every
+  LOD with cylindrical needle normals (left/right base normals leaning +-1.15 toward
+  their side, tip normal `lift + 0.12 * axis`): the leader is a thin 0.5-0.8 cm flat
+  shoot to the exact height plus a ring of 8/5/3 short needles (tips avoiding the
+  0.97-0.98 h shelf), primaries leave the inner 50% of each bough bare orange-brown wood
+  and carry one slim green terminal shoot (aspect 0.012), and secondaries are terminal
+  needles in the 0.55-0.99 strata with aspect 0.060 / 0.035 / 0.038 at LOD0/1/2, solving
+  a uniform scale (length and width together) toward per-LOD targets (1.22 / 1.60 /
+  1.25 x surface) in a 16-pass pine-only fixed point, with LOD2 allocation weighted by
+  square root of ceiling headroom, LOD2 radial reach capped at 1.20 R and all tips under
+  a smooth radial ceiling (0.965 / 0.965 / 0.955 h). No pine LOD uses width-only scaling;
+  LOD2 needles stay longer than wide (measured contract ranges: ADR-064 addendum 12).
+  Spruce and juniper keep their 3-lobe LOD0/1 and 1-lobe LOD2 folded secondaries
   byte-identically. Secondary sprays trim beneath the crown's radial domed ceiling for
   their final scale (plus an outward/high tip cap for pine at LOD0/1) so no folded lobe or
   flat needle is sheared flat at the plant height. Slim 3-lobed trunk-hugging fans (6 per
@@ -204,10 +213,10 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   trunk while the umbrella pine keeps its intentional bare lower trunk and its crown ends
   beneath a gently domed umbrella ceiling; their triangles are optional and paid for from
   the budget left after wood, leader and primary boughs (thinned evenly or omitted when
-  tight), so tall/narrow crowns never exceed the 800-triangle LOD2 ceiling. At LOD2,
-  leader, primary and trunk-fan widths are capped at 3.5x while secondary widths carry the
-  area allowance, keeping the spruce apex a slim spire; the pine's LOD2 base-length scale
-  and 2.0x target replace width-only paddles (its needles stay longer than wide). Juniper
+  tight), so tall/narrow crowns never exceed the 800-triangle LOD2 ceiling. At LOD2
+  (spruce, juniper and generic conifers only), leader, primary and trunk-fan widths are
+  capped at 3.5x while secondary widths carry the area allowance, keeping the spruce apex
+  a slim spire. Juniper
   carries a denser kind
   schedule (13 tiers x 7 branches at LOD0, 8 x 5 at LOD1, 4 x 2 at LOD2) and a ground-full,
   top-rounded ovoid envelope (foliage from within 1% of height) so it reads as a dense
@@ -218,7 +227,7 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   wind/season-only updates are geometry-stable. Pinned by
   `tests/unit/test_plant_forge_l32.py` (including narrow-spray, pine terminal-needle,
   domed-pine, LOD2-width-cap and dense-juniper tests) and
-  `tests/unit/test_plant_forge_review.py`; measured ranges live in ADR-064 addendum 10.
+  `tests/unit/test_plant_forge_review.py`; measured ranges live in ADR-064 addenda 10-12.
 - **FR-3D-FORGE-14** (#1243, ADR-064 addendum 10): Tulip, crocus and daffodil bloom at LOD0
   with sculpted whole-flower units whose cost (back faces, stalk, centre) shares the
   generation layout via `BulbFlowerLayout` / `bulb_unit_geometry`: tulip and crocus have two

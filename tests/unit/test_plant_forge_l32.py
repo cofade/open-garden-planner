@@ -1282,13 +1282,15 @@ def test_conifer_sprays_stay_narrow_without_palm_blades(
 def test_pine_secondaries_are_slim_terminal_single_needles(
     height: float, radius: float, seed: int, lod: int,
 ) -> None:
-    """#1242 owner manual retest: the pine's inner palm-frond look came from 3-lobe
-    secondary fans spread from 0.45 to 0.98 along each bough (raw aspect up to 0.165,
-    spreading 0.90 rad per side) and from width-only scaled LOD2 needles whose width
-    exceeded their length. Pine secondaries are now terminal single-lobe needles
-    (bounds 0.55-0.99, aspect 0.06), flat one-triangle needles at LOD1/LOD2, and the
-    LOD2 base length scale + 2.0x target keeps their final width/length under 0.40
-    while post-fit area coverage stays above 0.9 surface."""
+    """#1242 owner manual retests 1-3: the pine's palm-frond/plank look came from
+    3-lobe folded primary boughs and leader ribbon (up to 6.4 cm wide x 2 m), wide
+    folded needles (4.5 cm x 63 cm) and then a coarse blade look at LOD1/LOD2.
+    Every pine spray is now one slim flat 1-triangle needle at every LOD (budget
+    cost 1): leaders are a thin top shoot + short terminal needles, primaries are
+    bare inner boughs carrying a single terminal shoot from root_s 0.50, secondaries
+    are terminal needles at raw aspect <= 0.07 (final aspect <= 0.06, max fitted
+    width <= 8 cm). Post-fit area coverage stays >= 0.9 crown surface at every LOD,
+    and the LOD2 fixed-point solve stays below the 8.0 runaway cap."""
     from open_garden_planner.core.plant_forge.woody import (
         _CONIFER_SECONDARY_BOUNDS,
         _spray_cost,
@@ -1298,21 +1300,27 @@ def test_pine_secondaries_are_slim_terminal_single_needles(
     secondary = [s for s in plan.sprays if s.role == "secondary"]
     assert secondary
     assert _CONIFER_SECONDARY_BOUNDS["pine"] == (0.55, 0.99)
-    for spray in secondary:
-        assert spray.lobes == 1, (lod, spray.lobes)
-        assert spray.segments == 1, (lod, spray.segments)
-        assert spray.flat is (lod != LOD0), (lod, spray.flat)
-        assert 0.55 - 1e-9 <= spray.root_s <= 0.99 + 1e-9, (lod, spray.root_s)
-        assert spray.width / max(spray.length, 1e-9) <= 0.075, (
-            lod, spray.width, spray.length,
+    for spray in plan.sprays:
+        if spray.role not in ("leader", "primary", "secondary"):
+            continue
+        assert spray.lobes == 1, (lod, spray.role, spray.lobes)
+        assert spray.segments == 1, (lod, spray.role, spray.segments)
+        assert spray.flat is True, (lod, spray.role, spray.flat)
+        aspect = spray.width / max(spray.length, 1e-9)
+        assert aspect <= 0.07, (
+            lod, spray.role, aspect, spray.width, spray.length,
         )
+    for spray in secondary:
+        assert 0.55 - 1e-9 <= spray.root_s <= 0.99 + 1e-9, (lod, spray.root_s)
         if lod == LOD2:
-            final_aspect = spray.width * plan.scale / max(spray.length, 1e-9)
-            assert final_aspect <= 0.40, (height, radius, seed, final_aspect)
             assert spray.width * plan.scale < spray.length
+    primaries = [s for s in plan.sprays if s.role == "primary"]
+    assert all(s.root_s == pytest.approx(0.50) for s in primaries)
     if lod == LOD2:
-        assert plan.scale <= 6.0, (height, radius, seed, plan.scale)
-    unit_cost = 2 if lod == LOD0 else 1
+        # A runaway solve hits the 8.0 cap with only ~0.3-0.5 surface coverage; the
+        # radial-headroom cap and fixed-point guard keep every case <= 4.0.
+        assert 1.5 <= plan.scale <= 4.5, (height, radius, seed, plan.scale)
+    unit_cost = 1
     assert {_spray_cost(s.lobes, s.segments, s.flat) for s in secondary} == {unit_cost}
     assert plan.foliage_triangles == sum(
         _spray_cost(s.lobes, s.segments, s.flat) for s in plan.sprays
@@ -1333,6 +1341,25 @@ def test_pine_secondaries_are_slim_terminal_single_needles(
         height, radius, traits_for(SpriteRef("species", "pine")).crown.trunk_share
     )
     assert area / surface >= 0.9, (height, radius, seed, lod, area / surface)
+    # The emitted mesh itself carries no broad blade: every foliage triangle stays
+    # a long slim needle (aspect <= 0.06, at most 8 cm wide across these cases).
+    tri_area = 0.5 * np.linalg.norm(
+        np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1
+    )
+    edges = np.stack(
+        [
+            np.linalg.norm(tri[:, 1] - tri[:, 0], axis=1),
+            np.linalg.norm(tri[:, 2] - tri[:, 1], axis=1),
+            np.linalg.norm(tri[:, 0] - tri[:, 2], axis=1),
+        ],
+        axis=1,
+    )
+    longest = edges.max(axis=1)
+    width = 2.0 * tri_area / np.maximum(longest, 1e-9)
+    assert float((width / np.maximum(longest, 1e-9)).max()) <= 0.06, (
+        height, radius, seed, lod,
+    )
+    assert float(width.max()) <= 8.0, (height, radius, seed, lod, float(width.max()))
 
 
 @pytest.mark.parametrize(

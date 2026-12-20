@@ -853,3 +853,85 @@ accepted Fichte/Juniper look is untouched. Measured ranges live in addendum 10; 
 behavioural contracts in FR-3D-FORGE-13 and section 8.29.11; the recurring-lesson record
 is PF-L3D-56, debug-verbose case study 321 and the 2026-12-19 owner taste log entries.
 The PR stays a draft until the owner confirms the retest.
+
+## ADR-064 addendum 12: Scots pine single-triangle needles after the third owner rejection (#1242)
+
+On 2026-12-20 the owner manually retested the rebuilt exe from `5b5606c84` (code
+`01fed8a90`, the addendum-11 fix) and rejected **Kiefer / Scots pine a third time**, with a
+close-up screenshot (`Screenshot 2026-12-20 010858.png`, 1017 x 765) showing broad flat
+palm-frond-like blades inside the crown. Decoding the pixels put the frame at **LOD0 at
+about 4.2 px/cm**, not a far LOD: the broad blades were still present at the finest LOD
+whenever the crown was inspected close up. Root causes in the addendum-11 build:
+
+- LOD0 secondaries were still **folded two-triangle** lobes, each a tent ribbon up to 4.5 cm
+  wide x 63 cm long rather than a single thin needle;
+- LOD0 primaries and the leader were still 3-lobe folded ribbons (primaries up to 6.4 cm
+  wide x 2.0 m; the leader ribbon 2.88 cm x 57.6 cm, the solid dark "spire blade");
+- flat LOD1/LOD2 triangles were allowed up to 8 cm / 54 cm wide, and the width-only legacy
+  path was only partly replaced.
+
+The decision (confined to the pine path):
+
+- Every pine spray (secondary, primary, leader) is **one slim flat 1-triangle needle at
+  every LOD** (`lobes=1, segments=1, flat=True`), using the 0.62 x width root base and tip
+  at `origin + axis * length`. Its three vertices carry **cylindrical needle normals**:
+  left/right base normals lean `-1.15 * side + 0.05 * axis` and `+1.15 * side + 0.05 * axis`,
+  the tip normal is `lift + 0.12 * axis` (all normalized), so a face-on triangle shades as
+  a rounded needle with a darker rim instead of a uniform flat plank.
+- Primaries stay bare orange-brown wood for their inner 50 % (`_PINE_PRIMARY_ROOT_S =
+  0.50`); one slim green flat terminal shoot (`_PINE_PRIMARY_ASPECT = 0.012`, <= ~1 cm
+  wide at LOD0) runs from `root_s = 0.50` to the branch tip, with no side lobes.
+- The leader is a thin flat central shoot (0.5-0.8 cm wide) ending exactly at `height_cm`,
+  plus a deterministic ring of 8 / 5 / 3 short single-triangle needles (`_PINE_LEADER_TUFT`,
+  `_PINE_LEADER_TIP_FRACTIONS` avoiding the 0.97-0.98 h apex shelf, lengths
+  `_PINE_LEADER_LEN_FACTOR` 1.0 / 1.2 / 1.6 of the allometric base); no 3-lobe ribbon.
+- `_PINE_NEEDLE_LOD` holds the per-LOD values: `lod_scale` 1.00 / 1.50 / 4.70, `aspect`
+  0.060 / 0.035 / 0.038, `target_area` 1.22 / 1.60 / 1.25, `dir_h` 0.34 / 0.45 / 0.20,
+  `radial` 0.24 / 0.30 / 0.30, `up` 0.68 / 0.65 / 0.62, `noise` 0.36 / 0.18 / 0.14,
+  `z_floor` 0.14 / -0.20 / -0.50, `ceiling_floor` 0.965 / 0.965 / 0.955; LOD1 adds
+  `circ` 0.08, `up_knee` 0.82, `up_drop` 0.75, `inward` 0.0; LOD2 adds `circ` 0.35,
+  `up_knee` 0.62, `up_drop` 1.35, `inward` 1.00, `radial_reach` 1.20. Lengths and widths
+  jitter within the table's `length_lo/hi` and `width_lo/hi`.
+- Every pine LOD solves a **uniform** scale (length and width together) toward
+  `target_area` x crown surface, never width-only. The fixed-point loop runs 16 passes for
+  pine only (5 for every other kind, RNG state restored each pass, so non-pine output is
+  byte-identical). LOD2 allocation weights branches by `sqrt(headroom below the ceiling)`
+  so far-LOD slivers use lower boughs with room; a radial headroom cap keeps LOD2 tips
+  inside `1.20 R` (raw crown), stopping the raw span from inflating the fit and shrinking
+  the crown; all tips stay under `height * min(ceiling_floor, 0.975 - 0.055 * (r/R)^2)`.
+
+Measured on six cases (480x195 s303, 480x130 s7, 320x120 s303, 300x110 s303, 877x127 s303,
+480x160 s303) x 3 LODs (`metrics/pine_new_probe.json`):
+
+- Triangles 24,984 / 5,984 / 784 (caps 25,000 / 6,000 / 800); secondary needles
+  23,205 / 5,508-5,618 / 612-684.
+- LOD0: area/surface 0.955-1.018, max triangle width 0.85-1.48 cm, max length
+  52.3-122.8 cm (secondary max 36.4 cm), triangle aspect <= 0.050, apex radius
+  <= 0.574 R, 0 vertices in the 0.97-0.98 h shelf, foliage zmin 54.0-55.4 % h, scales
+  1.17-1.614.
+- LOD1: area/surface 0.945-1.075, max width <= 2.92 cm, max length <= 122.8 cm, triangle
+  aspect <= 0.036, apex radius <= 0.594 R, shelf 0, zmin 53.5-56.5 % h, scales 2.739-3.363.
+- LOD2: area/surface 0.991-1.011, max width <= 6.93 cm, max length <= 329.5 cm (tall
+  877x127; 264.4 cm on 480x195), triangle aspect <= 0.029, apex radius 0.123-0.155 R,
+  shelf 0, zmin 48.7-54.2 % h, scales 2.077-3.886 (cap 8.0).
+- Spruce and juniper meshes are byte-identical to `04e463d66`: SHA-256 over wood and
+  foliage positions, normals, colours, UVs and indices matches 15/15 cases x 3 LODs for
+  each kind (`metrics/conifer_hashes_04e463d66.json` vs `metrics/conifer_hashes_cleaned.json`);
+  pine differs 15/15.
+- **LOD2 budget trade-off, stated honestly:** with the 800-triangle cap and the post-fit
+  area floor (>= 0.8 general, >= 0.9 pine test), LOD2 needles are necessarily long
+  slivers (aspect <= 0.029, e.g. 6.93 cm x 264.4 cm on the 480x195 pine). At forced
+  close-up they read as coarse thin slats; at the production LOD2 distance (LOD1 reach is
+  `max(4500, 18 * height)` cm, so LOD2 starts beyond 86 m for a 4.8 m pine) they read as a
+  small plausible pine. Alternatives tried and rejected by render inspection: 3-sided
+  rods (looked like straws/tubes), 3- and 4-needle tufts (looked like yucca rosettes),
+  diamond / 2-triangle needles (needed ~27 % larger dimensions for the same area), and
+  outward/tangent/vertical thin-aspect configs (failed to converge or hit the scale cap
+  or clipped the ceiling/ground).
+
+Documentation: FR-3D-FORGE-13 and section 8.29.11 state the contract and link here;
+PF-L3D-56 carries the recurring lesson; debug-verbose case study 322 records the
+investigation; the 2026-12-19 and 2026-12-20 owner taste log entries record both
+rejections and the plain-language checklist rule. Evidence: `pkg-1229-evidence`
+(`metrics/pine_new_probe.json`, `renders/final_v1`, `renders/final_sweep`, independent 3D
+review round 9). The PR stays a draft until the owner confirms the retest.

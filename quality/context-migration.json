@@ -1338,7 +1338,7 @@
         {
           "path": ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
           "sha256": "6b0f9a4a55034eeafcbc45749e56d6af8dec1ba995187fe06036c525c0c7e3cb",
-          "current_sha256": "545fd23505d0228978864412bfff633cdf10af62dfee0a171bea29eff4d84810"
+          "current_sha256": "28d9a9e574ed4985d1edb11c3b8ab8f99a6cb7a98e9511798dcc7beda0fb2afa"
         }
       ]
     },
@@ -2738,7 +2738,7 @@
         {
           "path": ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
           "sha256": "6b0f9a4a55034eeafcbc45749e56d6af8dec1ba995187fe06036c525c0c7e3cb",
-          "current_sha256": "545fd23505d0228978864412bfff633cdf10af62dfee0a171bea29eff4d84810"
+          "current_sha256": "28d9a9e574ed4985d1edb11c3b8ab8f99a6cb7a98e9511798dcc7beda0fb2afa"
         }
       ]
     },
@@ -3187,6 +3187,18 @@
       "fragments": [
         ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
         ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md"
+      ]
+    },
+    {
+      "issue": 1242,
+      "reason": "The third #1242 owner retest rejected folded LOD0 pine needles/primaries/leader; the owner taste log 008 records the 2026-12-20 rejection, the single-triangle needle contract and the 4 px/cm close-up lesson, and debug-verbose case study 322 records the investigation (case study 321 updated with a pointer) in both libraries. Original migration hashes are preserved.",
+      "fragments": [
+        ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".agents/skills/debug-verbose/references/321-case-study-pine-inner-fronds-were-secondary-sprays-1242.md",
+        ".claude/skills/debug-verbose/references/321-case-study-pine-inner-fronds-were-secondary-sprays-1242.md",
+        ".agents/skills/debug-verbose/references/322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md",
+        ".claude/skills/debug-verbose/references/322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md"
       ]
     }
   ]
