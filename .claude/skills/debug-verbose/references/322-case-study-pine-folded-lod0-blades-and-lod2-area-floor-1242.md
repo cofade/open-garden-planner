@@ -73,3 +73,6 @@ suspicion was again a stale exe or a single stray triangle.
   1.5-4.5) plus the dome/apex, kind-axes, narrow-spray, dense-juniper and tall-narrow tests.
   Measured record: `metrics/pine_new_probe.json`, `renders/final_v1`, `renders/final_sweep`;
   ADR-064 addendum 12; pitfall PF-L3D-56; owner taste log 2026-12-20.
+  Follow-up: the fourth owner retest rejected the remaining crown apex (bare pole plus
+  flat tier spokes), and the first fix draft's LOD2 slivers read as flat boards; see case
+  study 323 and ADR-064 addendum 13.

@@ -283,7 +283,7 @@ powershell -File smoke.ps1
   `git status` and `git log --oneline -20`.
 - Current release: **v1.55.9** (2026-12-17). No roadmap phase is active.
 - Next: draft PR for #1231, #1238, #1242, #1243 and #1176 P1-10 (`agent-parity-exemption`
-  label on; #1242 pine awaits owner retest, ADR-064 add. 12); shipped work: roadmap.
+  label on; #1242 pine awaits retest, ADR-064 add. 13); shipped work: roadmap.
 - Open: #1182, #375, #1176. Owner calls: #809, #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
@@ -292,8 +292,8 @@ powershell -File smoke.ps1
     budget (#1232, ADR-064 add. 9); pond non-soil plant parent, floating water-lily form
     and water-surface lift (#947, ADR-014/031 add.); lawn tufts and forge control baseline
     (#1246/#1230, ADR-059 add., FR-3D-FORGE-09); 3D plant realism (#1231/#1238/#1242/#1243,
-    ADR-064 add. 10-12), #1176 P1-10 (G4, PR-mode `GUI_ONLY_KWARGS` gate, ADR-084 add.); pine
-    needles: flat 1-tri every LOD (ADR-064 add. 12).
+    ADR-064 add. 10-13), #1176 P1-10 (G4, PR-mode `GUI_ONLY_KWARGS` gate, ADR-084 add.);
+    pine: flat 1-tri needles; conical tuft over 0.84 h trunk (add. 13).
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1-2 shipped; groups A, B, C
     of the baseline burnt down (#1160, #1163); remaining owner decisions (TD-043), Fable
     review.

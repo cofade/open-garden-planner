@@ -144,17 +144,18 @@ _CONIFER_SECONDARY_BASE: Final[float] = 0.82
 #: to 8 cm/54 cm wide. ``lod_scale`` multiplies the allometric base length
 #: min(height, 2.2 * radius) * 0.075; all LODs solve a uniform scale (length and width
 #: together) toward ``target_area`` x crown surface, never width-only, so final needle
-#: aspect stays ~0.027-0.05. Aspects are the spray-width/length ratio (a flat needle
+#: aspect stays ~0.027-0.052. Aspects are the spray-width/length ratio (a flat needle
 #: triangle's root base is 0.62 x that). LOD0 keeps all 23k short needles in the outer
 #: 0.55-0.99 branch strata. LOD1's long slivers follow the bough (``dir_h``), ascending
-#: until ``up_knee`` then flattening/drooping under the apex dome (``up_drop``) with only
-#: a small circumferential spread, so the crown reads as sweep-needle pine boughs with
-#: bare orange twigs instead of a radial starburst. LOD2's stronger inward radial bias,
-#: circumferential spread and mild lower-tier rise / upper-tier droop keep its long
-#: far-LOD slivers inside ``radial_reach`` and under the ceiling dome; the planner's
-#: room-weighted allocation favours lower boughs with headroom and ``radial_reach``
-#: stops the raw span inflating the global fit (which used to shrink the crown and
-#: erase coverage).
+#: past ``up_knee`` with only a mild upward reduction (``up_drop`` 0.15, never a droop)
+#: and a small circumferential spread, so the crown reads as sweep-needle pine boughs
+#: with bare orange twigs that still rise into the conical top. LOD2 adds a strong inward
+#: radial bias (on a 0.35 R radius floor so upper boughs turn inward too), more
+#: circumferential spread and noise so long slivers fan apart instead of forming
+#: parallel boards, and both radial headroom (``radial_reach``) and the conical
+#: tip-ceiling solve keep them inside the crown; the planner's room-weighted allocation
+#: favours lower boughs with headroom and ``radial_reach`` stops the raw span inflating
+#: the global fit (which used to shrink the crown and erase coverage).
 _PINE_NEEDLE_LOD: dict[int, dict[str, float]] = {
     LOD0: {
         "lod_scale": 1.00,
@@ -170,7 +171,6 @@ _PINE_NEEDLE_LOD: dict[int, dict[str, float]] = {
         "inward": 0.0,
         "noise": 0.36,
         "z_floor": 0.14,
-        "ceiling_floor": 0.965,
     },
     LOD1: {
         "lod_scale": 1.50,
@@ -184,44 +184,52 @@ _PINE_NEEDLE_LOD: dict[int, dict[str, float]] = {
         "radial": 0.30,
         "circ": 0.08,
         "up": 0.65,
-        "up_knee": 0.82,
-        "up_drop": 0.75,
+        "up_knee": 0.75,
+        "up_drop": 0.15,
         "inward": 0.0,
         "noise": 0.18,
         "z_floor": -0.20,
-        "ceiling_floor": 0.965,
     },
     LOD2: {
-        "lod_scale": 4.70,
-        "aspect": 0.038,
+        "lod_scale": 5.50,
+        "aspect": 0.046,
         "length_lo": 0.92,
         "length_hi": 1.08,
         "width_lo": 0.96,
         "width_hi": 1.04,
-        "target_area": 1.25,
+        "target_area": 1.35,
         "dir_h": 0.20,
         "radial": 0.30,
         "circ": 0.35,
-        "up": 0.62,
-        "up_knee": 0.62,
-        "up_drop": 1.35,
-        "inward": 1.00,
-        "noise": 0.14,
-        "z_floor": -0.50,
+        "up": 0.50,
+        "up_knee": 0.70,
+        "up_drop": 0.50,
+        "inward": 2.50,
+        "noise": 0.50,
+        "z_floor": -0.20,
         "radial_reach": 1.20,
-        "ceiling_floor": 0.955,
     },
 }
 
-#: Pine secondary needle ceilings (#1242 owner retest 2): per-LOD ``ceiling_floor``
-#: keeps all secondary tips under 0.965 h (LOD0/LOD1) or 0.955 h (LOD2), below the
-#: 0.97-0.98 h shelf band the apex test measures; the smooth radial profile pulls the
-#: ceiling lower toward 0.72 R so no needle enters the apex dome above 0.96 h outside
-#: 0.72 R.
-_PINE_CEILING_DROP: Final[float] = 0.055
+#: Pine upper-crown silhouette (#1242 owner retest 4): the lower/middle boughs keep
+#: the broad umbrella, but the top tiers shrink continuously into a conical, tufted
+#: apex and sweep steeply upward into a needle-covered leader instead of ending as a
+#: flat ring of horizontal spokes around a bare stem.
+_PINE_BOUGH_TOP: Final[float] = 0.820
+_PINE_TRUNK_TOP: Final[float] = 0.840
+_PINE_ENVELOPE_PEAK: Final[float] = 0.38
+_PINE_ENVELOPE_FLOOR: Final[float] = 0.10
+
+#: Pine secondary needle tip ceiling fraction at radial fraction r/R (#1242): a
+#: rounded-conical crown top (~.99 h on the axis, .95 at .2 R, .91 at .4 R, .79 at
+#: 1 R) replaces the old almost flat .975 - .055 r^2 cap that let outer boughs and
+#: long upper needles sit nearly as high as the leader, producing a flat top.
+_PINE_CEILING_BASE: Final[float] = 0.992
+_PINE_CEILING_DROP: Final[float] = 0.200
+_PINE_CEILING_POWER: Final[float] = 0.92
 
 #: Pine's leader tuft needle length factor per LOD relative to the allometric
-#: min(height, 2.2 * radius) * 0.075 base, so ring needles stay short (no 1-2 m
+#: min(height, 2.2 * radius) * 0.075 base, so tuft needles stay short (no 1-2 m
 #: leader blades on a tall narrow pine).
 _PINE_LEADER_LEN_FACTOR: dict[int, float] = {LOD0: 1.00, LOD1: 1.20, LOD2: 1.60}
 
@@ -230,14 +238,39 @@ _PINE_LEADER_LEN_FACTOR: dict[int, float] = {LOD0: 1.00, LOD1: 1.20, LOD2: 1.60}
 _PINE_PRIMARY_ROOT_S: Final[float] = 0.50
 _PINE_PRIMARY_ASPECT: Final[float] = 0.012
 
-#: Pine's leader is a thin central shoot plus a small ring of slim terminal needle
-#: sprays around it (not a 3-lobe folded ribbon spire). Tip heights avoid the
-#: [0.97, 0.98] h shelf band pinned by the apex-dome test.
-_PINE_LEADER_TUFT: dict[int, int] = {LOD0: 8, LOD1: 5, LOD2: 3}
-_PINE_LEADER_TIP_FRACTIONS: dict[int, tuple[float, ...]] = {
-    LOD0: (0.992, 0.986, 0.958, 0.948, 0.940, 0.990, 0.955, 0.944),
-    LOD1: (0.992, 0.956, 0.946, 0.938, 0.988),
-    LOD2: (0.992, 0.952, 0.942),
+#: Pine needles keep their tip inside this fraction of the fitted crown half-span
+#: (just under ``assemble.REACH_MAX`` 1.04) so the global radial clamp never truncates
+#: only a needle tip into a short, fat triangle (#1242 owner retest 4). The trim is
+#: uniform in length and width, preserving every raw needle aspect.
+_PINE_FIT_REACH_MARGIN: Final[float] = 1.035
+
+#: Pine's apex is a conical spray of ascending terminal shoots (#1242 owner retest 4):
+#: each tuple is (base z fraction, tip radial fraction of R, tip z fraction, shoots in
+#: the whorl, needles per shoot). The whorls step up the leader while shrinking in
+#: reach, so the apex closes to a rounded point of upward needle tufts rather than a
+#: naked stem with a few horizontal branches. All parts are slim single triangles;
+#: the old flat-topped leader ring (8/5/3 needles) left the central stem exposed.
+_PINE_LEADER_WHORLS: dict[int, tuple[tuple[float, float, float, int, int], ...]] = {
+    LOD0: (
+        (0.735, 0.42, 0.822, 7, 48),
+        (0.785, 0.34, 0.862, 6, 55),
+        (0.845, 0.25, 0.915, 5, 55),
+        (0.895, 0.16, 0.955, 4, 50),
+        (0.938, 0.08, 0.981, 4, 36),
+    ),
+    LOD1: (
+        (0.740, 0.44, 0.825, 4, 18),
+        (0.790, 0.36, 0.865, 3, 22),
+        (0.850, 0.26, 0.915, 3, 20),
+        (0.900, 0.17, 0.955, 2, 16),
+        (0.940, 0.08, 0.980, 2, 10),
+    ),
+    LOD2: (
+        (0.792, 0.38, 0.860, 2, 9),
+        (0.855, 0.25, 0.915, 2, 7),
+        (0.910, 0.14, 0.960, 2, 5),
+        (0.950, 0.06, 0.982, 1, 3),
+    ),
 }
 
 #: Along-branch strata bounds per conifer kind (#1242): every secondary unit sits at the
@@ -349,6 +382,24 @@ def _juniper_envelope(frac: float) -> float:
     tau = min(max(float(frac), 0.0), 1.0)
     return float(
         math.sin(math.pi * (0.12 + 0.86 * tau)) ** 0.58 * (1.0 - 0.18 * tau)
+    )
+
+
+def _pine_envelope(frac: float) -> float:
+    """The Scots pine bough reach profile from crown base (0) to bough top (1) (#1242).
+
+    The lower/middle crown stays the broad umbrella: boughs widen to 1.0 R around 38 % of
+    the bough span, then shrink smoothly along a rounded cone to a 0.10 R terminal shoot
+    ring instead of keeping 70 % reach to the top (which read as a flat-topped head).
+    """
+    tau = min(max(float(frac), 0.0), 1.0)
+    peak = _PINE_ENVELOPE_PEAK
+    if tau <= peak:
+        return 0.72 + 0.28 * math.sin(0.5 * math.pi * tau / peak)
+    u = (tau - peak) / (1.0 - peak)
+    return float(
+        _PINE_ENVELOPE_FLOOR
+        + (1.0 - _PINE_ENVELOPE_FLOOR) * (math.cos(0.5 * math.pi * u) ** 1.15)
     )
 
 
@@ -707,27 +758,39 @@ def _pine_leader_sprays(
     lod: int,
     rng: np.random.Generator,
 ) -> list[_ConiferSpray]:
-    """Scots pine leader: a thin terminal green shoot plus a small needle tuft (#1242).
+    """Scots pine apex: a central leader shoot plus ascending, needle-tufted shoots (#1242).
 
-    Owner retest 2: the old 3-lobe, 3-station folded leader ribbon was 2.9 cm wide
-    (up to 10 cm when LOD2 width-scaled) and read as one solid dark blade above the
-    crown. The central shoot is now a 0.5-0.8 cm flat triangle reaching the exact top;
-    short single-triangle needles fan around the upper shoot under the apex dome.
+    Owner retest 2 replaced the old folded leader ribbon; retest 3 replaced broad
+    needle blades. Owner retest 4 rejected the resulting *top*: a thin central shoot
+    with only a flat 8/5/3 ring left the brown trunk pole exposed and the top boughs
+    ending as flat horizontal spokes. Now whorls of short terminal shoots climb the
+    upper leader while shrinking radially into a rounded cone (``_PINE_LEADER_WHORLS``);
+    each shoot carries many slim single-triangle needles fanning upward and outward, so
+    the apex ends as a dense, tapering pine tip that hides the stem from every side.
     """
+    h = max(float(height_cm), 1e-6)
+    r = max(float(radius_cm), 1e-6)
+
     def axis_xy(z: float) -> np.ndarray:
-        t = min(max(z / max(height_cm, 1e-6), 0.0), 1.0)
+        t = min(max(z / h, 0.0), 1.0)
         return np.asarray(apex_xy * (t ** 1.3), dtype=np.float64)
 
+    def axis_xy_vec(zs: np.ndarray) -> np.ndarray:
+        t = np.clip(zs / h, 0.0, 1.0)
+        return np.asarray(apex_xy[None, :] * (t[:, None] ** 1.3), dtype=np.float64)
+
     sprays: list[_ConiferSpray] = []
-    z0 = height_cm * 0.86
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    # Central terminal shoot: starts inside the upper crown, ends as the single top tip.
+    z0 = h * 0.80
     root_xy = axis_xy(z0)
     start = np.array([root_xy[0], root_xy[1], z0], dtype=np.float64)
-    tip = np.array([apex_xy[0], apex_xy[1], height_cm], dtype=np.float64)
+    tip = np.array([apex_xy[0], apex_xy[1], h], dtype=np.float64)
     axis = normalize_vec((tip - start)[None, :])[0]
     length = float(np.linalg.norm(tip - start))
     a_az = float(rng.uniform(0.0, 2.0 * math.pi))
     hint = np.array([math.cos(a_az), math.sin(a_az), 0.0], dtype=np.float64)
-    width = max(min(length * 0.010, height_cm * 0.0018), 0.35)
+    width = max(min(length * 0.010, h * 0.0018), 0.35)
     sprays.append(
         _ConiferSpray(
             origin=start,
@@ -748,57 +811,150 @@ def _pine_leader_sprays(
             flat=True,
         )
     )
-    n_tuft = _PINE_LEADER_TUFT[lod]
-    tips = _PINE_LEADER_TIP_FRACTIONS[lod]
-    aspect = float(_PINE_NEEDLE_LOD[lod]["aspect"])
-    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    spec = _PINE_NEEDLE_LOD[lod]
+    aspect = float(spec["aspect"])
     base_ring = max(
-        min(height_cm, radius_cm * 2.2)
-        * 0.075
-        * _PINE_LEADER_LEN_FACTOR[lod],
+        min(h, r * 2.2) * 0.075 * _PINE_LEADER_LEN_FACTOR[lod],
         2.5,
     )
-    for j in range(n_tuft):
-        az = a_az + 2.0 * math.pi * j / max(n_tuft, 1) + float(rng.uniform(-0.28, 0.28))
-        radial = np.array([math.cos(az), math.sin(az), 0.0], dtype=np.float64)
-        tangent = np.array([-math.sin(az), math.cos(az), 0.0], dtype=np.float64)
-        tilt = float(rng.uniform(0.22, 0.62))
-        lazy = float(rng.uniform(-0.22, 0.22))
-        axis_s = normalize_vec(
-            (up * math.cos(tilt) + radial * math.sin(tilt) + tangent * lazy)[None, :]
-        )[0]
-        desired_len = base_ring * float(rng.uniform(0.85, 1.25))
-        tip_z = height_cm * float(tips[j % len(tips)])
-        origin_z = min(
-            max(tip_z - float(axis_s[2]) * desired_len, height_cm * 0.80),
-            height_cm * 0.955,
+    z_cap = h * 0.993
+    for wi, (z_base, tip_r, tip_z, n_shoots, n_needles) in enumerate(
+        _PINE_LEADER_WHORLS[lod]
+    ):
+        az = (
+            2.0 * math.pi * np.arange(n_shoots, dtype=np.float64) / n_shoots
+            + 2.0 * math.pi * 0.37 * wi
+            + rng.uniform(-0.30, 0.30, size=n_shoots)
         )
-        if tip_z <= origin_z + 0.5:
+        radial = np.column_stack(
+            [np.cos(az), np.sin(az), np.zeros(n_shoots, dtype=np.float64)]
+        )
+        tangent = np.column_stack(
+            [-np.sin(az), np.cos(az), np.zeros(n_shoots, dtype=np.float64)]
+        )
+        origin_z = h * (z_base + rng.uniform(-0.008, 0.008, size=n_shoots))
+        origin_centre = axis_xy_vec(origin_z)
+        origin_off = r * 0.012 * rng.uniform(0.0, 1.0, size=n_shoots)
+        origins = np.column_stack(
+            [
+                origin_centre[:, 0] + radial[:, 0] * origin_off,
+                origin_centre[:, 1] + radial[:, 1] * origin_off,
+                origin_z,
+            ]
+        )
+        tip_zs = h * np.minimum(
+            tip_z + rng.uniform(-0.010, 0.010, size=n_shoots), 0.985
+        )
+        tip_centre = axis_xy_vec(tip_zs)
+        tip_rs = r * tip_r * rng.uniform(0.84, 1.16, size=n_shoots)
+        tip_lat = r * 0.04 * rng.normal(0.0, 1.0, size=n_shoots)
+        tips = np.column_stack(
+            [
+                tip_centre[:, 0] + radial[:, 0] * tip_rs + tangent[:, 0] * tip_lat,
+                tip_centre[:, 1] + radial[:, 1] * tip_rs + tangent[:, 1] * tip_lat,
+                tip_zs,
+            ]
+        )
+        vecs = tips - origins
+        shoot_lengths = np.linalg.norm(vecs, axis=1)
+        keep = shoot_lengths > 0.5
+        if not np.any(keep):
             continue
-        needle_len = (tip_z - origin_z) / max(float(axis_s[2]), 0.35)
-        oxy = axis_xy(origin_z) + radial[:2] * radius_cm * float(rng.uniform(0.015, 0.06))
-        origin = np.array([oxy[0], oxy[1], origin_z], dtype=np.float64)
-        needle_width = needle_len * aspect * float(rng.uniform(0.88, 1.12))
-        sprays.append(
-            _ConiferSpray(
-                origin=origin,
-                axis=axis_s,
-                length=float(needle_len),
-                width=float(needle_width),
-                lift_hint=normalize_vec((up * 0.35 + radial)[None, :])[0],
-                spread=float(rng.uniform(0.25, 0.6)),
-                side_a=0.0,
-                side_b=0.0,
-                ascend=0.0,
-                segments=1,
-                lobes=1,
-                role="leader",
-                tier=-1,
-                branch_id=-1,
-                root_s=1.0,
-                flat=True,
-            )
+        origins = origins[keep]
+        shoot_lengths = shoot_lengths[keep]
+        radial = radial[keep]
+        tangent = tangent[keep]
+        shoot_dirs = normalize_vec(vecs[keep])
+        n_s = len(shoot_lengths)
+        shoot_widths = np.maximum(
+            shoot_lengths * 0.012 * rng.uniform(0.90, 1.10, size=n_s),
+            np.minimum(0.15, shoot_lengths * 0.05),
         )
+        for i in range(n_s):
+            sprays.append(
+                _ConiferSpray(
+                    origin=origins[i],
+                    axis=shoot_dirs[i],
+                    length=float(shoot_lengths[i]),
+                    width=float(shoot_widths[i]),
+                    lift_hint=normalize_vec((up * 0.35 + radial[i])[None, :])[0],
+                    spread=0.0,
+                    side_a=0.0,
+                    side_b=0.0,
+                    ascend=0.0,
+                    segments=1,
+                    lobes=1,
+                    role="leader",
+                    tier=-1,
+                    branch_id=-1,
+                    root_s=1.0,
+                    flat=True,
+                )
+            )
+        n = n_s * n_needles
+        shoot_id = np.repeat(np.arange(n_s, dtype=np.int64), n_needles)
+        k_idx = np.tile(np.arange(n_needles, dtype=np.int64), n_s)
+        s = 0.10 + 0.90 * (k_idx.astype(np.float64) + 0.5) / float(n_needles)
+        so = origins[shoot_id]
+        sd = shoot_dirs[shoot_id]
+        sl = shoot_lengths[shoot_id]
+        sr = radial[shoot_id]
+        st = tangent[shoot_id]
+        roots = so + sd * (sl * s)[:, None] + rng.normal(
+            0.0, 0.035 * base_ring, size=(n, 3)
+        )
+        roots[:, 2] = np.clip(roots[:, 2], h * 0.03, h * 0.985)
+        # Fan the needles broadly around each ascending terminal shoot (bottlebrush
+        # tuft): a strong common upward axis made the top read as separate vertical
+        # brushes and let horizontal side views see the brown stem through gaps. Mean
+        # direction stays ascending, but radial/tangential fans wrap the whorl and hide
+        # the upper leader from every azimuth.
+        raw_axes = (
+            sd * 0.50
+            + sr * rng.uniform(0.10, 0.50, size=(n, 1))
+            + st * rng.uniform(-0.75, 0.75, size=(n, 1))
+            + up[None, :] * rng.uniform(-0.05, 0.35, size=(n, 1))
+            + rng.normal(0.0, 0.26, size=(n, 3))
+        )
+        axes = normalize_vec(raw_axes)
+        need_up = axes[:, 2] < 0.06
+        if np.any(need_up):
+            axes[need_up] = normalize_vec(
+                axes[need_up] + up[None, :] * (0.10 - axes[need_up, 2:3])
+            )
+        raw_lengths = base_ring * rng.uniform(
+            float(spec["length_lo"]), float(spec["length_hi"]), size=n
+        )
+        width_factor = rng.uniform(
+            float(spec["width_lo"]), float(spec["width_hi"]), size=n
+        )
+        headroom = np.maximum(z_cap - roots[:, 2], 0.0)
+        max_length = headroom / np.maximum(axes[:, 2], 0.20)
+        fit = np.minimum(1.0, max_length / np.maximum(raw_lengths, 1e-9))
+        needle_lengths = np.maximum(raw_lengths * fit, 0.20)
+        needle_widths = needle_lengths * aspect * width_factor
+        lift_hints = normalize_vec(up[None, :] * 0.35 + sr)
+        for i in range(n):
+            sprays.append(
+                _ConiferSpray(
+                    origin=roots[i],
+                    axis=axes[i],
+                    length=float(needle_lengths[i]),
+                    width=float(needle_widths[i]),
+                    lift_hint=lift_hints[i],
+                    spread=0.0,
+                    side_a=0.0,
+                    side_b=0.0,
+                    ascend=0.0,
+                    segments=1,
+                    lobes=1,
+                    role="leader",
+                    tier=-1,
+                    branch_id=-1,
+                    root_s=1.0,
+                    flat=True,
+                )
+            )
     return sprays
 
 
@@ -924,16 +1080,17 @@ def _conifer_primary_spray(
         root = branch.point(root_s)
         axis = normalize_vec((branch.end - root)[None, :])[0]
         length = float(np.linalg.norm(branch.end - root))
+        safe_len = max(length, 0.5)
         width = min(
-            max(length, 0.5) * _PINE_PRIMARY_ASPECT * float(rng.uniform(0.88, 1.12)),
+            safe_len * _PINE_PRIMARY_ASPECT * float(rng.uniform(0.88, 1.12)),
             max(base_len_ref * 0.05, 0.8),
         )
         hint = normalize_vec((up + radial * 0.35)[None, :])[0]
         return _ConiferSpray(
             origin=root,
             axis=axis,
-            length=max(length, 0.5),
-            width=max(width, 0.35),
+            length=safe_len,
+            width=max(width, min(0.35, safe_len * 0.04)),
             lift_hint=hint,
             spread=float(rng.uniform(0.0, 0.25)),
             side_a=0.0,
@@ -989,6 +1146,81 @@ def _conifer_primary_spray(
         branch_id=branch.branch_id,
         root_s=root_s,
     )
+
+
+def _pine_cone_tip_limit(
+    origins: np.ndarray,
+    axes: np.ndarray,
+    radius_cm: float,
+    height_cm: float,
+    upper: np.ndarray,
+) -> np.ndarray:
+    """Longest far-LOD needle ray segment under the conical crown ceiling (#1242).
+
+    The ceiling is a function of final *tip* position: ``z <= h * (0.992 - 0.200 *
+    (r/R)^0.92)`` (see ``_PINE_CEILING_*``). Because LOD2 needles are long area-carrying
+    slivers, limiting only their root radius let an upper-tier needle shot sideways
+    across the crown at z > 0.9 h or a top-tier needle pierce the apex dome. Here each
+    ray from the bough origin is sampled and bisected to the first crossing of that
+    surface (within ``upper``, the radial-reach limit), so the whole needle stays inside
+    the conical envelope while long inward/upward slivers from lower boughs remain free
+    to reach the high central crown. Rays that never cross return ``1e9`` (no cone cap).
+    """
+    n = len(origins)
+    if n == 0:
+        return np.zeros(0, dtype=np.float64)
+    r_scale = max(float(radius_cm), 1.0)
+    ox = origins[:, 0]
+    oy = origins[:, 1]
+    oz = origins[:, 2]
+    dx = axes[:, 0]
+    dy = axes[:, 1]
+    dz = axes[:, 2]
+    t_upper = np.maximum(np.asarray(upper, dtype=np.float64), 0.0)
+
+    def f_value(t: np.ndarray) -> np.ndarray:
+        extra = (1,) * (t.ndim - 1)
+        shape = (n, *extra)
+        x = ox.reshape(shape) + dx.reshape(shape) * t
+        y = oy.reshape(shape) + dy.reshape(shape) * t
+        z = oz.reshape(shape) + dz.reshape(shape) * t
+        r_frac = np.minimum(np.hypot(x, y) / r_scale, 1.2)
+        ceiling = height_cm * (
+            _PINE_CEILING_BASE
+            - _PINE_CEILING_DROP * np.power(r_frac, _PINE_CEILING_POWER)
+        )
+        return np.asarray(z - ceiling, dtype=np.float64)
+
+    # 24 samples find the first bracket where the ray rises above the cone surface.
+    samples = np.linspace(0.0, 1.0, 24, dtype=np.float64)[None, :]
+    grid = t_upper[:, None] * samples
+    f_grid = f_value(grid)
+    above = f_grid > 0.0
+    above[:, 0] = False
+    any_above = above.any(axis=1)
+    first_idx = np.argmax(above, axis=1)
+    rows = np.arange(n, dtype=np.int64)
+    lo = np.where(
+        first_idx > 0,
+        grid[rows, np.maximum(first_idx - 1, 0)],
+        0.0,
+    )
+    lo = np.where(f_grid[:, 0] > 0.0, 0.0, lo)
+    hi = np.where(any_above, grid[rows, np.minimum(first_idx, grid.shape[1] - 1)], 0.0)
+    active = any_above & (hi > lo)
+    # Bisection keeps the lower (inside) bound as the allowed needle length.
+    for _ in range(16):
+        mid = 0.5 * (lo + hi)
+        f_mid = f_value(mid)
+        over = f_mid > 0.0
+        hi = np.where(active & over, mid, hi)
+        lo = np.where(active & ~over, mid, lo)
+    limit = np.where(active, lo, 1.0e9)
+    # An origin already above the cone surface (should not occur with the contour) gets
+    # zero headroom so the needle cannot make the silhouette breach worse.
+    origin_above = f_grid[:, 0] > 0.0
+    limit = np.where(origin_above, 0.0, limit)
+    return limit
 
 
 def _pine_secondary_sprays(
@@ -1073,16 +1305,22 @@ def _pine_secondary_sprays(
     z_floor = float(spec["z_floor"])
     r_frac0 = np.hypot(origins[:, 0], origins[:, 1]) / max(radius_cm, 1.0)
     if lod != LOD0:
-        # LOD1/LOD2 pine: upper origins cannot reach the ceiling with a 0.8 m+ needle,
-        # so their spray axes flatten/droop past ``up_knee`` while lower tiers still
-        # ascend under the umbrella; circumferential spread keeps the needles from all
-        # crossing through the central axis. LOD2 adds a strong inward radial bias
-        # (``inward`` 1.0) so its 1.3 m slivers stay inside the raw crown radius.
+        # LOD1/LOD2 pine: keep a mild upper-crown reduction of the upward axis (never
+        # a droop; owner retest 4 replaced the flat umbrella top) so the radial ceiling
+        # trims long needles into the conical apex instead of flattening upper tiers.
+        # Circumferential spread keeps needles from all crossing the central axis; LOD2
+        # adds a strong inward radial bias (``inward`` 2.50 on a radius floor of 0.35 R)
+        # so its long slivers turn inward and stay inside the conical crown radius.
         h_frac0 = origins[:, 2] / max(height_cm, 1.0)
         knee = float(spec["up_knee"])
         elev = np.clip((h_frac0 - knee) / max(1.0 - knee, 1e-6), 0.0, 1.0)
         up_amt = float(spec["up"]) - float(spec["up_drop"]) * elev
-        radial_amt = float(spec["radial"]) - float(spec["inward"]) * r_frac0
+        # Keep the far-LOD inward bias active even on the narrow upper boughs near the
+        # axis: with a pure ``inward * r_frac0`` term the top-tier origins (small radius)
+        # flipped to an outward radial axis and shot long slivers sideways through the
+        # apex at z > 0.96 h (#1242 owner retest 4).
+        r_bias = np.maximum(r_frac0, 0.35) if lod == LOD2 else r_frac0
+        radial_amt = float(spec["radial"]) - float(spec["inward"]) * r_bias
         circum = np.column_stack(
             [-radial[:, 1], radial[:, 0], np.zeros(total, dtype=np.float64)]
         )
@@ -1136,15 +1374,6 @@ def _pine_secondary_sprays(
         widths / np.maximum(lengths, 1e-9)
     )
     guard = max(float(scale_guard), 1e-6)
-    r_frac = np.minimum(
-        np.hypot(origins[:, 0], origins[:, 1]) / max(radius_cm, 1.0), 1.2
-    )
-    ceiling_z = height_cm * np.minimum(
-        float(spec["ceiling_floor"]),
-        0.975 - _PINE_CEILING_DROP * (r_frac ** 2),
-    )
-    headroom = np.maximum(ceiling_z - origins[:, 2], 0.0)
-    max_length = headroom / np.maximum(z_slope * guard, 0.10)
     if lod == LOD2:
         # Radial headroom: keep tips inside the raw crown envelope so the global fit
         # does not inflate its bounding box (which shrank the whole crown and erased
@@ -1168,26 +1397,30 @@ def _pine_secondary_sprays(
             (-b + np.sqrt(disc)) / np.maximum(2.0 * a, 1e-9),
             np.where(b < 1e-8, 1e6, -c / np.minimum(b, -1e-8)),
         )
-        max_length = np.minimum(max_length, np.maximum(roots, 0.0) / guard)
-    fit = np.minimum(1.0, max_length / np.maximum(lengths, 1e-9))
-    if lod != LOD2:
-        cand = lengths * fit * guard
-        tip_z = origins[:, 2] + z_slope * cand
-        tip_r = np.hypot(
-            origins[:, 0] + axes[:, 0] * cand,
-            origins[:, 1] + axes[:, 1] * cand,
+        roots = np.maximum(roots, 0.0)
+        search_hi = np.minimum(
+            roots, max(height_cm * 1.5, radius_cm * 4.0)
         )
-        high_far = (tip_z >= 0.94 * height_cm) & (tip_r > 0.62 * radius_cm)
-        if np.any(high_far):
-            cap_len = (
-                np.maximum(0.94 * height_cm - origins[:, 2], 0.0)
-                / np.maximum(z_slope * guard, 0.10)
-            )
-            fit = np.where(
-                high_far,
-                np.minimum(fit, cap_len / np.maximum(lengths, 1e-9)),
-                fit,
-            )
+        cone_limit = _pine_cone_tip_limit(
+            origins, axes, radius_cm, height_cm, search_hi
+        )
+        final_limit = np.minimum(roots, cone_limit)
+    else:
+        r_frac = np.minimum(
+            np.hypot(origins[:, 0], origins[:, 1]) / max(radius_cm, 1.0), 1.2
+        )
+        # Rounded-conical crown ceiling by root radial fraction (#1242 owner retest 4):
+        # high on the axis, falling to ~0.79 h at the bough tips, so outer needles taper
+        # into the apex instead of building a broad, almost flat top.
+        ceiling_z = height_cm * (
+            _PINE_CEILING_BASE - _PINE_CEILING_DROP * (r_frac ** _PINE_CEILING_POWER)
+        )
+        headroom = np.maximum(ceiling_z - origins[:, 2], 0.0)
+        # Solve the headroom trim in final (scaled) length units; ``0.10`` is a pre-scale
+        # slope floor, so horizontal needles are not artificially shortened as scale grows.
+        final_limit = headroom * guard / np.maximum(z_slope * guard, 0.10)
+    raw_final = lengths * guard
+    fit = np.minimum(1.0, final_limit / np.maximum(raw_final, 1e-9))
     lengths = np.maximum(lengths * fit, 0.5)
     widths = widths * fit
     side_a = rng.uniform(float(style["side_lo"]), float(style["side_hi"]), size=total)
@@ -1214,6 +1447,103 @@ def _pine_secondary_sprays(
         )
         for i in range(total)
     ]
+
+
+def _trim_pine_sprays_to_fit(
+    sprays: Sequence[_ConiferSpray],
+    wood_pos: np.ndarray,
+    height_cm: float,
+    scale: float,
+    scale_flags: np.ndarray,
+) -> None:
+    """Pull over-reaching pine needle tips inside the fitted crown radius (#1242).
+
+    ``fit_forged_parts`` rescales the bounding box to ``radius_cm`` and then hard-clamps
+    any vertex beyond 1.04 radius. A handful of long outer pine needles (often diagonal
+    bough tips at LOD0, or far-LOD inward slivers) can poke past that circle even when
+    they did not define the x/y box; clamping only their tip shortens the triangle while
+    leaving the root base intact, turning a slim needle into a fat shard (measured
+    emitted aspect up to 0.10 at LOD0, beyond the 0.06 needle gate). Here the finished
+    pre-fit vertices are checked against the exact bbox half-span and collar transform
+    that the fit will apply, and any offending needle is shortened uniformly in length
+    and width around its root until every vertex lies inside a 1.035 half-span. The
+    silhouette matches what the clamp would have drawn, but the needle stays slim and
+    its raw aspect is unchanged.
+    """
+    n = len(sprays)
+    if n == 0:
+        return
+    origins = np.asarray([sp.origin for sp in sprays], dtype=np.float64)
+    axes = normalize_vec(np.asarray([sp.axis for sp in sprays], dtype=np.float64))
+    hints = np.asarray([sp.lift_hint for sp in sprays], dtype=np.float64)
+    mult = np.ones(n, dtype=np.float64)
+    if scale_flags is not None and len(scale_flags) == n:
+        mult = np.where(np.asarray(scale_flags, dtype=bool), float(scale), 1.0)
+    elif float(scale) != 1.0:
+        mult = np.full(n, float(scale), dtype=np.float64)
+    base_lengths = np.asarray([sp.length for sp in sprays], dtype=np.float64) * mult
+    base_widths = np.asarray([sp.width for sp in sprays], dtype=np.float64) * mult
+    # Repeat the exact lift/side frame construction of ``_folded_sprays_geo``.
+    dot = (hints * axes).sum(axis=1, keepdims=True)
+    lift = hints - dot * axes
+    norms = np.linalg.norm(lift, axis=1, keepdims=True)
+    fallback = np.column_stack([-axes[:, 1], axes[:, 0], np.zeros(n, dtype=np.float64)])
+    f_norm = np.linalg.norm(fallback, axis=1, keepdims=True)
+    alt = np.zeros_like(fallback)
+    alt[:, 0] = 1.0
+    fallback = np.where(
+        f_norm > 1e-6, fallback / np.maximum(f_norm, 1e-9), alt
+    )
+    lift = np.where(norms > 1e-6, lift / np.maximum(norms, 1e-9), fallback)
+    side = normalize_vec(np.cross(axes, lift))
+    wood_xy = np.asarray(wood_pos[:, :2], dtype=np.float64)
+    # ``_plan_conifer`` fits with ``collar_share=0.50`` and ``smooth_collar=True``.
+    origin_collar = np.clip(origins[:, 2] / (height_cm * 0.50), 0.0, 1.0)
+    origin_collar = origin_collar * origin_collar * (3.0 - 2.0 * origin_collar)
+    cur_t = np.ones(n, dtype=np.float64)
+    for _ in range(8):
+        lens = base_lengths * cur_t
+        wids = base_widths * cur_t
+        base = origins[:, None, :] - side[:, None, :] * (0.31 * wids)[:, None, None]
+        base2 = origins[:, None, :] + side[:, None, :] * (0.31 * wids)[:, None, None]
+        tip = origins + axes * lens[:, None]
+        verts = np.stack([base[:, 0], base2[:, 0], tip], axis=1)
+        all_xy = np.concatenate([wood_xy, verts[:, :, :2].reshape(-1, 2)], axis=0)
+        x_min, y_min = all_xy.min(axis=0)
+        x_max, y_max = all_xy.max(axis=0)
+        half_span = 0.5 * max(float(x_max - x_min), float(y_max - y_min), 1e-6)
+        cx = 0.5 * (float(x_min) + float(x_max))
+        cy = 0.5 * (float(y_min) + float(y_max))
+        limit = _PINE_FIT_REACH_MARGIN * half_span
+        # Transform exactly as the fit will: center about the bbox, apply the smooth
+        # collar shift (all crown vertices sit above the 0.50 h collar, so collar = 1),
+        # and measure the radius in raw pre-scale units against 1.035 half-span.
+        centered_cx = cx * origin_collar
+        centered_cy = cy * origin_collar
+        r0 = origins[:, :2] - np.column_stack([centered_cx, centered_cy])
+        offsets = verts - origins[:, None, :]
+        curr = r0[:, None, :] + offsets[:, :, :2]
+        dist = np.hypot(curr[:, :, 0], curr[:, :, 1])
+        over = dist > limit
+        if not bool(over.any()):
+            break
+        a = np.maximum((offsets[:, :, :2] ** 2).sum(axis=2), 1e-18)
+        b = 2.0 * (r0[:, None, :] * offsets[:, :, :2]).sum(axis=2)
+        c = (r0 ** 2).sum(axis=1)[:, None] - limit * limit
+        disc = np.maximum(b * b - 4.0 * a * c, 0.0)
+        root = (-b + np.sqrt(disc)) / (2.0 * a)
+        root = np.where(c > 0.0, 1.0, np.clip(root, 0.0, 1.0))
+        t = np.where(over, root, 1.0).min(axis=1)
+        changed = t < 0.999999
+        if not bool(changed.any()):
+            break
+        cur_t = np.where(changed, cur_t * t, cur_t)
+    if bool((cur_t < 0.999999).any()):
+        for i, sp in enumerate(sprays):
+            factor = float(cur_t[i])
+            if factor < 0.999999:
+                sp.length = max(sp.length * factor, 0.5)
+                sp.width = max(sp.width * factor, 1e-6)
 
 
 def _conifer_secondary_sprays(
@@ -1644,20 +1974,27 @@ def _plan_conifer(
             1.2,
         )
     trunk_segs = 8 if lod == LOD0 else 3
-    z_vals = np.linspace(0.0, height_cm * 0.94, trunk_segs + 1)
+    trunk_top = _PINE_TRUNK_TOP if kind == "pine" else 0.94
+    z_vals = np.linspace(0.0, height_cm * trunk_top, trunk_segs + 1)
     wood_p0: list[np.ndarray] = []
     wood_p1: list[np.ndarray] = []
     wood_r0: list[float] = []
     wood_r1: list[float] = []
     for i in range(trunk_segs):
-        t0 = i / trunk_segs
-        t1 = (i + 1) / trunk_segs
+        if kind == "pine":
+            t0 = float(z_vals[i] / max(height_cm, 1e-6))
+            t1 = float(z_vals[i + 1] / max(height_cm, 1e-6))
+            taper = 0.88
+        else:
+            t0 = i / trunk_segs
+            t1 = (i + 1) / trunk_segs
+            taper = 0.82
         xy0 = apex_xy * (t0 ** 1.3)
         xy1 = apex_xy * (t1 ** 1.3)
         wood_p0.append(np.array([xy0[0], xy0[1], z_vals[i]], dtype=np.float64))
         wood_p1.append(np.array([xy1[0], xy1[1], z_vals[i + 1]], dtype=np.float64))
-        wood_r0.append(trunk_r0 * (1.0 - 0.82 * t0))
-        wood_r1.append(trunk_r0 * (1.0 - 0.82 * t1))
+        wood_r0.append(trunk_r0 * (1.0 - taper * t0))
+        wood_r1.append(trunk_r0 * (1.0 - taper * t1))
 
     base_t = np.linspace(0.0, 1.0, n_tiers)
     jitter_share = 0.18 / max(n_tiers - 1, 1)
@@ -1669,15 +2006,20 @@ def _plan_conifer(
     tier_t[-1] = 1.0
     dom_az = float(rng.uniform(0.0, 2.0 * math.pi))
     gap_tier = int(rng.integers(1, max(2, n_tiers - 1)))
-    dz_tier = height_cm * (0.95 - trunk_share) / max(n_tiers - 1, 1)
+    tier_top = _PINE_BOUGH_TOP if kind == "pine" else 0.95
+    dz_tier = height_cm * (tier_top - trunk_share) / max(n_tiers - 1, 1)
     stagger_amp = 0.65 if kind == "juniper" else (0.40 if kind == "pine" else 0.35)
 
     raw_branches: list[_ConiferBranch] = []
     tier_heights = np.zeros(n_tiers, dtype=np.float64)
     for ti, frac in enumerate(tier_t):
-        z_tier = height_cm * (trunk_share + (0.95 - trunk_share) * float(frac))
+        z_tier = height_cm * (
+            trunk_share + (tier_top - trunk_share) * float(frac)
+        )
         tier_heights[ti] = z_tier
-        if traits.crown.shape == "umbrella":
+        if kind == "pine":
+            env = _pine_envelope(float(frac))
+        elif traits.crown.shape == "umbrella":
             shoulder = min(float(frac) / 0.80, 1.0)
             env = (0.75 + 0.25 * math.sin(shoulder * math.pi / 2.0)) * (
                 1.0 - 0.30 * max(float(frac) - 0.80, 0.0) / 0.20
@@ -1699,7 +2041,8 @@ def _plan_conifer(
         if ti == gap_tier:
             env *= 0.85
         tier_reach = max(
-            radius_cm * env, radius_cm * (0.06 if kind == "juniper" else 0.16)
+            radius_cm * env,
+            radius_cm * (0.06 if kind == "juniper" else (0.10 if kind == "pine" else 0.16)),
         )
         az_base = np.linspace(0.0, 2.0 * math.pi, branches_per_tier, endpoint=False)
         tier_rot = float(rng.uniform(0.0, 2.0 * math.pi))
@@ -1733,20 +2076,17 @@ def _plan_conifer(
                 )
                 z_end = max(min(z_attach + rise, dome), height_cm * 0.02)
             elif kind == "pine":
-                # Gently domed umbrella ceiling: outer and upper boughs finish beneath
-                # the leader, so no branch tip or needle plume shears flat at height_cm.
-                ceiling = height_cm * (
-                    0.93
-                    - 0.10 * (b_len / max(radius_cm, 1.0)) ** 2
-                    + float(rng.uniform(-0.02, 0.02))
+                # Broad umbrella lower crown that closes into a conical, tufted apex:
+                # bough tips follow a smooth crown contour (0.585 h at crown base rising
+                # to 0.915 h at the top terminal shoots) while their reach shrinks from
+                # the wide umbrella to 0.10 R, so upper tier tips rise steeply instead of
+                # forming a broad, near-horizontal shelf around a bare stem (owner retest 4).
+                z_tip = (
+                    0.585
+                    + 0.330 * (float(frac) ** 0.85)
+                    + float(rng.uniform(-0.015, 0.015))
                 )
-                z_end = max(
-                    min(
-                        z_attach + b_len * (0.18 + 0.15 * float(frac)),
-                        ceiling,
-                    ),
-                    height_cm * 0.05,
-                )
+                z_end = height_cm * min(max(z_tip, 0.50), 0.925)
             else:
                 droop_factor = traits.crown.droop * 0.55
                 z_end = min(
@@ -1886,19 +2226,23 @@ def _plan_conifer(
 
     weights = np.asarray([br.length * br.exposure for br in branches], dtype=np.float64)
     if kind == "pine" and lod == LOD2 and len(branches):
-        # Far-LOD needles are long slivers inside the crown dome: bias the
+        # Far-LOD needles are long slivers inside the rounded-conical crown: bias the
         # whole-unit allocation toward branches with headroom below the ceiling
         # instead of wasting needles on top-tier boughs already near the apex.
         room = np.asarray(
             [
                 max(
                     height_cm
-                    * min(
-                        float(_PINE_NEEDLE_LOD[lod]["ceiling_floor"]),
-                        0.975
+                    * (
+                        _PINE_CEILING_BASE
                         - _PINE_CEILING_DROP
-                        * (float(np.hypot(br.end[0], br.end[1])) / max(radius_cm, 1.0))
-                        ** 2,
+                        * (
+                            (
+                                float(np.hypot(br.end[0], br.end[1]))
+                                / max(radius_cm, 1.0)
+                            )
+                            ** _PINE_CEILING_POWER
+                        )
                     )
                     - max(float(br.start[2]), float(br.end[2])),
                     0.02 * height_cm,
@@ -2079,6 +2423,10 @@ def _plan_conifer(
             break
         scale_guard = scale
     sprays_list = [*sprays]
+    if kind == "pine":
+        _trim_pine_sprays_to_fit(
+            sprays_list, wood.pos, height_cm, scale, scale_flags
+        )
     _paint_conifer_sprays(traits, sprays_list, height_cm, radius_cm, rng)
 
     foliage_triangles = sum(_spray_cost(sp.lobes, sp.segments, sp.flat) for sp in sprays)

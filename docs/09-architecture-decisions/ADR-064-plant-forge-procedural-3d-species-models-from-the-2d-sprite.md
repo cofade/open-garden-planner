@@ -935,3 +935,117 @@ investigation; the 2026-12-19 and 2026-12-20 owner taste log entries record both
 rejections and the plain-language checklist rule. Evidence: `pkg-1229-evidence`
 (`metrics/pine_new_probe.json`, `renders/final_v1`, `renders/final_sweep`, independent 3D
 review round 9). The PR stays a draft until the owner confirms the retest.
+
+## ADR-064 addendum 13: Scots pine conical tufted apex after the fourth owner retest (#1242)
+
+On 2026-12-20 the owner manually retested the rebuilt exe from `61c27b0fc` (the
+addendum-12 single-triangle-needle build) and said: "Besser, aber was die Spitze angeht,
+sind wir noch nicht am Ziel" - the needles and body had improved, but the **crown apex**
+was still wrong: the top ended as a **bare brown trunk pole surrounded by horizontal or
+drooping tier spokes** instead of the dense, upward-growing conical/rounded tufted top of
+a real pine (owner reference photos). The fourth rejection is a silhouette/termination
+defect, not a needle-width defect:
+
+- the trunk wood still ran to 0.94 h, visibly through the crown top;
+- the upper bough envelope kept 70 % reach almost to the top (peak at tier fraction
+  0.80, only a 30 % drop to the last tier), so upper boughs spread as a nearly flat ring;
+- upper bough tips drooped/capped under the attachment with a near-flat ceiling
+  (`min(ceiling_floor, 0.975 - 0.055 (r/R)^2)`), so the top read as a flat shelf of
+  spokes;
+- the leader was only a thin central shoot plus an 8 / 5 / 3 needle ring (9 / 6 / 4
+  triangles), leaving the stem and gaps exposed from normal viewing angles.
+
+The decision (all changes confined to the pine path; spruce, juniper and generic conifer
+stay byte-identical):
+
+- **Broad umbrella transitioning into a cone.** `_pine_envelope(frac)` widens the
+  lower/middle boughs to 1.0 R around 38 % of the bough span, then shrinks along a
+  rounded cone to a 0.10 R terminal ring (`_PINE_ENVELOPE_PEAK = 0.38`,
+  `_PINE_ENVELOPE_FLOOR = 0.10`). Pine bough tiers keep their 0.55 h crown start but now
+  end at `_PINE_BOUGH_TOP = 0.820` instead of 0.95 h, and bough tips follow a smooth
+  rising contour `0.585 + 0.330 * frac^0.85` (+-0.015 jitter, clamped 0.50-0.925 h), so
+  upper tier tips climb instead of forming a wide shelf. Branch ends stay <= 0.925 h.
+- **Trunk stops below the tuft.** Pine trunk wood ends at `_PINE_TRUNK_TOP = 0.840`
+  (was 0.94 h) with taper 0.88 (was 0.82); the apex above it is needles and terminal
+  shoots, not a brown pole. Bare orange-brown inner boughs of the lower/mid crown are
+  kept as the owner accepted them.
+- **Rounded-conical needle ceiling.** The near-flat radial cap is replaced by
+  `z <= height * (0.992 - 0.200 * (r/R)^0.92)` (`_PINE_CEILING_BASE = 0.992`,
+  `_PINE_CEILING_DROP = 0.200`, `_PINE_CEILING_POWER = 0.92`): ~0.99 h on the axis,
+  0.95 h at 0.2 R, 0.91 h at 0.4 R, 0.79 h at 1 R. LOD0/LOD1 apply it by root radial
+  fraction; LOD2 solves a **tip-based** ceiling along each long needle ray with
+  `_pine_cone_tip_limit` (24 samples + 16 bisection steps, inside the 1.20 R radial
+  reach), so a sliver cannot shoot sideways through z > 0.96 h from a low root.
+- **Whorled, needle-tufted leader.** `_PINE_LEADER_WHORLS` places a central shoot to
+  the exact height plus whorls of short ascending terminal shoots with dense
+  single-triangle needles fanned around each shoot (0.10-0.50 radial, +-0.75 tangential,
+  -0.05..0.35 up, noise sigma 0.26; mean direction still ascending):
+  LOD0 5 whorls at 0.735 / 0.785 / 0.845 / 0.895 / 0.938 h with 7 / 6 / 5 / 4 / 4
+  shoots and 48 / 55 / 55 / 50 / 36 needles each (1,285 needles + 27 shoot triangles =
+  1,312 leader triangles), LOD1 14 shoots + 250 needles (265), LOD2 7 shoots + 45
+  needles + central (53). Shoot tips stay <= 0.985 h, needles <= 0.993 h and the
+  central shoot alone reaches `height_cm`.
+- **Far-LOD anti-board settings.** LOD1's upper spray rise changes to `up_knee 0.75`,
+  `up_drop 0.15` (was 0.82 / 0.75), never a droop. LOD2 changes to `lod_scale 5.50`,
+  `aspect 0.046`, `target_area 1.35`, `up 0.50`, `up_knee 0.70`, `up_drop 0.50`,
+  `inward 2.50` with radial bias `max(r_frac0, 0.35)` (active inward pull on narrow top
+  boughs too), `noise 0.50` and `z_floor -0.20`. After the first retest-4 draft still
+  showed broad flat **emergent** slabs in LOD2 production/close renders (many cohesive
+  parallel inward slivers; each triangle was only <= 4.8 cm wide), the larger angular
+  noise, inward floor and tip-cone solve broke the parallel bundles; production 6000 cm
+  and 2500 cm crops now read as dense rounded crowns with no slab swaths.
+- **Uniform pre-fit trim.** `_trim_pine_sprays_to_fit` checks the exact pre-fit bbox
+  half-span and 0.50 h smoothstep collar transform and shortens any offending pine
+  needle uniformly in length and width around its root until every vertex lies inside
+  `_PINE_FIT_REACH_MARGIN = 1.035` half-spans (under `assemble.REACH_MAX = 1.04`). This
+  replaced tip-only global clamping, which could turn a diagonal needle into a fat shard;
+  raw needle aspects are preserved (measured emitted max aspect <= 0.052).
+
+Measured on the 15-case sweep (seeds 7/303/1024 x five sizes 877x127, 480x160, 480x195,
+480x130, 320x120) x 3 LODs (`retest4_final_metrics.json` / `retest4_old_metrics.json`,
+old = addendum-12 build `f9cb85154`):
+
+- Triangles 24,984 / 5,984 / 784 (caps 25,000 / 6,000 / 800).
+- Area/surface: LOD0 0.911-1.085, LOD1 0.865-1.160, LOD2 0.949-1.041; the four pinned
+  owner cases used by the pine test are >= 0.9 at LOD0/LOD1 (0.996-1.085 / 0.969-1.069)
+  and >= 0.966 at LOD2, all above the general 0.8 floor. (The 0.865 L1 low is tall-narrow
+  877x127 s1024; LOD1 stays above the general floor.)
+- Emitted needle width: LOD0 <= 1.53 cm, LOD1 <= 3.05 cm, LOD2 <= 8.44 cm over the
+  sweep (pinned owner cases <= 1.53 / 2.86 / 7.77 cm); emitted max aspect <= 0.052 /
+  0.040 / 0.037. LOD2 scales 1.71-4.66 (pinned cases 1.78-3.87, test bound 1.5-4.5).
+- Upper-crown taper (max radius in a band as fraction of R; old -> new):
+  at 0.90-0.95 h: LOD0 0.706-0.935 -> 0.408-0.592, LOD1 0.928-1.040 -> 0.645-0.754,
+  LOD2 1.000-1.008 -> 0.356-0.490; above 0.95 h: LOD0 0.191-0.673 -> 0.270-0.465,
+  LOD1 0.355-0.570 -> 0.439-0.590, LOD2 0.930-1.004 -> 0.254-0.440.
+- Apex (>= 0.96 h) radius <= 0.413 / 0.541 / 0.401 R; exactly 1 vertex reaches the top
+  inside 0.25 R; trunk wood top 0.840 h (old 0.940 h); foliage zmin 0.405-0.563 h.
+  Above 0.88 h, all twelve azimuth sectors contain foliage; the four pinned apex-test
+  cases hold 30-132 / 31-70 / 10-12 vertices per sector (old LOD2 flat top left 3-5 per
+  sector and up to 1.00 R reach at z >= 0.95 h).
+- Forge timing on 480x195 s303: LOD0 357 ms vs 280 ms old, LOD1 110 vs 103 ms,
+  LOD2 18 vs 17 ms (median of 5); the plant-build perf budget test (`test_a_first_build`
+  etc. in `tests/perf/test_scene3d_plants_budget.py`) still passes unchanged.
+- Non-pine byte identity: SHA-256 over all parts' geometry, normals, colours, UVs and
+  indices matches the old build 54/54 cases (spruce 18/18, juniper 18/18, generic conifer
+  18/18, six cases x 3 LODs each; `retest4_hashes_new.json` / `retest4_hashes_old.json`).
+
+Tests: the obsolete radial-shelf assertion was replaced by
+`test_pine_apex_is_a_dense_conical_tuft_above_a_shortened_trunk` (trunk top <= 0.86 h,
+0.90-0.95 h band <= 0.78 R, above 0.95 h <= 0.62 R, >= 8/20 vertices in every one of
+twelve azimuth sectors above 0.88 h, one top vertex <= 0.25 R, apex <= 0.72 R); the
+needle test docstring now records the retest-4 whorled leader. Full `test_plant_forge_l32.py`
+passes (379 passed, 1 deselected).
+
+Honest limit: at forced close-up the 800-triangle LOD2 is still a dense spiky tuft of
+long slivers (up to 8.44 cm wide x ~3.4 m on the tall 877x127 case); at its production
+distance (LOD1 reaches `max(4500, 18 * height)` cm, ~45-86 m for a 3.2-4.8 m pine) it
+reads as a rounded conifer crown and the old parallel-board swaths are gone. No
+close-up render inspection of LOD2 at the owner's zoom is claimed.
+
+Documentation: FR-3D-FORGE-13 and section 8.29.11 updated to this contract; PF-L3D-57
+records the crown-termination/emergent-slab lesson; debug-verbose case study 323
+records the investigation; owner taste log entry for 2026-12-20 (fourth retest) records
+the owner's words and the outcome; evidence `pkg-1229-evidence`
+(`metrics/retest4_final_metrics.json`, `retest4_old_metrics.json`,
+`retest4_hashes_{new,old}.json`, `renders/retest4_h`, `renders/retest4_i`) and a fresh
+independent 3D review round 10. The PR stays a draft until the owner confirms the retest.

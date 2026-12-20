@@ -10435,18 +10435,35 @@ leader spire and the 3-lobed `role="trunk"` fans (juniper every tier, spruce abo
 lowest tenth, single-lobed at LOD2) stay narrow under `_CONIFER_STYLE` aspects/caps, and
 only secondary sprays scale with the area allowance at LOD0/1. Pine sprays are all single
 slim flat 1-triangle needles with cylindrical normals at every LOD (`_PINE_NEEDLE_LOD`):
-bare inner-half primary boughs with one thin terminal shoot, a thin leader shoot plus a
-short needle ring, and terminal needles (bounds 0.55-0.99) solved with a uniform scale at
-every LOD in a 16-pass pine-only fixed point, LOD2 allocation weighted by ceiling headroom,
-radial reach capped at 1.20 R and all tips under a smooth radial ceiling. Spruce and
-juniper secondary geometry stays byte-identical to the pre-retest build. At LOD2 (spruce,
+bare inner-half primary boughs with one thin terminal shoot, a 0.5-0.8 cm central leader
+shoot to the exact height plus whorls of short ascending terminal shoots densely covered
+in needles (`_PINE_LEADER_WHORLS`: LOD0 1,312 leader triangles, LOD1 265, LOD2 53), and
+terminal needles (bounds 0.55-0.99) solved with a uniform scale at every LOD in a
+16-pass pine-only fixed point. `_pine_envelope` keeps the broad lower/middle umbrella
+(peak 1.0 R at 38 % of bough span) and shrinks it to a 0.10 R terminal ring; bough tiers
+end at `_PINE_BOUGH_TOP = 0.820` (was 0.95), their tips follow the rising contour
+`0.585 + 0.330 * frac^0.85` (clamped 0.50-0.925 h), and pine trunk wood stops at
+`_PINE_TRUNK_TOP = 0.840` with taper 0.88, so the apex is a dense conical tuft over a
+short trunk instead of a bare brown pole ringed by flat spokes. All pine secondary tips
+stay under the rounded-conical ceiling `height * (0.992 - 0.200 * (r/R)^0.92)` (LOD0/1
+by root radius; LOD2 by `_pine_cone_tip_limit`, a 24-sample/16-bisection ray solve inside
+the 1.20 R radial reach, so long slivers cannot cross the apex sideways). LOD2 adds
+noise 0.50, an active inward bias (`inward 2.50` on a 0.35 R radial floor) and
+`up_knee 0.70` / `up_drop 0.50` (LOD1 `up_knee 0.75` / `up_drop 0.15`) so long slivers
+fan apart instead of forming parallel boards; a pine-only pre-fit trim
+(`_trim_pine_sprays_to_fit`) shortens offending needles uniformly in length and width
+inside `_PINE_FIT_REACH_MARGIN = 1.035` half-spans so the 1.04 R global clamp never turns
+a slim needle into a fat shard. Spruce, juniper and generic conifer geometry stays
+byte-identical to the pre-retest build (54/54 SHA-256 cases x 3 LODs at the retest-4
+check). At LOD2 (spruce,
 juniper and generic conifers only), secondary widths carry the allowance while leader,
 primary and trunk-fan widths are capped at 3.5x so the tall-spruce apex keeps a slim spire.
 Secondaries take an alternating lateral yaw, bough attachments stagger in height,
 `gap_tier` is softened, pine and juniper boughs rise and bow inside a rounded dome,
 pine/juniper secondaries trim beneath a radial domed headroom ceiling for their final
-scale (pine LOD0/1 also caps outward/high tips crossing 0.94 h beyond 0.62 R before the
-fit), and juniper secondaries fill the bush in 3-D around each bough. Juniper carries a denser kind
+scale (pine LOD0/1 solves its ceiling from the root radial fraction, pine LOD2 from the
+needle tip's conical ceiling, and every pine needle vertex is pre-fit trimmed inside
+1.035 R), and juniper secondaries fill the bush in 3-D around each bough. Juniper carries a denser kind
 schedule (13 tiers x 7 branches at LOD0) and a ground-full, top-rounded ovoid envelope so
 it reads as a dense upright bush with its trunk shrouded; trunk fans are paid strictly from
 the budget left after wood, leader and primary boughs (thinned or omitted when tight) and
@@ -10456,7 +10473,7 @@ sprays are allocated as whole units toward the coverage target (`weights = lengt
 exposure`) and thinned whole-unit first. Each spray carries its own wind phase in UV.y and
 tints are clamped to [44, 232]/255; wind/season-only rebuilds are byte-identical. Measured
 aspect/coverage/area ranges, frame references, the LOD2 800-triangle/coverage trade-off
-and the narrow-spray/dense-juniper regression tests live in ADR-064 addenda 10-12;
+and the narrow-spray/dense-juniper regression tests live in ADR-064 addenda 10-13;
 FR-3D-FORGE-13 states the contract.
 
 **Sculpted bulb flowers (#1243).** `budget.SCULPTED_BULB_SPECIES` (tulip, daffodil,

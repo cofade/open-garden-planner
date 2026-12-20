@@ -981,17 +981,27 @@ def test_conifer_kind_axes_pine_bands_and_juniper_upright_sprays() -> None:
         (300.0, 110.0, 303),
     ],
 )
-def test_pine_apex_stays_inside_a_radial_dome_at_every_lod(
+def test_pine_apex_is_a_dense_conical_tuft_above_a_shortened_trunk(
     height: float, radius: float, seed: int, lod: int,
 ) -> None:
-    """#1242 round-6 P1: LOD1/LOD2 pine secondaries used to shear flat against a
-    0.975 h horizontal plane across 0.79-0.93 R (140-295 vertices at LOD1, 19-52 at
-    LOD2). The radial headroom dome keeps every vertex above 0.96 h within 0.72 R and
-    leaves only an isolated few vertices in the 0.97-0.98 h band."""
+    """#1242 owner retest 4: the old crown ended as a bare brown trunk pole (wood to
+    0.94 h) ringed by flat horizontal tier spokes: above 0.95 h its foliage spanned
+    up to 0.99-1.00 R at LOD2 (0.57-0.63 R at LOD0), and at 0.90-0.95 h it still
+    reached 0.88-1.04 R. The apex is now whorls of ascending needle-tufted shoots
+    over a trunk that stops at 0.84 h; every upper band tapers inward (<= 0.78 R at
+    0.90-0.95 h, <= 0.62 R above 0.95 h), the top wraps the axis in all twelve
+    azimuth sectors, and still one central tip reaches height_cm inside 0.25 R."""
     plan, _wood = _conifer_plan("pine", height, radius, seed, lod=lod)
     assert max(float(br.end[2]) for br in plan.branches) <= 0.93 * height
     parts = forge_plant(
         SpriteRef("species", "pine"), height, radius, seed=seed, lod=lod, cache=None
+    )
+    wood = next(p.mesh for p in parts if p.name == PART_WOOD).positions.astype(np.float64)
+    sides = 6
+    trunk_segs = 8 if lod == LOD0 else 3
+    trunk_top = float(wood[: trunk_segs * 2 * sides, 2].max())
+    assert trunk_top <= 0.86 * height, (
+        height, radius, seed, lod, trunk_top / height
     )
     foliage = next(p.mesh for p in parts if p.name == PART_FOLIAGE)
     positions = foliage.positions.astype(np.float64)
@@ -1004,8 +1014,21 @@ def test_pine_apex_stays_inside_a_radial_dome_at_every_lod(
     assert float(r_xy[apex].max()) <= 0.72 * radius, (
         height, radius, seed, lod, float(r_xy[apex].max()) / radius
     )
-    shelf = (z >= 0.97 * height) & (z < 0.98 * height)
-    assert int(shelf.sum()) <= 8, (height, radius, seed, lod, int(shelf.sum()))
+    upper = (z >= 0.90 * height) & (z < 0.95 * height)
+    top = z >= 0.95 * height
+    assert upper.any() and top.any()
+    assert float(r_xy[upper].max()) <= 0.78 * radius, (
+        height, radius, seed, lod, float(r_xy[upper].max()) / radius
+    )
+    assert float(r_xy[top].max()) <= 0.62 * radius, (
+        height, radius, seed, lod, float(r_xy[top].max()) / radius
+    )
+    high = positions[z >= 0.88 * height]
+    azimuth = np.degrees(np.arctan2(high[:, 1], high[:, 0])) % 360.0
+    sectors = np.histogram(azimuth, bins=12, range=(0.0, 360.0))[0]
+    assert int(sectors.min()) >= (8 if lod == LOD2 else 20), (
+        height, radius, seed, lod, sectors.tolist()
+    )
 
 
 @pytest.mark.parametrize("lod", [LOD0, LOD1, LOD2])
@@ -1282,15 +1305,16 @@ def test_conifer_sprays_stay_narrow_without_palm_blades(
 def test_pine_secondaries_are_slim_terminal_single_needles(
     height: float, radius: float, seed: int, lod: int,
 ) -> None:
-    """#1242 owner manual retests 1-3: the pine's palm-frond/plank look came from
+    """#1242 owner manual retests 1-4: the pine's palm-frond/plank look came from
     3-lobe folded primary boughs and leader ribbon (up to 6.4 cm wide x 2 m), wide
     folded needles (4.5 cm x 63 cm) and then a coarse blade look at LOD1/LOD2.
     Every pine spray is now one slim flat 1-triangle needle at every LOD (budget
-    cost 1): leaders are a thin top shoot + short terminal needles, primaries are
-    bare inner boughs carrying a single terminal shoot from root_s 0.50, secondaries
-    are terminal needles at raw aspect <= 0.07 (final aspect <= 0.06, max fitted
-    width <= 8 cm). Post-fit area coverage stays >= 0.9 crown surface at every LOD,
-    and the LOD2 fixed-point solve stays below the 8.0 runaway cap."""
+    cost 1): the apex is a central shoot plus whorls of ascending terminal shoots
+    each carrying slim needles, primaries are bare inner boughs carrying a single
+    terminal shoot from root_s 0.50, secondaries are terminal needles at raw aspect
+    <= 0.07 (final aspect <= 0.06, max fitted width <= 8 cm). Post-fit area coverage
+    stays >= 0.9 crown surface at every LOD, and the LOD2 fixed-point solve stays
+    below the 8.0 runaway cap."""
     from open_garden_planner.core.plant_forge.woody import (
         _CONIFER_SECONDARY_BOUNDS,
         _spray_cost,
