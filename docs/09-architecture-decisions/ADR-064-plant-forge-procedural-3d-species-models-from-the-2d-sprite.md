@@ -594,6 +594,8 @@ blossom LOD suites.
 
 ## ADR-064 addendum 10: oak/birch habits, rosette whorls, conifer boughs and sculpted bulb flowers (#1231, #1238, #1242, #1243)
 
+**Status**: Shipped in v1.55.10 (2026-12-20; [PR #1277](https://github.com/cofade/open-garden-planner/pull/1277)) after owner acceptance.
+
 Four Plant Forge forms changed inside the existing caps (25,000 / 6,000 / 800 triangles),
 public tools and file format; no new dependency, no schema change and no change to the
 palm, hedge, grass, head, cactus or floating water-lily builders. The shared side-branch
@@ -852,7 +854,7 @@ indices, UVs, colours) is identical for all 8 owner/bundled spruce+juniper cases
 accepted Fichte/Juniper look is untouched. Measured ranges live in addendum 10; pins and
 behavioural contracts in FR-3D-FORGE-13 and section 8.29.11; the recurring-lesson record
 is PF-L3D-56, debug-verbose case study 321 and the 2026-12-19 owner taste log entries.
-The PR stays a draft until the owner confirms the retest.
+This build was rejected in the next retest (addendum 12).
 
 ## ADR-064 addendum 12: Scots pine single-triangle needles after the third owner rejection (#1242)
 
@@ -934,9 +936,11 @@ PF-L3D-56 carries the recurring lesson; debug-verbose case study 322 records the
 investigation; the 2026-12-19 and 2026-12-20 owner taste log entries record both
 rejections and the plain-language checklist rule. Evidence: `pkg-1229-evidence`
 (`metrics/pine_new_probe.json`, `renders/final_v1`, `renders/final_sweep`, independent 3D
-review round 9). The PR stays a draft until the owner confirms the retest.
+review round 9). This build was rejected in the next retest (addendum 13).
 
 ## ADR-064 addendum 13: Scots pine conical tufted apex after the fourth owner retest (#1242)
+
+**Status**: Shipped in v1.55.10 (2026-12-20; [PR #1277](https://github.com/cofade/open-garden-planner/pull/1277)) after owner acceptance.
 
 On 2026-12-20 the owner manually retested the rebuilt exe from `61c27b0fc` (the
 addendum-12 single-triangle-needle build) and said: "Besser, aber was die Spitze angeht,
@@ -1048,4 +1052,4 @@ records the investigation; owner taste log entry for 2026-12-20 (fourth retest) 
 the owner's words and the outcome; evidence `pkg-1229-evidence`
 (`metrics/retest4_final_metrics.json`, `retest4_old_metrics.json`,
 `retest4_hashes_{new,old}.json`, `renders/retest4_h`, `renders/retest4_i`) and a fresh
-independent 3D review round 10. The PR stays a draft until the owner confirms the retest.
+independent 3D review round 10.
