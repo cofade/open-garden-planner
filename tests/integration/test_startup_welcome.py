@@ -29,13 +29,19 @@ from pathlib import Path
 
 import pytest
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QMessageBox
+from PyQt6.QtWidgets import QDialog, QFileDialog, QMessageBox, QPushButton
 
 import open_garden_planner.app.settings as settings_module
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import AppSettings, create_qsettings, get_settings
 from open_garden_planner.services import AutoSaveManager
-from open_garden_planner.ui.dialogs import WelcomeDialog
+from open_garden_planner.ui.dialogs import NewProjectDialog, WelcomeDialog
+
+#: The product handlers the ``startup`` fixture replaces with recording stubs, kept so
+#: the #1278 cancellation tests can put the real ones back.
+_REAL_ON_NEW_PROJECT = GardenPlannerApp._on_new_project
+_REAL_ON_OPEN_PROJECT = GardenPlannerApp._on_open_project
+_REAL_OPEN_PROJECT_FILE = GardenPlannerApp._open_project_file
 
 
 @dataclass
@@ -154,6 +160,80 @@ def test_the_recovery_prompt_comes_first_and_only_a_recovery_skips_the_welcome(
     assert names[0] == "question"
     assert (names.count("load"), names.count("delete")) == (loaded, deleted)
     assert len(startup.shown) == welcome
+
+
+## #1278: a cancelled dialog returns to the Welcome dialog
+
+def _welcome_action(monkeypatch: pytest.MonkeyPatch, action: str) -> None:
+    """Put the product handler back for ``action``; the other stays the fixture's stub."""
+    if action == "open":
+        monkeypatch.setattr(GardenPlannerApp, "_on_open_project", _REAL_ON_OPEN_PROJECT)
+        monkeypatch.setattr(GardenPlannerApp, "_open_project_file", _REAL_OPEN_PROJECT_FILE)
+    else:
+        monkeypatch.setattr(GardenPlannerApp, "_on_new_project", _REAL_ON_NEW_PROJECT)
+
+
+def _click_welcome_action(dialog: WelcomeDialog, action: str) -> None:
+    """Click the Welcome dialog's own button: its handler emits and, before #1278, accepted."""
+    title = "Open Project..." if action == "open" else "New Project"
+    button = next(b for b in dialog.findChildren(QPushButton) if b.text() == title)
+    button.click()
+
+
+@pytest.mark.parametrize("action", ["open", "new"])
+def test_a_cancelled_welcome_action_leaves_the_welcome_dialog_open(
+        qtbot, monkeypatch, startup: Startup, action: str) -> None:
+    """#1278: cancelling the file picker or the New Project size dialog must return to
+    the Welcome dialog, not close it behind the main window."""
+    win = startup.start(qtbot)
+    dialog = startup.shown[-1]
+    _welcome_action(monkeypatch, action)
+    if action == "open":
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_a, **_k: ("", ""))
+    else:
+        monkeypatch.setattr(NewProjectDialog, "exec",
+                            lambda _self: QDialog.DialogCode.Rejected)
+    closed: list[int] = []
+    dialog.finished.connect(closed.append)
+    current = win._project_manager.current_file
+
+    _click_welcome_action(dialog, action)
+
+    assert not closed, "the cancelled action closed the Welcome dialog"
+    assert dialog.result() != QDialog.DialogCode.Accepted, (
+        "the cancelled action accepted the Welcome dialog")
+    assert win._project_manager.current_file == current
+
+
+@pytest.mark.parametrize("action", ["open", "new"])
+def test_a_completed_welcome_action_closes_the_welcome_dialog(
+        qtbot, monkeypatch, startup: Startup, action: str, tmp_path: Path) -> None:
+    """#1278: the Welcome dialog still closes when the requested action did open or
+    create a plan."""
+    win = startup.start(qtbot)
+    dialog = startup.shown[-1]
+    _welcome_action(monkeypatch, action)
+    if action == "open":
+        plan = tmp_path / "garden.ogp"
+        # Save the blank current plan so the chosen file loads like a real project.
+        from open_garden_planner.ui.operations import files
+        files.save_plan(win._agent_host.op_context, file_path=str(plan))
+        monkeypatch.setattr(QFileDialog, "getOpenFileName",
+                            lambda *_a, **_k: (str(plan), ""))
+        _click_welcome_action(dialog, action)
+        assert win._project_manager.current_file == plan
+    else:
+        def accept_new_project(new_dialog: NewProjectDialog) -> QDialog.DialogCode:
+            new_dialog.width_spinbox.setValue(12.0)
+            new_dialog.height_spinbox.setValue(8.0)
+            return QDialog.DialogCode.Accepted
+
+        monkeypatch.setattr(NewProjectDialog, "exec", accept_new_project)
+        _click_welcome_action(dialog, action)
+        assert win.canvas_scene.width_cm == pytest.approx(1200.0)
+        assert win.canvas_scene.height_cm == pytest.approx(800.0)
+
+    assert dialog.result() == QDialog.DialogCode.Accepted
 
 
 def test_real_entrypoint_shows_modal_welcome_dialog_without_stubs(tmp_path: Path) -> None:

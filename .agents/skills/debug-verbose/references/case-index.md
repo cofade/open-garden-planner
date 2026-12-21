@@ -321,3 +321,4 @@
 | Case study: the pine's "inner palm fronds" were its secondary sprays (#1242) | [Read](321-case-study-pine-inner-fronds-were-secondary-sprays-1242.md) |
 | Case study: folded LOD0 "needles" still read as palm fronds (#1242) | [Read](322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md) |
 | Case study: pine apex was a bare pole with flat spokes, then LOD2 slivers read as boards (#1242) | [Read](323-case-study-pine-apex-bare-pole-flat-spokes-and-lod2-slabs-1242.md) |
+| Case study: the Welcome dialog closed when New Project or Open Project was cancelled (#1278, 2026-12-21) | [Read](324-case-study-welcome-dialog-closed-on-cancelled-action-1278.md) |

@@ -155,29 +155,55 @@ def test_the_hook_is_imported_before_the_app_and_imports_nothing_of_it() -> None
     assert "QSettings(" not in HOOK.read_text(encoding="utf-8")
 
 
+def _hook_importers(sources: list[tuple[str, str]]) -> list[str]:
+    """Names of sources whose AST imports ``workspace_gate_hook`` (#1294).
+
+    A file can only import the module if its text names it, so only those candidates
+    are parsed and walked: the timed guard no longer parses all of ``tests/``.
+    """
+    importers = []
+    for name, source in sources:
+        if "workspace_gate_hook" not in source:
+            continue
+        for node in ast.walk(ast.parse(source, filename=name)):
+            names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                     else [f"{node.module}.{alias.name}" for alias in node.names]
+                     if isinstance(node, ast.ImportFrom) and node.module else [])
+            if any(imported.split(".")[-1] == "workspace_gate_hook" or "workspace_gate_hook" in
+                   imported.split(".") for imported in names):
+                importers.append(name)
+    return importers
+
+
+def test_the_hook_import_scan_still_sees_planted_imports() -> None:
+    """#1294: the text pre-filter must not blind the scan to any import form."""
+    planted = [
+        ("plain.py", "import workspace_gate_hook\n"),
+        ("aliased.py", "import workspace_gate_hook as hook\n"),
+        ("from_pkg.py", "from tests.integration import workspace_gate_hook\n"),
+        ("by_module.py", "from tests.integration.workspace_gate_hook import REFUSED\n"),
+        ("mention.py", 'NAME = "workspace_gate_hook.py"\n'),
+        ("unrelated.py", "import os\n"),
+    ]
+    assert sorted(set(_hook_importers(planted))) == [
+        "aliased.py", "by_module.py", "from_pkg.py", "plain.py"]
+
+
 @pytest.mark.guard
 def test_nothing_in_the_test_tree_imports_the_hook_into_the_test_process() -> None:
     """Importing the hook rebinds the importer's settings names. Only the child runner
     may — and the measuring scenarios, which exist inside that child alone; a test
     reads the file."""
-    importers = []
-    for path in source_index.files("tests"):
-        for node in ast.walk(source_index.tree(path)):
-            names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
-                     else [f"{node.module}.{alias.name}" for alias in node.names]
-                     if isinstance(node, ast.ImportFrom) and node.module else [])
-            if any(name.split(".")[-1] == "workspace_gate_hook" or "workspace_gate_hook" in
-                   name.split(".") for name in names):
-                importers.append(path.name)
+    sources = [(path.name, source_index.text(path)) for path in source_index.files("tests")]
+    importers = _hook_importers(sources)
     assert sorted(set(importers)) == ["workspace_default_measure.py", "workspace_gate_child.py",
                                       "workspace_gate_measure.py"]
     # … and nothing imports THOSE into the test process either (the default flip's
     # scenarios, L1.9, use the workspace story's tools — inside the child)
     children = {"workspace_gate_hook.py", "workspace_default_measure.py"}
-    for path in source_index.files("tests"):
-        source = source_index.text(path)
+    for source_name, source in sources:
         for name in ("workspace_gate_child", "workspace_gate_measure", "workspace_default_measure"):
-            assert f"import {name}" not in source or path.name in children, path
+            assert f"import {name}" not in source or source_name in children, source_name
 
 
 def test_the_gate_environment_pins_qt_hash_seed_only_when_asked() -> None:
