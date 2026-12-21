@@ -2412,3 +2412,42 @@ and the PR-mode `--exemptions-vs-base` passes with no labels.
   self-tests) and `tests/unit/test_agent_parity.py` (the PR-mode allow-list growth
   test), plus the existing sibling tests that prove no tool passes the drawing,
   panel, drag and walk keywords.
+
+## ADR-084 addendum: the external tool surface stays client-configured (#1182)
+
+**Status**: Accepted by the owner on 2026-12-21 ([owner decision comment](https://github.com/cofade/open-garden-planner/issues/1182#issuecomment-7911314533) on issue #1182);
+documentation only — no Agent API surface, settings, port, token or tool changes.
+
+**Problem.** A client that lists the MCP surface pays for the definitions of the tools it
+lists in every session, whether it uses them or not. At the 2026-12-13 measurement the
+surface was 237 write-enabled tools (239 in the 2026-12-21 snapshot, 67 read-only); the
+full definitions were 1,021,876 characters (1,030,623 in the 2026-12-21 snapshot), about
+255,000 tokens at 4 characters per token. Issue #1182 evaluated a gateway mode of three
+meta-tools (option 1), MCP `tools/list_changed` (option 2), a skill plus call script
+(option 3) and client-side configuration and deferral (option 4).
+
+**Decision: option 4.** Keep the server as it is and configure it in the project that
+needs the garden plan rather than in the client's user/global configuration, connect
+read-only when reads suffice, narrow groups with `?toolsets=` and prefer clients that
+defer or compress tool definitions. Per-tool approvals, the write-token gate, the
+annotations, the parity gates G1-G7 and the surface snapshot are unchanged. The README's
+"AI assistants" section carries the current figures, the measured client table and the
+per-client project-scope guidance. A project file with a read-only (token-less) URL can
+be committed or shared; with editing on the connect URL carries the write token, so the
+README says to keep that entry out of version control (for example in `.gitignore`).
+
+**Measured 2026-12-13** (first-turn input tokens, one fresh session and one trivial
+prompt, server configured with 237 write-enabled tools vs without): codex-cli 0.177.4
+12,694 → 16,809 (+4,115), opencode 2.4.6 11,819 → 12,279 (+460), agy 1.5.30
+16,734 → 16,733 (−1; one uncontrolled run showed 28,585). Those clients defer or
+compress tool definitions. Not measured, and outside the table: the cost of an actual
+tool call (definition fetch plus result) and a client that loads the full definition
+table.
+
+**Gateway trigger.** Option 1 (gateway) is not built and remains the documented fallback:
+if a non-deferring client is measured paying the full definition surface, open a gateway
+issue with that measurement. Options 2, 3 and 5 are not pursued now.
+`scripts/measure_agent_tool_context.py` and `tests/unit/test_measurement_scripts.py`
+keep the surface measurement repeatable. ADR-092 point 14 keeps the Garden Assistant's
+surface boundary; its two external-client status sentences (point 14 and Consequences)
+carry inline supersession pointers to this decision.

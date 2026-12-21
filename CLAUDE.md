@@ -284,7 +284,7 @@ powershell -File smoke.ps1
 - Current release: **v1.55.10** (2026-12-20); no roadmap phase active.
 - Next: no package in flight; all four #1176 parts shipped (P1-10 in v1.55.10, ADR-084
   add.; Fable review decides #810); shipped: roadmap.
-- Open: #1182, #375, #1176, Garden Assistant #1280 (#1281, ADR-092 in review).
+- Open: #375, #1176, Garden Assistant #1280 (ADR-092 accepted).
   Owner calls: #809, #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split

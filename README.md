@@ -136,22 +136,56 @@ can then work with the plan that is open on screen.
 - **Without editing** (the default), an assistant gets 67 tools that read: the plan,
   objects, geometry, measurements, diagnostics, garden data and pictures of the 2D and 3D
   views. Reads need no token.
-- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 237 tools
+- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 239 tools
   are registered, and every non-read call must carry the secret token. A plan edit is one undo
   step on the same history as your own, so Ctrl+Z takes it back.
 - Tools come in toolsets (`core`, `cad`, `garden`, `library`, `files`, `view`,
   `settings`); a client can list only some of them with `?toolsets=` in the connect URL.
 - **Keep the context small.** Every tool definition a client lists is context it pays for in
   every session, used or not. Measured from the published surface
-  (`python scripts/measure_agent_tool_context.py`): the write-enabled surface is 237 tools,
-  1,021,876 characters (about 255,000 tokens at 4 characters per token); read-only is 67
-  tools, 218,379 characters (about 54,600 tokens); the names alone are 961 and 270 tokens.
-  So configure the server **in the project** that needs it, not globally; connect with
-  editing off when you only want reads; and use a client that defers large tool sets (Claude
-  Code shows deferred tools by name, which is the 961- or 270-token column). A client's own
-  system prompt is separate from these figures. To measure a real Claude Code session, run
-  `claude -p "Reply with exactly: OK" --output-format json` once with the server configured
-  and once without and compare `usage.input_tokens`.
+  (`python scripts/measure_agent_tool_context.py`, 2026-12-21): the write-enabled surface is
+  239 tools, 1,030,623 characters (about 257,700 tokens at 4 characters per token); read-only
+  is 67 tools, 220,471 characters (about 55,100 tokens); the names alone are 968 and 270
+  tokens. A real session with the server configured (writes on, 237 tools at the time) was
+  measured on 2026-12-13: one fresh session, one trivial prompt and no tool call, first-turn
+  input tokens with and without the server:
+
+  | Client | Without server | With server | Delta |
+  |---|---:|---:|---:|
+  | codex-cli 0.177.4 | 12,694 | 16,809 | +4,115 |
+  | opencode 2.4.6 | 11,819 | 12,279 | +460 |
+  | agy 1.5.30 | 16,734 | 16,733 | -1 (noise; one uncontrolled run: 28,585) |
+
+  Those clients defer or compress tool definitions; a client that loads the full table pays
+  the definition cost. The figures cover tool definitions only, not the cost of a tool call
+  itself or the client's own system prompt.
+- **Configure per project, not globally.** The app's Connect dialog registers a server in
+  the client's user/global configuration, which loads in every session of that client. For
+  the one project that needs the garden plan, add the same connect URL in the project's own
+  MCP configuration instead:
+  - **Claude Code:** `claude mcp add --transport http --scope project <name> <url>` writes
+    the project's `.mcp.json`; `--scope user` is the user-wide entry.
+  - **Cursor:** `.cursor/mcp.json` in the project root; the user-wide file is
+    `~/.cursor/mcp.json`.
+  - **Codex:** `.codex/config.toml` in a trusted project; the user-wide file is
+    `~/.codex/config.toml`, which `codex mcp add` writes.
+  - **OpenCode 2.x:** `opencode mcp add <name> --url <url>` writes the project config
+    (`opencode.json`); `--global` writes the user-wide config. 1.18.x has no `--global`
+    flag and writes the user-wide config without it.
+  - **Antigravity CLI (`agy`):** `<workspace>/.agents/mcp_config.json`, an `mcpServers`
+    object (remote entries use `url` or `serverUrl`); the user-wide file is
+    `~/.gemini/config/mcp_config.json`.
+  - **Gemini CLI (legacy):** `.gemini/settings.json` in the project root (the `mcpServers`
+    object).
+
+  A project file with a read-only (token-less) URL can be committed or shared. With editing
+  on the connect URL carries the write token, so keep that entry out of version control
+  (for example in `.gitignore`). Connect with editing off when you only want reads, narrow
+  the list with `?toolsets=` when only some groups are needed, and remove the entry when the
+  project no longer needs it. To measure a client, run one trivial prompt with the server
+  configured and once without and compare the first turn's input tokens; for Claude Code,
+  `claude -p "Reply with exactly: OK" --output-format json` reports it as
+  `usage.input_tokens`.
 - **Never exposed** to any tool: the Agent API switch, its port, the editing switch, the
   token, and every stored API key (Google Maps, Trefle, Perenual, Permapeople ID and
   secret).

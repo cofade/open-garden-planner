@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import scripts.measure_agent_tool_context as context
 import scripts.measure_coverage_map_selection as replay
 
@@ -36,6 +37,28 @@ def test_the_surface_measurement_counts_definitions_and_names(tmp_path: Path) ->
     assert measured["full"]["definition_tokens_est"] == (
         measured["full"]["definition_chars"] // context.CHARS_PER_TOKEN
     )
+
+
+@pytest.mark.guard
+def test_the_readme_publishes_the_measured_surface_numbers() -> None:
+    """The README's surface figures stay tied to the committed snapshot (#1182)."""
+    root = Path(__file__).resolve().parents[2]
+    measured = context.measure(root / "tests/data/agent_api_surface.json")
+    prose = " ".join((root / "README.md").read_text(encoding="utf-8").split())
+    writes_on = measured["writes_on"]
+    writes_off = measured["writes_off"]
+    assert (
+        f"write-enabled surface is {writes_on['tools']} tools, "
+        f"{writes_on['definition_chars']:,} characters"
+    ) in prose
+    assert (
+        f"read-only is {writes_off['tools']} tools, "
+        f"{writes_off['definition_chars']:,} characters"
+    ) in prose
+    assert (
+        f"the names alone are {writes_on['name_tokens_est']} and "
+        f"{writes_off['name_tokens_est']} tokens"
+    ) in prose
 
 
 def test_the_replay_reports_no_rows_without_merged_prs(tmp_path: Path, monkeypatch) -> None:
