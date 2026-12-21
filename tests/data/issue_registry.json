@@ -309,6 +309,16 @@
     "state": "CLOSED",
     "title": "3D: ground pond reads as a flat blue plate (no ripples, surface detail or cloud reflection)"
   },
+  "1280": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Garden Assistant: embedded PydanticAI agent with a chat dock (epic)"
+  },
+  "1281": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Garden Assistant 01 - PydanticAI spike, dependency pins and ADR-092"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",

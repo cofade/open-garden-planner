@@ -281,10 +281,11 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list; also read the roadmap's "Current work" section,
   `git status` and `git log --oneline -20`.
-- Current release: **v1.55.10** (2026-12-20). No roadmap phase is active.
+- Current release: **v1.55.10** (2026-12-20); no roadmap phase active.
 - Next: no package in flight; all four #1176 parts shipped (P1-10 in v1.55.10, ADR-084
-  add.; Fable review decides epic #810); shipped work: roadmap.
-- Open: #1182, #375, #1176. Owner calls: #809, #1012.
+  add.; Fable review decides #810); shipped: roadmap.
+- Open: #1182, #375, #1176, Garden Assistant #1280 (#1281, ADR-092 in review).
+  Owner calls: #809, #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
     and unseen-engine takeover/owner state (#1271 items 1-3 and WARP pacer measurement,
@@ -295,8 +296,7 @@ powershell -File smoke.ps1
     ADR-064 add. 10-13), #1176 P1-10 (G4, PR-mode `GUI_ONLY_KWARGS` gate, ADR-084 add.);
     pine: flat 1-tri needles; conical tuft over 0.84 h trunk (add. 13).
   - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1-2 shipped; groups A, B, C
-    of the baseline burnt down (#1160, #1163); remaining owner decisions (TD-043), Fable
-    review.
+    burnt down (#1160, #1163); remaining owner decisions (TD-043), Fable review.
     Rules: ADR-084/036 addenda, 8.19, 8.11.8. Every new user-facing action ships its MCP
     tool in the same PR; never change an existing tool's name/params/description unless
     the issue names it.
