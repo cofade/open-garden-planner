@@ -1,7 +1,7 @@
 {
   "issue": 1012,
-  "commit": "6ae49665c6b1",
-  "rendered": "2026-12-22 00:20:43",
+  "commit": "2ec5f45b8ca7-dirty",
+  "rendered": "2026-12-22 00:33:27",
   "biases": [
     "1.4",
     "1.0"
@@ -1939,6 +1939,10 @@
   },
   "runs": {
     "motion_1.4": {
+      "status": "ok",
+      "size": "1920x1080",
+      "total_s": 214.83,
+      "ao_bias": 1.4,
       "graphics": {
         "api": "Direct3D11",
         "adapter": "NVIDIA GeForce RTX 4070"
@@ -1952,10 +1956,13 @@
         },
         "errors": [],
         "warnings": []
-      },
-      "ao_bias": 1.4
+      }
     },
     "motion_1.0": {
+      "status": "ok",
+      "size": "1920x1080",
+      "total_s": 202.69,
+      "ao_bias": 1.0,
       "graphics": {
         "api": "Direct3D11",
         "adapter": "NVIDIA GeForce RTX 4070"
@@ -1969,10 +1976,13 @@
         },
         "errors": [],
         "warnings": []
-      },
-      "ao_bias": 1.0
+      }
     },
     "fascia_1.4": {
+      "status": "ok",
+      "size": "1280x720",
+      "total_s": 70.21,
+      "ao_bias": 1.4,
       "graphics": {
         "api": "Direct3D11",
         "adapter": "NVIDIA GeForce RTX 4070"
@@ -1986,10 +1996,13 @@
         },
         "errors": [],
         "warnings": []
-      },
-      "ao_bias": 1.4
+      }
     },
     "fascia_1.0": {
+      "status": "ok",
+      "size": "1280x720",
+      "total_s": 69.39,
+      "ao_bias": 1.0,
       "graphics": {
         "api": "Direct3D11",
         "adapter": "NVIDIA GeForce RTX 4070"
@@ -2003,13 +2016,12 @@
         },
         "errors": [],
         "warnings": []
-      },
-      "ao_bias": 1.0
+      }
     }
   },
   "files": {
     "html": "ao_bias_comparison.html",
-    "report": "report.md",
+    "report": "README.md",
     "sheets": [
       "fascia_high.png",
       "fascia_zoom_high.png",

@@ -18,7 +18,7 @@ This script drives ``scripts/render_beauty_board.py`` twice (once per bias, thro
 then reads the boards' ``metrics.json`` and writes:
 
 * ``summary.json`` - the measured board values and the fascia frame delta numbers,
-* ``report.md`` - a human-readable report with the numbers and file links,
+* ``README.md`` - a human-readable report with the numbers and file links,
 * ``ao_bias_comparison.html`` - a self-contained side-by-side frame player,
 * ``clips/`` - matched H.264 clips when ``--ffmpeg`` is available (or found on PATH),
   plus animated WebP/GIF versions,
@@ -70,7 +70,7 @@ FASCIA_CROP_FRACTIONS = (0.48, 0.33, 0.72, 0.87)
 #: The motion frames' near shadow edge (0-10 m band, lower left of the golden-hour
 #: camera; normalised crop): the frames at 640 px panels shrink the 0.12-0.22 px crawl
 #: below sight, so the zoom sheets/clips show this strip at 2x nearest neighbour.
-MOTION_ZOOM_FRACTIONS = (0.09, 0.81, 0.40, 1.0)
+MOTION_ZOOM_FRACTIONS = (0.12, 0.875, 0.27, 1.0)
 FRAME_SECONDS = 0.25
 PANEL_WIDTH_HTML = 640
 PANEL_WIDTH_SHEET = 320
@@ -206,6 +206,12 @@ def motion_zoom_box(size: tuple[int, int]) -> tuple[int, int, int, int]:
     return _fraction_box(size, MOTION_ZOOM_FRACTIONS)
 
 
+def near_edge_zoom(frame: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
+    """Crop ``box`` and enlarge exactly 2x with nearest-neighbour pixel duplication."""
+    crop = frame.crop(box)
+    return crop.resize((crop.width * 2, crop.height * 2), Image.Resampling.NEAREST)
+
+
 def _fit_rect(size: tuple[int, int], width: int) -> tuple[int, int]:
     w, h = size
     return width, max(1, int(round(h * width / w)))
@@ -268,6 +274,15 @@ def ffmpeg_path(explicit: Path | None) -> str | None:
     if explicit is not None:
         return str(explicit) if explicit.is_file() else None
     return shutil.which("ffmpeg")
+
+
+def source_commit() -> str:
+    """Short HEAD, with ``-dirty`` when code paths differ from it."""
+    head = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], cwd=REPO,
+                          capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", "scripts", "src", "tests"],
+                           cwd=REPO, capture_output=True, text=True).stdout.strip()
+    return f"{head}-dirty" if dirty else head
 
 
 def encode_mp4(frames: list[Image.Image], out_path: Path, ffmpeg: str, *, fps: int = 4) -> bool:
@@ -434,11 +449,11 @@ def fascia_markdown(biases: list[str], delta_by_bias: dict[str, dict[str, Any]],
         if block.get("summary"):
             s, wall = block["summary"], block["wall_summary"]
             lines += ["", f"Across {len(frames)} frames - full frame: mean abs {s['mean_abs_luma']:.3f}, "
-                          f"mean signed {s['mean_signed_luma']:.3f}, p99 abs {s['p99_abs_luma']:.2f}, "
-                          f"worst max {s['max_abs_luma']:.2f}, pixels > 3 luma {s['px_gt_3']}; "
+                          f"mean signed {s['mean_signed_luma']:.3f}, worst-frame p99 abs {s['p99_abs_luma']:.2f}, "
+                          f"worst max {s['max_abs_luma']:.2f}, worst-frame pixels > 3 luma {s['px_gt_3']}; "
                           f"wall strip: mean abs {wall['mean_abs_luma']:.3f}, mean signed "
-                          f"{wall['mean_signed_luma']:.3f}, p99 abs {wall['p99_abs_luma']:.2f}, "
-                          f"worst max {wall['max_abs_luma']:.2f}, pixels > 3 luma {wall['px_gt_3']}.",
+                          f"{wall['mean_signed_luma']:.3f}, worst-frame p99 abs {wall['p99_abs_luma']:.2f}, "
+                          f"worst max {wall['max_abs_luma']:.2f}, worst-frame pixels > 3 luma {wall['px_gt_3']}.",
                       "The wall strip is the normalised crop x 48-72 %, y 33-87 % of the frame: the studio "
                       "wall's left edge. At 1.0 cm it carries the SSAO band; at 1.4 cm it is smooth."]
     return "\n".join(lines)
@@ -459,14 +474,15 @@ def write_html(out_path: Path, sequences: list[dict[str, Any]], biases: list[str
         title = sequence.get("title", sequence["key"])
         left_label = sequence.get("left_label", f"aoBias {biases[0]}")
         right_label = sequence.get("right_label", f"aoBias {biases[-1]}")
+        display_width = int(sequence.get("display_width", PANEL_WIDTH_HTML))
         scripts.append(json.dumps({"left": left, "right": right, "leftLabel": left_label,
                                    "rightLabel": right_label}))
         cards.append(f"""
 <section class="card">
   <h2>{title}</h2>
   <div class="stage">
-    <figure><figcaption id="l{index}">{left_label}</figcaption><img id="li{index}" alt=""></figure>
-    <figure><figcaption id="r{index}">{right_label}</figcaption><img id="ri{index}" alt=""></figure>
+    <figure><figcaption id="l{index}">{left_label}</figcaption><img id="li{index}" style="width: {display_width}px" alt=""></figure>
+    <figure><figcaption id="r{index}">{right_label}</figcaption><img id="ri{index}" style="width: {display_width}px" alt=""></figure>
   </div>
   <div class="controls"><button data-play="{index}">Play</button>
   <input data-slider="{index}" type="range" min="0" max="{max(0, len(left) - 1)}" value="0">
@@ -480,7 +496,7 @@ h1 {{ margin: 0 0 4px; }} .meta {{ color: #555; margin-bottom: 18px; }}
 .card {{ background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px 16px; margin: 16px 0; }}
 .stage {{ display: flex; gap: 8px; align-items: flex-start; justify-content: center; }}
 figure {{ margin: 0; text-align: center; }} figcaption {{ font-weight: 600; margin-bottom: 4px; }}
-img {{ max-width: 100%; width: 640px; border: 1px solid #bbb; }}
+img {{ max-width: 100%; border: 1px solid #bbb; }}
 .controls {{ display: flex; gap: 10px; align-items: center; margin-top: 10px; }}
 input[type=range] {{ flex: 1; }} pre {{ white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; }}
 button {{ padding: 4px 14px; }}
@@ -596,8 +612,8 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
                 sheet = Image.new("RGB", (label_w + n * (PANEL_WIDTH_SHEET + pad), title_h
                                           + len(biases) * (row_h + pad) + 8), (16, 16, 18))
                 draw = ImageDraw.Draw(sheet)
-                draw.text((8, 6), f"#1012 shadow-edge motion - {label} - high {preset}", fill=(235, 235, 235),
-                          font=_font(18))
+                draw.text((8, 6), f"#1012 shadow-edge motion - {label} - preset {preset}",
+                          fill=(235, 235, 235), font=_font(18))
                 for bi, bias in enumerate(biases):
                     y = title_h + bi * (row_h + pad)
                     draw.text((8, y + row_h // 2 - 10), f"aoBias {bias}", fill=(235, 235, 235), font=_font(16))
@@ -610,50 +626,53 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
                        "left_label": f"aoBias {biases[0]}", "right_label": f"aoBias {biases[-1]}"}
                 sequences.append(seq)
 
-                # 2x nearest-neighbour crop of the near shadow edge (0-10 m band)
+                # 2x nearest-neighbour crop of the near shadow edge (0-10 m band); the
+                # zoom frames are never resampled again (native 2x in clips and HTML).
                 zoom_box = motion_zoom_box(frames[biases[0]][0].size)
-                zoom_frames: dict[str, list[Image.Image]] = {}
-                for bias in biases:
-                    zoom_frames[bias] = []
-                    for frame in frames[bias]:
-                        crop = frame.crop(zoom_box)
-                        zoom_frames[bias].append(crop.resize((crop.width * 2, crop.height * 2),
-                                                             Image.Resampling.NEAREST))
+                zoom_frames = {bias: [near_edge_zoom(frame, zoom_box) for frame in frames[bias]]
+                               for bias in biases}
                 zoom_web = [compose_pair(zoom_frames[biases[0]][i], zoom_frames[biases[-1]][i],
                                          f"aoBias {biases[0]} - {label} near-edge 2x - frame {i + 1}/{n}",
                                          f"aoBias {biases[-1]} - {label} near-edge 2x - frame {i + 1}/{n}",
-                                         panel_width=PANEL_WIDTH_HTML, font_size=14)
+                                         panel_width=None, font_size=14)
                             for i in range(n)]
                 save_animated(zoom_web, clips_dir / f"motion_zoom_{preset}_{key}")
                 if ffmpeg:
                     zoom_full = [compose_pair(zoom_frames[biases[0]][i], zoom_frames[biases[-1]][i],
                                               f"aoBias {biases[0]} - {label} near-edge 2x - frame {i + 1}/{n}",
                                               f"aoBias {biases[-1]} - {label} near-edge 2x - frame {i + 1}/{n}",
-                                              panel_width=1280, font_size=24)
+                                              panel_width=None, font_size=24)
                                  for i in range(n)]
                     encode_mp4(zoom_full, clips_dir / f"motion_zoom_{preset}_{key}.mp4", ffmpeg)
-                zoom_thumbs = {bias: [im.resize(_fit_rect(im.size, PANEL_WIDTH_SHEET),
-                                                Image.Resampling.LANCZOS)
-                                      for im in zoom_frames[bias]] for bias in biases}
-                zrow_h = zoom_thumbs[biases[0]][0].height
-                zsheet = Image.new("RGB", (label_w + n * (PANEL_WIDTH_SHEET + pad), title_h
-                                           + len(biases) * (zrow_h + pad) + 8), (16, 16, 18))
+                # contact sheet: 4 frames a row, 2 rows per bias, tiles at native 2x
+                cols = min(n, 4)
+                rows = (n + cols - 1) // cols
+                tile_w, tile_h = zoom_frames[biases[0]][0].size
+                zlabel_w, ztitle_h, zpad = 150, 34, 4
+                zsheet = Image.new("RGB", (zlabel_w + cols * (tile_w + zpad),
+                                           ztitle_h + len(biases) * rows * (tile_h + zpad) + 6),
+                                   (16, 16, 18))
                 zdraw = ImageDraw.Draw(zsheet)
-                zdraw.text((8, 6), f"#1012 shadow-edge motion near-edge 2x - {label} - high {preset}",
+                zdraw.text((8, 6), f"#1012 shadow-edge motion near-edge 2x NN - {label} - preset {preset}",
                            fill=(235, 235, 235), font=_font(18))
                 for bi, bias in enumerate(biases):
-                    y = title_h + bi * (zrow_h + pad)
-                    zdraw.text((8, y + zrow_h // 2 - 10), f"aoBias {bias}",
-                               fill=(235, 235, 235), font=_font(16))
-                    for i, thumb in enumerate(zoom_thumbs[bias]):
-                        zsheet.paste(thumb, (label_w + i * (PANEL_WIDTH_SHEET + pad), y))
+                    for i, frame in enumerate(zoom_frames[bias]):
+                        row, col = divmod(i, cols)
+                        x = zlabel_w + col * (tile_w + zpad)
+                        y = ztitle_h + (bi * rows + row) * (tile_h + zpad)
+                        zsheet.paste(frame, (x, y))
+                    label_y = ztitle_h + bi * rows * (tile_h + zpad) + (rows * tile_h) // 2 - 10
+                    zdraw.text((8, label_y), f"aoBias {bias}", fill=(235, 235, 235), font=_font(16))
                 zsheet.save(sheets_dir / f"motion_zoom_{preset}_{key}.png")
                 zoom_seq = {"key": f"motion_zoom_{preset}_{key}",
-                            "title": f"Shadow-edge motion - {label} - near-edge 2x (preset {preset})",
-                            "left": [_data_url(frame) for frame in zoom_frames[biases[0]]],
-                            "right": [_data_url(frame) for frame in zoom_frames[biases[-1]]],
+                            "title": f"Shadow-edge motion - {label} - near-edge 2x NN (preset {preset})",
+                            "left": [_data_url(frame, panel_width=frame.width)
+                                     for frame in zoom_frames[biases[0]]],
+                            "right": [_data_url(frame, panel_width=frame.width)
+                                      for frame in zoom_frames[biases[-1]]],
                             "left_label": f"aoBias {biases[0]}",
-                            "right_label": f"aoBias {biases[-1]}"}
+                            "right_label": f"aoBias {biases[-1]}",
+                            "display_width": tile_w}
                 sequences.append(zoom_seq)
 
     fascia_sequences: list[dict[str, Any]] = []
@@ -705,7 +724,7 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
                 sheet = Image.new("RGB", (label_w + n * (row_w + gap), title_h + len(biases) * (row_h + gap) + 6),
                                   (16, 16, 18))
                 draw = ImageDraw.Draw(sheet)
-                draw.text((8, 6), f"#1012 grazing-light fascia/plaster - {name} - high {preset}",
+                draw.text((8, 6), f"#1012 grazing-light fascia/plaster - {name} - preset {preset}",
                           fill=(235, 235, 235), font=_font(18))
                 for bi, bias in enumerate(biases):
                     y = title_h + bi * (row_h + gap)
@@ -720,14 +739,20 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
                 "right": [_data_url(im) for im in frames[biases[-1]]],
                 "left_label": f"aoBias {biases[0]}", "right_label": f"aoBias {biases[-1]}"})
             sequences.append(fascia_sequences[-1])
+            sequences.append({
+                "key": f"fascia_zoom_{preset}",
+                "title": f"Grazing-light fascia/plaster - wall-edge strip, native size (preset {preset})",
+                "left": [_data_url(im, panel_width=im.width) for im in zoom[biases[0]]],
+                "right": [_data_url(im, panel_width=im.width) for im in zoom[biases[-1]]],
+                "left_label": f"aoBias {biases[0]}", "right_label": f"aoBias {biases[-1]}",
+                "display_width": zoom[biases[0]][0].width})
 
     # ── summary + report ─────────────────────────────────────────────────────
     graphics = ""
     for metrics in (motion_metrics or fascia_metrics).values():
         graphics = f"{metrics.get('graphics', {}).get('api', '')} · {metrics.get('graphics', {}).get('adapter', '')}"
         break
-    commit = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], cwd=REPO, capture_output=True,
-                            text=True).stdout.strip()
+    commit = source_commit()
     if motion_by_bias:
         motion_blocks = []
         for preset in preset_names:
@@ -759,14 +784,22 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
         "motion_gate_status": {b: {p: motion_gate_status(motion_by_bias[b][p]) for p in preset_names}
                                for b in biases if b in motion_by_bias},
         "runs": {
-            **{f"motion_{b}": {"graphics": motion_metrics[b].get("graphics"),
-                               "qt_messages": motion_metrics[b].get("qt_messages"),
-                               "ao_bias": motion_metrics[b].get("ao_bias")} for b in motion_metrics},
-            **{f"fascia_{b}": {"graphics": fascia_metrics[b].get("graphics"),
-                               "qt_messages": fascia_metrics[b].get("qt_messages"),
-                               "ao_bias": fascia_metrics[b].get("ao_bias")} for b in fascia_metrics},
+            **{f"motion_{b}": {"status": motion_metrics[b].get("status"),
+                               "size": motion_metrics[b].get("size"),
+                               "total_s": motion_metrics[b].get("total_s"),
+                               "ao_bias": motion_metrics[b].get("ao_bias"),
+                               "graphics": motion_metrics[b].get("graphics"),
+                               "qt_messages": motion_metrics[b].get("qt_messages")}
+               for b in motion_metrics},
+            **{f"fascia_{b}": {"status": fascia_metrics[b].get("status"),
+                               "size": fascia_metrics[b].get("size"),
+                               "total_s": fascia_metrics[b].get("total_s"),
+                               "ao_bias": fascia_metrics[b].get("ao_bias"),
+                               "graphics": fascia_metrics[b].get("graphics"),
+                               "qt_messages": fascia_metrics[b].get("qt_messages")}
+               for b in fascia_metrics},
         },
-        "files": {"html": "ao_bias_comparison.html", "report": "report.md",
+        "files": {"html": "ao_bias_comparison.html", "report": "README.md",
                   "sheets": sorted(p.name for p in sheets_dir.glob("*.png")),
                   "clips": sorted(p.name for p in clips_dir.glob("*"))},
     }
@@ -793,12 +826,14 @@ unchanged.
 
 ## Files
 
-- `ao_bias_comparison.html` - self-contained side-by-side frame player (open in a browser)
-- `summary.json` - all board metrics and fascia delta numbers
-- `sheets/` - contact sheets (`motion_zoom_*.png` is the near shadow edge at 2x;
-  `fascia_zoom_*.png` is the wall-edge strip at native size)
+- `ao_bias_comparison.html` - self-contained side-by-side frame player (open in a browser);
+  includes the near-edge 2x cards at native zoom panel size and the fascia wall-edge
+  strip at native size
+- `summary.json` - all board metrics, run status and fascia delta numbers
+- `sheets/` - contact sheets (`motion_zoom_*.png` is the near shadow edge at native 2x
+  nearest-neighbour; `fascia_zoom_*.png` is the wall-edge strip at native size)
 - `clips/` - matched WebP/GIF (and H.264 when ffmpeg was available) pairs, plus the
-  motion near-edge zoom clips (`motion_zoom_*`)
+  unresampled motion near-edge 2x zoom clips (`motion_zoom_*`)
 
 ## Reproduce
 
@@ -806,8 +841,8 @@ unchanged.
 venv/Scripts/python.exe scripts/compare_ao_bias.py --out <dir> --biases {','.join(biases)}
 ```
 """
-    (out / "report.md").write_text(report, encoding="utf-8")
-    print(f"[compare] wrote {out / 'report.md'}, {out / 'summary.json'}, {out / 'ao_bias_comparison.html'}")
+    (out / "README.md").write_text(report, encoding="utf-8")
+    print(f"[compare] wrote {out / 'README.md'}, {out / 'summary.json'}, {out / 'ao_bias_comparison.html'}")
     return summary
 
 

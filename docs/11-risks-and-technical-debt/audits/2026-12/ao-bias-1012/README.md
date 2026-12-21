@@ -5,7 +5,7 @@ Owner decision (2026-12-10): keep `aoBias` at 1.4 cm pending a visual comparison
 that motivated #887. This package is that comparison; the current look and gates are
 unchanged.
 
-- commit: `6ae49665c6b1`, rendered 2026-12-22 00:20:43
+- commit: `2ec5f45b8ca7-dirty`, rendered 2026-12-22 00:33:27
 - graphics: Direct3D11 · NVIDIA GeForce RTX 4070
 - biases: 1.4, 1.0 cm; presets: `high`
 - motion board: `bench_small.ogp --stairs` at 1920x1080; fascia board:
@@ -42,17 +42,19 @@ Luma change from aoBias 1.4 to aoBias 1.0 (sRGB 0-255 codes; negative signed = d
 | 6 | 0.524 | 2.086 | -2.086 | 9.07 | 10.78 | 18162 |
 | 7 | 0.479 | 1.960 | -1.960 | 9.07 | 10.78 | 15651 |
 
-Across 8 frames - full frame: mean abs 0.576, mean signed -0.572, p99 abs 8.07, worst max 16.14, pixels > 3 luma 46730; wall strip: mean abs 2.115, mean signed -2.115, p99 abs 9.07, worst max 10.86, pixels > 3 luma 18858.
+Across 8 frames - full frame: mean abs 0.576, mean signed -0.572, worst-frame p99 abs 8.07, worst max 16.14, worst-frame pixels > 3 luma 46730; wall strip: mean abs 2.115, mean signed -2.115, worst-frame p99 abs 9.07, worst max 10.86, worst-frame pixels > 3 luma 18858.
 The wall strip is the normalised crop x 48-72 %, y 33-87 % of the frame: the studio wall's left edge. At 1.0 cm it carries the SSAO band; at 1.4 cm it is smooth.
 
 ## Files
 
-- `ao_bias_comparison.html` - self-contained side-by-side frame player (open in a browser)
-- `summary.json` - all board metrics and fascia delta numbers
-- `sheets/` - contact sheets (`motion_zoom_*.png` is the near shadow edge at 2x;
-  `fascia_zoom_*.png` is the wall-edge strip at native size)
+- `ao_bias_comparison.html` - self-contained side-by-side frame player (open in a browser);
+  includes the near-edge 2x cards at native zoom panel size and the fascia wall-edge
+  strip at native size
+- `summary.json` - all board metrics, run status and fascia delta numbers
+- `sheets/` - contact sheets (`motion_zoom_*.png` is the near shadow edge at native 2x
+  nearest-neighbour; `fascia_zoom_*.png` is the wall-edge strip at native size)
 - `clips/` - matched WebP/GIF (and H.264 when ffmpeg was available) pairs, plus the
-  motion near-edge zoom clips (`motion_zoom_*`)
+  unresampled motion near-edge 2x zoom clips (`motion_zoom_*`)
 
 ## Reproduce
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -63,7 +64,7 @@ def test_motion_gate_status_and_markdown_follow_the_render_tier_bounds() -> None
 
 def test_fascia_crop_box_and_summary_keep_the_wall_strip() -> None:
     assert compare.fascia_crop_box((1280, 720)) == (614, 237, 921, 626)
-    assert compare.motion_zoom_box((1920, 1080)) == (172, 874, 768, 1080)
+    assert compare.motion_zoom_box((1920, 1080)) == (230, 945, 518, 1080)
     rows = [
         {"frame": 0, "mean_abs_luma": 0.4, "mean_signed_luma": -0.2, "p99_abs_luma": 4.0,
          "max_abs_luma": 6.0, "px_gt_3": 10, "px_gt_6": 1,
@@ -83,6 +84,15 @@ def test_fascia_crop_box_and_summary_keep_the_wall_strip() -> None:
     assert wall["max_abs_luma"] == 10.0 and wall["px_gt_6"] == 5
 
 
+def test_near_edge_zoom_duplicates_each_pixel_into_a_2x2_block() -> None:
+    source = np.arange(4 * 12 * 3, dtype=np.uint8).reshape(4, 12, 3)
+    zoomed = compare.near_edge_zoom(Image.fromarray(source, "RGB"), (2, 1, 8, 4))
+    pixels = np.asarray(zoomed)
+    assert zoomed.size == (12, 6)
+    assert np.array_equal(pixels[:, 0::2], pixels[:, 1::2])
+    assert np.array_equal(pixels[0::2], pixels[1::2])
+
+
 def _write_frame(path: Path, value: int, size: tuple[int, int] = (64, 36)) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.full((size[1], size[0], 3), value, dtype=np.uint8)).save(path)
@@ -97,7 +107,8 @@ def _write_board(
 ) -> None:
     folder = out / subdir
     folder.mkdir(parents=True, exist_ok=True)
-    payload = {"status": "ok", "ao_bias": bias, "qt_messages": {"counts": {"error": 0}},
+    payload = {"status": "ok", "size": "64x36", "total_s": 1.0, "ao_bias": bias,
+               "qt_messages": {"counts": {"error": 0}},
                "graphics": {"api": "Direct3D11", "adapter": "Test GPU"}, **metrics}
     (folder / "metrics.json").write_text(json.dumps(payload), encoding="utf-8")
     for stem, (first, second) in frame_colors.items():
@@ -145,12 +156,17 @@ def test_build_evidence_assembles_report_summary_sheets_and_clips(tmp_path: Path
     assert delta["wall_summary"]["mean_abs_luma"] == pytest.approx(8.0, abs=0.01)
     assert delta["wall_summary"]["mean_signed_luma"] == pytest.approx(8.0, abs=0.01)
 
-    for name in ("report.md", "summary.json", "ao_bias_comparison.html"):
+    assert summary["files"]["report"] == "README.md"
+    assert summary["runs"]["motion_1.4"]["status"] == "ok"
+    assert summary["runs"]["motion_1.4"]["size"] == "64x36"
+    assert summary["runs"]["fascia_1.0"]["status"] == "ok"
+    for name in ("README.md", "summary.json", "ao_bias_comparison.html"):
         assert (out / name).is_file()
-    report = (out / "report.md").read_text(encoding="utf-8")
+    assert not (out / "report.md").exists()
+    report = (out / "README.md").read_text(encoding="utf-8")
     assert "Shadow-edge motion" in report and "Grazing-light fascia" in report
     assert "FAIL" in report and "PASS" in report
-    assert "wall strip" in report
+    assert "wall strip" in report and "worst-frame pixels > 3 luma" in report
     for name in ("motion_high_orbit_view.png", "motion_high_timelapse_fitted.png",
                  "motion_zoom_high_orbit_view.png", "fascia_high.png", "fascia_zoom_high.png"):
         assert (out / "sheets" / name).is_file()
@@ -159,5 +175,12 @@ def test_build_evidence_assembles_report_summary_sheets_and_clips(tmp_path: Path
                  "motion_zoom_high_orbit_view", "fascia_high"):
         assert (out / "clips" / f"{stem}.webp").is_file()
         assert (out / "clips" / f"{stem}.gif").is_file()
+    # The zoom clip keeps the unresampled 2x crop: (10x5)*2 = 20x10 panels,
+    # side by side + 8 px gap, + 28 px label bar = 48 x 38 (not resized to 640).
+    with Image.open(out / "clips" / "motion_zoom_high_orbit_view.gif") as zoom_clip:
+        assert zoom_clip.size == (48, 38)
     html = (out / "ao_bias_comparison.html").read_text(encoding="utf-8")
     assert "aoBias comparison - issue #1012" in html and "data:image/webp;base64," in html
+    assert "wall-edge strip, native size" in html
+    assert "style=\"width: 20px\"" in html  # unresampled zoom card display width
+    assert len(re.findall(r'data-play="(\d+)"', html)) == 10
