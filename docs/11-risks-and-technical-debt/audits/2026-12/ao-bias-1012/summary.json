@@ -1,0 +1,2055 @@
+{
+  "issue": 1012,
+  "commit": "6ae49665c6b1",
+  "rendered": "2026-12-22 00:20:43",
+  "biases": [
+    "1.4",
+    "1.0"
+  ],
+  "presets": [
+    "high"
+  ],
+  "graphics": "Direct3D11 \u00b7 NVIDIA GeForce RTX 4070",
+  "motion_sizes": {
+    "motion": "1920x1080",
+    "fascia": "1280x720"
+  },
+  "motion": {
+    "1.4": {
+      "high": {
+        "orbit": {
+          "view": [
+            {
+              "depth_m": [
+                0.0,
+                10.0
+              ],
+              "pairs": 470,
+              "swim_cm": 0.166,
+              "swim_px": 0.216
+            },
+            {
+              "depth_m": [
+                10.0,
+                20.0
+              ],
+              "pairs": 3179,
+              "swim_cm": 0.114,
+              "swim_px": 0.106
+            },
+            {
+              "depth_m": [
+                20.0,
+                40.0
+              ],
+              "pairs": 0
+            },
+            {
+              "depth_m": [
+                40.0,
+                80.0
+              ],
+              "pairs": 0
+            }
+          ],
+          "fitted": [
+            {
+              "depth_m": [
+                0.0,
+                10.0
+              ],
+              "pairs": 470,
+              "swim_cm": 0.209,
+              "swim_px": 0.278
+            },
+            {
+              "depth_m": [
+                10.0,
+                20.0
+              ],
+              "pairs": 3183,
+              "swim_cm": 0.162,
+              "swim_px": 0.151
+            },
+            {
+              "depth_m": [
+                20.0,
+                40.0
+              ],
+              "pairs": 0
+            },
+            {
+              "depth_m": [
+                40.0,
+                80.0
+              ],
+              "pairs": 0
+            }
+          ]
+        },
+        "timelapse": {
+          "view": [
+            {
+              "depth_m": [
+                0.0,
+                10.0
+              ],
+              "pairs": 444,
+              "swim_cm": 1.016,
+              "swim_px": 1.4
+            },
+            {
+              "depth_m": [
+                10.0,
+                20.0
+              ],
+              "pairs": 2819,
+              "swim_cm": 0.721,
+              "swim_px": 0.692
+            },
+            {
+              "depth_m": [
+                20.0,
+                40.0
+              ],
+              "pairs": 0
+            },
+            {
+              "depth_m": [
+                40.0,
+                80.0
+              ],
+              "pairs": 0
+            }
+          ],
+          "fitted": [
+            {
+              "depth_m": [
+                0.0,
+                10.0
+              ],
+              "pairs": 444,
+              "swim_cm": 1.128,
+              "swim_px": 1.558
+            },
+            {
+              "depth_m": [
+                10.0,
+                20.0
+              ],
+              "pairs": 2824,
+              "swim_cm": 0.6,
+              "swim_px": 0.571
+            },
+            {
+              "depth_m": [
+                20.0,
+                40.0
+              ],
+              "pairs": 0
+            },
+            {
+              "depth_m": [
+                40.0,
+                80.0
+              ],
+              "pairs": 0
+            }
+          ]
+        },
+        "stills": [
+          {
+            "caster": "WOODEN_FENCE",
+            "sun_elev": 15.2,
+            "camera": "hero",
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 227,
+                "offset_cm": -0.74,
+                "wobble_cm": 2.69,
+                "wobble_px": 3.474,
+                "jump_px": 1.188,
+                "px_per_cm": 1.2976
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 802,
+                "offset_cm": -1.11,
+                "wobble_cm": 2.99,
+                "wobble_px": 2.758,
+                "jump_px": 0.887,
+                "px_per_cm": 0.9487
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_wooden_fence_15.2_hero_high.png"
+          },
+          {
+            "caster": "WOODEN_FENCE",
+            "sun_elev": 15.2,
+            "camera": "framed",
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 1652,
+                "offset_cm": -0.87,
+                "wobble_cm": 3.09,
+                "wobble_px": 1.479,
+                "jump_px": 0.397,
+                "px_per_cm": 0.4904
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_wooden_fence_15.2_framed_high.png"
+          },
+          {
+            "caster": "PLAIN",
+            "sun_elev": 15.2,
+            "camera": "hero",
+            "foot": {
+              "lit_share": 0.0233,
+              "samples": 1849
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 226,
+                "offset_cm": -0.67,
+                "wobble_cm": 1.18,
+                "wobble_px": 1.516,
+                "jump_px": 0.649,
+                "px_per_cm": 1.3048
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 796,
+                "offset_cm": -0.75,
+                "wobble_cm": 0.55,
+                "wobble_px": 0.52,
+                "jump_px": 0.407,
+                "px_per_cm": 0.9544
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_plain_15.2_hero_high.png"
+          },
+          {
+            "caster": "PLAIN",
+            "sun_elev": 15.2,
+            "camera": "framed",
+            "foot": {
+              "lit_share": 0.0193,
+              "samples": 2380
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 1647,
+                "offset_cm": -0.55,
+                "wobble_cm": 0.66,
+                "wobble_px": 0.334,
+                "jump_px": 0.31,
+                "px_per_cm": 0.4912
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_plain_15.2_framed_high.png"
+          },
+          {
+            "caster": "WOODEN_FENCE",
+            "sun_elev": 5.9,
+            "camera": "hero",
+            "streaks": {
+              "100cm": {
+                "samples": 230,
+                "streak": 0.2204,
+                "mean_luma": 48.29,
+                "lit_luma": 71.02,
+                "contrast": 22.41
+              },
+              "250cm": {
+                "samples": 94,
+                "streak": 0.1512,
+                "mean_luma": 48.55,
+                "lit_luma": 71.02,
+                "contrast": 22.54
+              },
+              "350cm": {
+                "samples": 21,
+                "streak": null,
+                "mean_luma": null
+              },
+              "420cm": {
+                "samples": 0,
+                "streak": null,
+                "mean_luma": null
+              }
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_wooden_fence_5.9_hero_high.png"
+          },
+          {
+            "caster": "WOODEN_FENCE",
+            "sun_elev": 5.9,
+            "camera": "framed",
+            "streaks": {
+              "100cm": {
+                "samples": 61,
+                "streak": 0.1859,
+                "mean_luma": 47.88,
+                "lit_luma": 61.8,
+                "contrast": 14.48
+              },
+              "250cm": {
+                "samples": 0,
+                "streak": null,
+                "mean_luma": null
+              },
+              "350cm": {
+                "samples": 0,
+                "streak": null,
+                "mean_luma": null
+              },
+              "420cm": {
+                "samples": 0,
+                "streak": null,
+                "mean_luma": null
+              }
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 660,
+                "offset_cm": -5.36,
+                "wobble_cm": 7.32,
+                "wobble_px": 4.64,
+                "jump_px": 2.526,
+                "px_per_cm": 0.625
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_wooden_fence_5.9_framed_high.png"
+          },
+          {
+            "caster": "PLAIN",
+            "sun_elev": 5.9,
+            "camera": "hero",
+            "foot": {
+              "lit_share": 0.0124,
+              "samples": 1849
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_plain_5.9_hero_high.png"
+          },
+          {
+            "caster": "PLAIN",
+            "sun_elev": 5.9,
+            "camera": "framed",
+            "foot": {
+              "lit_share": 0.0109,
+              "samples": 2380
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 656,
+                "offset_cm": -0.5,
+                "wobble_cm": 2.26,
+                "wobble_px": 1.44,
+                "jump_px": 1.532,
+                "px_per_cm": 0.6262
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_plain_5.9_framed_high.png"
+          }
+        ]
+      }
+    },
+    "1.0": {
+      "high": {
+        "orbit": {
+          "view": [
+            {
+              "depth_m": [
+                0.0,
+                10.0
+              ],
+              "pairs": 470,
+              "swim_cm": 0.086,
+              "swim_px": 0.121
+            },
+            {
+              "depth_m": [
+                10.0,
+                20.0
+              ],
+              "pairs": 3179,
+              "swim_cm": 0.103,
+              "swim_px": 0.095
+            },
+            {
+              "depth_m": [
+                20.0,
+                40.0
+              ],
+              "pairs": 0
+            },
+            {
+              "depth_m": [
+                40.0,
+                80.0
+              ],
+              "pairs": 0
+            }
+          ],
+          "fitted": [
+            {
+              "depth_m": [
+                0.0,
+                10.0
+              ],
+              "pairs": 470,
+              "swim_cm": 0.161,
+              "swim_px": 0.222
+            },
+            {
+              "depth_m": [
+                10.0,
+                20.0
+              ],
+              "pairs": 3183,
+              "swim_cm": 0.166,
+              "swim_px": 0.16
+            },
+            {
+              "depth_m": [
+                20.0,
+                40.0
+              ],
+              "pairs": 0
+            },
+            {
+              "depth_m": [
+                40.0,
+                80.0
+              ],
+              "pairs": 0
+            }
+          ]
+        },
+        "timelapse": {
+          "view": [
+            {
+              "depth_m": [
+                0.0,
+                10.0
+              ],
+              "pairs": 444,
+              "swim_cm": 0.328,
+              "swim_px": 0.458
+            },
+            {
+              "depth_m": [
+                10.0,
+                20.0
+              ],
+              "pairs": 2819,
+              "swim_cm": 0.742,
+              "swim_px": 0.68
+            },
+            {
+              "depth_m": [
+                20.0,
+                40.0
+              ],
+              "pairs": 0
+            },
+            {
+              "depth_m": [
+                40.0,
+                80.0
+              ],
+              "pairs": 0
+            }
+          ],
+          "fitted": [
+            {
+              "depth_m": [
+                0.0,
+                10.0
+              ],
+              "pairs": 444,
+              "swim_cm": 0.264,
+              "swim_px": 0.371
+            },
+            {
+              "depth_m": [
+                10.0,
+                20.0
+              ],
+              "pairs": 2823,
+              "swim_cm": 0.56,
+              "swim_px": 0.511
+            },
+            {
+              "depth_m": [
+                20.0,
+                40.0
+              ],
+              "pairs": 0
+            },
+            {
+              "depth_m": [
+                40.0,
+                80.0
+              ],
+              "pairs": 0
+            }
+          ]
+        },
+        "stills": [
+          {
+            "caster": "WOODEN_FENCE",
+            "sun_elev": 15.2,
+            "camera": "hero",
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 227,
+                "offset_cm": -0.56,
+                "wobble_cm": 3.47,
+                "wobble_px": 4.467,
+                "jump_px": 1.115,
+                "px_per_cm": 1.2976
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 802,
+                "offset_cm": -1.17,
+                "wobble_cm": 2.95,
+                "wobble_px": 2.737,
+                "jump_px": 0.855,
+                "px_per_cm": 0.9487
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_wooden_fence_15.2_hero_high.png"
+          },
+          {
+            "caster": "WOODEN_FENCE",
+            "sun_elev": 15.2,
+            "camera": "framed",
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 1652,
+                "offset_cm": -0.92,
+                "wobble_cm": 3.06,
+                "wobble_px": 1.503,
+                "jump_px": 0.413,
+                "px_per_cm": 0.4904
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_wooden_fence_15.2_framed_high.png"
+          },
+          {
+            "caster": "PLAIN",
+            "sun_elev": 15.2,
+            "camera": "hero",
+            "foot": {
+              "lit_share": 0.0233,
+              "samples": 1849
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 226,
+                "offset_cm": -0.38,
+                "wobble_cm": 0.55,
+                "wobble_px": 0.711,
+                "jump_px": 0.789,
+                "px_per_cm": 1.3048
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 796,
+                "offset_cm": -0.78,
+                "wobble_cm": 0.42,
+                "wobble_px": 0.392,
+                "jump_px": 0.39,
+                "px_per_cm": 0.9544
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_plain_15.2_hero_high.png"
+          },
+          {
+            "caster": "PLAIN",
+            "sun_elev": 15.2,
+            "camera": "framed",
+            "foot": {
+              "lit_share": 0.0193,
+              "samples": 2380
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 1647,
+                "offset_cm": -0.6,
+                "wobble_cm": 0.62,
+                "wobble_px": 0.316,
+                "jump_px": 0.324,
+                "px_per_cm": 0.4912
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_plain_15.2_framed_high.png"
+          },
+          {
+            "caster": "WOODEN_FENCE",
+            "sun_elev": 5.9,
+            "camera": "hero",
+            "streaks": {
+              "100cm": {
+                "samples": 230,
+                "streak": 0.1387,
+                "mean_luma": 43.98,
+                "lit_luma": 70.43,
+                "contrast": 26.33
+              },
+              "250cm": {
+                "samples": 94,
+                "streak": 0.1087,
+                "mean_luma": 44.36,
+                "lit_luma": 70.43,
+                "contrast": 26.3
+              },
+              "350cm": {
+                "samples": 21,
+                "streak": null,
+                "mean_luma": null
+              },
+              "420cm": {
+                "samples": 0,
+                "streak": null,
+                "mean_luma": null
+              }
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_wooden_fence_5.9_hero_high.png"
+          },
+          {
+            "caster": "WOODEN_FENCE",
+            "sun_elev": 5.9,
+            "camera": "framed",
+            "streaks": {
+              "100cm": {
+                "samples": 61,
+                "streak": 0.1519,
+                "mean_luma": 44.29,
+                "lit_luma": 60.63,
+                "contrast": 16.95
+              },
+              "250cm": {
+                "samples": 0,
+                "streak": null,
+                "mean_luma": null
+              },
+              "350cm": {
+                "samples": 0,
+                "streak": null,
+                "mean_luma": null
+              },
+              "420cm": {
+                "samples": 0,
+                "streak": null,
+                "mean_luma": null
+              }
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 660,
+                "offset_cm": -5.79,
+                "wobble_cm": 7.37,
+                "wobble_px": 4.542,
+                "jump_px": 2.504,
+                "px_per_cm": 0.625
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_wooden_fence_5.9_framed_high.png"
+          },
+          {
+            "caster": "PLAIN",
+            "sun_elev": 5.9,
+            "camera": "hero",
+            "foot": {
+              "lit_share": 0.013,
+              "samples": 1849
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_plain_5.9_hero_high.png"
+          },
+          {
+            "caster": "PLAIN",
+            "sun_elev": 5.9,
+            "camera": "framed",
+            "foot": {
+              "lit_share": 0.0109,
+              "samples": 2380
+            },
+            "edge": [
+              {
+                "depth_m": [
+                  0.0,
+                  10.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  10.0,
+                  20.0
+                ],
+                "stations": 0
+              },
+              {
+                "depth_m": [
+                  20.0,
+                  40.0
+                ],
+                "stations": 656,
+                "offset_cm": -0.8,
+                "wobble_cm": 2.16,
+                "wobble_px": 1.348,
+                "jump_px": 1.432,
+                "px_per_cm": 0.6262
+              },
+              {
+                "depth_m": [
+                  40.0,
+                  80.0
+                ],
+                "stations": 0
+              }
+            ],
+            "file": "stairs_plain_5.9_framed_high.png"
+          }
+        ]
+      }
+    }
+  },
+  "fascia": {
+    "1.4": {
+      "sun_elev": 15.23,
+      "sun_az": 288.8,
+      "sun_date": "2026-06-21",
+      "frames": 8,
+      "step_cm": 10.0,
+      "fov_deg": 38.0,
+      "high": [
+        {
+          "step": 0,
+          "eye": [
+            1200.0,
+            1380.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1740.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_00.png",
+          "mean_luma": 118.68,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 9927.7,
+          "breakdown_ms": {
+            "qml_load": 75.6,
+            "scene_apply": 556.3,
+            "sky_build": 120.9,
+            "grab": 9154.8
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 1,
+          "eye": [
+            1200.0,
+            1390.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1750.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_01.png",
+          "mean_luma": 119.273,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8126.0,
+          "breakdown_ms": {
+            "qml_load": 10.9,
+            "scene_apply": 412.9,
+            "sky_build": 120.6,
+            "grab": 7565.2
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 2,
+          "eye": [
+            1200.0,
+            1400.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1760.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_02.png",
+          "mean_luma": 119.848,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8170.0,
+          "breakdown_ms": {
+            "qml_load": 10.6,
+            "scene_apply": 415.9,
+            "sky_build": 130.4,
+            "grab": 7597.0
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 3,
+          "eye": [
+            1200.0,
+            1410.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1770.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_03.png",
+          "mean_luma": 120.446,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8205.4,
+          "breakdown_ms": {
+            "qml_load": 13.3,
+            "scene_apply": 418.7,
+            "sky_build": 123.2,
+            "grab": 7631.6
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 4,
+          "eye": [
+            1200.0,
+            1420.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1780.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_04.png",
+          "mean_luma": 121.072,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8049.0,
+          "breakdown_ms": {
+            "qml_load": 10.5,
+            "scene_apply": 409.7,
+            "sky_build": 125.2,
+            "grab": 7486.8
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 5,
+          "eye": [
+            1200.0,
+            1430.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1790.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_05.png",
+          "mean_luma": 121.774,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8213.4,
+          "breakdown_ms": {
+            "qml_load": 10.5,
+            "scene_apply": 457.9,
+            "sky_build": 120.8,
+            "grab": 7606.8
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 6,
+          "eye": [
+            1200.0,
+            1440.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1800.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_06.png",
+          "mean_luma": 122.549,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8016.0,
+          "breakdown_ms": {
+            "qml_load": 10.0,
+            "scene_apply": 418.4,
+            "sky_build": 122.0,
+            "grab": 7449.5
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 7,
+          "eye": [
+            1200.0,
+            1450.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1810.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_07.png",
+          "mean_luma": 123.291,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8158.0,
+          "breakdown_ms": {
+            "qml_load": 13.9,
+            "scene_apply": 410.1,
+            "sky_build": 119.3,
+            "grab": 7597.3
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        }
+      ]
+    },
+    "1.0": {
+      "sun_elev": 15.23,
+      "sun_az": 288.8,
+      "sun_date": "2026-06-21",
+      "frames": 8,
+      "step_cm": 10.0,
+      "fov_deg": 38.0,
+      "high": [
+        {
+          "step": 0,
+          "eye": [
+            1200.0,
+            1380.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1740.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_00.png",
+          "mean_luma": 118.045,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 9768.4,
+          "breakdown_ms": {
+            "qml_load": 72.7,
+            "scene_apply": 549.4,
+            "sky_build": 122.1,
+            "grab": 9003.7
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 1,
+          "eye": [
+            1200.0,
+            1390.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1750.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_01.png",
+          "mean_luma": 118.651,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8192.5,
+          "breakdown_ms": {
+            "qml_load": 10.1,
+            "scene_apply": 419.6,
+            "sky_build": 120.4,
+            "grab": 7625.9
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 2,
+          "eye": [
+            1200.0,
+            1400.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1760.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_02.png",
+          "mean_luma": 119.24,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8024.4,
+          "breakdown_ms": {
+            "qml_load": 10.5,
+            "scene_apply": 401.5,
+            "sky_build": 119.3,
+            "grab": 7477.6
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 3,
+          "eye": [
+            1200.0,
+            1410.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1770.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_03.png",
+          "mean_luma": 119.853,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8087.3,
+          "breakdown_ms": {
+            "qml_load": 10.4,
+            "scene_apply": 433.1,
+            "sky_build": 127.6,
+            "grab": 7499.0
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 4,
+          "eye": [
+            1200.0,
+            1420.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1780.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_04.png",
+          "mean_luma": 120.498,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8030.1,
+          "breakdown_ms": {
+            "qml_load": 11.5,
+            "scene_apply": 418.5,
+            "sky_build": 119.6,
+            "grab": 7464.4
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 5,
+          "eye": [
+            1200.0,
+            1430.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1790.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_05.png",
+          "mean_luma": 121.222,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 7905.5,
+          "breakdown_ms": {
+            "qml_load": 9.9,
+            "scene_apply": 431.4,
+            "sky_build": 119.7,
+            "grab": 7328.2
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 6,
+          "eye": [
+            1200.0,
+            1440.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1800.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_06.png",
+          "mean_luma": 122.029,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8016.4,
+          "breakdown_ms": {
+            "qml_load": 10.3,
+            "scene_apply": 415.3,
+            "sky_build": 121.7,
+            "grab": 7453.0
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        },
+        {
+          "step": 7,
+          "eye": [
+            1200.0,
+            1450.0,
+            260.0
+          ],
+          "target": [
+            1280.0,
+            1810.0,
+            330.0
+          ],
+          "file": "ao_fascia_high_07.png",
+          "mean_luma": 122.816,
+          "px": [
+            1280,
+            720
+          ],
+          "dpr": 1.0,
+          "open_ms": 8035.9,
+          "breakdown_ms": {
+            "qml_load": 9.9,
+            "scene_apply": 399.3,
+            "sky_build": 120.4,
+            "grab": 7491.6
+          },
+          "items": 63,
+          "parts": 160,
+          "forged_plants": 12,
+          "build_failures": [],
+          "sky_builds": 1,
+          "qt": {
+            "error": 0,
+            "warning": 0,
+            "environment": 0,
+            "info": 4
+          }
+        }
+      ]
+    }
+  },
+  "fascia_delta": {
+    "1.0": {
+      "high": {
+        "frames": [
+          {
+            "frame": 0,
+            "mean_abs_luma": 0.638,
+            "mean_signed_luma": -0.635,
+            "p99_abs_luma": 8.07,
+            "p999_abs_luma": 9.78,
+            "max_abs_luma": 15.42,
+            "px_gt_1": 186093,
+            "px_gt_3": 46730,
+            "px_gt_6": 17571,
+            "wall_crop": {
+              "mean_abs_luma": 2.153,
+              "mean_signed_luma": -2.153,
+              "p99_abs_luma": 9.07,
+              "p999_abs_luma": 10.07,
+              "max_abs_luma": 10.07,
+              "px_gt_1": 72607,
+              "px_gt_3": 18858,
+              "px_gt_6": 12803
+            }
+          },
+          {
+            "frame": 1,
+            "mean_abs_luma": 0.624,
+            "mean_signed_luma": -0.621,
+            "p99_abs_luma": 8.07,
+            "p999_abs_luma": 9.78,
+            "max_abs_luma": 15.42,
+            "px_gt_1": 181642,
+            "px_gt_3": 45663,
+            "px_gt_6": 17546,
+            "wall_crop": {
+              "mean_abs_luma": 2.152,
+              "mean_signed_luma": -2.152,
+              "p99_abs_luma": 9.07,
+              "p999_abs_luma": 10.0,
+              "max_abs_luma": 10.43,
+              "px_gt_1": 72620,
+              "px_gt_3": 18808,
+              "px_gt_6": 12785
+            }
+          },
+          {
+            "frame": 2,
+            "mean_abs_luma": 0.611,
+            "mean_signed_luma": -0.608,
+            "p99_abs_luma": 8.07,
+            "p999_abs_luma": 9.78,
+            "max_abs_luma": 16.06,
+            "px_gt_1": 177762,
+            "px_gt_3": 44651,
+            "px_gt_6": 17479,
+            "wall_crop": {
+              "mean_abs_luma": 2.151,
+              "mean_signed_luma": -2.151,
+              "p99_abs_luma": 9.07,
+              "p999_abs_luma": 10.07,
+              "max_abs_luma": 10.78,
+              "px_gt_1": 72568,
+              "px_gt_3": 18820,
+              "px_gt_6": 12761
+            }
+          },
+          {
+            "frame": 3,
+            "mean_abs_luma": 0.596,
+            "mean_signed_luma": -0.593,
+            "p99_abs_luma": 8.07,
+            "p999_abs_luma": 9.72,
+            "max_abs_luma": 16.14,
+            "px_gt_1": 173318,
+            "px_gt_3": 43672,
+            "px_gt_6": 17455,
+            "wall_crop": {
+              "mean_abs_luma": 2.146,
+              "mean_signed_luma": -2.146,
+              "p99_abs_luma": 9.07,
+              "p999_abs_luma": 10.07,
+              "max_abs_luma": 10.86,
+              "px_gt_1": 72553,
+              "px_gt_3": 18811,
+              "px_gt_6": 12729
+            }
+          },
+          {
+            "frame": 4,
+            "mean_abs_luma": 0.578,
+            "mean_signed_luma": -0.575,
+            "p99_abs_luma": 8.07,
+            "p999_abs_luma": 9.5,
+            "max_abs_luma": 16.14,
+            "px_gt_1": 167627,
+            "px_gt_3": 42627,
+            "px_gt_6": 17416,
+            "wall_crop": {
+              "mean_abs_luma": 2.141,
+              "mean_signed_luma": -2.141,
+              "p99_abs_luma": 9.07,
+              "p999_abs_luma": 10.0,
+              "max_abs_luma": 10.86,
+              "px_gt_1": 72496,
+              "px_gt_3": 18800,
+              "px_gt_6": 12684
+            }
+          },
+          {
+            "frame": 5,
+            "mean_abs_luma": 0.556,
+            "mean_signed_luma": -0.552,
+            "p99_abs_luma": 8.07,
+            "p999_abs_luma": 9.35,
+            "max_abs_luma": 16.06,
+            "px_gt_1": 159860,
+            "px_gt_3": 41328,
+            "px_gt_6": 17301,
+            "wall_crop": {
+              "mean_abs_luma": 2.134,
+              "mean_signed_luma": -2.134,
+              "p99_abs_luma": 9.07,
+              "p999_abs_luma": 10.0,
+              "max_abs_luma": 10.86,
+              "px_gt_1": 72566,
+              "px_gt_3": 18806,
+              "px_gt_6": 12614
+            }
+          },
+          {
+            "frame": 6,
+            "mean_abs_luma": 0.524,
+            "mean_signed_luma": -0.52,
+            "p99_abs_luma": 7.86,
+            "p999_abs_luma": 9.29,
+            "max_abs_luma": 15.42,
+            "px_gt_1": 150411,
+            "px_gt_3": 37821,
+            "px_gt_6": 17010,
+            "wall_crop": {
+              "mean_abs_luma": 2.086,
+              "mean_signed_luma": -2.086,
+              "p99_abs_luma": 9.07,
+              "p999_abs_luma": 10.0,
+              "max_abs_luma": 10.78,
+              "px_gt_1": 70838,
+              "px_gt_3": 18162,
+              "px_gt_6": 12446
+            }
+          },
+          {
+            "frame": 7,
+            "mean_abs_luma": 0.479,
+            "mean_signed_luma": -0.475,
+            "p99_abs_luma": 7.65,
+            "p999_abs_luma": 9.28,
+            "max_abs_luma": 15.85,
+            "px_gt_1": 140696,
+            "px_gt_3": 30630,
+            "px_gt_6": 15862,
+            "wall_crop": {
+              "mean_abs_luma": 1.96,
+              "mean_signed_luma": -1.96,
+              "p99_abs_luma": 9.07,
+              "p999_abs_luma": 10.0,
+              "max_abs_luma": 10.78,
+              "px_gt_1": 68121,
+              "px_gt_3": 15651,
+              "px_gt_6": 11779
+            }
+          }
+        ],
+        "summary": {
+          "mean_abs_luma": 0.576,
+          "mean_signed_luma": -0.572,
+          "p99_abs_luma": 8.07,
+          "max_abs_luma": 16.14,
+          "px_gt_3": 46730,
+          "px_gt_6": 17571
+        },
+        "wall_summary": {
+          "mean_abs_luma": 2.115,
+          "mean_signed_luma": -2.115,
+          "p99_abs_luma": 9.07,
+          "max_abs_luma": 10.86,
+          "px_gt_3": 18858,
+          "px_gt_6": 12803
+        }
+      }
+    }
+  },
+  "fascia_gate": "no render gate measures #887's fascia banding; this is the comparison the owner decision asked for",
+  "motion_gate_status": {
+    "1.4": {
+      "high": {
+        "orbit_view_0_10m": false,
+        "timelapse_fitted_le_locked_0_10m": false,
+        "orbit_view_10_20m": true,
+        "timelapse_fitted_le_locked_10_20m": true
+      }
+    },
+    "1.0": {
+      "high": {
+        "orbit_view_0_10m": true,
+        "timelapse_fitted_le_locked_0_10m": true,
+        "orbit_view_10_20m": true,
+        "timelapse_fitted_le_locked_10_20m": true
+      }
+    }
+  },
+  "runs": {
+    "motion_1.4": {
+      "graphics": {
+        "api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070"
+      },
+      "qt_messages": {
+        "counts": {
+          "error": 0,
+          "warning": 0,
+          "environment": 0,
+          "info": 160
+        },
+        "errors": [],
+        "warnings": []
+      },
+      "ao_bias": 1.4
+    },
+    "motion_1.0": {
+      "graphics": {
+        "api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070"
+      },
+      "qt_messages": {
+        "counts": {
+          "error": 0,
+          "warning": 0,
+          "environment": 0,
+          "info": 160
+        },
+        "errors": [],
+        "warnings": []
+      },
+      "ao_bias": 1.0
+    },
+    "fascia_1.4": {
+      "graphics": {
+        "api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070"
+      },
+      "qt_messages": {
+        "counts": {
+          "error": 0,
+          "warning": 0,
+          "environment": 0,
+          "info": 32
+        },
+        "errors": [],
+        "warnings": []
+      },
+      "ao_bias": 1.4
+    },
+    "fascia_1.0": {
+      "graphics": {
+        "api": "Direct3D11",
+        "adapter": "NVIDIA GeForce RTX 4070"
+      },
+      "qt_messages": {
+        "counts": {
+          "error": 0,
+          "warning": 0,
+          "environment": 0,
+          "info": 32
+        },
+        "errors": [],
+        "warnings": []
+      },
+      "ao_bias": 1.0
+    }
+  },
+  "files": {
+    "html": "ao_bias_comparison.html",
+    "report": "report.md",
+    "sheets": [
+      "fascia_high.png",
+      "fascia_zoom_high.png",
+      "motion_high_orbit_fitted.png",
+      "motion_high_orbit_view.png",
+      "motion_high_timelapse_fitted.png",
+      "motion_high_timelapse_view.png",
+      "motion_zoom_high_orbit_fitted.png",
+      "motion_zoom_high_orbit_view.png",
+      "motion_zoom_high_timelapse_fitted.png",
+      "motion_zoom_high_timelapse_view.png"
+    ],
+    "clips": [
+      "fascia_high.gif",
+      "fascia_high.mp4",
+      "fascia_high.webp",
+      "motion_high_orbit_fitted.gif",
+      "motion_high_orbit_fitted.mp4",
+      "motion_high_orbit_fitted.webp",
+      "motion_high_orbit_view.gif",
+      "motion_high_orbit_view.mp4",
+      "motion_high_orbit_view.webp",
+      "motion_high_timelapse_fitted.gif",
+      "motion_high_timelapse_fitted.mp4",
+      "motion_high_timelapse_fitted.webp",
+      "motion_high_timelapse_view.gif",
+      "motion_high_timelapse_view.mp4",
+      "motion_high_timelapse_view.webp",
+      "motion_zoom_high_orbit_fitted.gif",
+      "motion_zoom_high_orbit_fitted.mp4",
+      "motion_zoom_high_orbit_fitted.webp",
+      "motion_zoom_high_orbit_view.gif",
+      "motion_zoom_high_orbit_view.mp4",
+      "motion_zoom_high_orbit_view.webp",
+      "motion_zoom_high_timelapse_fitted.gif",
+      "motion_zoom_high_timelapse_fitted.mp4",
+      "motion_zoom_high_timelapse_fitted.webp",
+      "motion_zoom_high_timelapse_view.gif",
+      "motion_zoom_high_timelapse_view.mp4",
+      "motion_zoom_high_timelapse_view.webp"
+    ]
+  }
+}

@@ -540,3 +540,32 @@ def test_the_meadow_overrides_change_only_what_they_name() -> None:
     assert changed.preset.name == look.preset.name and changed.mood == look.mood
     with pytest.raises(SystemExit):
         board._parse(["--meadow-surface", "3"])
+
+
+def test_the_ao_bias_override_changes_only_what_it_names() -> None:
+    """#1012: ``--ao-bias`` sets the look's AO flat-surface bias in every frame, for
+    the owner's matched 1.4 vs 1.0 comparison; without it the look is the look."""
+    from open_garden_planner.core.scene3d import SunState
+    from open_garden_planner.core.scene3d.look import look_for
+
+    look = look_for(SunState(elevation_deg=15.2, azimuth_deg=288.8), "high")
+    plain = board.Board(board._parse([]), Path("."), lambda *_a, **_k: None, {})
+    assert plain.with_ao_bias(look) is look
+    varied = board.Board(board._parse(["--ao-bias", "1.0"]),
+                         Path("."), lambda *_a, **_k: None, {})
+    changed = varied.with_ao_bias(look)
+    assert changed.atmosphere.ao_bias_cm == 1.0
+    assert changed.preset == look.preset and changed.mood == look.mood and changed.sky == look.sky
+    assert changed.open_ground_grass == look.open_ground_grass
+    assert look.atmosphere.ao_bias_cm != 1.0, "the source look must not be mutated"
+
+
+def test_the_ao_fascia_probe_is_the_golden_hour_alley_truck() -> None:
+    """#1012: the fascia probe is tied to bench_built.ogp's 26 x 18 m plan, looks north
+    along the studio wall from the alley at 10 cm a frame for 8 frames, and is run at
+    the board's golden-hour sun."""
+    assert board.AO_FASCIA_PLAN_SIZE == (2600.0, 1800.0)
+    assert board.AO_FASCIA_FRAMES == 8 and board.AO_FASCIA_STEP_CM == 10.0
+    assert board.AO_FASCIA_TARGET_CM[1] > board.AO_FASCIA_EYE_CM[1]
+    args = board._parse(["--ao-fascia", "--ao-bias", "1.0"])
+    assert args.ao_fascia and args.ao_bias == 1.0

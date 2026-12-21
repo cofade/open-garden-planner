@@ -64,6 +64,11 @@ laid beside an L0 board): ``golden_hour``, ``sunset`` (the 6° golden anchor),
                panel's foot, the streaks in the fence's shadow; and the edge's crawl while
                the golden-hour camera orbits 0.5° a frame, and while it is held and the sun
                moves (a time-lapse), each in the view's fit and a picture's
+``--ao-bias CM``  override ``look.atmosphere.ao_bias_cm`` in every frame (#1012: the
+               aoBias 1.4 vs 1.0 owner comparison; default: the look's own value)
+``--ao-fascia`` #1012: the grazing-light fascia/plaster close-up that motivated #887, on
+               ``bench_built.ogp``: the alley between the house and studio walls at the
+               golden-hour sun, the camera trucking north along the wall (8 frames)
 ``--photo-shadows``  every frame with a picture's shadow fit (to the casters) instead of
                the view's texel-locked one (#734)
 ``--night``    #806: nights of the plan's own moon (``NIGHT_CASES``: its phases, a new moon,
@@ -324,6 +329,16 @@ NIGHT_CASES: tuple[tuple[str, tuple[float, float] | None, datetime, float], ...]
 #: at this sun.
 OCCLUSION_WEATHERS = ("clear", "partly_cloudy", "overcast", "rain", "snow")
 OCCLUSION_ELEVATION = 15.0
+#: #1012: the grazing-light fascia/plaster close-up that motivated #887. The plan is
+#: ``tests/fixtures/plans/bench_built.ogp`` (26 x 18 m): the 160 cm alley between the
+#: house's east wall and the studio's west wall, at the board's golden-hour sun (15.2°,
+#: 288.8° from the WNW: it rakes the studio's west-facing plaster and its eave/fascia).
+#: The camera trucks north along the studio wall by ``AO_FASCIA_STEP_CM`` a frame.
+AO_FASCIA_PLAN_SIZE = (2600.0, 1800.0)
+AO_FASCIA_EYE_CM = (1200.0, 1380.0, 260.0)
+AO_FASCIA_TARGET_CM = (1280.0, 1740.0, 330.0)
+AO_FASCIA_FOV_DEG = 38.0
+AO_FASCIA_FRAMES, AO_FASCIA_STEP_CM = 8, 10.0
 
 
 def sky_band_camera(bearing_deg: float, size: tuple[int, int]) -> probes.Pinhole:
@@ -885,6 +900,14 @@ class Board:
             look = replace(look, preset=replace(look.preset, meadow_surface=int(surface)))
         return look
 
+    def with_ao_bias(self, look: LookSpec) -> LookSpec:
+        """``look`` with ``--ao-bias`` (#1012): the AO flat-surface bias (cm) every frame
+        renders with. Without the flag: ``look`` unchanged."""
+        bias = self.args.ao_bias
+        if bias is None:
+            return look
+        return replace(look, atmosphere=replace(look.atmosphere, ao_bias_cm=float(bias)))
+
     def frame(self, name: str, records: dict[str, Record], *, shot: Any, sun: SunState | None,
               look: LookSpec, ground: GroundSpec | None, registry: Any = None,
               sky: bool = True, size: tuple[int, int] | None = None,
@@ -898,7 +921,7 @@ class Board:
         from open_garden_planner.ui.view3d.ground_bake import GroundBaker
         from open_garden_planner.ui.view3d.quick3d.offscreen import RenderError, render_records
 
-        look = self.with_meadow(self.with_sky_model(look))
+        look = self.with_ao_bias(self.with_meadow(self.with_sky_model(look)))
         if flat_ground:
             look = replace(look, open_ground_grass=False,
                            preset=replace(look.preset, meadow_surface=MEADOW_FLAT))
@@ -2360,6 +2383,49 @@ class Board:
         self.metrics.setdefault("stairs_timelapse", {})[preset] = out
         self.write()
 
+    def ao_fascia(self, presets: list[str]) -> None:
+        """#1012: the grazing-light fascia/plaster close-up that motivated #887.
+
+        On ``bench_built.ogp`` (26 x 18 m), the camera looks north along the studio's
+        west wall from the alley between the house and the studio at the board's
+        golden-hour sun (15.2°, 288.8°), raking the plaster and its eave/fascia. It
+        trucks north ``AO_FASCIA_STEP_CM`` a frame for ``AO_FASCIA_FRAMES`` frames, so
+        the pair of runs at ``--ao-bias 1.4`` and ``--ao-bias 1.0`` is a matched
+        short sequence."""
+        from open_garden_planner.core.scene3d.builders import production_registry
+        from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
+
+        if (self.width, self.depth) != AO_FASCIA_PLAN_SIZE:
+            raise ValueError(
+                "the ao fascia probe is built on bench_built.ogp (2600 x 1800 cm); "
+                f"this plan is {self.width:g} x {self.depth:g} cm")
+        hero = next(shot for shot in default_shots(self.width, self.depth)
+                    if shot.name == "golden_hour")
+        sun = self.sun_at(hero.when_utc)
+        records = self.records_for(plan_day(hero.when_utc))
+        registry = production_registry()
+        out = {"sun_elev": round(sun.elevation_deg, 2), "sun_az": round(sun.azimuth_deg, 2),
+               "sun_date": plan_day(hero.when_utc).isoformat(),
+               "frames": AO_FASCIA_FRAMES, "step_cm": AO_FASCIA_STEP_CM,
+               "fov_deg": AO_FASCIA_FOV_DEG}
+        self.metrics["ao_fascia"] = out
+        for preset in presets:
+            rows: list[dict[str, Any]] = []
+            out[preset] = rows
+            for step in range(AO_FASCIA_FRAMES):
+                shift = AO_FASCIA_STEP_CM * step
+                eye = (AO_FASCIA_EYE_CM[0], AO_FASCIA_EYE_CM[1] + shift, AO_FASCIA_EYE_CM[2])
+                target = (AO_FASCIA_TARGET_CM[0], AO_FASCIA_TARGET_CM[1] + shift,
+                          AO_FASCIA_TARGET_CM[2])
+                rgb, _frame, info = self.frame(
+                    f"ao_fascia_{preset}_{step:02d}", records, sun=sun, look=look_for(sun, preset),
+                    ground=self.plan_ground(), registry=registry,
+                    shot=PerspectiveShot(eye, target, AO_FASCIA_FOV_DEG), baked=True)
+                rows.append({"step": step, "eye": list(eye), "target": list(target), "file": info["file"],
+                             "mean_luma": round(float(probes.luma(rgb).mean()), 3), **info})
+                self.log("ao_fascia", preset=preset, step=step, ms=info["open_ms"])
+                self.write()
+
     def restore_check(self, shot: BoardShot, preset: str) -> None:
         """The first shot again, after every probe: the same picture, to the pixel."""
         from PyQt6.QtGui import QImage
@@ -2498,6 +2564,12 @@ def _parse(argv: list[str]) -> argparse.Namespace:
                         help="the evening from 6 to -7 degrees on one camera: the light must fade")
     parser.add_argument("--fence", action="store_true",
                         help="the plan's fences alone at the noon camera: how they alias, per preset")
+    parser.add_argument("--ao-bias", type=float, default=None,
+                        help="#1012: override the look's AO flat-surface bias (cm) in every "
+                             "frame; default: the look's own value")
+    parser.add_argument("--ao-fascia", action="store_true",
+                        help="#1012: grazing-light fascia/plaster close-up on bench_built.ogp "
+                             "(matched with --ao-bias)")
     parser.add_argument("--photo-shadows", action="store_true",
                         help="every frame with a picture's shadow fit (to the casters, #734)")
     parser.add_argument("--stairs", action="store_true",
@@ -2577,7 +2649,7 @@ def run(args: argparse.Namespace, out: Path, log: Any, metrics: dict[str, Any]) 
     metrics.update({"platform": platform.platform(), "python": sys.version.split()[0],
                     "qt": QT_VERSION_STR, "size": str(args.size), "software": bool(args.software),
                     "sky_light": not args.software, "sky_model": str(args.sky),
-                    "wind_time": 0.0})
+                    "ao_bias": args.ao_bias, "wind_time": 0.0})
     board = Board(args, out, log, metrics)
     log("start", qt=QT_VERSION_STR, size=args.size, presets=args.presets, shots=args.shots,
         software=bool(args.software))
@@ -2646,6 +2718,8 @@ def run(args: argparse.Namespace, out: Path, log: Any, metrics: dict[str, Any]) 
         phase(board.sky_bands, presets)
     if args.stairs:
         phase(board.stairs, presets)
+    if args.ao_fascia:
+        phase(board.ao_fascia, presets)
     if shots and (args.iou or args.orient or args.horizon or args.dusk or args.fence or args.edge
                   or args.stairs):
         phase(board.restore_check, shots[0], presets[0])
