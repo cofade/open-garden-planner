@@ -376,7 +376,8 @@ production code or dependency lands in this issue.
     same write mode (239 writes-on / 67 read-only today). The external Agent API's
     settings, port, token model and lifecycle are unchanged. #1182 (on-demand
     toolbox for external MCP clients) remains the owner-gated external-client
-    question and is not decided here.
+    question and is not decided here. (Superseded by the ADR-084 addendum, 2026-12-21:
+    option 4 — client-configured, no surface change.)
 
 **Evidence (spike 2026-12-20/21, temporary project outside the repository;
 Windows, Python 3.11.17, spike venv with pydantic-ai-slim 2.83.0,
@@ -443,6 +444,7 @@ patched server copy is not committed; issue 02 implements the seam in
   2.83.x line.
 - Sessions live outside `.ogp` (issue 08), so no plan format change; a crash
   never replays a tool call or resumes a run. #1182 remains open and owner-gated.
+  (Superseded by the ADR-084 addendum, 2026-12-21: option 4.)
 
 **Alternatives considered**:
 
