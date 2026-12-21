@@ -196,7 +196,7 @@
   },
   "1176": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity gates: four ordinary routes add a GUI write with no tool (Fable P1-9..P1-12; epic #810)"
   },
   "1177": {
@@ -216,7 +216,7 @@
   },
   "1182": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent API: on-demand toolbox — an agent first sees only 'there is an Open Garden Planner toolbox' (planning, owner-gated)"
   },
   "1185": {
@@ -311,7 +311,7 @@
   },
   "1278": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Welcome dialog closes when the Open Project file picker is cancelled"
   },
   "1280": {
@@ -319,14 +319,9 @@
     "state": "OPEN",
     "title": "Garden Assistant: embedded PydanticAI agent with a chat dock (epic)"
   },
-  "1281": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Garden Assistant 01 - PydanticAI spike, dependency pins and ADR-092"
-  },
   "1294": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "CI: two whole-tree guard scans cross the 20 s duration budget on loaded runners (test_workspace_gate, test_date_fields)"
   },
   "16": {
@@ -1666,7 +1661,7 @@
   },
   "809": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D: no recovery when the graphics device is lost or memory runs out - frames silently miss scene parts"
   },
   "810": {

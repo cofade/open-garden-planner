@@ -281,9 +281,9 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list; also read the roadmap's "Current work" section,
   `git status` and `git log --oneline -20`.
-- Current release: **v1.55.10** (2026-12-20); no roadmap phase active.
-- Next: draft PR awaiting manual tests (#1278, #1294, #1176, #809); #1176 parts shipped
-  (P1-10 in v1.55.10); Fable review decides #810.
+- Current release: **v1.55.11** (2026-12-21); no roadmap phase active.
+- Next: no package in flight; shipped #1278/#1294/#1176/#809 in v1.55.11 (roadmap row);
+  Fable review decides epic #810.
 - Open: #375, #826, Garden Assistant #1280 (ADR-092 accepted).
   Owner calls: #1012.
 - Live decisions that constrain the next change:
