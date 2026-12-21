@@ -2320,6 +2320,25 @@ Measured on the day of the change: the broken-QML control of `test_quick3d_host.
 of `test_plant_forge_bloom.py` 70.4 s → 4.4 s (#1058's cell-grid nearest-wood search);
 8 tests carry `slow_ok`.
 
+**Whole-tree guard scans: filter text before parsing, walk each tree once (#1294).**
+`source_index.warm()` reads texts, not ASTs (#1106), so `source_index.tree()` inside a
+guard test's timed call pays every parse there. Two `@pytest.mark.guard` scans that read
+the whole tree crossed the 20 s budget on loaded runners (23.8 s and 20.1 s in PR #1293's
+Test partition, while all 8,592 shard tests passed): the workspace gate parsed all 1,047
+test modules to look for imports of `workspace_gate_hook`, and the date-field guard parsed
+602 of the 603 source modules (all but `ui/date_fields.py`) and walked each tree repeatedly.
+Both were repaired, not marked:
+a file can only import a module if its text names it, so the workspace scan filters on
+`"workspace_gate_hook"` in `source_index.text` and parses only the candidates; the
+date-field guard first parses only files whose text names a Qt field class, helper,
+helper-only method or discovered subclass (the token set grows by inheritance), and reads
+classes and calls from one walk instead of repeated `ast.walk`s. Planted-violation
+self-tests keep the prefilters honest (every import spelling; an unwrapped Qt field, a
+subclass call and a helper-only method). Medians of three `-n 0` runs on the dev box:
+the workspace scan 7.26 s → 0.32 s and the date-field scan 5.33 s → 0.33 s, both far
+under the 20 s budget. Pinned by `test_the_hook_import_scan_still_sees_planted_imports`,
+`test_the_date_field_scan_still_catches_a_planted_unwrapped_field` and PF-TST-47.
+
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 
 Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`,
@@ -11171,6 +11190,15 @@ can catch. The pre-flight is best effort (memory can go between the check and th
 real device loss is not forced in a test (no per-process hook on Direct3D 11; a driver reset
 would hit every process on the shared card): the render tier emits Qt's own
 `sceneGraphInvalidated` inside a real frame (`test_capture_device_loss_render.py`).
+Verified on the RTX 4070 (2026-12-21, #809) with the `family-garden.ogp` example and the
+real Save Photo handler at 4K: normal load and a local GPU-loaded LLM (8.5 GiB CUDA +
+17.4 GiB RAM) each saved a complete 3840 × 2160 photo; with GPU pressure from held D3D11 render targets the
+pre-flight saw 530 MB GPU headroom and saved a complete 2560 × 1440 photo with the
+resolution-change warning; at 198 MB it refused with the memory message and wrote no
+file; after release a normal 4K export worked again. In the fallback and refusal runs
+system commit stayed above 35 GB free, so the constrained resource was dedicated GPU
+memory (the LLM run had 21 GB commit headroom and 1.6 GiB DXGI headroom); the app stayed
+responsive and no graphics reset occurred.
 
 Known limits: a tour needs the view open (an agent's picture does not since #736); a tour's keys
 live in the session; a capture has the view's quality preset; a recorded year tour moves the date

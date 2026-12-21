@@ -303,18 +303,24 @@ class WelcomeDialog(QDialog):
             self.accept()
 
     def _on_new_project(self) -> None:
-        """Handle New Project button click."""
+        """Handle New Project button click.
+
+        The window's handler closes this dialog once a plan was created; a cancelled
+        New Project dialog leaves the Welcome dialog open (#1278).
+        """
         self.new_project_requested.emit()
-        self.accept()
 
     def _on_template_selected(self, path: str) -> None:
         self.template_selected.emit(path)
         self.accept()
 
     def _on_open_project(self) -> None:
-        """Handle Open Project button click."""
+        """Handle Open Project button click.
+
+        The window's handler closes this dialog once a plan was opened; a cancelled
+        file picker leaves the Welcome dialog open (#1278).
+        """
         self.open_project_requested.emit()
-        self.accept()
 
     def _on_open_selected(self) -> None:
         """Handle Open Selected button click."""

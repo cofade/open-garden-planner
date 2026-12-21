@@ -319,3 +319,21 @@ infers a mode, for a record from before the `mode` key (ppm present means lab). 
 scale shown in several widgets (entry combo, target combo, trend axis, agent range
 check) reads ONE table, `KIT_LEVEL_SCALES`; the label names are drift-tested against
 it. Saving a laboratory record on the Kit page asks first, because it drops the ppm.
+
+### PF-UI-46
+
+- **Rule:** A dialog opened from another dialog closes only after its action succeeded: the button emits the request and the window handler accepts the outer dialog only when the real handler returns True, so a cancelled file picker or size dialog returns to it.
+- **Pinned by:** `tests/integration/test_startup_welcome.py::test_a_cancelled_welcome_action_leaves_the_welcome_dialog_open`; `tests/integration/test_startup_welcome.py::test_a_completed_welcome_action_closes_the_welcome_dialog`
+- **Source:** #1278
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The Welcome dialog's New Project and Open Project buttons emitted their request AND
+called `accept()` unconditionally. Cancelling the New Project size dialog or the file
+picker therefore closed the Welcome dialog too, stranding the user on the main window
+with the old plan. The handlers now return whether an action completed; the main
+window connects local closures that call `accept()` only on True. A chosen path still
+closes Welcome (a later load failure is reported on the main window, as before), and a
+refused `new_plan` keeps Welcome open. The regression tests click the real Welcome
+button with the real handlers restored, since emitting the signal directly bypassed the
+buggy `accept()`.

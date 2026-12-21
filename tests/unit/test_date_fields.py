@@ -161,10 +161,11 @@ _QT_FIELDS = {"QDateEdit": "as_date_field", "QDateTimeEdit": "as_date_field",
 _HELPER_ONLY = {"setDisplayFormat", "setCalendarPopup", "setCalendarWidget", "setFirstDayOfWeek"}
 
 
-def _sources() -> list[tuple[Path, ast.Module]]:
-    """The product's modules and their shared trees (source index, #1055): only read them."""
-    return [(path, source_index.tree(path))
-            for path in source_index.files(SRC.relative_to(source_index.REPO).as_posix()) if path != HELPER]
+def _source_texts() -> list[tuple[Path, str]]:
+    """The product's modules and their shared text (source index, #1055): only read them."""
+    return [(path, source_index.text(path))
+            for path in source_index.files(SRC.relative_to(source_index.REPO).as_posix())
+            if path != HELPER]
 
 
 def _base_names(node: ast.ClassDef) -> list[str]:
@@ -172,21 +173,55 @@ def _base_names(node: ast.ClassDef) -> list[str]:
             for base in node.bases]
 
 
-def _field_classes(trees: list[tuple[Path, ast.Module]]) -> dict[str, tuple[str, ast.ClassDef | None]]:
-    """Every date/time field class of the app: name -> (its helper, its class or None for Qt's)."""
+def _scan(tree: ast.Module) -> tuple[list[ast.ClassDef], list[ast.Call]]:
+    """Every class and every call in ``tree``, from one walk (#1294)."""
+    classes: list[ast.ClassDef] = []
+    calls: list[ast.Call] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            classes.append(node)
+        elif isinstance(node, ast.Call):
+            calls.append(node)
+    return classes, calls
+
+
+def _scan_date_fields(
+    sources: list[tuple[Path, str]],
+) -> tuple[dict[str, tuple[str, ast.ClassDef | None]], list[tuple[Path, list[ast.Call]]]]:
+    """Parse only sources whose text names a relevant token (#1294).
+
+    A field class can only be called, a helper only receive a field, and a helper-only
+    method only be called, in a file whose text names that class, helper or method. The
+    class names grow by inheritance, so a file is parsed once when its text first names
+    a known field class; modules that can play no part are never parsed or walked.
+    """
+    tokens = set(_QT_FIELDS) | set(_QT_FIELDS.values()) | set(_HELPER_ONLY)
+    scanned: set[str] = set()
+    summaries: dict[Path, tuple[list[ast.ClassDef], list[ast.Call]]] = {}
     known: dict[str, tuple[str, ast.ClassDef | None]] = {
         name: (helper, None) for name, helper in _QT_FIELDS.items()}
-    grew = True
-    while grew:
-        grew = False
-        for _path, tree in trees:
-            for node in ast.walk(tree):
-                if isinstance(node, ast.ClassDef) and node.name not in known:
-                    for base in _base_names(node):
-                        if base in known:
-                            known[node.name] = (known[base][0], node)
-                            grew = True
-    return known
+    while True:
+        fresh = tokens - scanned
+        for path, source in sources:
+            if path in summaries or not any(token in source for token in fresh):
+                continue
+            summaries[path] = _scan(ast.parse(source, filename=str(path)))
+        scanned |= fresh
+        grew = True
+        while grew:
+            grew = False
+            for classes, _calls in summaries.values():
+                for node in classes:
+                    if node.name not in known:
+                        for base in _base_names(node):
+                            if base in known:
+                                known[node.name] = (known[base][0], node)
+                                grew = True
+        new_names = set(known) - tokens
+        if not new_names:
+            break
+        tokens |= new_names
+    return known, [(path, calls) for path, (_classes, calls) in summaries.items()]
 
 
 def _configures_itself(node: ast.ClassDef, helper: str) -> bool:
@@ -199,24 +234,29 @@ def _configures_itself(node: ast.ClassDef, helper: str) -> bool:
     return False
 
 
-@pytest.mark.guard
-def test_every_date_and_time_field_is_built_through_the_helper() -> None:
-    trees = _sources()
-    fields = _field_classes(trees)
+def _display_path(path: Path) -> str:
+    try:
+        return path.relative_to(SRC).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _date_field_problems(sources: list[tuple[Path, str]]) -> tuple[int, list[str]]:
+    """``(field constructions found, what breaks the one-helper rule)``."""
+    fields, scans = _scan_date_fields(sources)
     self_made = {name for name, (helper, node) in fields.items()
                  if node is not None and _configures_itself(node, helper)}
+    helper_names = set(_QT_FIELDS.values())
     problems: list[str] = []
     built = 0
-    for path, tree in trees:
+    for path, calls in scans:
         wrapped: set[int] = set()
-        for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                    and node.func.id in set(_QT_FIELDS.values()) and node.args):
+        for node in calls:
+            if (isinstance(node.func, ast.Name) and node.func.id in helper_names
+                    and node.args):
                 wrapped.add(id(node.args[0]))
-        where = path.relative_to(SRC).as_posix()
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
+        where = _display_path(path)
+        for node in calls:
             name = node.func.id if isinstance(node.func, ast.Name) else None
             if name in fields:
                 built += 1
@@ -226,6 +266,38 @@ def test_every_date_and_time_field_is_built_through_the_helper() -> None:
             if isinstance(node.func, ast.Attribute) and node.func.attr in _HELPER_ONLY:
                 problems.append(f"{where}:{node.lineno}: .{node.func.attr}() belongs to "
                                 "ui/date_fields.py alone")
+    return built, problems
+
+
+def test_the_date_field_scan_still_catches_a_planted_unwrapped_field() -> None:
+    """#1294: the text pre-filter and single scan still catch every planted violation."""
+    allowed = [(Path("planted/wrapped.py"),
+                "from PyQt6.QtWidgets import QDateEdit\n"
+                "from open_garden_planner.ui.date_fields import as_date_field\n"
+                "field = as_date_field(QDateEdit())\n")]
+    assert _date_field_problems(allowed) == (1, [])
+
+    planted = [
+        (Path("planted/plain.py"),
+         "from PyQt6.QtWidgets import QDateEdit\nfield = QDateEdit()\n"),
+        (Path("planted/derived_base.py"),
+         "from PyQt6.QtWidgets import QDateEdit\nclass MyDateEdit(QDateEdit):\n    pass\n"),
+        (Path("planted/derived_use.py"),
+         "from planted.derived_base import MyDateEdit\nfield = MyDateEdit()\n"),
+        (Path("planted/helper_only.py"), "edit.setCalendarPopup(True)\n"),
+    ]
+    built, problems = _date_field_problems(planted)
+    assert built == 2
+    assert sorted(problems) == sorted([
+        "planted/plain.py:2: QDateEdit(...) is not handed to as_date_field()",
+        "planted/derived_use.py:2: MyDateEdit(...) is not handed to as_date_field()",
+        "planted/helper_only.py:1: .setCalendarPopup() belongs to ui/date_fields.py alone",
+    ])
+
+
+@pytest.mark.guard
+def test_every_date_and_time_field_is_built_through_the_helper() -> None:
+    built, problems = _date_field_problems(_source_texts())
     assert built >= 15, f"the walk found only {built} fields: it no longer sees the source"
     assert not problems, "\n".join(problems)
 

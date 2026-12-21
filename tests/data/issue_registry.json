@@ -309,6 +309,11 @@
     "state": "CLOSED",
     "title": "3D: ground pond reads as a flat blue plate (no ripples, surface detail or cloud reflection)"
   },
+  "1278": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Welcome dialog closes when the Open Project file picker is cancelled"
+  },
   "1280": {
     "is_pr": false,
     "state": "OPEN",
@@ -318,6 +323,11 @@
     "is_pr": false,
     "state": "OPEN",
     "title": "Garden Assistant 01 - PydanticAI spike, dependency pins and ADR-092"
+  },
+  "1294": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "CI: two whole-tree guard scans cross the 20 s duration budget on loaded runners (test_workspace_gate, test_date_fields)"
   },
   "16": {
     "is_pr": true,

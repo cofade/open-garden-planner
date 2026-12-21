@@ -2687,9 +2687,21 @@ class GardenPlannerApp(QMainWindow):
 
         dialog = WelcomeDialog(self, operation_context=self._agent_host.op_context)
 
+        # Close the Welcome dialog when the action completed: a new plan was created,
+        # or a chosen file was handed to the open handler (a later load failure is
+        # reported on the main window). Cancelling the New Project dialog or the file
+        # picker returns to it (#1278).
+        def on_new_project() -> None:
+            if self._on_new_project():
+                dialog.accept()
+
+        def on_open_project() -> None:
+            if self._on_open_project():
+                dialog.accept()
+
         # Connect signals
-        dialog.new_project_requested.connect(self._on_new_project)
-        dialog.open_project_requested.connect(self._on_open_project)
+        dialog.new_project_requested.connect(on_new_project)
+        dialog.open_project_requested.connect(on_open_project)
         dialog.recent_project_selected.connect(self._open_project_file)
         dialog.template_selected.connect(self._open_template_file)
 
@@ -3015,10 +3027,10 @@ class GardenPlannerApp(QMainWindow):
 
     # Slot methods for menu actions
 
-    def _on_new_project(self) -> None:
-        """Handle New Project action."""
+    def _on_new_project(self) -> bool:
+        """Handle New Project action; True when a new plan was created (#1278)."""
         if not self._confirm_discard_changes():
-            return
+            return False
 
         from open_garden_planner.ui.dialogs import NewProjectDialog
 
@@ -3029,26 +3041,29 @@ class GardenPlannerApp(QMainWindow):
             self.canvas_scene.height_cm
         )
 
-        if dialog.exec():
-            # User clicked OK: the same operation the agent's new_plan runs. The
-            # unsaved-changes question was asked above, so the answer is force.
-            from open_garden_planner.ui.operations.files import new_plan
+        if not dialog.exec():
+            return False
+        # User clicked OK: the same operation the agent's new_plan runs. The
+        # unsaved-changes question was asked above, so the answer is force.
+        from open_garden_planner.ui.operations.files import new_plan
 
-            try:
-                new_plan(
-                    self._agent_host.op_context,
-                    width_cm=dialog.width_cm,
-                    height_cm=dialog.height_cm,
-                    force=True,
-                    garden_year=dialog.garden_year,
-                )
-            except ValueError as error:  # an OperationRefused, or a plain check's ValueError
-                from open_garden_planner.core.tools.refusal_messages import message_for
-                from open_garden_planner.ui.operations.files import refusal_messages
+        try:
+            new_plan(
+                self._agent_host.op_context,
+                width_cm=dialog.width_cm,
+                height_cm=dialog.height_cm,
+                force=True,
+                garden_year=dialog.garden_year,
+            )
+        except ValueError as error:  # an OperationRefused, or a plain check's ValueError
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.files import refusal_messages
 
-                QMessageBox.critical(
-                    self, self.tr("Error"), message_for(refusal_messages(), error)
-                )
+            QMessageBox.critical(
+                self, self.tr("Error"), message_for(refusal_messages(), error)
+            )
+            return False
+        return True
 
     def _new_project_document(
         self,
@@ -3234,10 +3249,10 @@ class GardenPlannerApp(QMainWindow):
         """Build a full default path (dir + filename) for a save dialog."""
         return default_save_path(filename, self._project_manager.current_file)
 
-    def _on_open_project(self) -> None:
-        """Handle Open Project action."""
+    def _on_open_project(self) -> bool:
+        """Handle Open Project action; True when the picker chose a file (#1278)."""
         if not self._confirm_discard_changes():
-            return
+            return False
 
         file_path, _ = QFileDialog.getOpenFileName(
             self,
@@ -3245,8 +3260,10 @@ class GardenPlannerApp(QMainWindow):
             str(self._default_dialog_dir()),
             self.tr("Open Garden Planner (*.ogp);;All Files (*)"),
         )
-        if file_path:
-            self._open_project_file(file_path)
+        if not file_path:
+            return False
+        self._open_project_file(file_path)
+        return True
 
     def _open_project_file(self, file_path: str) -> None:
         """Open a project file, reporting any failure in a modal dialog.
