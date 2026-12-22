@@ -86,6 +86,7 @@ def test_fascia_crop_box_and_summary_keep_the_wall_strip() -> None:
     assert wall["max_abs_luma"] == 10.0 and wall["px_gt_6"] == 5
 
 
+@pytest.mark.guard
 def test_orbit_swim_bound_matches_the_render_tier_gate() -> None:
     gate_file = (Path(__file__).resolve().parents[2] / "tests" / "integration"
                  / "test_view3d_looks_render.py")
