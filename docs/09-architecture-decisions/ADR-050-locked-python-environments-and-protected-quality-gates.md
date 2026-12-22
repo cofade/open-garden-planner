@@ -143,8 +143,9 @@ dependency-update path a documented home:
    the lock would hide a widened advisory unreviewed. Since 2026-12-22 one advisory is waived
    temporarily and by ID: Pillow `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`), whose affected
    `ImageMath` operation OGP never calls, while 13.0.0 is both the latest and last affected
-   PyPI release (remove it once a fixed Pillow release is locked). A new waiver is named in
-   `tests/unit/test_dependency_governance.py::WAIVERS` and justified in §11.2.
+   PyPI release (remove it in the same change that upgrades to a released Pillow 13.0.1+).
+   A new waiver is named in `tests/unit/test_dependency_governance.py::WAIVERS` and
+   justified in §11.2.
 6. **Update automation: verified unavailable, manual fallback adopted.** Dependabot's uv
    ecosystem image ships uv **0.12.19** (`uv/Dockerfile` in dependabot-core, read
    2026-10-13) while this project pins `uv ==0.12.23`; a `required-version` mismatch makes
