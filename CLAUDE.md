@@ -281,11 +281,10 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list; also read the roadmap's "Current work" section,
   `git status` and `git log --oneline -20`.
-- Current release: **v1.55.11** (2026-12-21); no roadmap phase active.
-- Next: no package in flight; shipped #1278/#1294/#1176/#809 in v1.55.11 (roadmap row);
+- Current release: **v1.55.12** (2026-12-22); no roadmap phase active.
+- Next: no package in flight; shipped #1012 in v1.55.12 (roadmap row);
   Fable review decides epic #810.
-- Open: #375, #826, #1012 (decision recorded: 1.0 cm AO flat bias; closing PR),
-  Garden Assistant #1280 (ADR-092 accepted).
+- Open: #375, #826, Garden Assistant #1280 (ADR-092 accepted).
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
     and unseen-engine takeover/owner state (#1271 items 1-3 and WARP pacer measurement,

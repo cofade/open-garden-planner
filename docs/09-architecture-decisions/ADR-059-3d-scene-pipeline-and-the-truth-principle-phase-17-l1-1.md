@@ -3154,8 +3154,9 @@ FR-3D-GROUND-10.
 
 ## ADR-059 addendum: the flat AO bias returns to 1.0 cm (#1012)
 
-**Status**: Accepted (2026-12-22, #1012). Amends the #887 addendum's decision 3 and the
-#895 addendum's "the clear look's occlusion" bullet.
+**Status**: Shipped in v1.55.12 after owner manual acceptance (2026-12-22;
+[PR #1298](https://github.com/cofade/open-garden-planner/pull/1298), #1012). Amends the
+#887 addendum's decision 3 and the #895 addendum's "the clear look's occlusion" bullet.
 
 **Context.** #1012's three stale render-tier gates were fixed in v1.43.0; its two
 remaining shadow-tier failures were measurement defects already fixed in #1050: the
