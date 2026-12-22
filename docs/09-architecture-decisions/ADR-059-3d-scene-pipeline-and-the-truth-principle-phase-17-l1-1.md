@@ -3154,7 +3154,7 @@ FR-3D-GROUND-10.
 
 ## ADR-059 addendum: the flat AO bias returns to 1.0 cm (#1012)
 
-**Status**: Decided (2026-12-22, #1012). Amends the #887 addendum's decision 3 and the
+**Status**: Accepted (2026-12-22, #1012). Amends the #887 addendum's decision 3 and the
 #895 addendum's "the clear look's occlusion" bullet.
 
 **Context.** #1012's three stale render-tier gates were fixed in v1.43.0; its two
