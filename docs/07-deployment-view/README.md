@@ -635,10 +635,12 @@ also need the Agent API surface snapshot regenerated (step 3 above). #571 is the
 published SBOM — and a `chore(deps):` otherwise.
 
 The `Dependencies` matrix job (Linux and Windows) additionally audits the locked closure
-with `pip-audit` every run (`uv export --locked --all-extras --group build`, §7.4). No
-advisory is waived: the one former exception, the `setuptools` advisory `PYSEC-2026-3447`
-(unused macOS source-distribution publishing), ended on 2026-10-24 when setuptools 84.1.0
-fixed it (#571, #572; §11.2).
+with `pip-audit` every run (`uv export --locked --all-extras --group build`, §7.4). One
+advisory is waived, temporarily: Pillow `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`, unreachable
+`ImageMath` operation; Pillow 13.0.0 is the latest release and last affected version) — remove
+the waiver when a fixed Pillow release is locked (§11.2, §8.11). The former exception, the
+`setuptools` advisory `PYSEC-2026-3447` (unused macOS source-distribution publishing), ended on
+2026-10-24 when setuptools 84.1.0 fixed it (#571, #572; §11.2).
 
 ### Download statistics (ADR-067)
 

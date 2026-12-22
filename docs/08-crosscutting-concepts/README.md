@@ -4113,7 +4113,8 @@ Windows) also runs `pip-audit` over the committed lock export
 group), so a finding is a finding in a shipped artifact, a build tool or a development tool
 that runs in CI; it runs on both platforms because pip-audit evaluates requirement markers
 for the running interpreter (the Windows-only `pywin32` is invisible to a Linux-only scan).
-No advisory is waived; any advisory fails the job.
+No advisory is waived except one documented, temporary exception (below); any other advisory
+fails the job.
 
 *Fixed 2026-10-24 (#571, #572).* The job turned `master` red with no code change:
 [GHSA-xmj3-9gf7-h52w](https://github.com/advisories/GHSA-xmj3-9gf7-h52w) (setuptools
@@ -4128,6 +4129,19 @@ environment (the PR's `frozen-selftest.yml` run repeats it on CI). 84.1.0 also c
 the 83.0.0 fix for GHSA-h35f-9h28-mq5c, so the one former waiver, `PYSEC-2026-3447`, ended
 with it (a waiver that matches nothing would hide a widened advisory unreviewed). Lesson:
 PF-CI-12.
+
+*Temporary waiver 2026-12-22 (CVE-2026-137940).* `pip-audit` failed both `Dependencies`
+jobs on Pillow 13.0.0
+([GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9):
+`ImageMath` integer divide/modulo by `-1` on a crafted mode-`I` image can raise SIGFPE).
+Pillow 13.0.0 is the latest PyPI release and the last affected version (OSV `last_affected`
+13.0.0), and the upstream fix (merged 2026-11-27) has no release yet, so PF-CI-12's
+targeted upgrade is not available. OGP imports only `PIL.Image`, `ImageDraw`, `ImageFont`
+and `ImageStat`, never `PIL.ImageMath`, so the vulnerable operation is unreachable in the
+app and its build scripts. CI waives only `CVE-2026-137940`, named in
+`test_dependency_governance.py::WAIVERS` and justified in §11.2; remove the waiver and run
+`uv lock --upgrade-package pillow` once a fixed Pillow release (13.0.1+) is locked (a waiver
+that matches nothing would hide a widened advisory unreviewed).
 
 **Local use:**
 ```bash
