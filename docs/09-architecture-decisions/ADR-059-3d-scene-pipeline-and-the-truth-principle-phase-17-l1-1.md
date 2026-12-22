@@ -3154,7 +3154,7 @@ FR-3D-GROUND-10.
 
 ## ADR-059 addendum: the flat AO bias returns to 1.0 cm (#1012)
 
-**Status**: Accepted (2026-12-22, #1012). Amends the #887 addendum's decision 3 and the
+**Status**: Decided (2026-12-22, #1012). Amends the #887 addendum's decision 3 and the
 #895 addendum's "the clear look's occlusion" bullet.
 
 **Context.** #1012's three stale render-tier gates were fixed in v1.43.0; its two
@@ -3170,17 +3170,22 @@ edge is disturbed by Qt's SSAO at the raised 1.4 cm bias, not by the shadow map.
 
 **Decision.** Set `look.AO_FLAT_BIAS_CM` and the `Garden.qml` default `aoBias` back to
 1.0 cm. #887 raised the floor from 1.0 to 1.4 cm to remove concentric SSAO rings on
-grazing fascia/plaster, but no render gate measured them. The owner's matched 1.4-vs-1.0
-comparison (RTX 4070; the alley between the house and studio walls at the board's
-golden-hour sun on `bench_built.ogp`, 1280 x 720 High; #887's original framing is not in
-the repository) found no visible difference: the wall strip's luma delta had mean 2.115,
-p99 9.07 and max 10.86 sRGB codes (full-frame mean abs 0.576). The comparison package is
-not committed; the measurements live here and on #1012.
+grazing fascia/plaster, but no render gate measured them. The owner's manual test of the
+matched 1.4-vs-1.0 comparison cards (motion and fascia) saw no visible difference in any
+comparison and could not choose between the values; the owner rejected leaving #1012 open
+and delegated the choice with the measurements (recorded on #1012). The motion gate
+separates them. The fascia comparison (RTX 4070; the alley between the house and studio
+walls at the board's golden-hour sun on `bench_built.ogp`, 1280 x 720 High; #887's
+original framing is not in the repository) had wall-strip luma delta mean 2.115, p99 9.07
+and max 10.86 sRGB codes (full-frame mean abs 0.576). Draft PR #1297 held the comparison
+package and was closed unmerged so its 26.7 MB of media does not enter the repository;
+the measurements live here and on #1012.
 
 **Alternatives considered.** Keep 1.4 cm and relax the motion bounds to 0.25 px and
 `fitted <= 1.15 * locked` — rejected: that weakens the #734 gate that catches a crawling
-shadow map. Keep 1.4 cm and leave #1012 open for an owner call — rejected by the owner
-(no visible difference to decide on; the issue must close).
+shadow map. Keep 1.4 cm and leave #1012 open for an owner call — rejected by the owner:
+the matched comparison showed no visible fascia difference to decide on, and #1012 must
+close.
 
 **Consequences.** Clear frames at Medium and above take #805's 1.0 cm occlusion (a box
 caster's contact holds; open ground's self-occlusion 16.9 -> 11.4 levels; 2 cm halved the

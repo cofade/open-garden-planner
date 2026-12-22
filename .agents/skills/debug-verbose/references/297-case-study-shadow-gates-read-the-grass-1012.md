@@ -53,11 +53,13 @@ a viewer would name at two times.
 
 **Decision and fix.** The matched 1.4-vs-1.0 comparison on the RTX 4070 (the orbit and
 time-lapse numbers above; fascia close-up reconstructed on `bench_built.ogp`, wall-strip
-luma delta mean 2.115, p99 9.07, max 10.86 sRGB codes) was shown to the owner, who saw no
-visible difference in any fascia card; the orbit and time-lapse gates clearly separated
-the two values. `look.AO_FLAT_BIAS_CM` and the `Garden.qml` default `aoBias` returned to
-1.0 cm (ADR-059 addendum, #1012), restoring the pre-#887 motion measurements without
-changing a gate. #887's grazing fascia rings are not visible enough to measure in that comparison; if
+luma delta mean 2.115, p99 9.07, max 10.86 sRGB codes) was shown to the owner, whose
+manual test saw no visible difference in any motion or fascia comparison and could not
+choose between the values; the owner rejected leaving #1012 open and delegated the
+decision (recorded on #1012). The orbit and time-lapse gates clearly separated the two
+values. `look.AO_FLAT_BIAS_CM` and the `Garden.qml` default `aoBias` returned to 1.0 cm
+(ADR-059 addendum, #1012), restoring the pre-#887 motion measurements without changing a
+gate. #887's grazing fascia rings are not visible enough to measure in that comparison; if
 one is ever shown, it needs a measured render test, not an unmeasured floor.
 
 **Lessons.**

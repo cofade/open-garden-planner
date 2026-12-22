@@ -40,11 +40,11 @@ fill) or `004` (material roughness/specular), this reference is the current auth
 - `masonry`: `STONE` at `128 cm` (~21 cm courses), normal `1.8`, contrast `0.75`.
 - `look.AO_FLAT_BIAS_CM` (and `Garden.qml` default `aoBias`): `1.0 -> 1.4 cm` (#887),
   removing grazing close-up SSAO concentric bands on flat fascia/plaster. **#1012
-  (2026-12-22) returned it to 1.0 cm**: the owner's matched 1.4-vs-1.0 comparison saw no
-  visible fascia difference (wall-strip luma delta mean 2.115, p99 9.07 codes), while
-  1.4 failed the bare-ground motion gate (orbit view 0-10 m 0.216 px against 0.15;
-  time-lapse fitted 1.558 > locked 1.400); at 1.0 cm the gate reads 0.121 px and
-  0.371 <= 0.458.
+  (2026-12-22) returned it to 1.0 cm** after the owner's manual test found no visible
+  1.4-vs-1.0 difference in any motion or fascia comparison and delegated the close
+  (wall-strip luma delta mean 2.115, p99 9.07 codes): 1.4 failed the bare-ground motion
+  gate (orbit view 0-10 m 0.216 px against 0.15; time-lapse fitted 1.558 > locked 1.400);
+  at 1.0 cm the gate reads 0.121 px and 0.371 <= 0.458.
 
 ## Live shadow fitting at rest (#894)
 

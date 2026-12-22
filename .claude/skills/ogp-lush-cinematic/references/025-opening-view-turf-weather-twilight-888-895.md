@@ -55,7 +55,7 @@ Decided, not built (numbers in ADR-059's addendum #895): the balcony's day steps
 the wall's shade lit by the fill; the bench plan and the family garden stay monotone; no
 day fill at all — measured — is monotone everywhere at half the sunset light, the
 owner's call); the clear look's occlusion (rim 6.6, self-occlusion 18.4 levels: #887's
-1.4 cm bias stays); no dew mist (Qt's height fog is a slab). The autumn crown was already
+1.4 cm bias was returned to 1.0 cm by #1012); no dew mist (Qt's height fog is a slab). The autumn crown was already
 mapped by its palette's two anchors (#941).
 
 How to judge them: `--sky-bands --sky atmosphere` (`inversion` toward the sun,
