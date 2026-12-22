@@ -71,6 +71,7 @@ def _fix_vc_flat_normals(pos: np.ndarray, nrm: np.ndarray, tri: np.ndarray) -> n
 
 def pin_foliage_spread(
     parts: tuple[MeshPart, ...], *, leaves: int = 4, leaf_limit: int | None = None,
+    leaf_vertex_offsets: np.ndarray | None = None,
 ) -> tuple[MeshPart, ...]:
     """Rotate the FITTED foliage's outermost micro-leaves onto the plan's four axes (#970).
 
@@ -91,17 +92,40 @@ def pin_foliage_spread(
 
     ``leaf_limit`` (#1232): restrict the four turned leaves to the first ``leaf_limit``
     leaves of the fitted foliage buffer, so appended discretionary leaves never move the
-    protected reference crown's spread.
+    protected reference crown's spread.  ``leaf_vertex_offsets`` (#1236) carries the
+    logical organ boundaries for mixed-topology foliage; without it, four-vertex
+    diamonds are assumed (the LOD2 proxy path).
     """
     index = next((i for i, part in enumerate(parts) if part.name == PART_FOLIAGE), None)
     if index is None:
         return parts
     mesh = parts[index].mesh
-    if mesh.vertex_count == 0 or mesh.vertex_count % 4 != 0:
+    if mesh.vertex_count == 0:
         return parts
-    pos = mesh.positions.astype(np.float64).reshape(-1, 4, 3)
-    nrm = mesh.normals.astype(np.float64).reshape(-1, 4, 3)
-    radius = np.hypot(pos[..., 0], pos[..., 1]).max(axis=1)
+    if leaf_vertex_offsets is not None:
+        offsets = np.asarray(leaf_vertex_offsets, dtype=np.int64).reshape(-1)
+        if (
+            len(offsets) < 2 or offsets[0] != 0
+            or int(offsets[-1]) != mesh.vertex_count or np.any(np.diff(offsets) <= 0)
+        ):
+            return parts
+        starts = offsets[:-1]
+        counts = np.diff(offsets)
+        n_organs = len(starts)
+    else:
+        if mesh.vertex_count % 4 != 0:
+            return parts
+        n_organs = mesh.vertex_count // 4
+        starts = np.arange(n_organs, dtype=np.int64) * 4
+        counts = np.full(n_organs, 4, dtype=np.int64)
+    if n_organs < leaves:
+        return parts
+    pos = mesh.positions.astype(np.float64)
+    nrm = mesh.normals.astype(np.float64)
+    # The first vertex of every organ is its root; the organ's farthest XY point
+    # defines its spread radius.  Emit per-organ bounds without assuming four verts.
+    organ_radius = np.hypot(pos[:, 0], pos[:, 1])
+    radius = np.maximum.reduceat(organ_radius, starts).astype(np.float64)
     order = np.argsort(radius)[::-1]
     if leaf_limit is not None:
         order = order[order < max(0, int(leaf_limit))]
@@ -111,7 +135,9 @@ def pin_foliage_spread(
     points, normals = pos.copy(), nrm.copy()
     for leaf, axis in zip(chosen, (0.0, math.pi, 0.5 * math.pi, -0.5 * math.pi),
                           strict=True):
-        verts = points[leaf]
+        s0 = int(starts[leaf])
+        s1 = s0 + int(counts[leaf])
+        verts = points[s0:s1]
         farthest = int(np.argmax(np.hypot(verts[:, 0], verts[:, 1])))
         angle = math.atan2(float(verts[farthest, 1]), float(verts[farthest, 0]))
         delta = axis - angle
@@ -121,9 +147,9 @@ def pin_foliage_spread(
         x, y = verts[:, 0].copy(), verts[:, 1].copy()
         verts[:, 0] = x * c - y * s
         verts[:, 1] = x * s + y * c
-        nx, ny = normals[leaf][:, 0].copy(), normals[leaf][:, 1].copy()
-        normals[leaf][:, 0] = nx * c - ny * s
-        normals[leaf][:, 1] = nx * s + ny * c
+        nx, ny = normals[s0:s1, 0].copy(), normals[s0:s1, 1].copy()
+        normals[s0:s1, 0] = nx * c - ny * s
+        normals[s0:s1, 1] = nx * s + ny * c
     turned = Mesh.from_arrays(
         points.reshape(-1, 3), normalize_vec(normals.reshape(-1, 3)),
         mesh.colors, mesh.uvs, mesh.indices,
@@ -146,6 +172,7 @@ def fit_forged_parts(
     frame_vertices: int | None = None,
     collar_share: float = 0.18,
     smooth_collar: bool = False,
+    raw_out: dict[str, RawGeo] | None = None,
 ) -> tuple[MeshPart, ...]:
     """Fit ``(wood, foliage, accents)`` to ``height_cm`` and ``radius_cm`` and wrap as ``MeshPart``s.
 
@@ -173,7 +200,11 @@ def fit_forged_parts(
     ground vertically and curves gently into the crown axis without a base dogleg
     while low boughs keep their branch wood exactly aligned. A non-positive
     ``collar_share`` disables the ramp: wood translates rigidly with the foliage,
-    keeping a short basal rosette stem vertical under its shifted leaf bases."""
+    keeping a short basal rosette stem vertical under its shifted leaf bases.
+
+    ``raw_out``: optional mapping that receives the fitted ``RawGeo`` copy of each part
+    (keyed by part name).  This keeps per-organ metadata (roots, offsets, groups) for
+    diagnostics and accent anchoring without changing the public ``MeshPart`` contract."""
     raw_list = [
         (PART_WOOD, "vc", wood),
         (PART_FOLIAGE, "foliage", foliage),
@@ -246,15 +277,50 @@ def fit_forged_parts(
     for name, mat, geo in non_empty:
         p = geo.pos.copy()
         p[:, 2] = (p[:, 2] - z_min) * sz
+        collar_deriv: np.ndarray | None = None
         # Smoothly blend horizontal centring above ground so trunk base doesn't jump
         # off-centre. With ``smooth_collar`` every part follows the same eased blend so
-        # a conifer's low boughs stay attached to the wood that carries them.
+        # a conifer's low boughs stay attached to the wood that carries them (#1242).
+        # For a canopy with shoot-attached foliage (#1233), each leaf organ follows
+        # the exact collar shift of its own root so no low leaf separates from its
+        # branch when the wood and crown centre differ.
         if (name == PART_WOOD or smooth_collar) and collar_share > 0.0:
-            collar = np.clip(p[:, 2] / max(float(height_cm) * collar_share, 1e-3), 0.0, 1.0)
+            raw_collar = p[:, 2] / max(float(height_cm) * collar_share, 1e-3)
+            collar = np.clip(raw_collar, 0.0, 1.0)
+            slope = ((raw_collar > 0.0) & (raw_collar < 1.0)).astype(np.float64) / max(
+                float(height_cm) * collar_share, 1e-3
+            )
             if smooth_collar:
+                slope = slope * 6.0 * collar * (1.0 - collar)
                 collar = collar * collar * (3.0 - 2.0 * collar)
+            collar_deriv = slope
             p[:, 0] = (p[:, 0] - cx * collar) * sxy
             p[:, 1] = (p[:, 1] - cy * collar) * sxy
+        elif (
+            name == PART_FOLIAGE and collar_share > 0.0
+            and geo.leaf_vertex_offsets is not None
+            and geo.root_vertex_indices is not None
+        ):
+            offsets = np.asarray(geo.leaf_vertex_offsets, dtype=np.int64).reshape(-1)
+            roots = np.asarray(geo.root_vertex_indices, dtype=np.int64).reshape(-1)
+            if len(offsets) >= 2 and len(roots) == len(offsets) - 1:
+                organ_idx = np.repeat(
+                    np.arange(len(roots), dtype=np.int64), np.diff(offsets)
+                )
+                if len(organ_idx) == len(p):
+                    root_z = p[roots, 2]
+                    collar_root = np.clip(
+                        root_z / max(float(height_cm) * collar_share, 1e-3), 0.0, 1.0
+                    )
+                    shift = collar_root[organ_idx]
+                    p[:, 0] = (p[:, 0] - cx * shift) * sxy
+                    p[:, 1] = (p[:, 1] - cy * shift) * sxy
+                else:
+                    p[:, 0] = (p[:, 0] - cx) * sxy
+                    p[:, 1] = (p[:, 1] - cy) * sxy
+            else:
+                p[:, 0] = (p[:, 0] - cx) * sxy
+                p[:, 1] = (p[:, 1] - cy) * sxy
         else:
             p[:, 0] = (p[:, 0] - cx) * sxy
             p[:, 1] = (p[:, 1] - cy) * sxy
@@ -269,6 +335,13 @@ def fit_forged_parts(
 
         p[:, 2] = np.clip(p[:, 2], 0.0, float(height_cm))
         geo.pos = p.astype(np.float32)
+        if (
+            name == PART_FOLIAGE and geo.root_vertex_indices is not None
+            and len(geo.root_vertex_indices) > 0
+        ):
+            roots_idx = np.asarray(geo.root_vertex_indices, dtype=np.int64)
+            if int(roots_idx.max()) < len(geo.pos):
+                geo.root_positions = geo.pos[roots_idx].copy()
 
         if name == PART_WOOD:
             geo.uv = np.zeros((len(geo.pos), 2), dtype=np.float32)
@@ -282,12 +355,64 @@ def fit_forged_parts(
                 )
             geo.uv[:, 1] = np.clip(geo.uv[:, 1], 0.0, 0.999999)
 
-        scaled_nrm = normalize_vec(geo.nrm * inv_scale[None, :]).astype(np.float32)
+        raw_nrm = geo.nrm.astype(np.float64)
+        shear_nrm = raw_nrm * inv_scale[None, :]
+        if (name == PART_WOOD and geo.detailed_wood and collar_deriv is not None):
+            # The trunk collar shears x/y with z; transform normals by the full
+            # deformation Jacobian so shaded faces stay consistent with their winding.
+            shear_nrm[:, 2] += (
+                cx * raw_nrm[:, 0] + cy * raw_nrm[:, 1]
+            ) * collar_deriv
+        scaled_nrm = normalize_vec(shear_nrm).astype(np.float32)
         if mat == "vc":
             geo.nrm = _fix_vc_flat_normals(geo.pos, scaled_nrm, geo.tri)
         else:
             geo.nrm = scaled_nrm
+        if ((name == PART_WOOD and geo.detailed_wood) or (
+            name == PART_FOLIAGE and mat == "foliage"
+            and geo.leaf_vertex_offsets is not None
+        )) and len(geo.tri):
+            # #1234/#1236: the fit's reach clamp can compress a far organ anisotropically
+            # and flip a sliver face against its shading normal. Reconcile every face's
+            # winding with its vertex normals so fold/shadow passes keep one orientation.
+            t = geo.tri.reshape(-1, 3)
+            p64 = geo.pos.astype(np.float64)
+            face = np.cross(
+                p64[t[:, 1]] - p64[t[:, 0]], p64[t[:, 2]] - p64[t[:, 0]]
+            )
+            mean_n = geo.nrm.astype(np.float64)[t].mean(axis=1)
+            bad = (face * mean_n).sum(axis=1) < 0.0
+            if np.any(bad):
+                fixed = t.copy()
+                fixed[bad, 1], fixed[bad, 2] = t[bad, 2], t[bad, 1]
+                geo.tri = fixed.astype(geo.tri.dtype)
+            if name == PART_FOLIAGE:
+                # A compressed sliver can leave one corner's normal in the back
+                # hemisphere of its face; nudge only those corners toward the face
+                # (#1236 folded normals must agree with winding).
+                n64 = geo.nrm.astype(np.float64)
+                t = geo.tri.reshape(-1, 3).astype(np.int64)
+                for _ in range(3):
+                    face = np.cross(
+                        p64[t[:, 1]] - p64[t[:, 0]], p64[t[:, 2]] - p64[t[:, 0]]
+                    )
+                    area = np.linalg.norm(face, axis=1)
+                    valid = area > 1e-9
+                    unit = face / np.maximum(area[:, None], 1e-12)
+                    dots = (unit[:, None, :] * n64[t]).sum(axis=-1)
+                    corner_bad = (dots < 0.0) & valid[:, None]
+                    if not np.any(corner_bad):
+                        break
+                    corr = np.zeros_like(n64)
+                    choices = np.broadcast_to(unit[:, None, :], corner_bad.shape + (3,))
+                    np.add.at(corr, t[corner_bad], choices[corner_bad])
+                    n64 = normalize_vec(n64 + 0.5 * corr)
+                geo.nrm = normalize_vec(n64).astype(np.float32)
 
+        # ``raw_out`` exposes the fitted copies for logical root/anchor diagnostics (#1233,
+        # #1236): fitted foliage keeps its organ offsets and updated ``root_positions``.
+        if raw_out is not None:
+            raw_out[name] = geo.copy()
         parts.append(
             MeshPart(
                 mesh=geo.to_mesh(),

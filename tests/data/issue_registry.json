@@ -269,6 +269,16 @@
     "state": "CLOSED",
     "title": "3D • Protect blossom, fruit and crown mass before allocating extra branch and leaf detail"
   },
+  "1233": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Build crowns from attached shoots with gaps, depth and a broken outline"
+  },
+  "1237": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D • Light the depth of a crown and let sunlit edges transmit light"
+  },
   "1238": {
     "is_pr": false,
     "state": "CLOSED",
@@ -318,11 +328,6 @@
     "is_pr": false,
     "state": "OPEN",
     "title": "Garden Assistant: embedded PydanticAI agent with a chat dock (epic)"
-  },
-  "1294": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "CI: two whole-tree guard scans cross the 20 s duration budget on loaded runners (test_workspace_gate, test_date_fields)"
   },
   "16": {
     "is_pr": true,

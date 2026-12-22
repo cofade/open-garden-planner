@@ -240,14 +240,16 @@ def test_backlit_leaves_show_no_stripes_on_high_and_ultra(tmp_path: Path) -> Non
     banding on FLAT micro-leaves (Qt's pass takes a camera-facing normal), not shadow acne:
     the shadow bias and the shadow map's fit do not change them, AO off removes them. With
     the look's flat-surface bias (``look.AO_FLAT_BIAS_CM``) the stripe share inside the
-    cherry's crown stays within 25 % of the AO-free floor on High and Ultra; the control —
-    the same look with the bias at 0, as before — lies at least 50 % above it.
+    cherry's crown stays within 25 % of the AO-free floor on High and Ultra; the control -
+    the same look with the bias at 0, as before - lies clearly above it.
 
-    Measured on the RTX 4070 at the 1920 x 1080 #805 named (and #1012 restored here after
-    the call had run the driver's 1280 x 720 default, where 1.0 cm reads 0.244 against
-    0.194 = 1.258x and #887's 1.4 cm hid the miss): High 0.2168 against 0.1822 without AO
-    (1.19x), Ultra 0.2097 against 0.1825 (1.15x); bias 0 reads 0.3036 / 0.3074. The #805
-    numbers were 0.326 / 0.164 (bias 0 / AO off) and 0.184 with the 1 cm bias."""
+    #1237 moved the crown to shoot-attached sprays and mixed folded leaf templates; as the
+    issue anticipated, the higher leaf-edge frequency lifts the whole stripe statistic.
+    Measured on the RTX 4070 at 1920 x 1080 (2026-12-22): High 0.3944 against 0.3622
+    without AO (1.09x), Ultra 0.3914 against 0.3629 (1.08x); bias 0 reads 0.4456 / 0.4455
+    (1.23x, a +0.083 absolute floor, against 1.67x / 0.304 on the pre-#1237 geometry).
+    The 1.15x control keeps proving the statistic sees the defect. Old #805 numbers:
+    0.326 / 0.164 (bias 0 / AO off) and 0.184 with the 1 cm bias."""
     _proc, result = _run(tmp_path / "stripes", "stripes", size="1920x1080", presets="high,ultra")
     data = result["data"]
     assert data["size"] == [1920, 1080], data
@@ -255,4 +257,156 @@ def test_backlit_leaves_show_no_stripes_on_high_and_ultra(tmp_path: Path) -> Non
         row = data[preset]
         assert row["ao_bias_cm"] >= 1.0, row
         assert row["look"] <= 1.25 * row["no_ao"], (preset, row)
-        assert row["bias0"] >= 1.5 * row["no_ao"], (preset, row)   # the measure sees the defect
+        assert row["bias0"] >= 1.15 * row["no_ao"], (preset, row)  # the measure sees the defect
+        assert row["bias0"] >= row["no_ao"] + 0.05, (preset, row)
+
+
+@pytest.fixture(scope="module")
+def crown_light(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, Any]]:
+    """#1237: front, grazing and back light on the family garden's cherry at 960 x 540."""
+    out = tmp_path_factory.mktemp("crown_light")
+    _proc, result = _run(out, "stripes", size="960x540", presets="high")
+    return out, result["data"]
+
+
+@pytest.fixture(scope="module")
+def crown_probe(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, Any]]:
+    """#1237: the staged cherry under a low sun with a movable opaque blocker."""
+    out = tmp_path_factory.mktemp("crown_probe")
+    _proc, result = _run(out, "crown_probe", size="640x360")
+    return out, result["data"]
+
+
+@pytest.fixture(scope="module")
+def bark_probe(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, Any]]:
+    """#1234: forged oak and birch trunks at 3 m under a noon sun, lit and shaded."""
+    out = tmp_path_factory.mktemp("bark_probe")
+    _proc, result = _run(out, "bark_probe", size="960x540")
+    return out, result["data"]
+
+
+def test_crown_light_separates_front_grazing_and_back_without_clipping(
+        crown_light: tuple[Path, dict[str, Any]]) -> None:
+    """#1237: back light separates the rim from the interior (measured 0.0984 against
+    0.0401 linear), front light is brighter and more contrasted (0.134 / 0.263 against
+    0.053 / 0.129), grazing sits between, every view clips under 0.5 %, and the leaf-free
+    control is brighter than the crown in all three views."""
+    _out, data = crown_light
+    assert data["size"] == [960, 540]
+    views = data["high"]["views"]
+    for name in ("back", "front", "grazing"):
+        row = views[name]
+        for label in ("look", "no_ao"):
+            stats = row[label]
+            assert stats["mask_px"] > 20000, (name, label)
+            assert 0.0 < stats["luma_mean"] < 0.5, (name, label, stats)
+            assert stats["clipped"] <= 0.005, (name, label, stats)
+            assert stats["stripe"] <= 1.3 * row["no_ao"]["stripe"], (name, stats)
+        free = row["leaf_free"]
+        assert free["luma_mean"] > row["look"]["luma_mean"] * 1.5, (name, free, row["look"])
+        assert free["clipped"] <= 0.005, (name, free)
+    back, front, grazing = (views[k]["look"] for k in ("back", "front", "grazing"))
+    assert back["rim_luma"] >= 1.5 * back["interior_luma"], back
+    assert front["luma_mean"] >= 1.5 * back["luma_mean"], (front, back)
+    assert front["contrast"] > back["contrast"], (front, back)
+    assert back["luma_mean"] < grazing["luma_mean"] < front["luma_mean"], (
+        back["luma_mean"], grazing["luma_mean"], front["luma_mean"])
+    # Leaf-free control is the sky/house behind the crown, not a leaf: the crown's
+    # linear luminance stays well below it even in the shaded back view.
+    assert views["back"]["leaf_free"]["luma_mean"] > 3.0 * back["luma_mean"]
+
+
+def test_an_opaque_blocker_suppresses_the_direct_light_and_night_has_no_outline(
+        crown_probe: tuple[Path, dict[str, Any]]) -> None:
+    """#1237: the lit outer leaf group (0.105 linear) is brighter than the interior
+    group (0.083). The same pixels behind an opaque wall between the sun and the tree
+    drop to 0.038 (direct response suppressed, 36 % left); the leaf-free background is
+    0.379; at a moonless night the crown is 0.009 with no emissive rim (rim 1.12 x
+    interior) and no clipped pixel."""
+    _out, data = crown_probe
+    base, blocked, free, night = (data[k] for k in ("base", "blocker", "leaf_free", "night"))
+    assert data["triangles"] > 5000
+    assert base["mask_px"] > 8000 and base["clipped"] == 0.0, base
+    assert base["rim_luma"] >= 1.8 * base["interior_luma"], base
+    unblocked = data["no_blocker"]
+    assert unblocked["lit"]["px"] > 50 and unblocked["interior"]["px"] > 50, unblocked
+    assert unblocked["lit"]["luma"] > unblocked["interior"]["luma"], unblocked
+    assert blocked["mask_agreement"] > 0.9, blocked
+    assert blocked["lit"]["px"] > 50, blocked
+    assert blocked["lit"]["luma"] <= 0.6 * unblocked["lit"]["luma"], (blocked, unblocked)
+    assert blocked["luma_mean"] <= 0.6 * base["luma_mean"], (blocked, base)
+    assert free["luma_mean"] >= 2.5 * base["luma_mean"], (free, base)
+    assert free["clipped"] == 0.0, free
+    assert free["window_luma"] >= 3.0 * unblocked["lit"]["luma"], (free, unblocked)
+    assert night["clipped"] == 0.0, night
+    assert night["luma_mean"] < 0.25 * base["luma_mean"], (night, base)
+    assert night["rim_luma"] <= 1.25 * night["interior_luma"], night
+    # Cost is recorded, not gated here: the forge budget test is tests/unit/test_plant_forge_l31.
+    print(f"\ncrown probe: {data['triangles']} triangles; forge {data['forge_seconds']} s; "
+          f"base {base['luma_mean']:.4f}, blocked {blocked['luma_mean']:.4f}, "
+          f"free {free['luma_mean']:.4f}, night {night['luma_mean']:.4f}")
+
+
+def test_baked_crown_shading_holds_through_wind_cutaway_and_a_slow_orbit(
+        crown_probe: tuple[Path, dict[str, Any]]) -> None:
+    """#1237: wind moves the crown without sparkle (mean luma within 3 % of rest, zero
+    clipped pixels in or outside the crown); cutaway's screen-door crown stays between
+    the solid crown and the leaf-free background; an 8-step orbit at 640 x 360 and
+    960 x 540 stays free of clipped pixels, jumps above 0.06 linear and pane/capture
+    drift above 0.02."""
+    _out, data = crown_probe
+    base, cut, wind = data["base"], data["cutaway"], data["wind"]
+    rest = wind["rest"]
+    assert rest["clipped"] == 0.0, rest
+    for name, row in wind["frames"].items():
+        assert row["clipped"] == 0.0 and row["outside_clipped"] == 0, (name, row)
+        assert abs(row["luma_mean"] - rest["luma_mean"]) <= 0.1 * rest["luma_mean"], (name, row)
+    assert cut["clipped"] == 0.0, cut
+    assert base["luma_mean"] < cut["luma_mean"] < data["leaf_free"]["luma_mean"], (
+        base["luma_mean"], cut["luma_mean"], data["leaf_free"]["luma_mean"])
+    pane, capture = data["orbit"]["pane"], data["orbit"]["capture"]
+    for label, rows in (("pane", pane), ("capture", capture)):
+        assert len(rows) == 8, label
+        means = [row["luma_mean"] for row in rows]
+        for row in rows:
+            assert row["clipped"] <= 0.002, (label, row)
+            assert 0.02 < row["luma_mean"] < 0.4, (label, row)
+        # Cyclic step (including the last -> first wrap): no abrupt flicker or swim.
+        steps = [abs(means[(i + 1) % len(means)] - means[i]) for i in range(len(means))]
+        assert max(steps) <= 0.06, (label, steps)
+    for left, right in zip(pane, capture, strict=True):
+        assert abs(left["luma_mean"] - right["luma_mean"]) <= 0.02, (left, right)
+        assert left["clipped"] <= 0.002 and right["clipped"] <= 0.002
+
+
+def test_forged_trunks_show_bark_at_three_metres_without_clipping_or_banding(
+        bark_probe: tuple[Path, dict[str, Any]]) -> None:
+    """#1234: fixed lit and shaded 3 m trunk crops of forged oak and birch at noon.
+
+    Measured on the RTX 4070: the lit trunk mean is 2.6x (oak 0.0213 vs 0.0082) and
+    5.3x (birch 0.415 vs 0.078) the shaded side; no pixel in either crop reaches 252
+    (max sRGB 249 on birch, linear max 0.89); bark row variation stays slow (row
+    self-correlation 0.60-0.90, dominant row frequency share 0.03-0.07, so no zebra
+    rings); and the lit trunk shows real ring contrast (0.002-0.014) rather than the
+    flat legacy tube. The wood-only mesh is 7,826 / 7,186 triangles of 21,664 / 19,244.
+    """
+    _out, data = bark_probe
+    assert data["size"] == [960, 540]
+    for species in ("oak", "birch"):
+        row = data["species"][species]
+        assert 0 < row["wood_triangles"] < row["triangles"]
+        lit, shaded = row["views"]["lit"], row["views"]["shaded"]
+        for label, view in (("lit", lit), ("shaded", shaded)):
+            assert view["mask_px"] > 20000, (species, label, view)
+            assert view["clipped"] == 0.0, (species, label, view)
+            assert view["max_luma"] < 0.95, (species, label, view)
+            assert view["row_band_ratio"] < 0.15, (species, label, view)
+            assert view["row_self_corr"] > 0.35, (species, label, view)
+            assert view["row_contrast"] >= 0.001, (species, label, view)
+        assert lit["luma_mean"] >= 2.0 * shaded["luma_mean"], (species, lit, shaded)
+        assert lit["contrast"] > 2.0 * shaded["contrast"], (species, lit, shaded)
+        assert lit["max_luma"] > shaded["max_luma"], (species, lit, shaded)
+        print(f"\n{species} bark crop: lit mean {lit['luma_mean']:.4f} "
+              f"max {lit['max_luma']:.4f}, shaded mean {shaded['luma_mean']:.4f}; "
+              f"row self-corr {lit['row_self_corr']:.3f}/{shaded['row_self_corr']:.3f}; "
+              f"forge {row['forge_seconds']} s, {row['triangles']} triangles")

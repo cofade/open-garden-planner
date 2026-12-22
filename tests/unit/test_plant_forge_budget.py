@@ -186,7 +186,7 @@ def test_a_higher_demand_never_evicts_the_baseline_seasonal_family() -> None:
     height, radius, seed = 550.0, 260.0, 303
     baseline = forge_plant(sprite, height, radius, seed=seed, lod=LOD0, cache=None)
     base_counts = {p.name: p.mesh.triangle_count for p in baseline}
-    assert base_counts == {"wood": 3640, "foliage": 7186, "fruits": 480, "flowers": 13624}
+    assert base_counts == {"wood": 7704, "foliage": 7240, "fruits": 480, "flowers": 9558}
     wood = _mesh(baseline, PART_WOOD)
     assert wood is not None
     base_alloc = plan_forge_allocation(
@@ -196,9 +196,9 @@ def test_a_higher_demand_never_evicts_the_baseline_seasonal_family() -> None:
     assert base_alloc.reference_leaf_count == 3593
     assert base_alloc.reference_leaf_triangles == 7186
     assert base_alloc.reference_leaf_count == base_alloc.leaf_count
-    assert base_alloc.discretionary_triangles == 70
+    assert base_alloc.discretionary_triangles == 18
     assert base_alloc.accent_units("fruit") == 20
-    assert base_alloc.accent_units("crown_flowers") == 1048
+    assert base_alloc.accent_units("crown_flowers") == 735
     # #974 flower cloud: the baseline crown remains hundreds of enlarged blossoms.
     flower = traits.flower
     assert flower is not None
@@ -260,7 +260,7 @@ def test_a_higher_demand_never_evicts_the_baseline_seasonal_family() -> None:
         spare = allocation.discretionary_triangles + (
             (allocation.leaf_count - base_alloc.reference_leaf_count) * LEAF_TRIANGLES
         )
-        assert spare <= 70
+        assert spare <= 18
         assert allocation.leaf_count >= base_alloc.reference_leaf_count
         assert allocation.leaf_area >= base_alloc.leaf_area
         # Peak and partial blooms keep the same mask, coverage, fruit and connected units.
@@ -569,6 +569,11 @@ def test_reference_crown_is_independent_of_a_heavier_leaf_template() -> None:
 
 
 def test_extra_leaf_units_use_detailed_or_fallback_whole_units() -> None:
+    from open_garden_planner.core.plant_forge.foliage import (
+        REFERENCE_LEAF_TRIANGLES,
+        leaf_template_cost,
+    )
+
     oak = traits_for(SpriteRef("species", "oak"))
     parts = forge_plant(SpriteRef("species", "oak"), 420.0, 180.0, seed=7, lod=LOD0, cache=None)
     wood = _mesh(parts, PART_WOOD)
@@ -577,7 +582,14 @@ def test_extra_leaf_units_use_detailed_or_fallback_whole_units() -> None:
         oak, 420.0, 180.0, lod=LOD0,
         wood_triangles=wood.triangle_count, wood_vertices=wood.vertex_count,
     )
-    spare = base.discretionary_triangles
+    # The default painter now spends most spare on the recipe's lobed outline; add
+    # that back to recover the pre-detail spare capacity for the planner-only 4/2
+    # template arithmetic below (#1232 / #1236).
+    recipe_tris, _ = leaf_template_cost(base.leaf_profile)
+    spare = (
+        base.discretionary_triangles
+        + base.detailed_leaf_count * (recipe_tris - REFERENCE_LEAF_TRIANGLES)
+    )
     ref_count = base.reference_leaf_count
     remaining_after_upgrade = spare - ref_count * 2
     assert remaining_after_upgrade > 20 and ref_count > 0
@@ -647,7 +659,7 @@ def test_diagnostics_expose_planned_and_emitted_counts_without_cache_mutation() 
         p.name: p.mesh.triangle_count for p in base
     }
     assert diag.emitted_leaves == diag.allocation.leaf_count == 3593
-    assert diag.allocation.summary_units() == (("fruit", 20), ("crown_flowers", 1048))
+    assert diag.allocation.summary_units() == (("fruit", 20), ("crown_flowers", 735))
     assert len(cache) == 1
     assert len(DEFAULT_FORGE_CACHE) == default_cache_len
     with pytest.raises(FrozenInstanceError):
@@ -697,7 +709,7 @@ def test_planner_is_pure_and_forge_plans_once(monkeypatch: pytest.MonkeyPatch) -
         calls["skeleton"] += 1
         return original_skeleton(*args, **kwargs)
 
-    original_leaves = trees_module.micro_leaves
+    original_leaves = trees_module.batched_leaves
 
     def leaves_spy(*args: Any, **kwargs: Any) -> Any:
         calls["leaves"] += 1
@@ -705,7 +717,7 @@ def test_planner_is_pure_and_forge_plans_once(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(trees_module, "plan_forge_allocation", plan_spy)
     monkeypatch.setattr(trees_module, "grow_skeleton", skeleton_spy)
-    monkeypatch.setattr(trees_module, "micro_leaves", leaves_spy)
+    monkeypatch.setattr(trees_module, "batched_leaves", leaves_spy)
     forge_plant(
         sprite, 550.0, 260.0, seed=303, lod=LOD0, cache=None,
         detail_demand=DetailDemand(extra_leaf_units=2021),

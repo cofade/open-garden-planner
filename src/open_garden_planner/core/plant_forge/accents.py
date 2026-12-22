@@ -2220,22 +2220,34 @@ def attach_accents(
     *,
     lod: int = LOD0,
     allocation: ForgeAllocation | None = None,
+    anchor_points: np.ndarray | None = None,
 ) -> tuple[MeshPart, ...]:
     """Attach `PART_ACCENTS` to an already-fitted `(wood, foliage)` part tuple without altering them.
 
     ``allocation``: the canopy's immutable complete-unit plan from
     ``budget.plan_forge_allocation`` (#1232).  When absent (the other archetypes' existing
-    path), each family is still planned in complete units against its remaining budget."""
+    path), each family is still planned in complete units against its remaining budget.
+
+    ``anchor_points``: optional one-point-per-leaf crown anchors from
+    ``foliage.leaf_anchor_points`` (#1236).  Mixed leaf templates have different vertex
+    counts, so sampling raw foliage vertices would favour detailed leaves; a canopy
+    builder passes its fitted, reference-crown-only anchors instead.
+    """
     present = {p.name for p in parts} & SEASONAL_PARTS
     if lod == LOD2:
         # #948: no individual flowers or fruit this far; a few large patches carry the
         # crop's colour against the crown rather than losing it altogether.
         foliage_part = next((p for p in parts if p.name == PART_FOLIAGE), None)
-        anchors = foliage_part.mesh.positions if foliage_part is not None else None
-        if allocation is not None and anchors is not None:
+        if anchor_points is not None:
+            anchors = anchor_points if len(anchor_points) else None
+        else:
+            anchors = foliage_part.mesh.positions if foliage_part is not None else None
+        if anchor_points is None and allocation is not None and anchors is not None:
             # Extra discretionary leaves are appended after the protected reference crown;
             # keep the far crop anchored on that reference cloud (#1232).
-            baseline_vertices = allocation.reference_leaf_count * allocation.leaf_vertices
+            baseline_vertices = getattr(allocation, "reference_leaf_vertex_count", 0)
+            if baseline_vertices <= 0:
+                baseline_vertices = allocation.reference_leaf_count * allocation.leaf_vertices
             if 0 < baseline_vertices < len(anchors):
                 anchors = anchors[:baseline_vertices]
         if allocation is not None:
@@ -2292,13 +2304,18 @@ def attach_accents(
 
     foliage_part = next((p for p in parts if p.name == PART_FOLIAGE), None)
     wood_part = next((p for p in parts if p.name == PART_WOOD), None)
-    anchors = foliage_part.mesh.positions if foliage_part is not None else None
-    if allocation is not None and anchors is not None:
-        # Keep baseline seasonal placement independent of discretionary extra leaves:
-        # the reference crown's vertices stay first in the fitted foliage buffer (#1232).
-        baseline_vertices = allocation.reference_leaf_count * allocation.leaf_vertices
-        if 0 < baseline_vertices < len(anchors):
-            anchors = anchors[:baseline_vertices]
+    if anchor_points is not None:
+        anchors = anchor_points if len(anchor_points) else None
+    else:
+        anchors = foliage_part.mesh.positions if foliage_part is not None else None
+        if allocation is not None and anchors is not None:
+            # Keep baseline seasonal placement independent of discretionary extra leaves:
+            # the reference crown's vertices stay first in the fitted foliage buffer (#1232).
+            baseline_vertices = getattr(allocation, "reference_leaf_vertex_count", 0)
+            if baseline_vertices <= 0:
+                baseline_vertices = allocation.reference_leaf_count * allocation.leaf_vertices
+            if 0 < baseline_vertices < len(anchors):
+                anchors = anchors[:baseline_vertices]
 
     basal_center: np.ndarray | None = None
     if wood_part is not None and wood_part.mesh.vertex_count > 0:

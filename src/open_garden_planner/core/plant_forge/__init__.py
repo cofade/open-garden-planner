@@ -15,6 +15,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
+import numpy as np
+
 from ..plant_art import (
     PLANT_KINDS,
     SpriteRef,
@@ -88,7 +90,7 @@ from .climbers import (
     recipe_traits,
     resolve_climber_support,
 )
-from .foliage import LEAF_VERTICES, RawGeo, concat_geo, empty_geo, micro_leaves, palette_leaf_colors
+from .foliage import RawGeo, concat_geo, empty_geo, micro_leaves, palette_leaf_colors
 from .herbaceous import (
     GOLDEN_ANGLE,
     build_forged_allium,
@@ -123,6 +125,7 @@ from .lod import (
 )
 from .skeleton import Skeleton, grow_skeleton
 from .trees import (
+    _build_forged_tree_with_allocation_and_anchors,
     bark_linear_rgba,
     build_forged_tree,
     build_forged_tree_with_allocation,
@@ -241,8 +244,9 @@ def forge_plant(
     def _build() -> tuple[MeshPart, ...]:
         traits = traits_with_override_json(traits_for(sprite), traits_override_json)
         allocation: ForgeAllocation | None = None
+        anchor_points: np.ndarray | None = None
         if traits.archetype == "canopy":
-            parts, allocation = build_forged_tree_with_allocation(
+            parts, allocation, anchor_points = _build_forged_tree_with_allocation_and_anchors(
                 traits, h_bucket, r_bucket, seed, lod=lod, detail_demand=demand,
             )
         elif traits.archetype == "conifer":
@@ -276,7 +280,7 @@ def forge_plant(
             return build_silhouette(recipe_for(sprite), int(seed), h_bucket, r_bucket)
         if include_accents:
             return attach_accents(parts, traits, h_bucket, r_bucket, seed, lod=lod,
-                                  allocation=allocation)
+                                  allocation=allocation, anchor_points=anchor_points)
         # a bulb's or a stemmed flower's builder placed its own flowers (#940)
         return tuple(p for p in parts if p.name not in SEASONAL_PARTS)
 
@@ -555,10 +559,9 @@ def diagnose_forge_plant(
         detail_demand=demand,
     )
     foliage_part = next((p for p in parts if p.name == PART_FOLIAGE), None)
-    emitted_leaves = (
-        foliage_part.mesh.vertex_count // LEAF_VERTICES
-        if foliage_part is not None else 0
-    )
+    # Mixed leaf templates have different vertex counts per organ (#1236), so the
+    # planned complete leaf count is the mesh's logical leaf count.
+    emitted_leaves = allocation.leaf_count if foliage_part is not None else 0
     return ForgeDiagnostics(
         allocation=allocation,
         emitted_triangles=tuple((part.name, part.mesh.triangle_count) for part in parts),

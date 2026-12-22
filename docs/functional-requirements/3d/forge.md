@@ -258,6 +258,72 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   keeps the economical petal path with matching facing and LOD2 keeps its seasonal far cue.
   Pinned by `tests/unit/test_plant_forge_bloom.py`, `tests/unit/test_plant_forge_l33.py`
   and the calendar phase tests.
+- **FR-3D-FORGE-15** (#1233, ADR-064 addendum 14): Canopy foliage is shoot-attached:
+  `core/plant_forge/shoots.py` extracts final skeleton segments with stable primary-limb
+  ids and frames, distributes whole leaf counts deterministically (terminal and viable
+  shoots first, remainder by exposed length and crown position), and places every root on
+  a real segment centreline with coherent per-shoot phase and per-habit leaf axes. No
+  unattached leaves are added to empty air; fitted collar shifts follow each leaf root
+  and `root_positions`, `group_ids`, `parent_indices` and vertex offsets survive fit and
+  exact rescale. LOD1 shares primary limb ids and broad positions; LOD2 stays the
+  four-vertex diamond proxy compatible with `pin_foliage_spread`. Paired masks show
+  lower occupancy, larger internal sky patches and broken ground shade at three views
+  and seeds 7/303/1024, with tall-crown coverage, downsampled recognition against the
+  old shell and a solid size-only control, winter bareness, zero density, shadow and
+  custom lean preserved. Pinned by `tests/unit/test_plant_forge_crown_form.py`,
+  `test_plant_forge_review.py` and `test_plant_forge_l31.py`.
+- **FR-3D-FORGE-16** (#1234, ADR-064 addendum 14): Forged canopy wood keeps one `vc`
+  wood part and the matte `BARK_SURFACE` with a restrained asymmetric root flare, fork
+  collars whose socket rings stay inside the parent, parallel-transported rings, slow
+  circumferential species bark variation (oak ridges/creases, birch broken bands and
+  junction marks, generic control) and LOD0-only extra root/fork/bend rings paid from at
+  most half of the #1232 spare allowance. Thin twigs get no collars or extra rings; LOD1
+  is reduced; LOD2 uses the unchanged legacy sweep (byte-equal to the legacy builder).
+  The bottom ring is exactly on local soil, ring centres stay on the centreline, normals
+  are finite unit and agree with winding after fit, and the palette mean stays within 2%
+  of legacy with the birch linear cap at 0.52 (zero clipped pixels at 3 m noon). Paired
+  lit/shaded 3 m crops show bark relief without zebra banding or specular bark. Pinned
+  by `tests/unit/test_plant_forge_wood_form.py`,
+  `tests/integration/test_plant_forge_wood_workspace.py` and the bark GPU test in
+  `tests/integration/test_view3d_foliage_render.py`.
+- **FR-3D-FORGE-17** (#1235, ADR-064 addendum 14): Private immutable `TreeHabit` records
+  extend the primary branch plan to weeping willow, Japanese maple, apple and sweet
+  cherry: willow leads downward terminal length in uneven curtains and never drops a
+  leaf through soil; maple forks low with staggered lateral pads and open air below;
+  apple is a broad irregular orchard scaffold and cherry a more ascending, steeper-forked
+  habit that read differently before bloom; custom upright/multi-stem and recipe droop
+  overrides still change wood and foliage, with no double willow droop. Primary axes
+  stay stable across adjacent 2% size buckets and smaller sizes thin descendants;
+  seasonal states stay date-independent shader state with far patches, blossom shares
+  and the calendar pass preserved. Pinned by `tests/unit/test_plant_forge_crown_form.py`
+  and `tests/integration/test_plant_forge_calendar.py`.
+- **FR-3D-FORGE-18** (#1236, ADR-064 addendum 14): Broadleaf foliage uses batched mixed
+  leaf templates resolved from the recipe `leaf.shape` without rewriting the stored
+  recipe: diamond fallback (2 triangles / 4 vertices), ovate (8/8), cordate (6/7),
+  cupped (4/5), strap (8/8), lobed (16/14), maple (10/12) and pinnate walnut-like
+  leaflets (12/24) sharing one organ phase. Templates scale to preserve the reference
+  diamond's projected area; budgets assign detailed profiles to exposed ranked LOD0
+  organs within spare capacity and keep extras and LOD2 as cheap diamonds. Folded
+  normals agree with face winding and metadata, contrast stays within the palette luma
+  gate, every organ shares UV.x/UV.y, partial density drops whole organs only, shape
+  overrides change the contour through the cache and undo recovers byte-identical
+  buffers, and seasonal anchors are one unbiased point per organ. Pinned by
+  `tests/unit/test_plant_forge_crown_form.py` (including all shapes, mixed batches, zero
+  elements, vertical axes, cache override/undo and plan/emission equality).
+- **FR-3D-FORGE-19** (#1237, ADR-064 addendum 14): A vertex-only open-sky bake gives
+  sheltered shoots and lit tips restrained depth without shader or scene retuning:
+  `shoots.open_sky_openness` measures bounded 12^3-grid crown openness (6 steps, 5
+  directions, translation/yaw invariant) and `apply_sky_shading` applies a mean-neutral
+  linear multiplier bounded ±8% (LOD0 0.08, LOD1 0.04, LOD2 0) softened by leaf density
+  and preserving palette hue across fresh/redleaf/silver and all weather/season states.
+  No new shader uniform, pass, draw, texture loop, persistent volume or season payload
+  change; existing transmission, wet roughness floor, matte bark and AO/exposure stay.
+  GPU tests record front/grazing/back separation, blocker suppression, no night
+  outline, wind/cutaway/shadow/slow-orbit stability, stripe control and clipping; the
+  #805 stripe gate is re-based to the measured #1237 mixed-template frequency (1.25x
+  no-AO, control >= 1.15x no-AO plus 0.05 absolute). Pinned by
+  `tests/unit/test_plant_forge_crown_form.py` and
+  `tests/integration/test_view3d_foliage_render.py` (`crown_light`, `crown_probe`).
 
 Acceptance: `tests/integration/test_plant_forge.py`,
 `tests/integration/test_plant_forge_workspace.py`,

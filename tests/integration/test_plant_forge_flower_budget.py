@@ -49,12 +49,15 @@ from tests.integration.quick3d_render_support import render_alone
 #: A plan's plant triangles at LOD0, every plant forged (a ceiling: the measured total and
 #: about 3 %), and the most its flowers may be of its wood and foliage.
 PLAN_CEILINGS = {
-    # the flower cloud: sculpted LOD0 bulbs (#1243) carry 272,398 flower triangles on
-    # 150,542 wood and leaf triangles at 424,314 total (was 287,362 / 135,286 flowers)
-    "spring-garden": (437_000, 1.90),
+    # #1233-#1237: shoot-attached crowns with mixed recipe leaf templates and the
+    # detailed wood changed the totals; measured 2026-12-22 by the test's own
+    # _plan_triangles: spring 439,516 (272,034 flowers on 166,234 wood+leaf), cottage
+    # 360,638, food-forest 500,808, wildlife 568,552. Ceilings keep the ~3 % headroom
+    # of the earlier measurements for the flower cloud's sculpted LOD0 bulbs (#1243).
+    "spring-garden": (455_000, 1.90),
     "cottage-garden": (368_000, 0.45),
-    "food-forest": (477_000, 0.58),
-    "wildlife-garden": (560_000, 0.32),
+    "food-forest": (512_000, 0.58),
+    "wildlife-garden": (582_000, 0.32),
 }
 
 

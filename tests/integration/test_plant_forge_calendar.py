@@ -150,6 +150,79 @@ def test_summer_flowering_and_winter_keep_one_forged_shape(qtbot) -> None:
         scene.clear()
 
 
+@pytest.mark.parametrize("species,height,radius", [
+    ("willow", 700.0, 320.0), ("japanese_maple", 240.0, 150.0),
+    ("apple_tree", 420.0, 180.0), ("cherry_tree", 550.0, 260.0),
+])
+def test_new_habits_survive_a_real_calendar_pass(
+        qtbot, species: str, height: float, radius: float) -> None:
+    """#1235: through the real scene snapshot and phenology evaluation, the date drives
+    only seasonal state - the forged habit, wood height and budget allocation stay one
+    shape from bare winter through bloom and full July foliage back to winter."""
+    from open_garden_planner.core.plant_art import SpriteRef, traits_for
+    from open_garden_planner.core.plant_forge import (
+        LOD0,
+        PART_WOOD,
+        forge_record,
+        plan_forge_allocation,
+        resolved_plant_height_cm,
+    )
+
+    sprite = SpriteRef("species", species)
+    dates = [dt.date(2027, 1, 15), dt.date(2027, 4, 20), dt.date(2027, 7, 15),
+             dt.date(2027, 12, 15)]
+    scene = CanvasScene(1000, 1000)
+    item = CircleItem(
+        500, 500, radius * 0.5, object_type=ObjectType.TREE,
+        metadata={"height_cm": height, "plant_species": {"common_name": species}},
+    )
+    item.plant_species = species
+    scene.addItem(item)
+    try:
+        shapes = []
+        states = []
+        allocations = []
+        actual_height = 0.0
+        actual_radius = 0.0
+        for day in dates:
+            record = snapshot_records(scene, day)[str(item.item_id)]
+            states.append(
+                evaluate_phenology_for_records((record,), day, latitude_deg=50.0)[str(item.item_id)]
+            )
+            resolved = resolved_plant_height_cm(record)
+            assert resolved is not None
+            actual_height = float(resolved)
+            actual_radius = float(record.params["radius_cm"])
+            parts = forge_record(record, lod=LOD0, cache=None)
+            shapes.append(parts)
+            wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+            assert float(wood.positions[:, 2].min()) == pytest.approx(0.0, abs=0.1)
+            assert float(wood.positions[:, 2].max()) == pytest.approx(actual_height, abs=2.0)
+            allocations.append(plan_forge_allocation(
+                traits_for(sprite), actual_height, actual_radius, lod=LOD0,
+                wood_triangles=wood.triangle_count, wood_vertices=wood.vertex_count,
+            ))
+        assert states[0].leaf_density == 0.0 and states[-1].leaf_density == 0.0
+        assert states[2].leaf_density == 1.0
+        if species in ("apple_tree", "cherry_tree"):
+            assert states[1].bloom > 0.0
+            assert states[1].leaf_density <= traits_for(sprite).bloom_leaf_density + 1e-9
+        reference = shapes[0]
+        assert {p.name for p in reference} >= {PART_WOOD, "foliage"}
+        for parts in shapes[1:]:
+            assert [p.name for p in parts] == [p.name for p in reference]
+            for part, base in zip(parts, reference, strict=True):
+                assert part.mesh.triangle_count == base.mesh.triangle_count
+                for field in ("positions", "normals", "colors", "uvs", "indices"):
+                    np.testing.assert_array_equal(
+                        getattr(part.mesh, field), getattr(base.mesh, field),
+                    )
+        assert allocations[0] == allocations[1] == allocations[2] == allocations[3]
+        assert allocations[0].total_planned_triangles <= allocations[0].budget
+    finally:
+        scene.clear()
+
+
 @pytest.mark.parametrize("species", ["oak", "birch"])
 def test_oak_and_birch_habit_survive_a_real_calendar_pass(qtbot, species: str) -> None:
     """#1231: a real December -> June -> December date change keeps one forged habit.

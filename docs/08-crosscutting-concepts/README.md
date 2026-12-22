@@ -10535,6 +10535,33 @@ vertex bytes 27.55 -> 34.26 MB) while its LOD1 mass stays 111,498 (was 111,566);
 plan-budget row in `test_plant_forge_flower_budget.py` is updated to 437,000 / 1.90, the
 other three plans keep their ceilings. FR-3D-FORGE-14, ADR-064 addendum 10.
 
+**Attached crowns, wood, habits, and baked open-sky depth (#1233-#1237).**
+`shoots.py` converts the final skeleton into a compact `ShootField` with stable
+primary-limb ids and places every leaf root on a real segment (`LeafPlacement`
+carries root, tangent, coherent spray normal, parent segment, limb id, exposure,
+rank and phase); `distribute_leaf_counts` gives terminals/viable shoots first
+shares and splits the rest by exposed length and crown position without RNG.
+`fit_forged_parts` gives each foliage organ its root's collar shift and records
+fitted roots/group metadata; `leaf_anchor_points` supplies one anchor per organ.
+`tube.limb_tubes` adds a detailed LOD0/LOD1 path (parallel-transported rings,
+asymmetric root flare, substantial fork collars with socketed roots, slow oak/
+birch/generic bark variation, recomputed face-consistent normals, LOD0-only
+extra rings from half the #1232 spare allowance, exact soil bottom); LOD2 stays
+the legacy sweep. `TreeHabit` adds willow, Japanese maple, apple and cherry
+profiles in `skeleton.py` with stable size-bucket axes and no double willow
+droop. `foliage.py` holds eight batched recipe templates (diamond fallback,
+ovate, cordate, cupped, strap, lobed, maple, pinnate) selected by the resolved
+recipe shape without rewriting it, fold-aware normals and per-organ metadata;
+the budget spends up to 75% of spare capacity on ranked detailed LOD0 organs.
+`shoots.open_sky_openness` (12^3 fixed grid, 6 steps, 5 directions, principal
+horizontal frame) feeds `apply_sky_shading`, a mean-neutral ±8% linear vertex
+multiplier softened by leaf density and palette-clamped; no shader or uniform
+changed. Tests live in `tests/unit/test_plant_forge_crown_form.py`,
+`test_plant_forge_wood_form.py`, `tests/integration/test_plant_forge_wood_workspace.py`,
+`test_plant_forge_calendar.py` and the extended `test_view3d_foliage_render.py`
+(`crown_light`, `crown_probe`, `bark_probe`). FR-3D-FORGE-15 to FR-3D-FORGE-19,
+ADR-064 addendum 14.
+
 Tests exercise actual workspace scheduling and render flags, asynchronous stale
 results, camera-only LOD, recovery invalidation, shader-only seasonal updates,
 exact calendar dates, winter wood bounds and sparse tall crowns. They live in

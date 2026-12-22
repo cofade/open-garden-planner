@@ -372,8 +372,12 @@ PARALLEL: dict[str, set[str]] = {
     "tests/integration/test_view3d_foliage_render.py": {
         "test_a_crowns_shadow_moves_with_its_crown",
         "test_a_tree_sways_visibly_and_slowly_a_shrub_less_and_a_herb_barely",
+        "test_an_opaque_blocker_suppresses_the_direct_light_and_night_has_no_outline",
         "test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing",
+        "test_baked_crown_shading_holds_through_wind_cutaway_and_a_slow_orbit",
+        "test_crown_light_separates_front_grazing_and_back_without_clipping",
         "test_foliage_capture_releases_the_native_window_before_process_exit",
+        "test_forged_trunks_show_bark_at_three_metres_without_clipping_or_banding",
         "test_the_motion_is_smooth_and_a_frame_index_is_a_picture",
     },
     "tests/integration/test_view3d_looks_render.py": {
@@ -634,7 +638,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 144, 150
+ALONE_COUNT, PARALLEL_COUNT = 144, 154
 
 
 # ── controls: each check fires on a planted violation ───────────────────────

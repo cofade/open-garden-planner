@@ -95,7 +95,11 @@ harvest calendar as tasks; flower and fruit parts are independent. A spring bulb
 follow their own late-winter-to-early-summer window and its scapes go with its flowers; a
 crop ripens fruit by fruit; a far crown keeps a sparse patch of its crop beyond 45 m; and
 the cache forges one shape per 2% size bucket and stretches it to the day's exact height
-and spread. See the
+and spread. Broadleaf crowns attach every leaf to a real shoot, forged wood carries a
+soil flare, fork collars and species bark, private habits shape willow, Japanese maple,
+apple and cherry, batched recipe leaf templates give folded outlines without changing the
+stored recipe, and a vertex-only open-sky bake adds crown depth without new shaders or
+season payload. See the
 [Plant Forge decision](https://github.com/cofade/open-garden-planner/blob/master/docs/09-architecture-decisions/ADR-064-plant-forge-procedural-3d-species-models-from-the-2d-sprite.md#adr-064-plant-forge--procedural-3d-species-models-from-the-2d-sprite-recipes-lods-and-phenology).
 
 ## CI coverage scheduling

@@ -147,9 +147,83 @@ BIRCH_HABIT: Final[TreeHabit] = TreeHabit(
     fine_ends=28,
 )
 
+#: Weeping willow: low-persistence broad arms leave the trunk outward and arch down
+#: in uneven hanging curtains; terminal runs keep descending until above the soil.
+WILLOW_HABIT: Final[TreeHabit] = TreeHabit(
+    name="willow",
+    leader_persistence=0.28,
+    fork_height_band=(0.0, 0.58),
+    lateral_angle_deg=58.0,
+    widen_per_order_deg=10.0,
+    end_droop_deg=58.0,
+    bend_correlation=0.86,
+    main_limbs=5,
+    offshoot_scale=0.62,
+    plan_orders=3,
+    child_counts=(0, 3, 2, 0),
+    leader_extra_forks=1,
+    fine_ends=34,
+)
+
+#: Japanese maple: builds low and wide, splits into staggered lateral fans with
+#: alternating dominant directions and fine ascending ends above open air.
+JAPANESE_MAPLE_HABIT: Final[TreeHabit] = TreeHabit(
+    name="japanese_maple",
+    leader_persistence=0.35,
+    fork_height_band=(0.0, 0.64),
+    lateral_angle_deg=74.0,
+    widen_per_order_deg=4.0,
+    end_droop_deg=-26.0,
+    bend_correlation=0.62,
+    main_limbs=4,
+    offshoot_scale=0.50,
+    plan_orders=3,
+    child_counts=(0, 3, 2, 0),
+    leader_extra_forks=2,
+    fine_ends=30,
+)
+
+#: Apple: a broad irregular orchard scaffold with short lateral fruiting spurs.
+APPLE_HABIT: Final[TreeHabit] = TreeHabit(
+    name="apple",
+    leader_persistence=0.25,
+    fork_height_band=(0.0, 0.80),
+    lateral_angle_deg=67.0,
+    widen_per_order_deg=8.0,
+    end_droop_deg=-4.0,
+    bend_correlation=0.60,
+    main_limbs=5,
+    offshoot_scale=0.44,
+    plan_orders=3,
+    child_counts=(0, 3, 2, 0),
+    leader_extra_forks=1,
+    fine_ends=28,
+)
+
+#: Sweet cherry: more ascending, steeper forks and lifted terminal ends than apple.
+CHERRY_HABIT: Final[TreeHabit] = TreeHabit(
+    name="cherry",
+    leader_persistence=0.72,
+    fork_height_band=(0.10, 0.52),
+    lateral_angle_deg=30.0,
+    widen_per_order_deg=4.0,
+    end_droop_deg=-24.0,
+    bend_correlation=0.68,
+    main_limbs=4,
+    offshoot_scale=0.48,
+    plan_orders=3,
+    child_counts=(0, 3, 1, 0),
+    leader_extra_forks=2,
+    fine_ends=28,
+)
+
 _TREE_HABITS: Final[dict[tuple[str, str], TreeHabit]] = {
     ("species", "oak"): OAK_HABIT,
     ("species", "birch"): BIRCH_HABIT,
+    ("species", "willow"): WILLOW_HABIT,
+    ("species", "japanese_maple"): JAPANESE_MAPLE_HABIT,
+    ("species", "apple_tree"): APPLE_HABIT,
+    ("species", "cherry_tree"): CHERRY_HABIT,
 }
 
 
@@ -411,7 +485,28 @@ def _lateral_limits(habit: TreeHabit, radius_cm: float) -> tuple[float, float]:
         return radius_cm * 0.80, radius_cm * 0.90
     if habit.name == "oak":
         return radius_cm * 0.95, radius_cm * 1.02
+    if habit.name == "willow":
+        return radius_cm * 1.00, radius_cm * 1.00
+    if habit.name == "cherry":
+        return radius_cm * 0.86, radius_cm * 0.92
+    if habit.name == "apple":
+        return radius_cm * 0.96, radius_cm * 1.00
+    if habit.name == "japanese_maple":
+        return radius_cm * 0.98, radius_cm * 1.00
     return radius_cm, radius_cm
+
+
+#: Plant height (cm) at which a habit grows its full descendant budget, and the
+#: minimum share a short measured plant keeps (#1235).  A smaller tree keeps the same
+#: primary forks but fewer terminal descendants; the cap scales linearly between.
+_HABIT_FULL_HEIGHT_CM: Final[float] = 240.0
+_HABIT_MIN_SIZE_COMPLEXITY: Final[float] = 0.40
+
+
+def _habit_size_complexity(height_cm: float) -> float:
+    """Smooth descendant-budget share for a measured canopy height (#1235)."""
+    return float(min(max(float(height_cm) / _HABIT_FULL_HEIGHT_CM,
+                         _HABIT_MIN_SIZE_COMPLEXITY), 1.0))
 
 
 def _limit_radius(
@@ -500,11 +595,15 @@ def _grow_limb(
     )[0]
     corr = float(np.clip(habit.bend_correlation, 0.0, 0.98))
     bend_state = rng.normal(0.0, 1.0, size=2)
+    # Fixed draw count per limb: changing the number of interpolated segments with a
+    # 2 % size bucket never shifts the seed stream of the following limbs (#1235).
+    bend_draws = rng.normal(0.0, 1.0, size=(max_segments, 2))
     amp0 = math.radians(9.0) * bend_gain
     points = np.empty((n_seg + 1, 3), dtype=np.float64)
     points[0] = origin
     p = origin.copy()
-    min_z = height_cm * 0.025
+    willow = habit.name == "willow"
+    min_z = height_cm * (0.08 if willow else 0.025)
     max_z = height_cm * 0.992
     for k in range(n_seg):
         f = (k + 1) / n_seg
@@ -514,10 +613,10 @@ def _grow_limb(
         d = base / bn if bn > 1e-9 else tip
         side, up_perp = _lateral_basis(d)
         if corr > 0.0:
-            rv = rng.normal(0.0, 1.0, size=2)
+            rv = bend_draws[k]
             bend_state = corr * bend_state + math.sqrt(max(1.0 - corr * corr, 0.0)) * rv
         else:
-            bend_state = rng.normal(0.0, 1.0, size=2)
+            bend_state = bend_draws[k]
         # Smaller directional changes toward the tip; the final segment keeps the
         # habit's terminal slope so terminal runs read clearly.
         amp = amp0 * max(1.0 - 0.68 * f, 0.25)
@@ -528,6 +627,12 @@ def _grow_limb(
         d = d / dn if dn > 1e-9 else tip
         p = p + d * seg_len
         p[2] = min(max(float(p[2]), min_z), max_z)
+        if habit.name == "japanese_maple" and 0.0 <= tip_z <= 0.2:
+            # Each lateral fan stays a thin horizontal pad: limit vertical wander to a
+            # few centimetres so the staggered layers keep open air between them (#1235).
+            expected_z = float(origin[2]) + seg_len * n_seg * tip_z * f
+            band = max(seg_len * n_seg * 0.035, 1.0)
+            p[2] = min(max(float(p[2]), expected_z - band), expected_z + band)
         points[k + 1] = p
     return points
 
@@ -701,7 +806,14 @@ def _build_primary_plan(
 
     # --- main lateral limbs: unequal forks, golden-angle azimuths, curved limbs ---
     az0 = float(rng.uniform(0.0, 2.0 * math.pi))
-    terminal_droop_z = math.sin(math.radians(-habit.end_droop_deg))
+    # A custom non-weeping override on a weeping-habit species takes the crown shape
+    # seriously: no forced pendent terminal slope or low-soil droop (#1235).
+    pendent_habit = not (habit.name == "willow" and crown.shape != "weeping")
+    effective_droop = habit.end_droop_deg if pendent_habit else 0.0
+    terminal_droop_z = math.sin(math.radians(-effective_droop))
+    # A Japanese maple's lateral fans stay nearly level so each fork keeps its own
+    # layer; only the short fine ends (and top forks) turn upward (#1235).
+    limb_tip_z = 0.10 if habit.name == "japanese_maple" else terminal_droop_z
     for i, z_attach in enumerate(main_zs):
         z_key = round(float(z_attach), 6)
         attach_idx = trunk_index[round(z_key, 3)]
@@ -728,7 +840,7 @@ def _build_primary_plan(
             d0,
             length,
             step_cm,
-            terminal_droop_z,
+            limb_tip_z,
             habit,
             height_cm,
             rng,
@@ -739,15 +851,25 @@ def _build_primary_plan(
         add_limb(limbs[0], attach_idx, 1, "lateral", pts)
 
     # --- upper co-dominant leader forks: persistence decides how many share the top ---
-    upper_tip_z = 0.62 if habit.name == "oak" else 0.80
+    if habit.name == "oak":
+        upper_tip_z = 0.62
+    elif habit.name == "willow" and pendent_habit:
+        upper_tip_z = 0.56
+    elif habit.name == "japanese_maple":
+        upper_tip_z = 0.68
+    else:
+        upper_tip_z = 0.80
     for i, z_attach in enumerate(upper_zs):
         attach_idx = trunk_index[round(float(z_attach), 3)]
         az = az0 + (n_main + i) * _GOLDEN_ANGLE + float(rng.uniform(-0.5, 0.5))
-        theta_deg = (
-            float(rng.uniform(24.0, 35.0))
-            if habit.name == "oak"
-            else float(rng.uniform(12.0, 20.0))
-        )
+        if habit.name == "oak":
+            theta_deg = float(rng.uniform(24.0, 35.0))
+        elif habit.name == "willow" and pendent_habit:
+            theta_deg = float(rng.uniform(30.0, 42.0))
+        elif habit.name == "japanese_maple":
+            theta_deg = float(rng.uniform(26.0, 40.0))
+        else:
+            theta_deg = float(rng.uniform(12.0, 20.0))
         theta = math.radians(theta_deg)
         remaining = max(top_z - z_attach, step_cm * 2.0)
         length = remaining / max(upper_tip_z, 0.45) * float(rng.uniform(0.82, 1.0))
@@ -787,15 +909,33 @@ def _build_primary_plan(
             if not attach_ids:
                 continue
             child_order = current_order + 1
-            theta = math.radians(
+            theta_deg = (
                 habit.lateral_angle_deg + habit.widen_per_order_deg * current_order
             )
+            if habit.name == "apple":
+                # Short fruiting laterals follow their parent axis more closely.
+                theta_deg = max(
+                    32.0,
+                    habit.lateral_angle_deg * 0.72 + habit.widen_per_order_deg * current_order,
+                )
+            elif habit.name == "cherry":
+                theta_deg = max(
+                    24.0,
+                    habit.lateral_angle_deg * 0.82 + habit.widen_per_order_deg * current_order,
+                )
+            theta = math.radians(theta_deg)
             for ci, attach_idx in enumerate(attach_ids):
                 base_t = parent.points[attach_idx]
                 d_parent = _limb_tangent(parent.points, attach_idx)
                 side, up_perp = _lateral_basis(d_parent)
                 frac_phi = (ci * 0.61803398875 + parent.limb_id * 0.381966) % 1.0
-                phi = (-1.15 + 2.30 * frac_phi) + float(rng.uniform(-0.22, 0.22))
+                if habit.name == "japanese_maple":
+                    # Alternate the dominant fan direction along each layer, keeping
+                    # offshoots nearly sideways so a pad stays a thin layer (#1235).
+                    sign = 1.0 if ((parent.limb_id + ci) % 2 == 0) else -1.0
+                    phi = sign * (0.5 * math.pi + float(rng.uniform(-0.26, 0.26)))
+                else:
+                    phi = (-1.15 + 2.30 * frac_phi) + float(rng.uniform(-0.22, 0.22))
                 lat = math.cos(phi) * up_perp + math.sin(phi) * side
                 d0 = normalize_vec(
                     (math.cos(theta) * d_parent + math.sin(theta) * lat)[None, :]
@@ -811,7 +951,7 @@ def _build_primary_plan(
                     d0,
                     child_len,
                     step_cm,
-                    terminal_droop_z,
+                    limb_tip_z,
                     habit,
                     height_cm,
                     rng,
@@ -989,9 +1129,21 @@ def _grow_habit_skeleton(
     fine_rng: np.random.Generator | None,
     lod: int,
 ) -> Skeleton:
-    """Habit-driven skeleton for the resolved oak and birch (#1231)."""
-    num_attr = attractors if attractors is not None else branching.attractors
-    cap = max(max_nodes, 32)
+    """Habit-driven skeleton for the resolved broadleaf tree species (#1231, #1235)."""
+    # #1235: a smaller measured plant keeps the same primary forks but fewer terminal
+    # descendants.  The primary plan runs first with the unchanged seed stream, then
+    # attractors, node cap and fine ends all scale smoothly with height.
+    size_share = _habit_size_complexity(height_cm)
+    base_attr = attractors if attractors is not None else branching.attractors
+    num_attr = max(12, int(round(base_attr * size_share)))
+    if habit.name == "japanese_maple":
+        # Keep the layered fans legible: fewer filler attractors, leaving the fine
+        # ends to detail the pad edges (#1235).
+        num_attr = max(12, int(round(num_attr * 0.45)))
+    cap = max(int(round(max(max_nodes, 32) * size_share)), 32)
+    fine_ends = (
+        max(1, int(round(habit.fine_ends * size_share))) if habit.fine_ends > 0 else 0
+    )
     step = max(height_cm * 0.048, 1.5)
     up_vec = np.array([0.0, 0.0, 1.0], dtype=np.float64)
 
@@ -1007,8 +1159,8 @@ def _grow_habit_skeleton(
         plan_rad_limit = radius_cm * 0.68
         lateral_limit = radius_cm * 0.70
     fine_reserve = 0
-    if lod == LOD0 and habit.fine_ends > 0:
-        fine_reserve = min(int(habit.fine_ends) * 6, cap // 4)
+    if lod == LOD0 and fine_ends > 0:
+        fine_reserve = min(int(fine_ends) * 6, cap // 4)
     if lod == LOD0:
         macro_cap = cap - fine_reserve
         plan_cap = macro_cap
@@ -1094,14 +1246,41 @@ def _grow_habit_skeleton(
                 + branching.apical_bias * up_vec
                 + jitter
             )
-            if crown.shape == "weeping" and order[p_i] >= 2:
+            if habit.name == "japanese_maple":
+                # Lateral fans grow sideways; the short fine ends lift separately.
+                raw_dir[2] *= 0.22
+            if crown.shape == "weeping" and order[p_i] >= 2 and habit.name != "willow":
                 raw_dir[2] -= 0.35
-            if habit.end_droop_deg > 0.0 and order[p_i] >= 1:
-                # Pendent terminal habit continues into the finer grown tips.
-                raw_dir[2] -= 0.55 * min(1.0, 0.5 + 0.35 * float(order[p_i]))
+            pendent_tips = (
+                habit.end_droop_deg > 0.0
+                and not (habit.name == "willow" and crown.shape != "weeping")
+            )
+            if pendent_tips and order[p_i] >= 1:
+                # Pendent terminal habit continues into the finer grown tips.  Birch and
+                # willow turn strongly; apple's slight terminal droop stays gentle so its
+                # broad orchard scaffold does not read as weeping (#1231, #1235).
+                droop_gain = min(
+                    1.0,
+                    abs(math.sin(math.radians(max(habit.end_droop_deg, 0.0)))) / 0.6,
+                )
+                raw_dir[2] -= 0.55 * droop_gain * min(
+                    1.0, 0.5 + 0.35 * float(order[p_i])
+                )
+            elif (
+                habit.name == "cherry"
+                and habit.end_droop_deg < 0.0
+                and order[p_i] >= 1
+            ):
+                # Ascending fine ends (Japanese maple, cherry) keep their lifted
+                # terminal tendency; oak's #1231 path stays unchanged.
+                raw_dir[2] += 0.50 * min(
+                    1.0, 0.5 + 0.35 * float(order[p_i])
+                ) * (-math.sin(math.radians(habit.end_droop_deg)))
             new_dir = normalize_vec(raw_dir[None, :])[0]
             new_pos = pos[p_i] + new_dir * step
-            new_pos[2] = max(new_pos[2], height_cm * 0.05)
+            new_pos[2] = max(
+                new_pos[2], height_cm * (0.08 if habit.name == "willow" else 0.05)
+            )
             dx = float(new_pos[0] - base_xy[0])
             dy = float(new_pos[1] - base_xy[1])
             rr = math.hypot(dx, dy)
@@ -1180,7 +1359,7 @@ def _grow_habit_skeleton(
     radii[0] *= 1.18
 
     # Local second pass: split ranked true terminal ends into short tapered twigs.
-    if lod == LOD0 and habit.fine_ends > 0 and n < cap:
+    if lod == LOD0 and fine_ends > 0 and n < cap:
         path_len = np.zeros(n, dtype=np.float64)
         for i in range(1, n):
             p_i = int(parent[i])
@@ -1223,13 +1402,18 @@ def _grow_habit_skeleton(
             role_cap = np.ones(cap, dtype=np.int32)
             role_cap[:n] = role
             role = role_cap
+            fine_pendent = (
+                habit.end_droop_deg > 0.0
+                and not (habit.name == "willow" and crown.shape != "weeping")
+            )
+            fine_droop_deg = habit.end_droop_deg if fine_pendent else 0.0
             tip_target_z = float(
-                np.clip(math.sin(math.radians(-habit.end_droop_deg)), -0.85, 0.85)
+                np.clip(math.sin(math.radians(-fine_droop_deg)), -0.85, 0.85)
             )
             drop_bias = up_vec * (tip_target_z * 0.35)
             started = n
             for end_rank, term in enumerate(ranked):
-                if end_rank >= habit.fine_ends or n >= cap:
+                if end_rank >= fine_ends or n >= cap:
                     break
                 if n - started >= max_fine_nodes or cap - n < 4:
                     break
@@ -1295,7 +1479,13 @@ def _grow_habit_skeleton(
                         d = d / dn if dn > 1e-9 else tip
                         seg_len = step * float(frng.uniform(0.2, 0.5))
                         p = p + d * seg_len
-                        p[2] = min(max(float(p[2]), height_cm * 0.02), height_cm * 0.992)
+                        p[2] = min(
+                            max(
+                                float(p[2]),
+                                height_cm * (0.085 if habit.name == "willow" else 0.02),
+                            ),
+                            height_cm * 0.992,
+                        )
                         dx = float(p[0] - base_xy[0])
                         dy = float(p[1] - base_xy[1])
                         rr = math.hypot(dx, dy)
@@ -1571,12 +1761,16 @@ def grow_skeleton(
 
 
 __all__ = [
+    "APPLE_HABIT",
     "BIRCH_HABIT",
+    "CHERRY_HABIT",
     "FINE_TWIG_ORDER",
+    "JAPANESE_MAPLE_HABIT",
     "NEUTRAL_HABIT",
     "OAK_HABIT",
     "Skeleton",
     "TreeHabit",
+    "WILLOW_HABIT",
     "grow_skeleton",
     "tree_habit_for",
 ]

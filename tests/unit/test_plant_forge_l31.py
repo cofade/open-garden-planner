@@ -593,17 +593,30 @@ class TestL31TreeHabits:
         from dataclasses import FrozenInstanceError
 
         from open_garden_planner.core.plant_forge.skeleton import (
+            APPLE_HABIT,
             BIRCH_HABIT,
+            CHERRY_HABIT,
+            JAPANESE_MAPLE_HABIT,
             NEUTRAL_HABIT,
             OAK_HABIT,
+            WILLOW_HABIT,
             tree_habit_for,
         )
 
         assert tree_habit_for(SpriteRef("species", "oak")) is OAK_HABIT
         assert tree_habit_for(SpriteRef("species", "birch")) is BIRCH_HABIT
-        assert tree_habit_for(SpriteRef("species", "apple_tree")) is NEUTRAL_HABIT
+        assert tree_habit_for(SpriteRef("species", "willow")) is WILLOW_HABIT
+        assert tree_habit_for(SpriteRef("species", "japanese_maple")) is JAPANESE_MAPLE_HABIT
+        assert tree_habit_for(SpriteRef("species", "apple_tree")) is APPLE_HABIT
+        assert tree_habit_for(SpriteRef("species", "cherry_tree")) is CHERRY_HABIT
+        assert tree_habit_for(SpriteRef("species", "pear_tree")) is NEUTRAL_HABIT
         assert tree_habit_for(SpriteRef("categories", "round_deciduous")) is NEUTRAL_HABIT
         assert tree_habit_for(None) is NEUTRAL_HABIT
+        # #1235: the orchard and ornamental habits read differently in bare wood.
+        assert CHERRY_HABIT.leader_persistence > APPLE_HABIT.leader_persistence
+        assert CHERRY_HABIT.lateral_angle_deg < APPLE_HABIT.lateral_angle_deg
+        assert WILLOW_HABIT.end_droop_deg > 0.0
+        assert JAPANESE_MAPLE_HABIT.end_droop_deg < 0.0
         with pytest.raises(FrozenInstanceError):
             OAK_HABIT.name = "maple"  # type: ignore[misc]
         # Visual interpretation: oak reaches wider and bears heavier, lifting limbs;
@@ -965,15 +978,15 @@ class TestL31TreeHabits:
             tree_habit_for,
         )
 
-        apple = _habit_tree_traits("apple_tree")
-        assert tree_habit_for(apple.sprite) is NEUTRAL_HABIT
-        max_nodes, attractors, _sides = lod_skeleton_budget(0, apple.branching.attractors)
+        pear = _habit_tree_traits("pear_tree")
+        assert tree_habit_for(pear.sprite) is NEUTRAL_HABIT
+        max_nodes, attractors, _sides = lod_skeleton_budget(0, pear.branching.attractors)
         neutral = grow_skeleton(
-            420.0, 180.0, apple.crown, apple.branching, np.random.default_rng(5),
+            420.0, 180.0, pear.crown, pear.branching, np.random.default_rng(5),
             max_nodes=max_nodes, attractors=attractors, lod=0,
         )
         explicit = grow_skeleton(
-            420.0, 180.0, apple.crown, apple.branching, np.random.default_rng(5),
+            420.0, 180.0, pear.crown, pear.branching, np.random.default_rng(5),
             max_nodes=max_nodes, attractors=attractors, habit=NEUTRAL_HABIT, lod=0,
         )
         np.testing.assert_array_equal(neutral.positions, explicit.positions)

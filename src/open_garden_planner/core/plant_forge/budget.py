@@ -25,6 +25,9 @@ from .foliage import (
     crown_leaf_area_cm2,
     crown_leaf_budget,
     crown_surface_cm2,
+    leaf_profile_for_traits,
+    leaf_template,
+    leaf_template_cost,
 )
 from .lod import LOD0, LOD1, LOD2, triangle_budget_for_lod, validate_lod
 
@@ -560,6 +563,15 @@ class ForgeAllocation:
     discretionary_triangles: int
     estimated_vertex_bytes: int
     include_accents: bool = True
+    #: Recipe leaf template profile used by the detailed share (#1236).
+    leaf_profile: str = "diamond"
+    #: Total foliage vertices emitted (mixed templates have different vertex costs).
+    leaf_vertex_total: int = 0
+    #: Reference-crown vertices appended first (used to slice baseline accents).
+    reference_leaf_vertex_count: int = 0
+    #: Detailed reference and extra leaves within ``detailed_leaf_count``.
+    reference_detailed_leaf_count: int = 0
+    extra_detailed_leaf_count: int = 0
 
     @property
     def accent_triangles(self) -> int:
@@ -573,6 +585,25 @@ class ForgeAllocation:
     def leaf_area_cm2(self) -> float:
         """Alias for the planned leaf area in square centimetres."""
         return self.leaf_area
+
+    @property
+    def leaf_template_vertices(self) -> int:
+        return leaf_template(self.leaf_profile).vertex_count
+
+    @property
+    def leaf_mix(self) -> tuple[tuple[str, int], ...]:
+        """``(profile, leaf count)`` complete-unit mix for the emitted foliage (#1236)."""
+        detailed = max(0, min(self.leaf_count, int(self.detailed_leaf_count)))
+        fallback = max(0, self.leaf_count - detailed)
+        entries: list[tuple[str, int]] = []
+        profile = self.leaf_profile if self.leaf_profile in ("diamond",) or detailed > 0 else "diamond"
+        if profile != "diamond" and detailed:
+            entries.append((profile, detailed))
+            if fallback:
+                entries.append(("diamond", fallback))
+        elif self.leaf_count > 0:
+            entries.append(("diamond", self.leaf_count))
+        return tuple(entries)
 
     @property
     def total_planned_triangles(self) -> int:
@@ -804,6 +835,7 @@ def plan_forge_allocation(
     wood_vertices: int = 0,
     detail_demand: DetailDemand | None = None,
     include_accents: bool = True,
+    _auto_leaf_profile: bool = True,
 ) -> ForgeAllocation:
     """Plan one canopy's integer triangle allocation without forging geometry.
 
@@ -887,7 +919,10 @@ def plan_forge_allocation(
             accents.extend(family_entries)
             remaining -= sum(entry.triangles for entry in family_entries)
 
-    # 3. Spare capacity only, in fixed order: structural sprays then leaf detail.
+    # 3. Spare capacity only, in fixed order: structural sprays, detailed recipe
+    #    leaf outlines (#1236), then extra whole leaves.  A non-default demand keeps
+    #    the original #1232 complete-unit arithmetic; the default forge spends its
+    #    spare allowance on the resolved recipe's private leaf template.
     spare = max(0, remaining)
     spray_units = 0
     spray_triangles = 0
@@ -899,39 +934,88 @@ def plan_forge_allocation(
         spray_triangles = spray_units * demand.structural_spray_triangles
         spare -= spray_triangles
 
-    leaf_hi = max(REFERENCE_LEAF_TRIANGLES, demand.leaf_triangles)
-    leaf_lo = max(REFERENCE_LEAF_TRIANGLES, min(leaf_hi, demand.leaf_fallback_triangles))
+    recipe_profile = leaf_profile_for_traits(traits) if lod == LOD0 else "diamond"
+    profile_tris, profile_verts = leaf_template_cost(recipe_profile)
+    explicit_changed_template = (
+        demand.leaf_triangles != REFERENCE_LEAF_TRIANGLES
+        or demand.leaf_fallback_triangles != REFERENCE_LEAF_TRIANGLES
+    )
+    auto_recipe = (
+        _auto_leaf_profile and lod == LOD0
+        and profile_tris > REFERENCE_LEAF_TRIANGLES and reference_count > 0
+        and not explicit_changed_template
+        and demand.structural_spray_units == 0
+    )
     detailed = 0
-    if leaf_hi > REFERENCE_LEAF_TRIANGLES and reference_count > 0:
-        delta = leaf_hi - REFERENCE_LEAF_TRIANGLES
-        detailed = min(reference_count, spare // delta)
-        spare -= detailed * delta
-
     extra_units = 0
     extra_upgrades = 0
-    if demand.extra_leaf_units > 0 and leaf_lo > 0:
-        extra_units = min(demand.extra_leaf_units, spare // leaf_lo)
-        if leaf_hi > leaf_lo:
-            upgrade_delta = leaf_hi - leaf_lo
-            extra_upgrades = min(
-                extra_units,
-                (spare - extra_units * leaf_lo) // upgrade_delta,
-            )
-        extra_cost = extra_units * leaf_lo + extra_upgrades * (leaf_hi - leaf_lo)
-        spare -= extra_cost
+    reference_cost_plus = 0
+    extra_cost = 0
+    if auto_recipe:
+        # #1236: a default forge spends up to 75 % of its spare allowance on the resolved
+        # recipe outline for the reference crown. Remaining spare still covers whole extra
+        # coarse leaves when a demand asks for them (#1232); extra leaves stay cheap so
+        # the protected reference crown is unchanged as demand grows.
+        auto_cap = (spare * 3) // 4
+        delta = profile_tris - REFERENCE_LEAF_TRIANGLES
+        detailed = min(reference_count, auto_cap // delta)
+        reference_cost_plus = detailed * delta
+        spare -= reference_cost_plus
+        if demand.extra_leaf_units > 0 and spare >= REFERENCE_LEAF_TRIANGLES:
+            extra_units = min(demand.extra_leaf_units, spare // REFERENCE_LEAF_TRIANGLES)
+            extra_cost = extra_units * REFERENCE_LEAF_TRIANGLES
+            spare -= extra_cost
+        reference_detailed = detailed
+        extra_detailed = 0
+        leaf_profile = recipe_profile if detailed > 0 else "diamond"
     else:
-        extra_cost = 0
-
+        leaf_hi = max(REFERENCE_LEAF_TRIANGLES, demand.leaf_triangles)
+        leaf_lo = max(REFERENCE_LEAF_TRIANGLES, min(leaf_hi, demand.leaf_fallback_triangles))
+        if leaf_hi > REFERENCE_LEAF_TRIANGLES and reference_count > 0 and _auto_leaf_profile:
+            delta = leaf_hi - REFERENCE_LEAF_TRIANGLES
+            detailed = min(reference_count, spare // delta)
+            reference_cost_plus = detailed * delta
+            spare -= reference_cost_plus
+        reference_detailed = detailed
+        if demand.extra_leaf_units > 0 and leaf_lo > 0:
+            extra_units = min(demand.extra_leaf_units, spare // leaf_lo)
+            if leaf_hi > leaf_lo:
+                upgrade_delta = leaf_hi - leaf_lo
+                extra_upgrades = min(
+                    extra_units,
+                    (spare - extra_units * leaf_lo) // upgrade_delta,
+                )
+            extra_cost = extra_units * leaf_lo + extra_upgrades * (leaf_hi - leaf_lo)
+            spare -= extra_cost
+        extra_detailed = extra_upgrades
+        # Only a demand matching the resolved recipe template can be emitted by the
+        # current builder; other planner-only template costs stay refused at the forge.
+        can_emit_recipe = (
+            lod == LOD0 and _auto_leaf_profile
+            and demand.leaf_triangles == profile_tris
+            and demand.leaf_fallback_triangles == REFERENCE_LEAF_TRIANGLES
+            and detailed + extra_upgrades > 0
+        )
+        leaf_profile = recipe_profile if can_emit_recipe else "diamond"
+    leaf_triangles = reference_cost + reference_cost_plus + extra_cost
     leaf_count = reference_count + extra_units
-    leaf_triangles = (
-        reference_cost
-        + detailed * (leaf_hi - REFERENCE_LEAF_TRIANGLES)
-        + extra_cost
-    )
+    detailed_total = reference_detailed + extra_detailed
+    if leaf_profile == "diamond":
+        leaf_vertex_total = leaf_count * LEAF_VERTICES
+        reference_vertices = reference_count * LEAF_VERTICES
+    else:
+        tpl_verts = profile_verts
+        leaf_vertex_total = (
+            detailed_total * tpl_verts + (leaf_count - detailed_total) * LEAF_VERTICES
+        )
+        reference_vertices = (
+            reference_detailed * tpl_verts
+            + (reference_count - reference_detailed) * LEAF_VERTICES
+        )
     leaf_area = crown_leaf_area_cm2(leaf_count, reference_length, traits.leaf.width_ratio)
     discretionary = max(0, spare)
     vertices = (max(0, int(wood_vertices))
-                + leaf_count * LEAF_VERTICES
+                + leaf_vertex_total
                 + sum(entry.vertices for entry in accents))
     return ForgeAllocation(
         lod=lod,
@@ -946,13 +1030,48 @@ def plan_forge_allocation(
         reference_leaf_triangles=reference_cost,
         reference_leaf_length_cm=reference_length,
         leaf_vertices=LEAF_VERTICES,
-        detailed_leaf_count=detailed + extra_upgrades,
+        detailed_leaf_count=detailed_total,
         accents=tuple(accents),
         reserved_triangles=reserved,
         discretionary_triangles=discretionary,
         estimated_vertex_bytes=vertices * VERTEX_BYTES,
         include_accents=include_accents,
+        leaf_profile=leaf_profile,
+        leaf_vertex_total=leaf_vertex_total,
+        reference_leaf_vertex_count=reference_vertices,
+        reference_detailed_leaf_count=reference_detailed,
+        extra_detailed_leaf_count=extra_detailed,
     )
+
+
+def canopy_wood_detail_spare(
+    traits: Traits3D,
+    height_cm: float,
+    radius_cm: float,
+    *,
+    lod: int,
+    wood_triangles: int,
+    wood_vertices: int = 0,
+    detail_demand: DetailDemand | None = None,
+) -> int:
+    """Spare LOD0 triangles available for extra wood rings (#1234).
+
+    Runs the pure planner with reference diamond leaves and no automatic leaf-template
+    upgrade, so the trunk builder can spend at most half of the canopy's spare capacity
+    on structural rings without touching the protected reference crown or accents.
+    """
+    if lod != LOD0:
+        return 0
+    demand = NO_DETAIL_DEMAND if detail_demand is None else detail_demand
+    if demand != NO_DETAIL_DEMAND:
+        # Explicit #1232 demand owns the spare capacity completely.
+        return 0
+    allocation = plan_forge_allocation(
+        traits, height_cm, radius_cm, lod=lod,
+        wood_triangles=wood_triangles, wood_vertices=wood_vertices,
+        detail_demand=NO_DETAIL_DEMAND, _auto_leaf_profile=False,
+    )
+    return max(0, allocation.discretionary_triangles)
 
 
 __all__ = [
@@ -993,6 +1112,7 @@ __all__ = [
     "cluster_vertices",
     "crown_flower_tied_count",
     "crown_flower_twig_shares",
+    "canopy_wood_detail_spare",
     "flower_lod_form",
     "flower_triangle_cap",
     "flower_triangles",
