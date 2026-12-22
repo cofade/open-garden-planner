@@ -3,13 +3,16 @@
 Owner decision (2026-12-10): keep `aoBias` at 1.4 cm pending a visual comparison at
 1.4 cm and 1.0 cm for the shadow-edge motion case and the grazing-light fascia case
 that motivated #887. This package is that comparison; the current look and gates are
-unchanged.
+unchanged. The fascia case is a reconstruction on `bench_built.ogp` (the alley between
+the house and studio walls at the board's golden-hour sun); #887's original framing is
+not in the repository.
 
-- commit: `ece003b0fdd4`, rendered 2026-12-22 00:35:04
+- commit: `f43a2b5fe789`, rendered 2026-12-22 10:01:01
 - graphics: Direct3D11 · NVIDIA GeForce RTX 4070
 - biases: 1.4, 1.0 cm; presets: `high`
 - motion board: `bench_small.ogp --stairs` at 1920x1080; fascia board:
   `bench_built.ogp --ao-fascia` at 1280x720
+- board runs reused via `--reuse`: yes
 - questions: <https://github.com/cofade/open-garden-planner/issues/1012>
 
 ### Shadow-edge motion (`--stairs`, preset `high`, 1920x1080, bare ground)
@@ -26,6 +29,8 @@ unchanged.
 | held-camera time-lapse - fitted map | 10-20 m | 0.571 | 0.511 | fitted <= locked (1.4: PASS, 1.0: PASS) |
 
 Board numbers (all rows): see `summary.json` under `motion`; stills (wobble, streaks, foot) are kept there too. The motion near-edge sheets and clips crop the lower-left 0-10 m shadow edge at 2x nearest-neighbour (the full frames at 640 px panels shrink the 0.1-0.2 px crawl below sight).
+
+These are fresh RTX 4070 measurements; the numbers recorded earlier in the 2026 test docstring/case study were 1.4: 0.213 / 1.38 / 1.55; 1.0: 0.118 / 0.411 / 0.330 (0-10 m orbit-view / time-lapse view / time-lapse fitted). The gate PASS/FAIL verdicts agree.
 
 ### Grazing-light fascia/plaster close-up (`--ao-fascia`, `bench_built.ogp`, preset `high`, 1280x720, golden hour)
 
@@ -48,13 +53,14 @@ The wall strip is the normalised crop x 48-72 %, y 33-87 % of the frame: the stu
 ## Files
 
 - `ao_bias_comparison.html` - self-contained side-by-side frame player (open in a browser);
-  includes the near-edge 2x cards at native zoom panel size and the fascia wall-edge
-  strip at native size
-- `summary.json` - all board metrics, run status and fascia delta numbers
-- `sheets/` - contact sheets (`motion_zoom_*.png` is the near shadow edge at native 2x
-  nearest-neighbour; `fascia_zoom_*.png` is the wall-edge strip at native size)
-- `clips/` - matched WebP/GIF (and H.264 when ffmpeg was available) pairs, plus the
-  unresampled motion near-edge 2x zoom clips (`motion_zoom_*`)
+  the near-edge 2x cards and the fascia wall-edge strip are embedded as lossless WebP at
+  native size, while the full-frame cards are 640 px WebP for web weight
+- `summary.json` - all board metrics, run status, board-reuse flag and fascia delta numbers
+- `sheets/` - pixel-exact PNG contact sheets (`motion_zoom_*.png` is the near shadow edge
+  at native 2x nearest-neighbour; `fascia_zoom_*.png` is the wall-edge strip at native size)
+- `clips/` - matched animated WebP pairs (lossless for the motion near-edge 2x zoom clips
+  `motion_zoom_*`; compressed q86 for the full-frame pairs) plus H.264 MP4s when ffmpeg was
+  available (lossless RGB H.264 for the zoom clips, CRF 18 yuv420p for the full-frame pairs)
 
 ## Reproduce
 

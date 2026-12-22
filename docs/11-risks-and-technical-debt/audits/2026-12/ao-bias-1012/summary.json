@@ -1,7 +1,7 @@
 {
   "issue": 1012,
-  "commit": "ece003b0fdd4",
-  "rendered": "2026-12-22 00:35:04",
+  "commit": "f43a2b5fe789",
+  "rendered": "2026-12-22 10:01:01",
   "biases": [
     "1.4",
     "1.0"
@@ -10,6 +10,7 @@
     "high"
   ],
   "graphics": "Direct3D11 \u00b7 NVIDIA GeForce RTX 4070",
+  "board_runs_reused": true,
   "motion_sizes": {
     "motion": "1920x1080",
     "fascia": "1280x720"
@@ -2035,31 +2036,22 @@
       "motion_zoom_high_timelapse_view.png"
     ],
     "clips": [
-      "fascia_high.gif",
       "fascia_high.mp4",
       "fascia_high.webp",
-      "motion_high_orbit_fitted.gif",
       "motion_high_orbit_fitted.mp4",
       "motion_high_orbit_fitted.webp",
-      "motion_high_orbit_view.gif",
       "motion_high_orbit_view.mp4",
       "motion_high_orbit_view.webp",
-      "motion_high_timelapse_fitted.gif",
       "motion_high_timelapse_fitted.mp4",
       "motion_high_timelapse_fitted.webp",
-      "motion_high_timelapse_view.gif",
       "motion_high_timelapse_view.mp4",
       "motion_high_timelapse_view.webp",
-      "motion_zoom_high_orbit_fitted.gif",
       "motion_zoom_high_orbit_fitted.mp4",
       "motion_zoom_high_orbit_fitted.webp",
-      "motion_zoom_high_orbit_view.gif",
       "motion_zoom_high_orbit_view.mp4",
       "motion_zoom_high_orbit_view.webp",
-      "motion_zoom_high_timelapse_fitted.gif",
       "motion_zoom_high_timelapse_fitted.mp4",
       "motion_zoom_high_timelapse_fitted.webp",
-      "motion_zoom_high_timelapse_view.gif",
       "motion_zoom_high_timelapse_view.mp4",
       "motion_zoom_high_timelapse_view.webp"
     ]
