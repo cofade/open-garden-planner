@@ -140,8 +140,11 @@ dependency-update path a documented home:
    affects publishing macOS source distributions — a thing this project does not do. **It
    ended on 2026-10-24** (#571, #572): the build group moved to setuptools 84.1.0 for
    GHSA-xmj3-9gf7-h52w, which contains the 83.0.0 fix, and a waiver that matches nothing in
-   the lock would hide a widened advisory unreviewed. No advisory is waived now; a new waiver
-   is named in `tests/unit/test_dependency_governance.py::WAIVERS` and justified in §11.2.
+   the lock would hide a widened advisory unreviewed. Since 2026-12-22 one advisory is waived
+   temporarily and by ID: Pillow `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`), whose affected
+   `ImageMath` operation OGP never calls, while 13.0.0 is both the latest and last affected
+   PyPI release (remove it once a fixed Pillow release is locked). A new waiver is named in
+   `tests/unit/test_dependency_governance.py::WAIVERS` and justified in §11.2.
 6. **Update automation: verified unavailable, manual fallback adopted.** Dependabot's uv
    ecosystem image ships uv **0.12.19** (`uv/Dockerfile` in dependabot-core, read
    2026-10-13) while this project pins `uv ==0.12.23`; a `required-version` mismatch makes
