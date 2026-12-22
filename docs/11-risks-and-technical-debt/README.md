@@ -63,9 +63,9 @@ Applicability: OGP imports only `PIL.Image`, `ImageDraw`, `ImageFont` and `Image
 across `src/` and `scripts/` and never imports or calls `PIL.ImageMath`, so the vulnerable
 operation is unreachable in the app and its build scripts. The waiver is one ID,
 `--ignore-vuln CVE-2026-137940`, in `ci.yml` and
-`tests/unit/test_dependency_governance.py::WAIVERS`; remove it and run
-`uv lock --upgrade-package pillow` as soon as a fixed Pillow release (13.0.1+) is locked
-(a waiver that matches nothing would hide a widened advisory unreviewed).
+`tests/unit/test_dependency_governance.py::WAIVERS`; when Pillow 13.0.1+ is released, run
+`uv lock --upgrade-package pillow` and remove the waiver in the same change (a waiver that
+matches nothing would hide a widened advisory unreviewed).
 
 Automated dependency PRs remain unavailable: Dependabot's uv ecosystem image ships uv
 **0.12.19** (`uv/Dockerfile` in dependabot-core, read 2026-10-13) while this project pins

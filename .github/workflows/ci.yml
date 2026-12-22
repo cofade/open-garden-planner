@@ -419,8 +419,9 @@ jobs:
       # GHSA-rr9w-vmjp-9cg9 (ImageMath divide/modulo by -1 on a crafted mode-I
       # image; OGP never imports PIL.ImageMath). Pillow 13.0.0 is the latest
       # PyPI release and last affected version (upstream fix merged 2026-11-27,
-      # unreleased); remove the waiver and run `uv lock --upgrade-package pillow`
-      # once 13.0.1+ is locked. The former setuptools PYSEC-2026-3447 waiver
+      # unreleased); when Pillow 13.0.1+ is released, run
+      # `uv lock --upgrade-package pillow` and remove the waiver in the same
+      # change. The former setuptools PYSEC-2026-3447 waiver
       # ended on 2026-10-24 with 84.1.0 (#571, #572) — a waiver that matches
       # nothing in the lock would silently hide a widened advisory. Any other
       # advisory fails the job; a new waiver needs its justification in

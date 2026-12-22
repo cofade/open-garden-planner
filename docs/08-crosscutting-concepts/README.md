@@ -4139,9 +4139,9 @@ Pillow 13.0.0 is the latest PyPI release and the last affected version (OSV `las
 targeted upgrade is not available. OGP imports only `PIL.Image`, `ImageDraw`, `ImageFont`
 and `ImageStat`, never `PIL.ImageMath`, so the vulnerable operation is unreachable in the
 app and its build scripts. CI waives only `CVE-2026-137940`, named in
-`test_dependency_governance.py::WAIVERS` and justified in §11.2; remove the waiver and run
-`uv lock --upgrade-package pillow` once a fixed Pillow release (13.0.1+) is locked (a waiver
-that matches nothing would hide a widened advisory unreviewed).
+`test_dependency_governance.py::WAIVERS` and justified in §11.2; when Pillow 13.0.1+ is
+released, run `uv lock --upgrade-package pillow` and remove the waiver in the same change (a
+waiver that matches nothing would hide a widened advisory unreviewed).
 
 **Local use:**
 ```bash
