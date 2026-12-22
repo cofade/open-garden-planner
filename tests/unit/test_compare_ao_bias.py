@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import re
 from pathlib import Path
@@ -13,10 +15,10 @@ from PIL import Image
 from scripts import compare_ao_bias as compare
 
 
-def test_parse_biases_requires_two_distinct_positive_values() -> None:
+def test_parse_biases_requires_exactly_two_distinct_positive_values() -> None:
     assert compare.parse_biases("1.4, 1.0") == ["1.4", "1.0"]
     assert compare.parse_biases("1.4,1.0,1.4") == ["1.4", "1.0"]
-    for text in ("", "1.4", "1.4,1.4", "1.4,abc", "1.4,0", "-1,1.0"):
+    for text in ("", "1.4", "1.4,1.4", "1.4,1.0,0.8", "1.4,abc", "1.4,0", "-1,1.0"):
         with pytest.raises(ValueError):
             compare.parse_biases(text)
 
@@ -84,6 +86,15 @@ def test_fascia_crop_box_and_summary_keep_the_wall_strip() -> None:
     assert wall["max_abs_luma"] == 10.0 and wall["px_gt_6"] == 5
 
 
+def test_orbit_swim_bound_matches_the_render_tier_gate() -> None:
+    gate_file = (Path(__file__).resolve().parents[2] / "tests" / "integration"
+                 / "test_view3d_looks_render.py")
+    match = re.search(r"^MAX_VIEW_ORBIT_SWIM_PX\s*=\s*([0-9.]+)",
+                      gate_file.read_text(encoding="utf-8"), re.MULTILINE)
+    assert match is not None
+    assert float(match.group(1)) == compare.ORBIT_VIEW_MAX_SWIM_PX
+
+
 def test_near_edge_zoom_duplicates_each_pixel_into_a_2x2_block() -> None:
     source = np.arange(4 * 12 * 3, dtype=np.uint8).reshape(4, 12, 3)
     zoomed = compare.near_edge_zoom(Image.fromarray(source, "RGB"), (2, 1, 8, 4))
@@ -91,6 +102,36 @@ def test_near_edge_zoom_duplicates_each_pixel_into_a_2x2_block() -> None:
     assert zoomed.size == (12, 6)
     assert np.array_equal(pixels[:, 0::2], pixels[:, 1::2])
     assert np.array_equal(pixels[0::2], pixels[1::2])
+
+
+def test_lossless_data_url_round_trips_pixels_exactly() -> None:
+    source = np.arange(8 * 12 * 3, dtype=np.uint8).reshape(8, 12, 3)
+    url = compare._data_url(Image.fromarray(source, "RGB"), panel_width=12, lossless=True)
+    assert url.startswith("data:image/webp;base64,")
+    with Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))) as decoded:
+        assert np.array_equal(np.asarray(decoded.convert("RGB")), source)
+
+
+def test_save_animated_writes_lossless_webp_without_gif(tmp_path: Path) -> None:
+    first = Image.fromarray(np.arange(4 * 6 * 3, dtype=np.uint8).reshape(4, 6, 3), "RGB")
+    second = Image.fromarray(np.full((4, 6, 3), 77, dtype=np.uint8), "RGB")
+    paths = compare.save_animated([first, second], tmp_path / "clip", lossless=True)
+    assert [path.name for path in paths] == ["clip.webp"]
+    assert not (tmp_path / "clip.gif").exists()
+    with Image.open(paths[0]) as clip:
+        assert clip.n_frames == 2
+        assert np.array_equal(np.asarray(clip.convert("RGB")),
+                              np.asarray(first))
+
+
+def test_reuse_rejects_a_board_with_a_different_size(tmp_path: Path) -> None:
+    (tmp_path / "metrics.json").write_text(json.dumps({
+        "status": "ok", "size": "64x36", "ao_bias": 1.4,
+        "qt_messages": {"counts": {"error": 0}},
+    }), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="stale board run"):
+        compare.run_board(tmp_path, compare.BENCH_SMALL, [], reuse=True, aobias="1.4",
+                          expected_size="99x99", timeout_s=1, watchdog_s=1)
 
 
 def _write_frame(path: Path, value: int, size: tuple[int, int] = (64, 36)) -> None:
@@ -156,6 +197,7 @@ def test_build_evidence_assembles_report_summary_sheets_and_clips(tmp_path: Path
     assert delta["wall_summary"]["mean_abs_luma"] == pytest.approx(8.0, abs=0.01)
     assert delta["wall_summary"]["mean_signed_luma"] == pytest.approx(8.0, abs=0.01)
 
+    assert summary["board_runs_reused"] is True
     assert summary["files"]["report"] == "README.md"
     assert summary["runs"]["motion_1.4"]["status"] == "ok"
     assert summary["runs"]["motion_1.4"]["size"] == "64x36"
@@ -167,6 +209,9 @@ def test_build_evidence_assembles_report_summary_sheets_and_clips(tmp_path: Path
     assert "Shadow-edge motion" in report and "Grazing-light fascia" in report
     assert "FAIL" in report and "PASS" in report
     assert "wall strip" in report and "worst-frame pixels > 3 luma" in report
+    assert "reconstruction on `bench_built.ogp`" in report
+    assert "fresh RTX 4070 measurements" in report
+    assert "board runs reused via `--reuse`: yes" in report
     for name in ("motion_high_orbit_view.png", "motion_high_timelapse_fitted.png",
                  "motion_zoom_high_orbit_view.png", "fascia_high.png", "fascia_zoom_high.png"):
         assert (out / "sheets" / name).is_file()
@@ -174,11 +219,14 @@ def test_build_evidence_assembles_report_summary_sheets_and_clips(tmp_path: Path
                  "motion_high_timelapse_view", "motion_high_timelapse_fitted",
                  "motion_zoom_high_orbit_view", "fascia_high"):
         assert (out / "clips" / f"{stem}.webp").is_file()
-        assert (out / "clips" / f"{stem}.gif").is_file()
+        assert not (out / "clips" / f"{stem}.gif").exists()
+    assert not list((out / "clips").glob("*.gif"))
     # The zoom clip keeps the unresampled 2x crop: (10x5)*2 = 20x10 panels,
     # side by side + 8 px gap, + 28 px label bar = 48 x 38 (not resized to 640).
-    with Image.open(out / "clips" / "motion_zoom_high_orbit_view.gif") as zoom_clip:
+    with Image.open(out / "clips" / "motion_zoom_high_orbit_view.webp") as zoom_clip:
         assert zoom_clip.size == (48, 38)
+        pixels = np.asarray(zoom_clip.convert("RGB"))
+        assert np.array_equal(pixels[28:, :20], np.full((10, 20, 3), 120, dtype=np.uint8))
     html = (out / "ao_bias_comparison.html").read_text(encoding="utf-8")
     assert "aoBias comparison - issue #1012" in html and "data:image/webp;base64," in html
     assert "wall-edge strip, native size" in html

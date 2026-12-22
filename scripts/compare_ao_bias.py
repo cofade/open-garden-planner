@@ -21,8 +21,8 @@ then reads the boards' ``metrics.json`` and writes:
 * ``README.md`` - a human-readable report with the numbers and file links,
 * ``ao_bias_comparison.html`` - a self-contained side-by-side frame player,
 * ``clips/`` - matched H.264 clips when ``--ffmpeg`` is available (or found on PATH),
-  plus animated WebP/GIF versions,
-* ``sheets/`` - contact sheets for the issue/PR.
+  plus animated WebP versions (lossless for the near-edge zoom pairs),
+* ``sheets/`` - pixel-exact PNG contact sheets for the issue/PR.
 
 Nothing in the shipped product changes: the look, gates and tests stay as the owner
 decision left them; this is the evidence package the decision asked for.
@@ -64,6 +64,9 @@ MOTION_CASES = (
     ("timelapse_view", "held-camera time-lapse - view fit", "timelapse", "view"),
     ("timelapse_fitted", "held-camera time-lapse - fitted map", "timelapse", "fitted"),
 )
+#: Earlier measurements recorded in the 2026 test docstring/case study; the fresh
+#: board values differ slightly, while the gate verdicts agree.
+RECORDED_MOTION_NUMBERS = "1.4: 0.213 / 1.38 / 1.55; 1.0: 0.118 / 0.411 / 0.330 (0-10 m orbit-view / time-lapse view / time-lapse fitted)"
 #: The fascia close-up's wall-edge strip (normalised crop of the 1280 x 720 frame):
 #: 1.0 cm's SSAO band sits along the studio wall's left edge, 1.4 cm's does not.
 FASCIA_CROP_FRACTIONS = (0.48, 0.33, 0.72, 0.87)
@@ -91,7 +94,7 @@ def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 
 
 def parse_biases(text: str) -> list[str]:
-    """``"1.4,1.0"`` -> ``["1.4", "1.0"]``; at least two distinct positive values."""
+    """``"1.4,1.0"`` -> ``["1.4", "1.0"]``; exactly two distinct positive values."""
     values: list[str] = []
     for part in str(text).split(","):
         part = part.strip()
@@ -106,8 +109,8 @@ def parse_biases(text: str) -> list[str]:
         tag = str(value)
         if tag not in values:
             values.append(tag)
-    if len(values) < 2:
-        raise ValueError("need at least two distinct aoBias values")
+    if len(values) != 2:
+        raise ValueError("need exactly two distinct aoBias values")
     return values
 
 
@@ -251,22 +254,23 @@ def compose_pair(left: Image.Image, right: Image.Image, left_text: str, right_te
     return out
 
 
-def save_animated(frames: list[Image.Image], stem: Path, *, duration_ms: int = 250) -> list[Path]:
-    """Save animated WebP and GIF versions (Pillow only; no encoder binary needed)."""
+def save_animated(frames: list[Image.Image], stem: Path, *, duration_ms: int = 250,
+                  lossless: bool = False) -> list[Path]:
+    """Save an animated WebP version (Pillow only; no encoder binary needed).
+
+    ``lossless=True`` keeps every pixel exact for the sub-pixel motion zoom evidence;
+    the full-frame clips stay compressed for web weight.
+    """
     frames = [frame.convert("RGB") for frame in frames]
     paths: list[Path] = []
     if not frames:
         return paths
     webp = stem.with_suffix(".webp")
+    options: dict[str, Any] = ({"lossless": True, "method": 4} if lossless
+                               else {"quality": 86, "method": 4})
     frames[0].save(webp, save_all=True, append_images=frames[1:], duration=duration_ms, loop=0,
-                   quality=86, method=4)
+                   **options)
     paths.append(webp)
-    gif = stem.with_suffix(".gif")
-    palette = frames[0].quantize(colors=255, method=Image.Quantize.MEDIANCUT)
-    paletted = [palette] + [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames[1:]]
-    paletted[0].save(gif, save_all=True, append_images=paletted[1:], duration=duration_ms, loop=0,
-                     optimize=False)
-    paths.append(gif)
     return paths
 
 
@@ -285,8 +289,13 @@ def source_commit() -> str:
     return f"{head}-dirty" if dirty else head
 
 
-def encode_mp4(frames: list[Image.Image], out_path: Path, ffmpeg: str, *, fps: int = 4) -> bool:
-    """Encode side-by-side frames to H.264; returns False if ffmpeg fails."""
+def encode_mp4(frames: list[Image.Image], out_path: Path, ffmpeg: str, *, fps: int = 4,
+               lossless: bool = False) -> bool:
+    """Encode side-by-side frames to H.264; returns False if ffmpeg fails.
+
+    ``lossless=True`` (the zoom pairs) uses lossless RGB H.264 (``libx264rgb -qp 0``) so
+    codec noise cannot mask a sub-pixel crawl; full-frame clips stay at CRF 18 yuv420p.
+    """
     if not frames:
         return False
     tmp = out_path.parent / f".{out_path.stem}_frames"
@@ -294,9 +303,10 @@ def encode_mp4(frames: list[Image.Image], out_path: Path, ffmpeg: str, *, fps: i
     try:
         for index, frame in enumerate(frames):
             frame.convert("RGB").save(tmp / f"{index:03d}.png")
+        codec = (["-c:v", "libx264rgb", "-qp", "0", "-pix_fmt", "rgb24"] if lossless
+                 else ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18"])
         command = [ffmpeg, "-y", "-loglevel", "error", "-framerate", str(fps),
-                   "-i", str(tmp / "%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                   "-crf", "18", "-movflags", "+faststart", str(out_path)]
+                   "-i", str(tmp / "%03d.png"), *codec, "-movflags", "+faststart", str(out_path)]
         proc = subprocess.run(command, capture_output=True, text=True, timeout=300)
         if proc.returncode != 0:
             print(f"[compare] ffmpeg failed for {out_path.name}: {proc.stderr.strip()[:300]}",
@@ -307,13 +317,17 @@ def encode_mp4(frames: list[Image.Image], out_path: Path, ffmpeg: str, *, fps: i
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _data_url(image: Image.Image, *, panel_width: int = PANEL_WIDTH_HTML) -> str:
+def _data_url(image: Image.Image, *, panel_width: int = PANEL_WIDTH_HTML,
+              lossless: bool = False) -> str:
     resized = image.convert("RGB")
     if resized.width != panel_width:
         resized = resized.resize(_fit_rect(resized.size, panel_width), Image.Resampling.LANCZOS)
     from io import BytesIO
     buffer = BytesIO()
-    resized.save(buffer, format="WEBP", quality=82, method=4)
+    if lossless:
+        resized.save(buffer, format="WEBP", lossless=True, method=4)
+    else:
+        resized.save(buffer, format="WEBP", quality=82, method=4)
     return "data:image/webp;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
@@ -321,12 +335,20 @@ def _data_url(image: Image.Image, *, panel_width: int = PANEL_WIDTH_HTML) -> str
 
 
 def run_board(out_dir: Path, plan: Path, arguments: list[str], *, reuse: bool,
-              aobias: str, timeout_s: float, watchdog_s: float) -> dict[str, Any]:
+              aobias: str, expected_size: str, timeout_s: float, watchdog_s: float) -> dict[str, Any]:
     """Run render_beauty_board.py into ``out_dir`` and return its metrics."""
     metrics_file = out_dir / "metrics.json"
     if reuse and metrics_file.is_file():
         metrics = json.loads(metrics_file.read_text(encoding="utf-8"))
         if metrics.get("status") == "ok" and metrics.get("ao_bias") == float(aobias):
+            problems = []
+            if metrics.get("size") != expected_size:
+                problems.append(f"size {metrics.get('size')!r} != {expected_size!r}")
+            if metrics.get("qt_messages", {}).get("counts", {}).get("error", 0):
+                problems.append("Qt errors present")
+            if problems:
+                raise RuntimeError(f"stale board run {out_dir}: {'; '.join(problems)}; "
+                                   "rerun without --reuse")
             print(f"[compare] reuse {out_dir} (status ok)")
             return metrics
     if out_dir.exists():
@@ -422,7 +444,9 @@ def motion_markdown(biases: list[str], motion_by_bias: dict[str, dict[str, Any]]
     lines += ["", "Board numbers (all rows): see `summary.json` under `motion`; stills (wobble, streaks, foot)"
               " are kept there too. The motion near-edge sheets and clips crop the lower-left 0-10 m shadow"
               " edge at 2x nearest-neighbour (the full frames at 640 px panels shrink the 0.1-0.2 px crawl"
-              " below sight)."]
+              " below sight).", "",
+              f"These are fresh RTX 4070 measurements; the numbers recorded earlier in the 2026 test"
+              f" docstring/case study were {RECORDED_MOTION_NUMBERS}. The gate PASS/FAIL verdicts agree."]
     return "\n".join(lines)
 
 
@@ -557,17 +581,33 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
             motion_metrics[bias] = run_board(
                 out / f"motion_{bias}", BENCH_SMALL,
                 ["--presets", presets, "--stairs", "--size", str(args.motion_size)],
-                reuse=args.reuse, aobias=bias, timeout_s=args.timeout_s,
-                watchdog_s=args.watchdog_s)
+                reuse=args.reuse, aobias=bias, expected_size=str(args.motion_size),
+                timeout_s=args.timeout_s, watchdog_s=args.watchdog_s)
     if not args.skip_fascia:
         for bias in biases:
             fascia_metrics[bias] = run_board(
                 out / f"fascia_{bias}", BENCH_BUILT,
                 ["--presets", presets, "--ao-fascia", "--size", str(args.fascia_size)],
-                reuse=args.reuse, aobias=bias, timeout_s=args.timeout_s,
-                watchdog_s=args.watchdog_s)
+                reuse=args.reuse, aobias=bias, expected_size=str(args.fascia_size),
+                timeout_s=args.timeout_s, watchdog_s=args.watchdog_s)
 
     preset_names = [part for part in presets.split(",") if part]
+    if not preset_names:
+        raise RuntimeError("at least one preset is required")
+    for bias in biases:
+        if bias in motion_metrics:
+            orbit = motion_metrics[bias].get("stairs_orbit", {})
+            lapse = motion_metrics[bias].get("stairs_timelapse", {})
+            missing = [p for p in preset_names if p not in orbit or p not in lapse]
+            if missing:
+                raise RuntimeError(f"motion run for aoBias {bias} lacks preset(s) {missing}; "
+                                   "omit --reuse to render them")
+        if bias in fascia_metrics:
+            fascia_presets = fascia_metrics[bias].get("ao_fascia", {})
+            missing = [p for p in preset_names if p not in fascia_presets]
+            if missing:
+                raise RuntimeError(f"fascia run for aoBias {bias} lacks preset(s) {missing}; "
+                                   "omit --reuse to render them")
     motion_by_bias: dict[str, dict[str, Any]] = {}
     fascia_by_bias: dict[str, dict[str, Any]] = {}
     for bias in biases:
@@ -586,8 +626,10 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
             for key, label, family, fit in MOTION_CASES:
                 pattern = f"stairs_{family}_{fit}_{preset}_*.png"
                 paths = {bias: sorted((out / f"motion_{bias}").glob(pattern)) for bias in biases}
-                if not all(paths[bias] for bias in biases) or len(paths[biases[0]]) != len(paths[biases[-1]]):
-                    continue
+                counts = {bias: len(paths[bias]) for bias in biases}
+                if not all(counts.values()) or len(set(counts.values())) != 1:
+                    raise RuntimeError(f"missing or mismatched motion frames for preset {preset}, "
+                                       f"{label}: {counts}")
                 n = len(paths[biases[0]])
                 frames = {bias: _load_frames(paths[bias]) for bias in biases}
                 # animated evidence from a 640 px panel for web/GitHub friendliness
@@ -636,14 +678,15 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
                                          f"aoBias {biases[-1]} - {label} near-edge 2x - frame {i + 1}/{n}",
                                          panel_width=None, font_size=14)
                             for i in range(n)]
-                save_animated(zoom_web, clips_dir / f"motion_zoom_{preset}_{key}")
+                save_animated(zoom_web, clips_dir / f"motion_zoom_{preset}_{key}", lossless=True)
                 if ffmpeg:
                     zoom_full = [compose_pair(zoom_frames[biases[0]][i], zoom_frames[biases[-1]][i],
                                               f"aoBias {biases[0]} - {label} near-edge 2x - frame {i + 1}/{n}",
                                               f"aoBias {biases[-1]} - {label} near-edge 2x - frame {i + 1}/{n}",
-                                              panel_width=None, font_size=24)
+                                              panel_width=None, font_size=14)
                                  for i in range(n)]
-                    encode_mp4(zoom_full, clips_dir / f"motion_zoom_{preset}_{key}.mp4", ffmpeg)
+                    encode_mp4(zoom_full, clips_dir / f"motion_zoom_{preset}_{key}.mp4", ffmpeg,
+                               lossless=True)
                 # contact sheet: 4 frames a row, 2 rows per bias, tiles at native 2x
                 cols = min(n, 4)
                 rows = (n + cols - 1) // cols
@@ -666,9 +709,9 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
                 zsheet.save(sheets_dir / f"motion_zoom_{preset}_{key}.png")
                 zoom_seq = {"key": f"motion_zoom_{preset}_{key}",
                             "title": f"Shadow-edge motion - {label} - near-edge 2x NN (preset {preset})",
-                            "left": [_data_url(frame, panel_width=frame.width)
+                            "left": [_data_url(frame, panel_width=frame.width, lossless=True)
                                      for frame in zoom_frames[biases[0]]],
-                            "right": [_data_url(frame, panel_width=frame.width)
+                            "right": [_data_url(frame, panel_width=frame.width, lossless=True)
                                       for frame in zoom_frames[biases[-1]]],
                             "left_label": f"aoBias {biases[0]}",
                             "right_label": f"aoBias {biases[-1]}",
@@ -680,8 +723,9 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
     if len(fascia_metrics) == len(biases):
         for preset in preset_names:
             paths = {bias: sorted((out / f"fascia_{bias}").glob(f"ao_fascia_{preset}_*.png")) for bias in biases}
-            if not all(paths[bias] for bias in biases) or len(paths[biases[0]]) != len(paths[biases[-1]]):
-                continue
+            counts = {bias: len(paths[bias]) for bias in biases}
+            if not all(counts.values()) or len(set(counts.values())) != 1:
+                raise RuntimeError(f"missing or mismatched fascia frames for preset {preset}: {counts}")
             n = len(paths[biases[0]])
             frames = {bias: _load_frames(paths[bias]) for bias in biases}
             arrays = {bias: [np.asarray(im, dtype=np.float64) for im in frames[bias]] for bias in biases}
@@ -724,7 +768,9 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
                 sheet = Image.new("RGB", (label_w + n * (row_w + gap), title_h + len(biases) * (row_h + gap) + 6),
                                   (16, 16, 18))
                 draw = ImageDraw.Draw(sheet)
-                draw.text((8, 6), f"#1012 grazing-light fascia/plaster - {name} - preset {preset}",
+                display_label = ("wall-edge strip" if name == "fascia_zoom"
+                                 else "fascia/plaster close-up")
+                draw.text((8, 6), f"#1012 grazing-light {display_label} - preset {preset}",
                           fill=(235, 235, 235), font=_font(18))
                 for bi, bias in enumerate(biases):
                     y = title_h + bi * (row_h + gap)
@@ -742,8 +788,8 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
             sequences.append({
                 "key": f"fascia_zoom_{preset}",
                 "title": f"Grazing-light fascia/plaster - wall-edge strip, native size (preset {preset})",
-                "left": [_data_url(im, panel_width=im.width) for im in zoom[biases[0]]],
-                "right": [_data_url(im, panel_width=im.width) for im in zoom[biases[-1]]],
+                "left": [_data_url(im, panel_width=im.width, lossless=True) for im in zoom[biases[0]]],
+                "right": [_data_url(im, panel_width=im.width, lossless=True) for im in zoom[biases[-1]]],
                 "left_label": f"aoBias {biases[0]}", "right_label": f"aoBias {biases[-1]}",
                 "display_width": zoom[biases[0]][0].width})
 
@@ -776,6 +822,7 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "issue": 1012, "commit": commit, "rendered": time.strftime("%Y-%m-%d %H:%M:%S"),
         "biases": biases, "presets": preset_names, "graphics": graphics,
+        "board_runs_reused": bool(args.reuse),
         "motion_sizes": {"motion": str(args.motion_size), "fascia": str(args.fascia_size)},
         "motion": {b: motion_by_bias.get(b, {}) for b in biases},
         "fascia": {b: fascia_by_bias.get(b, {}) for b in biases},
@@ -811,13 +858,16 @@ def build_evidence(args: argparse.Namespace) -> dict[str, Any]:
 Owner decision (2026-12-10): keep `aoBias` at 1.4 cm pending a visual comparison at
 1.4 cm and 1.0 cm for the shadow-edge motion case and the grazing-light fascia case
 that motivated #887. This package is that comparison; the current look and gates are
-unchanged.
+unchanged. The fascia case is a reconstruction on `bench_built.ogp` (the alley between
+the house and studio walls at the board's golden-hour sun); #887's original framing is
+not in the repository.
 
 - commit: `{commit}`, rendered {summary['rendered']}
 - graphics: {graphics}
 - biases: {', '.join(biases)} cm; presets: `{presets}`
 - motion board: `bench_small.ogp --stairs` at {args.motion_size}; fascia board:
   `bench_built.ogp --ao-fascia` at {args.fascia_size}
+- board runs reused via `--reuse`: {'yes' if args.reuse else 'no'}
 - questions: <https://github.com/cofade/open-garden-planner/issues/1012>
 
 {motion_md}
@@ -827,13 +877,14 @@ unchanged.
 ## Files
 
 - `ao_bias_comparison.html` - self-contained side-by-side frame player (open in a browser);
-  includes the near-edge 2x cards at native zoom panel size and the fascia wall-edge
-  strip at native size
-- `summary.json` - all board metrics, run status and fascia delta numbers
-- `sheets/` - contact sheets (`motion_zoom_*.png` is the near shadow edge at native 2x
-  nearest-neighbour; `fascia_zoom_*.png` is the wall-edge strip at native size)
-- `clips/` - matched WebP/GIF (and H.264 when ffmpeg was available) pairs, plus the
-  unresampled motion near-edge 2x zoom clips (`motion_zoom_*`)
+  the near-edge 2x cards and the fascia wall-edge strip are embedded as lossless WebP at
+  native size, while the full-frame cards are 640 px WebP for web weight
+- `summary.json` - all board metrics, run status, board-reuse flag and fascia delta numbers
+- `sheets/` - pixel-exact PNG contact sheets (`motion_zoom_*.png` is the near shadow edge
+  at native 2x nearest-neighbour; `fascia_zoom_*.png` is the wall-edge strip at native size)
+- `clips/` - matched animated WebP pairs (lossless for the motion near-edge 2x zoom clips
+  `motion_zoom_*`; compressed q86 for the full-frame pairs) plus H.264 MP4s when ffmpeg was
+  available (lossless RGB H.264 for the zoom clips, CRF 18 yuv420p for the full-frame pairs)
 
 ## Reproduce
 
@@ -851,13 +902,14 @@ def _parse(argv: list[str]) -> argparse.Namespace:
                                      description="Render the #1012 aoBias comparison evidence.")
     parser.add_argument("--out", type=Path, default=Path.cwd() / "ao_bias_comparison_out")
     parser.add_argument("--biases", default="1.4,1.0",
-                        help="comma-separated aoBias values (cm); first is the reference")
+                        help="comma-separated aoBias values (cm); exactly two, first is the reference")
     parser.add_argument("--presets", default="high")
     parser.add_argument("--motion-size", default="1920x1080")
     parser.add_argument("--fascia-size", default="1280x720")
     parser.add_argument("--skip-motion", action="store_true")
     parser.add_argument("--skip-fascia", action="store_true")
-    parser.add_argument("--reuse", action="store_true", help="reuse existing board runs in --out")
+    parser.add_argument("--reuse", action="store_true",
+                        help="reuse existing board runs in --out (size, presets and aoBias must match)")
     parser.add_argument("--ffmpeg", type=Path, default=None,
                         help="ffmpeg binary for H.264 clips (optional; found on PATH otherwise)")
     parser.add_argument("--watchdog-s", type=float, default=2400.0)
