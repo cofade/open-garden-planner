@@ -4113,7 +4113,8 @@ Windows) also runs `pip-audit` over the committed lock export
 group), so a finding is a finding in a shipped artifact, a build tool or a development tool
 that runs in CI; it runs on both platforms because pip-audit evaluates requirement markers
 for the running interpreter (the Windows-only `pywin32` is invisible to a Linux-only scan).
-No advisory is waived; any advisory fails the job.
+No advisory is waived except one documented, temporary exception (below); any other advisory
+fails the job.
 
 *Fixed 2026-10-24 (#571, #572).* The job turned `master` red with no code change:
 [GHSA-xmj3-9gf7-h52w](https://github.com/advisories/GHSA-xmj3-9gf7-h52w) (setuptools
@@ -4128,6 +4129,19 @@ environment (the PR's `frozen-selftest.yml` run repeats it on CI). 84.1.0 also c
 the 83.0.0 fix for GHSA-h35f-9h28-mq5c, so the one former waiver, `PYSEC-2026-3447`, ended
 with it (a waiver that matches nothing would hide a widened advisory unreviewed). Lesson:
 PF-CI-12.
+
+*Temporary waiver 2026-12-22 (CVE-2026-137940).* `pip-audit` failed both `Dependencies`
+jobs on Pillow 13.0.0
+([GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9):
+`ImageMath` integer divide/modulo by `-1` on a crafted mode-`I` image can raise SIGFPE).
+Pillow 13.0.0 is the latest PyPI release and the last affected version (OSV `last_affected`
+13.0.0), and the upstream fix (merged 2026-11-27) has no release yet, so PF-CI-12's
+targeted upgrade is not available. OGP imports only `PIL.Image`, `ImageDraw`, `ImageFont`
+and `ImageStat`, never `PIL.ImageMath`, so the vulnerable operation is unreachable in the
+app and its build scripts. CI waives only `CVE-2026-137940`, named in
+`test_dependency_governance.py::WAIVERS` and justified in §11.2; when Pillow 13.0.1+ is
+released, run `uv lock --upgrade-package pillow` and remove the waiver in the same change (a
+waiver that matches nothing would hide a widened advisory unreviewed).
 
 **Local use:**
 ```bash
@@ -8325,11 +8339,14 @@ principled look to the level; the shadow pass runs the same sway, so a crown's s
 with it. Every frequency is a whole number of cycles an hour: the clock's wrap is seamless.
 ADR-059 addendum "the wind that shows, and the leaves' stripes"; PF-L3D-32.
 
-**Ambient occlusion has a floor under its bias (#805, #887).** Qt's SSAO normal faces the camera, so a
-flat surface seen at a slant occludes itself — on the ground (#687), in diagonal bands across
-every micro-leaf from Medium up (#805), and in concentric close-up rings on grazing flat fascia
-and plaster (#887). `look.AO_FLAT_BIAS_CM` = 1.4 cm is the floor of every look's AO
-bias; a weather's own bias is larger. PF-L3D-33.
+**Ambient occlusion has a floor under its bias (#805, #887, #1012).** Qt's SSAO normal faces the
+camera, so a flat surface seen at a slant occludes itself — on the ground (#687), in diagonal bands
+across every micro-leaf from Medium up (#805), and in concentric close-up rings on grazing flat
+fascia and plaster (#887 briefly raised the floor to 1.4 cm for those rings). `look.AO_FLAT_BIAS_CM`
+= 1.0 cm is the floor of every look's AO bias; a weather's own bias is larger. #1012 returned the
+floor from 1.4 to 1.0 cm: the owner's matched comparison saw no visible fascia difference, while
+1.4 disturbed the near shadow edge's luma tracer in motion (orbit view 0-10 m 0.216 px against the
+0.15 bound; time-lapse fitted 1.558 > locked 1.400; at 1.0 cm 0.121 and 0.371 <= 0.458). PF-L3D-33.
 
 **Wiring.** The workspace hands the look controller the sun the pipeline last sent
 (`Scene3DController.sync.sun`) after every pass, so the light and the look are computed from one
@@ -11343,7 +11360,7 @@ both cameras. Unlit particles take `weather._particle_light`: the key at
 `PARTICLE_KEY_SHARE` (the leaf shader's mean), the sky's top, the fill.
 
 **A weather's occlusion bias** is at least `AO_BIAS_SHARE_OF_REACH` of its reach under any
-cloud (PF-L3D-51); the clear look keeps #887's 1.4 cm.
+cloud (PF-L3D-51); the clear look keeps the 1.0 cm floor (#1012; PF-L3D-33).
 
 ## 8.30 Line appearance snapshots and paint containment (#524, #525, #526, #471)
 

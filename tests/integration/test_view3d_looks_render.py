@@ -327,10 +327,11 @@ def test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks(tmp_pat
     the fence's streaks 0.61 against 0.22, the orbit's view swim 0.338 px against #734's
     0.08. The board at #882, which added both this gate and the grass, read 9.86 cm: on
     grass the gate never held. The edge on grass is as straight as on bare ground (crops in
-    the #1012 handoff). Still open on bare ground: the golden-hour camera's 0-10 m band in
-    MOTION (orbit view 0.213 px, time-lapse 1.38 / 1.55 px) - #887's ``aoBias`` 1.4 cm;
-    1.0 cm on today's code measured #882's 0.118 / 0.411 / 0.330 again (``debug-verbose``
-    case study 296)."""
+    the #1012 handoff). On bare ground, #887's ``aoBias`` 1.4 cm failed the golden-hour
+    camera's 0-10 m band in MOTION (orbit view 0.216 px against 0.15; time-lapse fitted
+    1.558 > locked 1.400) because Qt's SSAO disturbed the near shadow edge's luma tracer,
+    not the shadow map; #1012 returned ``AO_FLAT_BIAS_CM`` to 1.0 cm, where the same gates
+    read 0.121 / 0.371 <= 0.458 (``debug-verbose`` case study 297; ADR-059 addendum)."""
     out = tmp_path / "stairs"
     metrics = _ok_board(run_board(out, "--size", STAIRS_SIZE, "--presets", ",".join(STAIRS_PRESETS),
                                   "--shots=", "--stairs"), out)
@@ -767,12 +768,12 @@ def test_the_horizon_hue_seam_is_reported(board) -> None:
 #: 37 at #990, the built-materials package (the pergola posts and the house's dark wood
 #: against its lit wall, 4 -> 12) -> 51 at #994, plant season truth (the bare December
 #: crown in front of the greenhouse, its twigs against the white glass, 3 -> 12; the
-#: columnar tree 11 -> 17) -> 60 at #998 and today (the picket fence's gaps between lit
-#: pickets, 0 -> 10). No shadow, bias, filter or cascade setting changed on that path
-#: (``git diff`` of Garden.qml and look.py; #887's aoBias 1.4 -> 1.0 reads 58, so not the
-#: bias either); every one of the 60 is thin geometry against a
-#: lit surface, none a sharpening overshoot. A third above: 80. The control (sharpening
-#: 0.08) must still clear it by MIN_CONTROL_EXTRA.
+#: columnar tree 11 -> 17) -> 60 at #998 (the picket fence's gaps between lit pickets,
+#: 0 -> 10). No shadow, bias, filter or cascade setting changed on that path
+#: (``git diff`` of Garden.qml and look.py; #1012's 1.0 cm reads 48 today against the 60
+#: the bound was set from, so not the bias either); every one of the 60 is thin geometry
+#: against a lit surface, none a sharpening overshoot. A third above: 80. The control
+#: (sharpening 0.08) must still clear it by MIN_CONTROL_EXTRA.
 MAX_SPECKLES = {"noon": 260, "december_noon": 80}
 MIN_CONTROL_EXTRA = 80
 

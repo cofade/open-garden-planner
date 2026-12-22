@@ -48,9 +48,24 @@ run it because pip-audit evaluates markers for the running interpreter.
 < 84.1.0) and a re-run on six `filelock` 4.2.0 advisories (dev extra only). The build
 group pins setuptools **84.1.0** and the lock carries filelock 4.2.4: `pip-audit` finds
 no known vulnerability, and the `PYSEC-2026-3447` waiver above ended with it (84.1.0
-contains the 83.0.0 fix). CI waives nothing; a new waiver is justified here and named in
-`test_dependency_governance.py::WAIVERS`. Details and the frozen re-verification: §8.11.
-Lesson: PF-CI-12.
+contains the 83.0.0 fix). CI waived nothing at that point; a new waiver is justified here
+and named in `test_dependency_governance.py::WAIVERS`. Details and the frozen
+re-verification: §8.11. Lesson: PF-CI-12.
+
+**Update 2026-12-22 (temporary Pillow waiver, CVE-2026-137940).** A newly published
+advisory ([GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9),
+CVE-2026-137940, published 2026-12-22T00:26Z) failed the required `Dependencies` matrix on
+both platforms with no code change: Pillow 13.0.0 `ImageMath` integer divide/modulo by `-1`
+can raise SIGFPE on a crafted mode-`I` TIFF. Pillow 13.0.0 is both the latest PyPI release
+and the last affected version (OSV `last_affected` 13.0.0; the upstream fix merged
+2026-11-27 but has no release yet), so PF-CI-12's targeted upgrade is not available.
+Applicability: OGP imports only `PIL.Image`, `ImageDraw`, `ImageFont` and `ImageStat`
+across `src/` and `scripts/` and never imports or calls `PIL.ImageMath`, so the vulnerable
+operation is unreachable in the app and its build scripts. The waiver is one ID,
+`--ignore-vuln CVE-2026-137940`, in `ci.yml` and
+`tests/unit/test_dependency_governance.py::WAIVERS`; when Pillow 13.0.1+ is released, run
+`uv lock --upgrade-package pillow` and remove the waiver in the same change (a waiver that
+matches nothing would hide a widened advisory unreviewed).
 
 Automated dependency PRs remain unavailable: Dependabot's uv ecosystem image ships uv
 **0.12.19** (`uv/Dockerfile` in dependabot-core, read 2026-10-13) while this project pins

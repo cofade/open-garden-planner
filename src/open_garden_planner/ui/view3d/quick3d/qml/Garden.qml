@@ -123,9 +123,11 @@ Item {
     // reach, and the bias (cm) that keeps open flat ground from occluding itself
     property real aoStrengthGain: 1.0
     property real aoDistanceGain: 1.0
-    // (#805, #887: at least look.AO_FLAT_BIAS_CM in every look - Qt's camera-facing normal
-    // drew diagonal bands of self-occlusion across flat leaves and close-up fascia/plaster)
-    property real aoBias: 1.4
+    // (#805, #1012: at least look.AO_FLAT_BIAS_CM in every look - Qt's camera-facing normal
+    // drew diagonal bands of self-occlusion across flat leaves; #887's 1.4 cm removal of
+    // grazing fascia/plaster rings was not visible in the owner's matched comparison and
+    // disturbed the near shadow edge in motion)
+    property real aoBias: 1.0
     property real builtSnow: 0.0            // snow on built TOPS: a roof, a bed's soil (#687)
     // ---- the night sky (#806; look.NightSkySpec): the plan's own moon and the stars ----
     // Directions in the ENGINE frame. The disc's lit side faces moonSunDirection, so its

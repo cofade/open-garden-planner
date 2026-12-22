@@ -382,9 +382,9 @@ Symptom: the family garden's fence shadow at golden hour showed regular stair st
 
 ### PF-L3D-26
 
-- **Rule:** Under a weather whose sky is the light, ambient occlusion takes the weather's LIGHT share of a stronger, wider pass AND a bias of at least 0.3 of its reach (`weather.AO_STRENGTH_UNDER_CLOUD` 99/55, `AO_DISTANCE_UNDER_CLOUD` 70/14, `AO_BIAS_UNDER_CLOUD_CM` 21): Qt's pass reads a camera-facing normal, so flat ground seen at a slant occludes itself everywhere except beside a nearer object — a grey ground with a light rim round every silhouette. Never raise strength or reach without the bias; keep the bias a share of the reach at every picture size (`aoBias: root.aoBias * root.captureAoDistanceScale`). Clear keeps the spike's 55 / 14 over the flat-surface floor of 1.4 cm (`look.AO_FLAT_BIAS_CM`, PF-L3D-33; raised from 1 cm in #887).
+- **Rule:** Under a weather whose sky is the light, ambient occlusion takes the weather's LIGHT share of a stronger, wider pass AND a bias of at least 0.3 of its reach (`weather.AO_STRENGTH_UNDER_CLOUD` 99/55, `AO_DISTANCE_UNDER_CLOUD` 70/14, `AO_BIAS_UNDER_CLOUD_CM` 21): Qt's pass reads a camera-facing normal, so flat ground seen at a slant occludes itself everywhere except beside a nearer object — a grey ground with a light rim round every silhouette. Never raise strength or reach without the bias; keep the bias a share of the reach at every picture size (`aoBias: root.aoBias * root.captureAoDistanceScale`). Clear keeps the spike's 55 / 14 over the flat-surface floor of 1.0 cm (`look.AO_FLAT_BIAS_CM`, PF-L3D-33; #887's 1.4 cm -> 1.0 cm (#1012)).
 - **Pinned by:** `tests/unit/test_scene3d_weather.py::test_under_cloud_the_occlusion_grows_with_the_light_share_and_clear_keeps_the_spikes`; `tests/unit/test_quick3d_qml.py::test_the_environments_constants_are_the_spikes`; `tests/integration/test_living_garden_render.py::test_under_cloud_open_snow_has_no_rim_and_stays_with_low`; `tests/integration/test_living_garden_render.py::test_the_living_board_renders_every_shot`
-- **Source:** #687 (items 1 and the snow comment); ADR-070 addendum (#687)
+- **Source:** #687 (items 1 and the snow comment); ADR-070 addendum (#687); ADR-059 (#1012)
 - **Status:** standing
 - **Legacy:** none (new entry)
 
@@ -454,11 +454,11 @@ Symptom: with the camera held on the family garden's 9.5 m birch about 11 m out,
 
 - **Rule:** Before treating stripes on a surface as shadow acne, check that they change with the shadow bias and the map's fit: diagonal bands across FLAT micro-leaves that stay put under both and vanish with ambient occlusion off are Qt's SSAO occluding a flat surface with its own camera-facing normal — the fix is the AO bias, never the shadow bias.
 - **Pinned by:** `tests/integration/test_view3d_foliage_render.py::test_backlit_leaves_show_no_stripes_on_high_and_ultra`; `tests/unit/test_scene3d_weather.py::test_every_field_of_the_atmosphere_has_a_neutral_default`
-- **Source:** #805; ADR-059 addendum (#800, #805)
+- **Source:** #805, #1012; ADR-059 (#800, #805)
 - **Status:** standing
 - **Legacy:** none (new entry)
 
-Symptom: diagonal stripes, 2-4 px apart, across backlit leaves at golden hour on High and Ultra (the 3D survey's "acne"). The survey blamed the back-light term passing the leaf's own shadow test at shadow bias 10. Measured on the family garden's cherry (1920 x 1080, High, a camera looking into a 15.2° sun; stripe share = interior pixels of flat leaves more than 1.5 levels off their 3 x 3 mean): shadow bias 10 / 14 / 20 / 40 cm 0.326 / 0.326 / 0.324 / 0.320, the still picture's fitted map 0.330, ambient occlusion off 0.164, the Low preset (no AO) clean; AO dither made them noise (0.545), softness 90 0.212, AO bias 1 / 2 cm 0.184 / 0.175. Fix: `look.AO_FLAT_BIAS_CM` (1 cm in #805, raised to 1.4 cm in #887 for close-up grazing fascia/plaster) is the floor of every look's AO bias. A box caster's contact holds (lit foot 0.0223 -> 0.0214, shaded side 0.487 -> 0.478 at High); open ground's self-occlusion falls 16.9 -> 11.4 levels; 2 cm halved the contact and was not taken.
+Symptom: diagonal stripes, 2-4 px apart, across backlit leaves at golden hour on High and Ultra (the 3D survey's "acne"). The survey blamed the back-light term passing the leaf's own shadow test at shadow bias 10. Measured on the family garden's cherry (1920 x 1080, High, a camera looking into a 15.2° sun; stripe share = interior pixels of flat leaves more than 1.5 levels off their 3 x 3 mean): shadow bias 10 / 14 / 20 / 40 cm 0.326 / 0.326 / 0.324 / 0.320, the still picture's fitted map 0.330, ambient occlusion off 0.164, the Low preset (no AO) clean; AO dither made them noise (0.545), softness 90 0.212, AO bias 1 / 2 cm 0.184 / 0.175. Fix: `look.AO_FLAT_BIAS_CM` (#805's 1 cm; #887's 1.4 cm -> 1.0 cm, #1012) is the floor of every look's AO bias. A box caster's contact holds (lit foot 0.0223 -> 0.0214, shaded side 0.487 -> 0.478 at High); open ground's self-occlusion falls 16.9 -> 11.4 levels; 2 cm halved the contact and was not taken.
 
 ### PF-L3D-34
 

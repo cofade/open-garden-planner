@@ -415,18 +415,23 @@ jobs:
       # invisible to a Linux-only scan — measured, senior review round 3.
       # `shell: bash` keeps the redirection UTF-8 on the Windows runner.
       #
-      # No advisory is waived. The one former exception (setuptools
-      # PYSEC-2026-3447 / GHSA-h35f-9h28-mq5c, macOS sdist publishing only) ended
-      # on 2026-10-24 when the build group moved to setuptools 84.1.0 (#571, #572):
-      # a waiver that matches nothing in the lock would silently hide a widened
-      # advisory. A new waiver needs its justification in
+      # One advisory is waived, temporarily: Pillow CVE-2026-137940 /
+      # GHSA-rr9w-vmjp-9cg9 (ImageMath divide/modulo by -1 on a crafted mode-I
+      # image; OGP never imports PIL.ImageMath). Pillow 13.0.0 is the latest
+      # PyPI release and last affected version (upstream fix merged 2026-11-27,
+      # unreleased); when Pillow 13.0.1+ is released, run
+      # `uv lock --upgrade-package pillow` and remove the waiver in the same
+      # change. The former setuptools PYSEC-2026-3447 waiver
+      # ended on 2026-10-24 with 84.1.0 (#571, #572) — a waiver that matches
+      # nothing in the lock would silently hide a widened advisory. Any other
+      # advisory fails the job; a new waiver needs its justification in
       # docs/11-risks-and-technical-debt/README.md §11.2 and in
       # tests/unit/test_dependency_governance.py::WAIVERS.
       - name: Audit locked dependencies
         shell: bash
         run: |
           uv export --locked --all-extras --group build --no-emit-project --no-hashes > locked-requirements.txt
-          pip-audit -r locked-requirements.txt --progress-spinner off
+          pip-audit -r locked-requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
 
   types:
     name: Types (${{ matrix.os }})

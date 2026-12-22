@@ -241,10 +241,16 @@ def test_backlit_leaves_show_no_stripes_on_high_and_ultra(tmp_path: Path) -> Non
     the shadow bias and the shadow map's fit do not change them, AO off removes them. With
     the look's flat-surface bias (``look.AO_FLAT_BIAS_CM``) the stripe share inside the
     cherry's crown stays within 25 % of the AO-free floor on High and Ultra; the control —
-    the same look with the bias at 0, as before — lies at least 50 % above it (measured,
-    RTX 4070, 1920 x 1080: 0.326 against 0.164 without AO; 0.184 with the bias)."""
-    _proc, result = _run(tmp_path / "stripes", "stripes", presets="high,ultra")
+    the same look with the bias at 0, as before — lies at least 50 % above it.
+
+    Measured on the RTX 4070 at the 1920 x 1080 #805 named (and #1012 restored here after
+    the call had run the driver's 1280 x 720 default, where 1.0 cm reads 0.244 against
+    0.194 = 1.258x and #887's 1.4 cm hid the miss): High 0.2168 against 0.1822 without AO
+    (1.19x), Ultra 0.2097 against 0.1825 (1.15x); bias 0 reads 0.3036 / 0.3074. The #805
+    numbers were 0.326 / 0.164 (bias 0 / AO off) and 0.184 with the 1 cm bias."""
+    _proc, result = _run(tmp_path / "stripes", "stripes", size="1920x1080", presets="high,ultra")
     data = result["data"]
+    assert data["size"] == [1920, 1080], data
     for preset in ("high", "ultra"):
         row = data[preset]
         assert row["ao_bias_cm"] >= 1.0, row

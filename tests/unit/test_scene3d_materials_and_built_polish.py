@@ -6,7 +6,7 @@ Pins the invariants introduced for:
 - #884: linear albedo scaling on matte mineral/tile/wood surfaces so noon roofs, walls and
   decks do not clip red, while DEFAULT_SURFACE stays unscaled.
 - #887: cohesive shed shingle detail, plain ``roof_cap`` surface without detail picture,
-  realistic 128 cm masonry scale, and raised ``AO_FLAT_BIAS_CM``.
+  realistic 128 cm masonry scale; #1012: ``AO_FLAT_BIAS_CM`` returned from 1.4 to 1.0 cm.
 - #953: cool sky-tinted minimum night ambient fill on moon-away faces.
 - #957: raised-bed frame material follows architectural fill patterns (corten, stone,
   concrete, terracotta) while keeping ``soil_surface_cm`` exact.
@@ -101,7 +101,7 @@ class TestBuiltSurfaceParameters:
         assert default_look.properties["surfaceAlbedoSrgb"] == 1.0
 
     def test_shed_shingle_ridge_cap_masonry_and_ao_bias(self) -> None:
-        """#887: softer shed shingles, plain ridge cap, 128 cm masonry, higher AO flat bias."""
+        """#887: softer shed shingles, plain ridge cap, 128 cm masonry; #1012: 1.0 cm AO flat bias."""
         shingle = SURFACES["shingle"].detail
         assert shingle is not None
         assert shingle.tile_cm == pytest.approx(128.0)
@@ -115,7 +115,7 @@ class TestBuiltSurfaceParameters:
         assert masonry is not None
         assert masonry.tile_cm == pytest.approx(128.0)
 
-        assert AO_FLAT_BIAS_CM >= 1.4
+        assert AO_FLAT_BIAS_CM == 1.0  # #1012: returned from #887's 1.4 cm
         qml = (QML_DIR / "Garden.qml").read_text(encoding="utf-8")
         assert f"property real aoBias: {AO_FLAT_BIAS_CM}" in qml
 

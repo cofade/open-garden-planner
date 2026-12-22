@@ -33,10 +33,15 @@ def _job_block(name: str) -> str:
     return match.group("body")
 
 
-#: The advisories CI's pip-audit step may waive, each justified in §11.2. Empty since
-#: 2026-10-24: setuptools 84.1.0 (#571) ended the only one, PYSEC-2026-3447 (#572) — a
-#: waiver that matches nothing in the lock would hide a widened advisory unreviewed.
-WAIVERS: tuple[str, ...] = ()
+#: The advisories CI's pip-audit step may waive, each justified in §11.2.
+#: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) is a temporary waiver: OGP never calls
+#: PIL.ImageMath, and Pillow 13.0.0 is the latest PyPI release and last affected
+#: version (upstream fix merged 2026-11-27, unreleased). When Pillow 13.0.1+ is
+#: released, upgrade it and remove the waiver in the same change; a waiver that
+#: matches nothing in the lock would hide a widened advisory unreviewed. (The
+#: former setuptools waiver PYSEC-2026-3447 ended on 2026-10-24 with 84.1.0,
+#: #571/#572.)
+WAIVERS: tuple[str, ...] = ("CVE-2026-137940",)
 
 
 def test_ci_audits_the_locked_closure_on_every_shipped_platform() -> None:

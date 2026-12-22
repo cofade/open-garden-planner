@@ -36,22 +36,31 @@ does); the speckle bound is re-measured to 80 with the attribution in its commen
 look was not changed: the grass edge is as straight as the bare one (crops), and the
 December pixels are true.
 
-**What bare ground then showed (still open).** With the grass gone the motion half of the
-gate still failed, in the golden-hour camera's nearest band (0-10 m) only: the orbit's view
-swim 0.213 px (bound 0.15), the held-camera time-lapse 1.38 px locked and 1.55 px fitted
-(a fitted map crawling MORE than the locked one). The board at `8dfcbf9e` on bare ground read
-0.118 / 0.411 / 0.330 and the still hero edge 0.48 cm (today 1.14). Bisected with that still
-over `1dae48bf`, #994, `8e56d770`, `ab4e66a1`: every one reads 1.14, so the step lies between `8dfcbf9e` and `1dae48bf`.
-One toggle on today's code settles it: `aoBias` 1.0 cm (the value before #887's 1.4) gives
-0.48 / 0.40 / 0.62 / 2.06 cm on the stills - `8dfcbf9e`'s numbers to the hundredth - and the
-orbit / time-lapse 0.118 / 0.411 / 0.330 px again; AO off 0.36 cm. The December speckle at
-1.0 reads 58, so the bias is not behind that count. The
-near shadow edge is disturbed by Qt's SSAO at the raised bias, not by the shadow map. A row
-measure of the shadow's interior found no band (0.11 against 0.12 levels), and crops of the
-near edge at 1.4, 1.0 and AO off show no difference a viewer would name at two times; where the
-tracer's disturbance sits (perhaps near the panel's silhouette) is a guess, not measured. Reverting the bias would undo #887's fix for
-grazing fascia bands, which no render test measures: a decision for the owner and the 3D
-review, not a gate edit.
+**What bare ground then showed (resolved in #1012).** With the grass gone the motion half of
+the gate still failed, in the golden-hour camera's nearest band (0-10 m) only: the orbit's
+view swim 0.216 px (bound 0.15), the held-camera time-lapse 1.400 px locked and 1.558 px
+fitted (a fitted map crawling MORE than the locked one). The board at `8dfcbf9e` on bare
+ground read 0.118 / 0.411 / 0.330 and the still hero edge 0.48 cm (today 1.14). Bisected
+with that still over `1dae48bf`, #994, `8e56d770`, `ab4e66a1`: every one reads 1.14, so the
+step lies between `8dfcbf9e` and `1dae48bf`. One toggle on today's code settles it:
+`aoBias` 1.0 cm (the value before #887's 1.4) brings the framed stills to 0.62 / 2.16 cm
+at 15.2 / 5.9 (bounds 2.5 / 4.0; hero 0.55) and the motion gates to 0.121 / 0.458 /
+0.371 px (view orbit / view time-lapse / fitted time-lapse) again; AO off 0.36 cm. The
+December speckle at 1.0 reads 48, so the bias is not behind that count. The near shadow edge is disturbed by Qt's SSAO at the raised
+bias, not by the shadow map. A row measure of the shadow's interior found no band (0.11
+against 0.12 levels), and crops of the near edge at 1.4, 1.0 and AO off show no difference
+a viewer would name at two times.
+
+**Decision and fix.** The matched 1.4-vs-1.0 comparison on the RTX 4070 (the orbit and
+time-lapse numbers above; fascia close-up reconstructed on `bench_built.ogp`, wall-strip
+luma delta mean 2.115, p99 9.07, max 10.86 sRGB codes) was shown to the owner, whose
+manual test saw no visible difference in any motion or fascia comparison and could not
+choose between the values; the owner rejected leaving #1012 open and delegated the
+decision (recorded on #1012). The orbit and time-lapse gates clearly separated the two
+values. `look.AO_FLAT_BIAS_CM` and the `Garden.qml` default `aoBias` returned to 1.0 cm
+(ADR-059 addendum, #1012), restoring the pre-#887 motion measurements without changing a
+gate. #887's grazing fascia rings are not visible enough to measure in that comparison; if
+one is ever shown, it needs a measured render test, not an unmeasured floor.
 
 **Lessons.**
 
@@ -61,3 +70,8 @@ review, not a gate edit.
   structure; a texture added later silently turns the probe into a texture meter.
 - A pixel-count bound needs the pixels drawn on the frame and a bisect over the commits
   that changed the look before anyone calls the count a defect.
+- A visual change with no render gate outlives its evidence: when it later fails a
+  measured gate, compare the two values and keep the one the measurements support.
+- A test's docstring does not pass its own arguments: the foliage stripes gate names
+  1920 x 1080 but ran the driver's 1280 x 720 default, where 1.4 cm hid that 1.0 cm read
+  1.258x the AO-free floor; restoring the named size (1.19x / 1.15x) is the measured fix.
