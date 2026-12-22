@@ -285,7 +285,6 @@ powershell -File smoke.ps1
 - Next: no package in flight; shipped #1278/#1294/#1176/#809 in v1.55.11 (roadmap row);
   Fable review decides epic #810.
 - Open: #375, #826, Garden Assistant #1280 (ADR-092 accepted).
-  Owner calls: #1012.
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
     and unseen-engine takeover/owner state (#1271 items 1-3 and WARP pacer measurement,

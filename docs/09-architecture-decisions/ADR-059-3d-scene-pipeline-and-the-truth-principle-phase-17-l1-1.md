@@ -3065,8 +3065,8 @@ and the raised bed fades monotonically through dusk on both of the board's camer
   against 0.0355, family default framing 0.0242 against 0.0472): it reverses #806's "day
   frames kept", the owner's call.
 - *The clear look's occlusion* (self-occlusion 18.35 levels, rim 6.57 at High, 1280 × 720)
-  stays: its bias is #887's 1.4 cm, which the owner holds; a rim-free clear bias (0.28 × 14
-  = 3.9 cm) would change every clear frame.
+  stays: its bias was #887's 1.4 cm at the time (amended to 1.0 cm by the #1012 addendum
+  below); a rim-free clear bias (0.28 × 14 = 3.9 cm) would change every clear frame.
 - *A dew mist* stays out: Qt 6.12's height fog fogs the ground at the camera's feet as
   fully as the far garden (+121.6 levels, #687), and a mist drawn by `ground.frag` alone
   would leave every stem and wall standing out of it unfogged.
@@ -3151,3 +3151,48 @@ vs 4.901 for production against the ungrouped control. This is a subtle grouping
 a redesign of the sward. Pinned by `tests/unit/test_scene3d_l4_surfaces.py`,
 `tests/integration/test_scene3d_lawn_tufts.py` and the render-tier probe;
 FR-3D-GROUND-10.
+
+## ADR-059 addendum: the flat AO bias returns to 1.0 cm (#1012)
+
+**Status**: Accepted (2026-12-22, #1012). Amends the #887 addendum's decision 3 and the
+#895 addendum's "the clear look's occlusion" bullet.
+
+**Context.** #1012's three stale render-tier gates were fixed in v1.43.0; its two
+remaining shadow-tier failures were measurement defects already fixed in #1050: the
+stairs stills render on bare ground (0.63 cm against 9.83 cm on the meadow's grass) and
+the December speckle bound is re-measured to 80. The remaining failure was the
+motion half of `test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks` at
+High on bare ground: the golden-hour orbit's 0-10 m band read 0.216 px against the 0.15 px
+bound and the held-camera time-lapse's fitted map 1.558 px against the locked map's 1.400.
+One toggle on today's code settles it: `aoBias` 1.0 cm reads 0.121 px and fitted 0.371 <=
+locked 0.458 px, and the stills pass (#882's values); AO off read 0.36 cm. The near shadow
+edge is disturbed by Qt's SSAO at the raised 1.4 cm bias, not by the shadow map.
+
+**Decision.** Set `look.AO_FLAT_BIAS_CM` and the `Garden.qml` default `aoBias` back to
+1.0 cm. #887 raised the floor from 1.0 to 1.4 cm to remove concentric SSAO rings on
+grazing fascia/plaster, but no render gate measured them. The owner's matched 1.4-vs-1.0
+comparison (RTX 4070; the alley between the house and studio walls at the board's
+golden-hour sun on `bench_built.ogp`, 1280 x 720 High; #887's original framing is not in
+the repository) found no visible difference: the wall strip's luma delta had mean 2.115,
+p99 9.07 and max 10.86 sRGB codes (full-frame mean abs 0.576). The comparison package is
+not committed; the measurements live here and on #1012.
+
+**Alternatives considered.** Keep 1.4 cm and relax the motion bounds to 0.25 px and
+`fitted <= 1.15 * locked` — rejected: that weakens the #734 gate that catches a crawling
+shadow map. Keep 1.4 cm and leave #1012 open for an owner call — rejected by the owner
+(no visible difference to decide on; the issue must close).
+
+**Consequences.** Clear frames at Medium and above take #805's 1.0 cm occlusion (a box
+caster's contact holds; open ground's self-occlusion 16.9 -> 11.4 levels; 2 cm halved the
+contact and was not taken). Cloud, overcast and snow keep their own weather bias
+(`weather.AO_BIAS_UNDER_CLOUD_CM` etc.). No file-format change, no new dependency, no
+user-visible string. Tests: `tests/unit/test_scene3d_materials_and_built_polish.py` pins
+the 1.0 cm constant and QML default;
+`tests/integration/test_view3d_looks_render.py::test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks`
+passes at High and Ultra on the RTX 4070;
+`tests/integration/test_view3d_foliage_render.py::test_backlit_leaves_show_no_stripes_on_high_and_ultra`
+holds at 1.0 cm once it passes the 1920 x 1080 size its docstring and #805 named (the call
+had omitted it and ran the driver's 1280 x 720 default, where 1.0 cm reads 0.244 against
+0.194 = 1.258x and 1.4 cm hid the miss; at 1920 x 1080 High 0.2168 against 0.1822 = 1.19x,
+Ultra 0.2097 against 0.1825 = 1.15x, control 0.3036 / 0.3074). PF-L3D-26 and PF-L3D-33
+updated; section 8.29.4 updated.

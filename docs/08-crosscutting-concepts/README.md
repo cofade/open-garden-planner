@@ -8339,11 +8339,14 @@ principled look to the level; the shadow pass runs the same sway, so a crown's s
 with it. Every frequency is a whole number of cycles an hour: the clock's wrap is seamless.
 ADR-059 addendum "the wind that shows, and the leaves' stripes"; PF-L3D-32.
 
-**Ambient occlusion has a floor under its bias (#805, #887).** Qt's SSAO normal faces the camera, so a
-flat surface seen at a slant occludes itself — on the ground (#687), in diagonal bands across
-every micro-leaf from Medium up (#805), and in concentric close-up rings on grazing flat fascia
-and plaster (#887). `look.AO_FLAT_BIAS_CM` = 1.4 cm is the floor of every look's AO
-bias; a weather's own bias is larger. PF-L3D-33.
+**Ambient occlusion has a floor under its bias (#805, #887, #1012).** Qt's SSAO normal faces the
+camera, so a flat surface seen at a slant occludes itself — on the ground (#687), in diagonal bands
+across every micro-leaf from Medium up (#805), and in concentric close-up rings on grazing flat
+fascia and plaster (#887 briefly raised the floor to 1.4 cm for those rings). `look.AO_FLAT_BIAS_CM`
+= 1.0 cm is the floor of every look's AO bias; a weather's own bias is larger. #1012 returned the
+floor from 1.4 to 1.0 cm: the owner's matched comparison saw no visible fascia difference, while
+1.4 disturbed the near shadow edge's luma tracer in motion (orbit view 0-10 m 0.216 px against the
+0.15 bound; time-lapse fitted 1.558 > locked 1.400; at 1.0 cm 0.121 and 0.371 <= 0.458). PF-L3D-33.
 
 **Wiring.** The workspace hands the look controller the sun the pipeline last sent
 (`Scene3DController.sync.sun`) after every pass, so the light and the look are computed from one
@@ -11357,7 +11360,7 @@ both cameras. Unlit particles take `weather._particle_light`: the key at
 `PARTICLE_KEY_SHARE` (the leaf shader's mean), the sky's top, the fill.
 
 **A weather's occlusion bias** is at least `AO_BIAS_SHARE_OF_REACH` of its reach under any
-cloud (PF-L3D-51); the clear look keeps #887's 1.4 cm.
+cloud (PF-L3D-51); the clear look keeps the 1.0 cm floor (#1012; PF-L3D-33).
 
 ## 8.30 Line appearance snapshots and paint containment (#524, #525, #526, #471)
 

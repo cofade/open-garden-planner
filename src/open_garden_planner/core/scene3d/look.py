@@ -156,8 +156,11 @@ WIND_STRENGTH: Final = 2.5
 #: the 3D survey: neither the shadow bias nor the map changes them, AO off removes them).
 #: 1 cm: the stripes on a backlit crown -44 % (AO off -50 %), a box caster's contact as
 #: before (0.0223 -> 0.0214 on its lit foot, High), open ground's self-occlusion
-#: 16.9 -> 11.4 levels; 2 cm halved the contact. ADR-059 addendum (#800, #805).
-AO_FLAT_BIAS_CM: Final = 1.4
+#: 16.9 -> 11.4 levels; 2 cm halved the contact. #887 raised it to 1.4 cm for grazing
+#: fascia/plaster rings; #1012 returned it to 1.0 cm because the owner's matched
+#: comparison saw no visible fascia difference and 1.4 disturbed the near shadow edge's
+#: luma tracer in motion. ADR-059 addendum (#800, #805, #1012).
+AO_FLAT_BIAS_CM: Final = 1.0
 #: #806: the night's key light is the MOON OF THE PLAN'S OWN DATE (``core/lunar``, carried
 #: as ``SunState.moon``) — where it stands, through the sun's one ``scene_azimuth`` rule,
 #: and as bright as its phase. (L0-L7 lit every night with a fixed moon 38° high in the
