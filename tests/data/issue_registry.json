@@ -31,7 +31,7 @@
   },
   "1012": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D render tier: open-snow luma, herb 60 fps step and the G7 soak's upload count fail on master (RTX 4070)"
   },
   "1013": {
