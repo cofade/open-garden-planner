@@ -5,7 +5,7 @@ Owner decision (2026-12-10): keep `aoBias` at 1.4 cm pending a visual comparison
 that motivated #887. This package is that comparison; the current look and gates are
 unchanged.
 
-- commit: `2ec5f45b8ca7-dirty`, rendered 2026-12-22 00:33:27
+- commit: `ece003b0fdd4`, rendered 2026-12-22 00:35:04
 - graphics: Direct3D11 · NVIDIA GeForce RTX 4070
 - biases: 1.4, 1.0 cm; presets: `high`
 - motion board: `bench_small.ogp --stairs` at 1920x1080; fascia board:
