@@ -250,6 +250,7 @@ def test_backlit_leaves_show_no_stripes_on_high_and_ultra(tmp_path: Path) -> Non
     numbers were 0.326 / 0.164 (bias 0 / AO off) and 0.184 with the 1 cm bias."""
     _proc, result = _run(tmp_path / "stripes", "stripes", size="1920x1080", presets="high,ultra")
     data = result["data"]
+    assert data["size"] == [1920, 1080], data
     for preset in ("high", "ultra"):
         row = data[preset]
         assert row["ao_bias_cm"] >= 1.0, row

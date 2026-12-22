@@ -2087,7 +2087,7 @@ PF-E3D-32.
 **Decision.**
 1. **Ultra SSR roughness floor & decoupled water SSR (`#883`, `#958`).** Raise `steel`, `iron`, `enamel` and `glass_pane` to roughness `0.70`. In `water.frag` and `water_door.frag`, keep `uRough` (`0.02`) for direct GGX sun glints and IBL probe while writing `ROUGHNESS = uSsrRough` (`0.40`) in `MAIN()` so Ultra SSR renders soft, translucent water reflections rather than a sharp mirror (`0.02`) or flat unreflective blue (`0.75`).
 2. **Per-surface linear albedo scaling (`#884`).** Add `Surface.albedo_scale` (`surfaceAlbedo` / `surfaceAlbedoSrgb` in `quick3d/materials.py` and `Garden.qml`, `uAlbedo` across every custom material in `vcPart`/`roofPart` including `screen.frag`), keeping `DEFAULT_SURFACE` at `1.0`. Exact surface table and GPU measurements live in `ogp-lush-cinematic` reference `021`.
-3. **Cohesive roof/wall detail and SSAO floor (`#887`).** Set `shingle` to `SLATE` at `128 cm` (`normal=1.2`, `contrast=0.35`); point `ROOF_TILE_CAP` and `SHINGLE_CAP` at plain `"roof_cap"` (`detail=None`); tighten `masonry` to `128 cm`; raise `look.AO_FLAT_BIAS_CM` (and QML default `aoBias`) from `1.0` to `1.4` cm.
+3. **Cohesive roof/wall detail and SSAO floor (`#887`).** Set `shingle` to `SLATE` at `128 cm` (`normal=1.2`, `contrast=0.35`); point `ROOF_TILE_CAP` and `SHINGLE_CAP` at plain `"roof_cap"` (`detail=None`); tighten `masonry` to `128 cm`; raise `look.AO_FLAT_BIAS_CM` (and QML default `aoBias`) from `1.0` to `1.4` cm (amended by the #1012 addendum: back to `1.0` cm).
 4. **Live shadow fitting at rest (`#894`).** Add `EngineHost.set_fitted_shadows(bool)` and a `250 ms` debounce (`SHADOW_FIT_DELAY_MS`) in `Workspace`: camera motion unlocks (`fittedShadows = false`) immediately; after `250 ms` at rest the view locks to `fittedShadows = true`. `Quick3DHost.capture(fitted_shadows: bool | None = None)` preserves the view's current fit when `None` and always restores `fitted_before` in `finally:`.
 5. **Cool sky-tinted night minimum fill (`#953`).** Add `look.night_fill_linear(look)` (`NIGHT_FILL_SKY_SHARE = 0.75`, radiance-capped at `NIGHT.sky_top`, cloud-attenuated) folded into `twilight_fill` (keeping `TWILIGHT_FILL_DAY_SHARE = 0.4` and `TWILIGHT_FILL_TARGET = ((TWILIGHT_DEG, 1.0), (-3.0, 1.02), (NIGHT_BELOW_DEG, 1.035))`) so `5.89°` stays `(0, 0, 0)` and dusk/dawn stays monotone across all presets and weathers.
 6. **Built-world fidelity (`#957`, `#961`, `#965`, `#959`) & clean 3D ground surfaces.**
@@ -3165,8 +3165,9 @@ motion half of `test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_str
 High on bare ground: the golden-hour orbit's 0-10 m band read 0.216 px against the 0.15 px
 bound and the held-camera time-lapse's fitted map 1.558 px against the locked map's 1.400.
 One toggle on today's code settles it: `aoBias` 1.0 cm reads 0.121 px and fitted 0.371 <=
-locked 0.458 px, and the stills pass (#882's values); AO off read 0.36 cm. The near shadow
-edge is disturbed by Qt's SSAO at the raised 1.4 cm bias, not by the shadow map.
+locked 0.458 px, and the framed stills read 0.62 / 2.16 cm at 15.2 / 5.9 degrees (hero
+0.55; #882 read 0.48 / 2.06); AO off read 0.36 cm. The near shadow edge is disturbed by
+Qt's SSAO at the raised 1.4 cm bias, not by the shadow map.
 
 **Decision.** Set `look.AO_FLAT_BIAS_CM` and the `Garden.qml` default `aoBias` back to
 1.0 cm. #887 raised the floor from 1.0 to 1.4 cm to remove concentric SSAO rings on
