@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 
-from open_garden_planner.agent_api.bridge import MainThreadBridge
+from open_garden_planner.agent_api.bridge import BridgeClosedError, MainThreadBridge
 from open_garden_planner.assistant.config import AssistantConfig, TurnContext
 from open_garden_planner.assistant.events import AssistantEvent
 from open_garden_planner.assistant.worker import AssistantWorker, WorkerState
@@ -206,7 +206,7 @@ class AssistantHost(QObject):
         if turn_context is None:
             try:
                 turn_context = self.sample_context()
-            except PlanChangedError:
+            except (PlanChangedError, BridgeClosedError):
                 return False
         with self._send_lock:
             with self._gen_lock:
@@ -229,6 +229,8 @@ class AssistantHost(QObject):
             if worker.is_busy or worker.state == "stopping":
                 return False
             with self._gen_lock:
+                if self._shutting_down or self._plan_generation != generation:
+                    return False
                 self._active_turn_generation = generation
             started = worker.send(text, context=turn_context)
             if not started:
@@ -267,7 +269,7 @@ class AssistantHost(QObject):
                 self._shutting_down = True
                 self._plan_generation += 1
             with contextlib.suppress(Exception):
-                self._bridge.abort_pending()
+                self._bridge.close()
             worker = self._worker
             if worker is not None:
                 worker.cancel()

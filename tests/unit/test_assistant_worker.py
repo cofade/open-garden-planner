@@ -779,3 +779,44 @@ def test_send_failure_starting_worker_reverts_state_and_reports_error(
     assert rec.events == []
     worker.shutdown()
     assert not _worker_threads()
+
+
+def test_set_writes_enabled_during_cold_start_factory_rebuilds_before_turn() -> None:
+    factory_entered = threading.Event()
+    release_factory = threading.Event()
+    seen_mode_on_turn: list[tuple[bool, bool]] = []
+    session = _FakeSession(writes_enabled=True)
+
+    async def run_impl(
+        s: _FakeSession,
+        text: str,
+        context: TurnContext | None,
+        on_event: Callable[[Any], None] | None,
+    ) -> None:
+        seen_mode_on_turn.append((s.writes_enabled, s.writes_allowed))
+
+    session._run_impl = run_impl
+
+    def slow_factory() -> _FakeSession:
+        factory_entered.set()
+        assert release_factory.wait(5.0)
+        return session
+
+    rec = _Recorder()
+    worker = AssistantWorker(
+        slow_factory,  # type: ignore[arg-type]
+        on_event=rec.on_event,
+        on_state_changed=rec.on_state,
+    )
+    try:
+        assert worker.send("first") is True
+        assert factory_entered.wait(5.0)
+        # Toggle writes off while session_factory() is still running (self._session is None).
+        worker.set_writes_enabled(False)
+        release_factory.set()
+        rec.wait_idle()
+        assert seen_mode_on_turn == [(False, False)]
+    finally:
+        release_factory.set()
+        worker.shutdown()
+    assert not _worker_threads()

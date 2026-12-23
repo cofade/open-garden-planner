@@ -130,6 +130,8 @@ class AgentHost:
         # Module globals read at call time: tests shorten the wait.
         deadline = time.monotonic() + AGENT_BUILD_WAIT_S
         while True:
+            if before_run is not None and not on_main:
+                before_run()
             try:
                 return target_bridge.run_on_main(body, timeout=spec.timeout_s)
             except Exception as refused:

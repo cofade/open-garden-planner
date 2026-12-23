@@ -166,7 +166,9 @@ class AssistantWorker:
                 loop = self._loop
                 thread = self._thread
                 if (
-                    loop is None
+                    self._state != "running"
+                    or self._active_turn_id != turn_id
+                    or loop is None
                     or thread is None
                     or not thread.is_alive()
                     or loop.is_closed()
@@ -201,14 +203,19 @@ class AssistantWorker:
         try:
             with self._lock:
                 session = self._session
-                pending = self._pending_writes_enabled
-                active_turn_id = self._active_turn_id
             if session is None:
                 session = self._session_factory()
                 with self._lock:
                     self._session = session
+                    pending = self._pending_writes_enabled
+                    active_turn_id = self._active_turn_id
+            else:
+                with self._lock:
+                    pending = self._pending_writes_enabled
+                    active_turn_id = self._active_turn_id
             # Apply any pending write-mode change unconditionally before the
-            # turn runs, whether the session was fresh or reused, so a
+            # turn runs, whether the session was fresh or reused (including a
+            # toggle made while session_factory() was running), so a
             # set_writes_enabled() followed by an immediate send() can never
             # execute the new turn under the old mode.
             if pending is not None and active_turn_id == turn_id:

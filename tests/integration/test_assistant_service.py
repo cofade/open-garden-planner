@@ -671,3 +671,29 @@ def test_recovery_load_cancels_active_assistant_turn(
 
     host.shutdown()
     assert not _worker_threads()
+
+
+def test_closed_bridge_refuses_post_shutdown_tool_entry(
+    qtbot: Any, window: GardenPlannerApp
+) -> None:
+    from open_garden_planner.agent_api.bridge import BridgeClosedError
+
+    host = AssistantHost(window, writes_enabled=False)
+    window._assistant_host = host
+    host.shutdown()
+
+    errors: list[BaseException] = []
+
+    def try_hop() -> None:
+        try:
+            host._bridge.run_on_main(lambda: "should not run")
+        except BaseException as exc:
+            errors.append(exc)
+
+    probe = threading.Thread(target=try_hop)
+    probe.start()
+    probe.join(timeout=5.0)
+    assert not probe.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], BridgeClosedError)
+    assert not _worker_threads()

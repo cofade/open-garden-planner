@@ -300,17 +300,36 @@ class TestProviders:
         assert model.model_name == model_name
         assert str(model.provider.base_url).rstrip("/") == LOCAL_PRESETS[preset]
 
-    def test_build_model_openai_does_not_load_other_providers(self) -> None:
+    @pytest.mark.parametrize(
+        "provider,model_name,base_url,banned",
+        [
+            ("openai", "gpt-5", None, ["anthropic", "google.genai"]),
+            ("anthropic", "claude-sonnet-4-6", None, ["openai", "google.genai"]),
+            ("google", "gemini-2.5-flash", None, ["openai", "anthropic"]),
+            (
+                "openai-compatible",
+                "llama3",
+                "http://localhost:11434/v1",
+                ["anthropic", "google.genai"],
+            ),
+        ],
+    )
+    def test_build_model_does_not_load_other_providers(
+        self,
+        provider: str,
+        model_name: str,
+        base_url: str | None,
+        banned: list[str],
+    ) -> None:
         code = (
             "import json, sys\n"
             "from open_garden_planner.assistant.config import (\n"
             "    AssistantConfig, SecretKey,\n"
             ")\n"
             "from open_garden_planner.assistant.providers import build_model\n"
-            "build_model(AssistantConfig(\n"
-            "    provider='openai', model='gpt-5', api_key=SecretKey('sk-test'),\n"
-            "))\n"
-            "banned = ['anthropic', 'google.genai']\n"
+            f"build_model(AssistantConfig(provider={provider!r}, model={model_name!r}, "
+            f"base_url={base_url!r}, api_key=SecretKey('sk-test')))\n"
+            f"banned = {banned!r}\n"
             "found = sorted(m for m in sys.modules if any(\n"
             "    m == b or m.startswith(b + '.') for b in banned))\n"
             "print(json.dumps(found))\n"
