@@ -764,3 +764,49 @@ done: `tests/unit/test_agent_parity.py::test_each_gui_only_by_design_entry_match
 maps all 11 GUI-only entries to their G7 declarations/raw sites/non-G7 anchors, and
 `test_the_gui_only_by_design_list_is_real_and_documented` checks operations and
 `NOT_A_CHOICE`.
+
+## Final #826 scan (2026-12-23)
+
+The comparison against `cd594609` preserves every existing key and count. G1 has 27
+constructions, 11 stack calls and three unreachable helper sites. G2 has 33 writes,
+zero unreachable helper writes and 172 flat writes. G3 is zero. The six live-preview
+exceptions are unchanged. The two security exemptions (PR #1197) cover user consent
+and the actual geocoding request. Neither is a preview.
+
+The two wider scans add 132 sites under the 2026-12-13 decision (ADR-084).
+`G2_in_place_writes` adds 36 writes in 21 keys. They are implementation details
+of existing actions. They remain counted so that a new write fails the gate.
+
+| Sites | Where | Why counted |
+|---:|---|---|
+| 10 | `plant_library.py`, `library_transfer.py` | Stamp source and source ID when saving or importing a record |
+| 5 | `canvas_scene.py` | Set visibility twice, opacity, lock and layer order |
+| 5 | `object_property_apply.py`, `object_height.py` | Remove metadata on property reset |
+| 3 | `background_image_item.py` | Restore opacity, lock and scale |
+| 2 | `roof_ridge_link.py` | Link the two records |
+| 2 | `guild_copy.py` | Clear and restore metadata during a copy |
+| 2 | `reference_point_model.py` | Remove or update reference-point metadata |
+| 2 | `sun_exposure_coordinator.py` | Cache a badge and its signature |
+| 2 | `minimap_widget.py` | Hide and restore opacity during rendering |
+| 2 | `print_dialog.py` | Hide and restore visibility during rendering |
+| 1 | `export_service.py` | Clear temporary export DPI |
+
+`g7_v3` inherits the 117 counted sites and nine key tables from `g7_v2`.
+It adds 96 input sites for **213 sites plus nine key tables**. Use
+`scripts/agent_parity_gui_sources.py --sites <key>` to list their current locations.
+
+| Sites | Key or group | Action behind the input |
+|---:|---|---|
+| 25 | `set_shortcut` | Existing application and toolbar actions, including the four Arrange key sets |
+| 38 | `connect:accepted` | Confirm a dialog draft, including constraints, records and import/export |
+| 20 | `contextMenuEvent` | Open a context menu on the canvas, handles, tools and controls |
+| 5 | `raw_key` | Three coordinate input reads and two tool-letter reads inside `CanvasView.keyPressEvent` |
+| 4 | `connect:itemSelectionChanged` | Welcome, companion check, custom plant and plant search selection |
+| 2 | `connect:currentChanged` | Application and Welcome tabs |
+| 1 | `connect:sliderPressed` | Start a layer opacity drag |
+| 1 | `connect:customContextMenuRequested` | Open the plant list menu |
+
+The scanner also counts zero-site routes such as `cellChanged`. Regression tests
+plant a panel that stores metadata on acceptance and a table that edits a layer.
+Treat a new input as a request to check the resulting state over MCP. The independent
+agent review and G5 exercise outcomes that a declaration or count cannot establish.

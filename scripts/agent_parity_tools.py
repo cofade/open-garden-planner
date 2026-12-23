@@ -20,8 +20,8 @@ What the gate checks:
   (a dead exemption fails);
 - no call passes a GUI-only keyword (``core/operations.py``'s ``GUI_ONLY_KWARGS``, the
   one list; #826 group B): an operation keeps the GUI's reach with it, and an agent
-  must never get that reach. A call that spreads ``**kwargs`` into an operation that
-  takes a GUI-only keyword fails too, because what it passes cannot be read;
+  must never get that reach. A call that spreads ``*args`` or ``**kwargs`` fails too,
+  because what it passes cannot be read;
 - every call binds its arguments the way ``OperationSpec.bind`` does: by name only
   (a positional argument fails), every name it passes is a parameter of the
   operation (a misspelt or unknown name fails), and every REQUIRED parameter (one
@@ -29,11 +29,11 @@ What the gate checks:
 - every parameter of every non-exempt ``@operation`` is either passed by at least one
   registered tool or listed in ``GUI_ONLY_KWARGS`` with its reason (#1176 P1-10, owner
   decision 2026-12-13). An exempted operation (no tool may reach it) is skipped. The
-  GUI-only list is label-gated against the base by ``check_agent_parity.py``.
+  GUI-only list and its operation/parameter pairs are label-gated against the base.
 
-The limits, stated plainly. G4 proves that a call NAMES a parameter, not that the agent
-controls its value: ``add_manual_task`` passes ``task_id=None``, a constant, and passes
-the check. The scenarios and review cover the rest.
+G4 refuses a required parameter supplied only as one fixed literal. PR mode also
+prevents new fixed optional parameters while preserving the existing API defaults.
+This is a syntax check. The scenarios and review cover indirect values.
 """
 
 from __future__ import annotations
@@ -85,6 +85,7 @@ class Call:
     positional: int
     keywords: tuple[str, ...]
     star: bool
+    literals: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -159,6 +160,16 @@ def _params(fn: ast.FunctionDef | ast.AsyncFunctionDef, skip_first: bool) -> tup
     return tuple(out)
 
 
+def _literal_arguments(node: ast.Call) -> Iterable[tuple[str, str]]:
+    for keyword in node.keywords:
+        if keyword.arg is not None:
+            try:
+                value = ast.literal_eval(keyword.value)
+            except ValueError:
+                continue  # computed or passed in
+            yield keyword.arg, repr(value)
+
+
 def _calls(fn: ast.AST) -> tuple[Call, ...]:
     found: list[Call] = []
     for node in ast.walk(fn):
@@ -182,6 +193,7 @@ def _calls(fn: ast.AST) -> tuple[Call, ...]:
                 positional=max(len(args) - 1, 0),
                 keywords=tuple(k.arg for k in node.keywords if k.arg is not None),
                 star=star,
+                literals=tuple(_literal_arguments(node)),
             )
         )
     return tuple(found)
@@ -229,11 +241,22 @@ def scan_surface(root: Path) -> Surface:
     base = root / PACKAGE
     errors: list[str] = []
     gui_only, gui_only_found = _gui_only(base, errors)
+    sources = {
+        p.relative_to(base).as_posix(): p.read_text(encoding="utf-8")
+        for directory in (OPERATIONS_DIR, TOOLS_DIR)
+        for p in _files(base / directory)
+    }
+    return surface_from_sources(sources, gui_only, gui_only_found, errors)
+
+
+def surface_from_sources(
+    sources: Mapping[str, str], gui_only: frozenset[str], gui_only_found: bool, errors: list[str]
+) -> Surface:
+    """Apply the same parser to the working tree and the PR base, without imports."""
     operations: dict[str, OpDecl] = {}
-    op_files = list(_files(base / OPERATIONS_DIR))
-    for path in op_files:
-        rel = path.relative_to(base).as_posix()
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+    op_files = [rel for rel in sources if rel.startswith(OPERATIONS_DIR + "/")]
+    for rel in op_files:
+        tree = ast.parse(sources[rel])
         for node in ast.walk(tree):
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
@@ -260,10 +283,9 @@ def scan_surface(root: Path) -> Surface:
                     _literal(_keyword(found[1], "effect")),
                 )
     handlers: list[Handler] = []
-    tool_files = list(_files(base / TOOLS_DIR))
-    for path in tool_files:
-        rel = path.relative_to(base).as_posix()
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+    tool_files = [rel for rel in sources if rel.startswith(TOOLS_DIR + "/")]
+    for rel in tool_files:
+        tree = ast.parse(sources[rel])
         for node in ast.walk(tree):
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
@@ -289,11 +311,25 @@ def scan_surface(root: Path) -> Surface:
 # ----------------------------------------------------------------------- gate
 
 
+def fixed_arguments(surface: Surface) -> set[tuple[str, str]]:
+    """Parameters for which every explicit tool argument is the same literal."""
+    values: dict[tuple[str, str], set[str | None]] = {}
+    for handler in surface.tools():
+        for call in handler.calls:
+            if call.operation is None:
+                continue
+            literals = dict(call.literals)
+            for name in call.keywords:
+                values.setdefault((call.operation, name), set()).add(literals.get(name))
+    return {pair for pair, choices in values.items() if None not in choices and len(choices) == 1}
+
+
 def check_g4(surface: Surface, exemptions: Any) -> list[str]:
     """G4's findings. ``exemptions`` is the parsed exemptions list (already
     shape-checked by ``validate_exemptions``)."""
     errors = list(surface.errors)
     ops = surface.operations
+    fixed = fixed_arguments(surface)
     reached: dict[str, list[Handler]] = {}
     for handler in surface.handlers:
         at = f"{PACKAGE}/{handler.rel}:{handler.line}"
@@ -344,6 +380,13 @@ def check_g4(surface: Surface, exemptions: Any) -> list[str]:
                 "skill); only the owner may exempt it, in quality/agent-parity-exemptions.json"
             )
         if name not in exempt and surface.gui_only_found:
+            for param in spec.params:
+                if not param.has_default and (name, param.name) in fixed:
+                    errors.append(
+                        f"{PACKAGE}/{spec.rel}:{spec.line}: G4: required parameter "
+                        f"{name}.{param.name} receives only one fixed literal. "
+                        "Fix: expose the choice to the agent"
+                    )
             passed = {
                 keyword
                 for handler in surface.tools()
@@ -390,10 +433,11 @@ def _gui_only_keywords(
         for keyword in call.keywords if keyword in gui_only
     ]
     taken = sorted(p.name for p in spec.params if p.name in gui_only)
-    if call.star and taken:
+    if call.star:
+        detail = f", which takes the GUI-only {', '.join(taken)}" if taken else ""
         errors.append(
-            f"{site}: G4: {handler.name} spreads arguments into {spec.name}, which takes the "
-            f"GUI-only {', '.join(taken)}; the gate cannot read what it passes. Fix: pass "
+            f"{site}: G4: {handler.name} spreads arguments into {spec.name}{detail}; "
+            "the gate cannot read what it passes. Fix: pass "
             "each argument by name"
         )
     return errors
@@ -402,8 +446,7 @@ def _gui_only_keywords(
 def _bind(handler: Handler, call: Call, spec: OpDecl, site: str) -> list[str]:
     """Bind the call's arguments the way ``OperationSpec.bind`` does: by name only.
 
-    A call that spreads ``*args`` or ``**kwargs`` cannot be read and is not checked
-    (``OperationSpec.bind`` still refuses a wrong name at run time)."""
+    A spread call already failed the keyword check."""
     names = [p.name for p in spec.params]
     if call.star:
         return []

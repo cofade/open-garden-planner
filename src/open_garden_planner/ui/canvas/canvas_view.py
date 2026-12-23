@@ -505,9 +505,9 @@ class CanvasView(QGraphicsView):
         # rather than leaving a rotation no Ctrl+Z can reverse (#485).
         self._rotation_initial_angle: float = 0.0
         # Vertex-level solver corrections applied to a deformable partner during
-        # a rotation, recorded once per vertex: (id(item), index) -> (item,
+        # a drag or rotation, recorded once per vertex: (id(item), index) -> (item,
         # index, local_before). Their final local position is read at release.
-        self._rotation_vertex_starts: dict[
+        self._drag_vertex_starts: dict[
             tuple[int, int], tuple[QGraphicsItem, int, QPointF]
         ] = {}
 
@@ -2229,6 +2229,9 @@ class CanvasView(QGraphicsView):
         return None
 
     def _report_constraint_refusal(self, refused: OperationRefused) -> OperationRefused | None:
+        if refused.code in ("carries_locked", "locked_layer"):
+            self._report_move_refusal(refused)
+            return None
         if refused.code == "group_member":
             self.set_status_message(
                 self.tr(
@@ -3058,7 +3061,6 @@ class CanvasView(QGraphicsView):
                         self._rotating_item = None
                     else:
                         self._rotating_item = parent
-                        self._rotation_vertex_starts.clear()
                         if parent is not None:
                             self._rotation_initial_angle = float(
                                 parent.rotation_angle
@@ -3082,6 +3084,7 @@ class CanvasView(QGraphicsView):
                 item: item.pos() for item in self.scene().selectedItems()
             }
             self._drag_locked_refusal = False
+            self._drag_vertex_starts.clear()
             self._drag_start_undo_depth = self._command_manager.undo_depth
             self._freeze_fixed_drag_items()
 
@@ -3457,15 +3460,15 @@ class CanvasView(QGraphicsView):
     def _rotation_partner_vertex_moves(
         self,
     ) -> list[tuple[QGraphicsItem, int, QPointF, QPointF]]:
-        """Vertex-level solver corrections a rotation applied to a deformable partner.
+        """Vertex-level solver corrections a rotation or drag applied to a deformable partner.
 
         A polygon with two or more constrained vertices is deformable, so the
         solver can move individual vertices instead of translating it. Those
         corrections are recorded per vertex during the gesture and replayed by
-        ``RotateItemCommand`` with the angle (#485).
+        ``RotateItemCommand`` with the angle (#485) or by the drag's move step (#826).
         """
         moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]] = []
-        for item, index, before in self._rotation_vertex_starts.values():
+        for item, index, before in self._drag_vertex_starts.values():
             if not hasattr(item, "_get_vertex_position"):
                 continue
             after = item._get_vertex_position(index)  # type: ignore[attr-defined]
@@ -3590,6 +3593,16 @@ class CanvasView(QGraphicsView):
             self._deferring_vertex_undo = True
             self._deferred_vertex_move = None
 
+        # Qt can register a rotation inside the handle's release, and a tool
+        # can consume the release. Both must see a no-op on refusal (#826).
+        if self._drag_locked_refusal and event.button() == Qt.MouseButton.LeftButton:
+            if rotating_item is not None:
+                from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+                apply_rotation(rotating_item, rotation_initial_angle)
+            self._revert_drag_to_starts()
+            self._clear_drag_tracking()
+
         # Clear the handle tracking regardless of what handles the release
         self._active_drag_handle = None
         self._rotating_item = None
@@ -3609,7 +3622,7 @@ class CanvasView(QGraphicsView):
                 )
                 self._drag_start_positions.clear()
                 self._constraint_propagated_starts.clear()
-                self._rotation_vertex_starts.clear()
+                self._drag_vertex_starts.clear()
                 if was_vertex_drag:
                     self._deferring_vertex_undo = False
                 self._thaw_fixed_drag_items()
@@ -3619,7 +3632,8 @@ class CanvasView(QGraphicsView):
         self._ensure_rotation_undo(
             rotating_item, rotation_initial_angle, undo_depth_before
         )
-        self._rotation_vertex_starts.clear()
+        if rotating_item is not None:
+            self._drag_vertex_starts.clear()
 
         if was_vertex_drag:
             self._deferring_vertex_undo = False
@@ -3950,7 +3964,7 @@ class CanvasView(QGraphicsView):
                         "and cannot be applied. The existing constraints are unchanged.",
                     ),
                 )
-            elif refused.code != "unchanged":
+            elif refused.code != "unchanged" and self._report_constraint_refusal(refused) is not None:
                 _log.warning("Constraint edit refused: %s", refused)
 
     @staticmethod
@@ -4390,18 +4404,17 @@ class CanvasView(QGraphicsView):
             "constraint_broken": unkept,
         }
 
+    def _report_move_refusal(self, refused: OperationRefused) -> None:
+        from open_garden_planner.core.tools.refusal_messages import message_for
+
+        self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
+
     def _finalize_drag_move(self) -> None:
         """Create undo command for mouse drag movement if items moved.
 
         Captures both directly dragged items and constraint-propagated items
         in a single compound undo command with per-item deltas.
         """
-        if self._drag_locked_refusal:
-            # The solver carried a locked plant (#1174): put every tracked item back
-            # and push nothing. The status text was already shown at the refusal.
-            self._revert_drag_to_starts()
-            self._clear_drag_tracking()
-            return
         if not self._drag_start_positions:
             self._constraint_propagated_starts.clear()
             return
@@ -4605,6 +4618,7 @@ class CanvasView(QGraphicsView):
                     "Move items (constrained)" if has_propagated else "Move item"
                 ),
                 links=[*links, *image_commands],
+                vertex_moves=self._rotation_partner_vertex_moves(),
             )
             self._command_manager.execute(command)
         # A click (not a drag) used to re-evaluate the selection's links here.
@@ -4678,11 +4692,15 @@ class CanvasView(QGraphicsView):
         starts.update(self._child_drag_origins)
         for item, position in starts.items():
             self._set_position_exact(item, position)
+        for item, index, before in self._drag_vertex_starts.values():
+            if hasattr(item, "_move_vertex_to"):
+                item._move_vertex_to(index, before)
 
     def _clear_drag_tracking(self) -> None:
         """Forget the drag's start positions after its one command (or a refusal)."""
         self._drag_start_positions.clear()
         self._constraint_propagated_starts.clear()
+        self._drag_vertex_starts.clear()
         self._drag_carried_points.clear()
         self._drag_carried_points_built = False
         self._drag_locked_refusal = False
@@ -6700,7 +6718,11 @@ class CanvasView(QGraphicsView):
 
         # The one body the Align menu and the agent's align_objects share (#817);
         # nothing to move is a silent no-op here, a refusal for the agent.
-        command = align_selection(self.operation_context, list(selected), mode)
+        try:
+            command = align_selection(self.operation_context, list(selected), mode)
+        except OperationRefused as refused:
+            self._report_move_refusal(refused)
+            return
         if command is not None:
             self.set_status_message(command.description)
 
@@ -6742,7 +6764,11 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select at least 3 objects to distribute"))
             return
 
-        command = distribute_selection(self.operation_context, list(selected), mode)
+        try:
+            command = distribute_selection(self.operation_context, list(selected), mode)
+        except OperationRefused as refused:
+            self._report_move_refusal(refused)
+            return
         if command is not None:
             self.set_status_message(command.description)
 

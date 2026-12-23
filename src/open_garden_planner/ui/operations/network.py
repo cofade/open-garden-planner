@@ -82,6 +82,42 @@ def _limit(value: Any, highest: int) -> int:
     return value
 
 
+# ------------------------------------------------------------- calendar forecast
+
+
+@operation(
+    domain="network", effect="network", gate="write_token", undo="not_undoable",
+    reason="Only the calendar display and the weather service cache change.",
+)
+def weather_forecast(
+    ctx: OpContext, *, refresh: bool = False, expanded: bool | None = None,
+) -> dict[str, Any]:
+    """Run the calendar controls and report their shared forecast without waiting for I/O."""
+    if not isinstance(refresh, bool) or (expanded is not None and not isinstance(expanded, bool)):
+        raise OperationRefused("not_a_bool", "Use true or false for refresh and expanded.")
+    widget = ctx.calendar_view._weather
+    holder = widget.holder
+    if holder is None:
+        raise OperationRefused("unavailable", "Wait for the planting calendar to finish loading.")
+    if refresh and holder.place() is None:
+        raise OperationRefused("no_location", "Use set_garden_location before refreshing the forecast.")
+    if not refresh and expanded is not None and expanded == widget.expanded:
+        raise OperationRefused("unchanged", "The forecast table is already in that state.")
+    if expanded is not None:
+        widget.set_expanded(expanded)
+    if refresh:
+        widget.refresh()
+    status = holder.status()
+    forecast = holder.forecast() if status == "ready" else None
+    return {
+        "status": status,
+        "expanded": widget.expanded,
+        "fresh": forecast is not None and forecast.is_fresh(),
+        "fetched_at": forecast.fetched_at if forecast else None,
+        "days": [day.to_dict() for day in forecast.days] if forecast else [],
+    }
+
+
 # ------------------------------------------------------------------ plant search
 
 

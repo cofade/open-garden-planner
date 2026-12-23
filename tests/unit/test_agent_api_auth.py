@@ -87,6 +87,8 @@ WRITE_TOOL_NAMES = frozenset(
         "reset_3d_view",
         "set_3d_walk",
         "set_3d_camera",  # #1173
+        "set_3d_walk_pitch",
+        "weather_forecast",
         "set_3d_analysis",
         "set_3d_years_ahead",
         "set_3d_weather",
@@ -367,7 +369,8 @@ def test_write_tool_names_count() -> None:
     # the #1190 lab-to-kit conversion (164), the #1040 set_plant_recipe write (165),
     # and the 5 backlog package tools (#1171, #1172, #1173, #1179 -> 170),
     # and #767's export_library and import_library (172).
-    assert len(WRITE_TOOL_NAMES) == 172
+    # #826 adds walk pitch and the calendar forecast.
+    assert len(WRITE_TOOL_NAMES) == 174
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

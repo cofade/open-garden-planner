@@ -111,6 +111,7 @@ class ForecastHolder(QObject):
         self._lat: float | None = None
         self._lon: float | None = None
         self._forecast: WeatherForecast | None = None
+        self._failed = False
         self._fetched_at: datetime.datetime | None = None
         self._generation: int = 0
         self._worker: WeatherFetchWorker | None = None
@@ -129,6 +130,16 @@ class ForecastHolder(QObject):
     def forecast(self) -> WeatherForecast | None:
         """The currently held forecast, or None."""
         return self._forecast
+
+    def status(self) -> str:
+        """Report pending work until Qt delivers its result, without leaking worker errors."""
+        if self.place() is None:
+            return "no_location"
+        if self._coalesce_timer.isActive() or self._worker is not None:
+            return "loading"
+        if self._failed:
+            return "failed"
+        return "ready" if self._forecast is not None else "empty"
 
     def is_fresh(self) -> bool:
         """Whether a forecast is held for the current coordinates."""
@@ -149,6 +160,7 @@ class ForecastHolder(QObject):
         self._coalesce_timer.stop()
         self.shutdown(0)
         self._generation += 1
+        self._failed = False
         self._forecast = None
         self._fetched_at = None
         self._lat = lat
@@ -163,6 +175,7 @@ class ForecastHolder(QObject):
         self._coalesce_timer.stop()
         self.shutdown(0)
         self._generation += 1
+        self._failed = False
         self._forecast = None
         self._fetched_at = None
         self._lat = None
@@ -272,6 +285,7 @@ class ForecastHolder(QObject):
                 return
 
             self._forecast = forecast
+            self._failed = False
             self._fetched_at = datetime.datetime.now()
             days = tuple((day.date, int(day.weathercode)) for day in forecast.days)
             self.forecast_ready.emit(forecast)
@@ -285,6 +299,7 @@ class ForecastHolder(QObject):
                 return
 
             self._forecast = None
+            self._failed = True
             self._fetched_at = None
             self.forecast_failed.emit(message)
             self.forecast_days_ready.emit(self.place(), ())

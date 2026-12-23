@@ -51,6 +51,8 @@ COMMAND_MODULES = ("core/commands.py", "core/guild_commands.py", "core/permacult
 STACK_METHODS = ("execute", "register_applied")
 #: The helper that wraps ``register_applied``; counted on any receiver.
 STACK_HELPER = "register_applied_with_membership"
+#: A computed getattr on a command manager may expose either push method.
+DYNAMIC_MANAGER_METHOD = "<computed manager method>"
 MANAGER_RECEIVERS: dict[str, str] = {
     "command_manager": "CanvasView.command_manager and every local of that name",
     "_command_manager": "the private attribute CanvasView, the scene and AgentHost keep",
@@ -83,12 +85,22 @@ ITEM_ATTRIBUTE_RECEIVERS: frozenset[str] = (
 COLLECTION_MUTATORS: frozenset[str] = frozenset(
     {"append", "extend", "insert", "pop", "remove", "clear"}
 )
+#: #826: common domain receivers and in-place writes missed by the original scan.
+DOMAIN_RECEIVERS = frozenset({
+    "plant", "_plant", "bed", "_bed", "layer", "_layer",
+    "plant_item", "_plant_item", "bed_item", "_bed_item", "layer_item", "_layer_item",
+    "current_item", "_current_item", "selected_item", "_selected_item",
+})
+GEOMETRY_MUTATORS = frozenset({
+    "setPos", "setX", "setY", "moveBy", "setRotation", "setScale", "setTransform",
+    "setTransformOriginPoint", "setRect", "setPolygon", "setPath", "setLine",
+    "setZValue", "setOpacity", "setVisible", "setParentItem",
+})
+MAPPING_MUTATORS = frozenset({"update", "setdefault", "popitem", "pop", "clear"})
 #: Prefixes of canvas-item attributes that are transient interaction or cache state, not
 #: plan data: a drag's start point, a handle, a cached pixmap, an edit overlay. The list
 #: errs towards counting: a new transient attribute outside it becomes a new baseline key
-#: (noise), while a new plan attribute is always caught. The command lifecycle methods
-#: (``execute``, ``undo``, ``redo``, ``_apply``, ``apply_state``, ``from_dict``) are
-#: excluded wholesale, because a command restoring state there is the sanctioned path.
+#: (noise), while a new plan attribute is always caught.
 TRANSIENT_ATTR_PREFIXES: tuple[str, ...] = (
     "_is_", "_drag", "_hover", "_edit", "_initial", "_cached", "_handle", "_label",
     "_midpoint", "_vertex", "_coord", "_edge", "_mouse", "_press", "_pending",
@@ -98,10 +110,8 @@ TRANSIENT_ATTR_PREFIXES: tuple[str, ...] = (
     "_brush", "_font", "_timer", "_worker", "_selection", "_focus", "_tooltip",
     "_cursor", "_badge", "_animation",
 )
-#: Methods whose state writes are not a bypass: the command lifecycle (a restore inside
-#: ``execute``/``undo``/``redo``/``_apply``/``apply_state``/``from_dict`` is the
-#: sanctioned path) and construction (``__init__``/``__new__`` builds an object; it does
-#: not mutate an existing plan object). #1176 P1-12.
+#: Construction and deserialization are excluded. The other methods are excluded only
+#: in commands. Naming a dialog slot ``_apply`` gives it no such exemption (#826).
 COMMAND_LIFECYCLE: tuple[str, ...] = (
     "execute", "undo", "redo", "_apply", "apply_state", "from_dict", "__init__", "__new__",
 )
@@ -433,6 +443,8 @@ class ModuleFacts:
     #: collection mutator on the scene or the project manager. Filtered by
     #: ``check_agent_parity._flat_write_key``, which owns the documented transient rule.
     flat_writes: tuple[Site, ...] = ()
+    #: Package imports for following named helper calls across modules (G6).
+    imports: tuple[tuple[str, str], ...] = ()
 
 
 def tail(node: ast.AST) -> str:
@@ -541,9 +553,12 @@ class _Walker:
     def __init__(self, rel: str, tree: ast.Module) -> None:
         self.rel = rel
         self.raw_aliases: dict[str, str] = {}
+        self.imports: list[tuple[str, str]] = []
         self.class_nodes: list[tuple[ast.ClassDef, tuple[str, ...]]] = []
         self.self_attrs: dict[tuple[str, ...], set[str]] = {}
         self.raw_calls: list[_RawCall] = []
+        self.factories: dict[str, list[tuple[str, str]]] = {}
+        self.factory_calls: list[tuple[ast.Call, tuple[str, ...], str]] = []
         self.call_funcs: set[int] = set()
         self.raw_ctors: list[tuple[str, str, str]] = []
         self.raw_writes: list[tuple[int, str, bool, bool]] = []
@@ -560,6 +575,20 @@ class _Walker:
         #: #1176 P1-12: candidate flat writes on a plan object (see ``ModuleFacts``).
         self.flat: list[Site] = []
         self.visit(tree, (), (), "")
+        # A dispatch table may be defined below the caller. Resolve string-keyed
+        # literals after visiting the whole module, before resolving aliases.
+        for call, classes, fn in self.factory_calls:
+            subscript = call.func
+            assert isinstance(subscript, ast.Subscript)
+            choices = self.factories.get(tail(subscript.value), [])
+            key = subscript.slice
+            for label, factory in choices:
+                if isinstance(key, ast.Constant) and key.value != label:
+                    continue
+                self.raw_calls.append(
+                    (call.lineno, factory, True, None, len(call.args) + len(call.keywords),
+                     classes, fn, False, _arg_refs(call))
+                )
         aliases = _resolved(self.raw_aliases)
         self.aliases = aliases
         self.calls = [
@@ -595,6 +624,11 @@ class _Walker:
         if not isinstance(target, ast.Name | ast.Attribute):
             return
         key = receiver_key(target)
+        if isinstance(value, ast.Dict):
+            for label, factory in zip(value.keys, value.values, strict=True):
+                if (isinstance(label, ast.Constant) and isinstance(label.value, str)
+                        and isinstance(factory, ast.Name | ast.Attribute)):
+                    self.factories.setdefault(key, []).append((label.value, tail(factory)))
         if value is not None:
             for kind, source in _binding_sources(value):
                 self.raw_bindings.append(Binding(key, kind, source))
@@ -666,6 +700,9 @@ class _Walker:
             self.bind(node.target, node.value, node.annotation)
         elif isinstance(node, ast.AugAssign):
             self.store(node.target, classes, function)
+        elif isinstance(node, ast.Delete):
+            for target in node.targets:
+                self.store(target, classes, function)
         elif isinstance(node, ast.Name):
             self.reference(node.lineno, node.id)
             if (
@@ -690,6 +727,17 @@ class _Walker:
         elif isinstance(node, ast.Import | ast.ImportFrom):
             for alias in node.names:
                 self.reference(node.lineno, alias.name.split(".")[-1])
+                if isinstance(node, ast.ImportFrom):
+                    package = node.module or ""
+                    if node.level:
+                        parent = ["open_garden_planner", *self.rel.split("/")[:-node.level]]
+                        package = ".".join([*parent, package]).rstrip(".")
+                    # The call walker has already resolved bare aliases to alias.name.
+                    self.imports.append((alias.name, f"{package}.{alias.name}"))
+                    if alias.asname:
+                        self.imports.append((alias.asname, f"{package}.{alias.name}"))
+                else:
+                    self.imports.append((alias.asname or alias.name.split(".")[-1], alias.name))
                 if isinstance(node, ast.ImportFrom) and alias.asname and alias.asname != alias.name:
                     self.raw_aliases[alias.asname] = alias.name
         for child in ast.iter_child_nodes(node):
@@ -707,6 +755,8 @@ class _Walker:
         func = node.func
         self.call_funcs.add(id(func))
         nargs = len(node.args) + len(node.keywords)
+        if isinstance(func, ast.Subscript):
+            self.factory_calls.append((node, classes, function))
         if (
             isinstance(func, ast.Call)
             and isinstance(func.func, ast.Name)
@@ -715,8 +765,7 @@ class _Walker:
             and isinstance(func.args[1], ast.Constant)
             and isinstance(func.args[1].value, str)
         ):
-            # ``getattr(cm, "execute")(cmd)`` is ``cm.execute(cmd)``. A computed name
-            # (``getattr(cm, name)``) cannot be read; that hole is documented (§8.38).
+            # ``getattr(cm, "execute")(cmd)`` is ``cm.execute(cmd)``.
             self.raw_calls.append(
                 (node.lineno, func.args[1].value, False, receiver_key(func.args[0]), nargs,
                  classes, function, False, _arg_refs(node))
@@ -727,31 +776,62 @@ class _Walker:
         bare = isinstance(func, ast.Name)
         name = func.id if isinstance(func, ast.Name) else tail(func)
         receiver = receiver_key(func.value) if isinstance(func, ast.Attribute) else None
+        if bare and name == "getattr" and len(node.args) >= 2:
+            owner, method = receiver_key(node.args[0]), node.args[1]
+            if owner in MANAGER_RECEIVERS:
+                # Direct calls with literal names were recorded above. A method
+                # handed to a callback is a push too, like a dotted reference.
+                if not isinstance(method, ast.Constant):
+                    self.raw_calls.append(
+                        (node.lineno, DYNAMIC_MANAGER_METHOD, False, owner, 1, classes,
+                         function, True, ())
+                    )
+                elif method.value in STACK_METHODS and id(node) not in self.call_funcs:
+                    self.raw_calls.append(
+                        (node.lineno, method.value, False, owner, 1, classes, function, True, ())
+                    )
+        if (
+            bare and name in {"setattr", "delattr"} and len(node.args) >= 2
+            and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)
+        ):
+            # A literal setattr is the same write as a dotted assignment, for
+            # both settings setters and flat plan fields. Reuse both classifiers.
+            ctx = ast.Del() if name == "delattr" else ast.Store()
+            target = ast.Attribute(value=node.args[0], attr=node.args[1].value, ctx=ctx)
+            self.store(ast.copy_location(target, node), classes, function)
         self.raw_calls.append(
             (node.lineno, name, bare, receiver, nargs, classes, function, False, _arg_refs(node))
         )
-        if (
-            name in COLLECTION_MUTATORS
-            and isinstance(func, ast.Attribute)
-            and isinstance(func.value, ast.Attribute)
-            and receiver_key(func.value.value) in SCENE_AND_MANAGER_RECEIVERS
-        ):
-            # #1176 P1-12: ``scene.<list>.append(x)`` changes plan data in place.
-            self.flat.append(
-                Site(
-                    node.lineno, name, f"{receiver_key(func.value.value)}.{func.value.attr}",
-                    nargs, classes, function,
-                )
-            )
+        if isinstance(func, ast.Attribute):
+            if name == "set_metadata" or (
+                name in GEOMETRY_MUTATORS
+                and (receiver in ITEM_ATTRIBUTE_RECEIVERS or receiver in DOMAIN_RECEIVERS)
+                and self.rel.startswith(("app/", "ui/")) and not self.rel.startswith("ui/canvas/")
+            ):
+                # GUI handlers must not edit a canvas item directly. The canvas
+                # itself also calls these for previews and geometry restoration.
+                self.flat.append(Site(node.lineno, f"{name}()", receiver, nargs, classes, function))
+            elif isinstance(func.value, ast.Attribute):
+                owner = receiver_key(func.value.value)
+                field = func.value.attr
+                on_plan = owner in SCENE_AND_MANAGER_RECEIVERS
+                if on_plan and name in COLLECTION_MUTATORS:
+                    # Preserve the #1176 key for ``scene.<list>.append(x)`` and friends.
+                    self.flat.append(Site(node.lineno, name, f"{owner}.{field}", nargs, classes, function))
+                elif name in MAPPING_MUTATORS and (on_plan or field == "metadata"):
+                    self.flat.append(
+                        Site(node.lineno, f"{name}()", f"{owner}.{field}", nargs, classes, function)
+                    )
         self.raw_writes.append((node.lineno, name, bare, bare and _open_writes(node)))
 
     def store(self, target: ast.expr, classes: tuple[str, ...], function: str) -> None:
         if isinstance(target, ast.Attribute):
             receiver = receiver_key(target.value)
             self.stores.append(Site(target.lineno, target.attr, receiver, 1, classes, function))
-            if receiver in PLAN_ATTRIBUTE_RECEIVERS:
+            field = f"{target.attr}.delete()" if isinstance(target.ctx, ast.Del) else target.attr
+            if receiver in PLAN_ATTRIBUTE_RECEIVERS or receiver in DOMAIN_RECEIVERS:
                 self.flat.append(
-                    Site(target.lineno, target.attr, receiver, 1, classes, function)
+                    Site(target.lineno, field, receiver, 1, classes, function)
                 )
             elif (
                 receiver == "self"
@@ -764,9 +844,9 @@ class _Walker:
                 # is not a plan object, hence the class-name rule. Transient
                 # interaction and cache state is filtered at count time.
                 self.flat.append(
-                    Site(target.lineno, target.attr, "self", 1, classes, function)
+                    Site(target.lineno, field, "self", 1, classes, function)
                 )
-            if receiver == "self" and classes:
+            if receiver == "self" and classes and not isinstance(target.ctx, ast.Del):
                 self.self_attrs.setdefault(classes, set()).add(target.attr)
         elif isinstance(target, ast.Subscript):
             owner = target.value
@@ -775,6 +855,10 @@ class _Walker:
                     Site(
                         target.lineno, "metadata[]", receiver_key(owner.value), 1, classes, function
                     )
+                )
+            elif isinstance(owner, ast.Attribute) and receiver_key(owner.value) in SCENE_AND_MANAGER_RECEIVERS:
+                self.flat.append(
+                    Site(target.lineno, f"{owner.attr}[]", receiver_key(owner.value), 1, classes, function)
                 )
         elif isinstance(target, ast.Tuple | ast.List):
             for element in target.elts:
@@ -836,6 +920,7 @@ def module_facts(rel: str, text: str) -> ModuleFacts:
         operation_functions=tuple(walker.operation_functions),
         function_names=tuple(walker.function_names),
         flat_writes=tuple(walker.flat),
+        imports=tuple(walker.imports),
     )
     _CACHE[key] = facts
     return facts

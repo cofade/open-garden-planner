@@ -1,6 +1,6 @@
 """Agent API tools: remote control of the 3D workspace, photos and camera tours (#835).
 
-Eleven tools, one operation each (``ui/operations/view3d.py``): the state, the mode, the
+Workspace tools, one operation each (``ui/operations/view3d.py``): the state, the mode, the
 camera, the walk, the analysis switches, the years ahead, the weather, photo mode, a saved
 photo, a recorded tour and its cancel. None is an undo step: they change what the 3D view
 shows, or write a file. Four more read and edit the camera tours KEPT IN THE PLAN (#826):
@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 import anyio
-from pydantic import StrictBool
+from pydantic import StrictBool, StrictFloat
 
 from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.schema_view3d import (
@@ -26,6 +26,7 @@ from open_garden_planner.core.agent.schema_view3d import (
     TourCameraKey,
     TourOrbit,
     TourStarted,
+    WalkPitchChanged,
 )
 from open_garden_planner.services.agent.paths import write_path_rule
 
@@ -160,6 +161,24 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 )
             )
             return CameraPoseChanged(**result)
+
+        @r.tool(effect="view", gate="write_token", toolset="view",
+                additive=False, idempotent=True)
+        async def set_3d_walk_pitch(pitch_deg: StrictFloat) -> WalkPitchChanged:
+            """Look up or down while walking, as with a vertical drag in the 3D view.
+
+            Call set_3d_walk(on=true) first. Keeps the heading and eye position and
+            returns the resulting pitch. Changes only the view, with no undo step.
+            Refused when the view is unavailable, during recording, outside walk mode,
+            or if the angle is unchanged, non-finite or out of range.
+
+            Args:
+                pitch_deg: Absolute degrees from -80 (down) to 80 (up). Zero is level.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("set_3d_walk_pitch", pitch_deg=pitch_deg)
+            )
+            return WalkPitchChanged(**result)
 
         @r.tool(effect="view", gate="write_token", toolset="view",
                 additive=False, idempotent=True)

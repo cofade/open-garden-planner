@@ -3202,7 +3202,9 @@ class PropertiesPanel(QWidget):
                 panel_edit=True,
             )
         except OperationRefused as refused:
-            self._show_status_message(message_for(common_messages(), refused), item)
+            view = next((v for v in scene.views() if hasattr(v, "nudge_refusal_messages")), None)
+            messages = view.nudge_refusal_messages() if view is not None else common_messages()
+            self._show_status_message(message_for(messages, refused), item)
             _logger.debug("Resize edit refused: %s", refused)
             self._force_refresh_field_values()
         except ValueError as error:

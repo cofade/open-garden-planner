@@ -135,17 +135,17 @@ can then work with the plan that is open on screen.
 
 - **Without editing** (the default), an assistant gets 67 tools that read: the plan,
   objects, geometry, measurements, diagnostics, garden data and pictures of the 2D and 3D
-  views. Reads need no token.
-- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 239 tools
+  views. Reads that reveal local paths require the editing token.
+- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 241 tools
   are registered, and every non-read call must carry the secret token. A plan edit is one undo
   step on the same history as your own, so Ctrl+Z takes it back.
 - Tools come in toolsets (`core`, `cad`, `garden`, `library`, `files`, `view`,
   `settings`); a client can list only some of them with `?toolsets=` in the connect URL.
 - **Keep the context small.** Every tool definition a client lists is context it pays for in
   every session, used or not. Measured from the published surface
-  (`python scripts/measure_agent_tool_context.py`, 2026-12-21): the write-enabled surface is
-  239 tools, 1,030,623 characters (about 257,700 tokens at 4 characters per token); read-only
-  is 67 tools, 220,471 characters (about 55,100 tokens); the names alone are 968 and 270
+  (`python scripts/measure_agent_tool_context.py`, 2026-12-23): the write-enabled surface is
+  241 tools, 1,034,585 characters (about 258,600 tokens at 4 characters per token); read-only
+  is 67 tools, 220,471 characters (about 55,100 tokens); the names alone are 976 and 270
   tokens. A real session with the server configured (writes on, 237 tools at the time) was
   measured on 2026-12-13: one fresh session, one trivial prompt and no tool call, first-turn
   input tokens with and without the server:
@@ -186,22 +186,19 @@ can then work with the plan that is open on screen.
   configured and once without and compare the first turn's input tokens; for Claude Code,
   `claude -p "Reply with exactly: OK" --output-format json` reports it as
   `usage.input_tokens`.
-- **Never exposed** to any tool: the Agent API switch, its port, the editing switch, the
-  token, and every stored API key (Google Maps, Trefle, Perenual, Permapeople ID and
-  secret).
-- The network tools (satellite background, online plant search, companion data) send
-  requests to those services with your keys and may count against your quota; Google Maps
-  requests can be billed to your account.
-- **Parity is not finished.** The GUI actions that changed data with no tool at all
-  (north, saved camera tours, the Plant Grid, reference points, the units) now have one. That
-  burn-down covered the counted command and write sites only: other GUI paths still build
-  their own change instead of the shared operation an assistant uses, and the GUI entry points
-  the G7 gate counts are not yet classified one by one, so an action without a tool can still
-  hide among them. The build counts both and only lets the numbers shrink. No action is
-  formally exempted (`quality/agent-parity-exemptions.json` is empty), and the final coverage
-  review is still pending. The server is loopback-only with token-gated writes;
-  it strips the token from each request and keeps no access log, but your AI client stores
-  the connect URL with the token in its own configuration.
+- **Private settings.** No tool can read or change the Agent API switch, port, editing
+  switch, token, address lookup consent or stored credentials for Google Maps, Trefle,
+  Perenual and Permapeople. Only you can enable address lookup or submit a street address
+  for geocoding. These are the two [security exemptions](quality/agent-parity-exemptions.json).
+- With editing enabled, an assistant can request a weather forecast or climate data from
+  Open-Meteo using coordinates. Satellite imagery, online plant searches and companion
+  data may use your provider quotas. Google Maps requests may incur charges.
+- An assistant can set the walk camera's vertical angle and use the calendar's forecast
+  controls. Neither changes plan history. Each tool has a real-client scenario. The
+  [parity checks](docs/08-crosscutting-concepts/README.md#838-agent-parity-gates-814-815-adr-084)
+  also track older GUI paths that still need to share their implementation with tools.
+- The server listens on loopback, strips the token from requests and keeps no access log.
+  Your AI client can store the URL, including its token, in its configuration.
 
 ## Installation
 

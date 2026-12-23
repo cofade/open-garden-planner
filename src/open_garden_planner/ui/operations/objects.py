@@ -769,6 +769,7 @@ def move_command(
     description: str | None = None,
     english_description: str | None = None,
     links: Sequence[Command] = (),
+    vertex_moves: Sequence[tuple[Any, int, Any, Any]] = (),
 ) -> Command:
     """ONE undo step for a move: the command the drag, the nudge and the agent build.
 
@@ -776,7 +777,8 @@ def move_command(
     a ``MoveItemsCommand`` says it; otherwise an ``AlignItemsCommand`` carries each
     item's own delta under ``description``. Bed-link commands decided for the same
     gesture (``bed_link_command``) ride in one ``CompoundCommand`` named after the
-    move, so the first Ctrl+Z does not undo only the link (#627). ``delta_frame``
+    move, so the first Ctrl+Z does not undo only the link (#627). The same
+    step records the drag solver's local vertex corrections (#826). ``delta_frame``
     names the frame of the deltas: ``scene`` (a scene displacement) or ``local``
     (parent-relative, PF-CAN-70).
     """
@@ -784,6 +786,7 @@ def move_command(
         AlignItemsCommand,
         CompoundCommand,
         MoveItemsCommand,
+        MultiVertexMoveCommand,
     )
 
     command: Command
@@ -798,6 +801,8 @@ def move_command(
             english_description=english_description,
             delta_frame=delta_frame,
         )
+    if vertex_moves:
+        links = [MultiVertexMoveCommand(list(vertex_moves)), *links]
     if links:
         command = CompoundCommand(
             [command, *links],

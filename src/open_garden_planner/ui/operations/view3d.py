@@ -359,6 +359,26 @@ def set_3d_camera(
 
 @operation(domain="view3d", effect="view", gate="write_token", undo="not_undoable",
            reason=VIEW_REASON)
+def set_3d_walk_pitch(ctx: OpContext, *, pitch_deg: float) -> dict[str, Any]:
+    """Aim the walker above or below the horizon without changing the orbit pose."""
+    from open_garden_planner.core.scene3d.walk import PITCH_LIMIT_DEG
+
+    walk = _engine(ctx).walk
+    if walk is None or walk.state is None:
+        raise OperationRefused("not_walking", "Call set_3d_walk(on=true) first.")
+    if not _is_number(pitch_deg) or abs(pitch_deg) > PITCH_LIMIT_DEG:
+        raise OperationRefused(
+            "invalid_value", f"Use a finite pitch_deg from {-PITCH_LIMIT_DEG:g} to {PITCH_LIMIT_DEG:g}.",
+        )
+    delta = pitch_deg - walk.state.pitch_deg
+    if abs(delta) < 1e-12:
+        raise OperationRefused("unchanged", "The walker already has that pitch.")
+    walk.turn(0.0, delta)
+    return {"action": "set_3d_walk_pitch", "pitch_deg": walk.state.pitch_deg}
+
+
+@operation(domain="view3d", effect="view", gate="write_token", undo="not_undoable",
+           reason=VIEW_REASON)
 def set_3d_walk(
     ctx: OpContext,
     *,

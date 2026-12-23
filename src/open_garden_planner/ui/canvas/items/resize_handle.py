@@ -512,11 +512,32 @@ class ResizeHandle(EditDecorationMixin, QGraphicsRectItem):
             else _clamp_pos_to_canvas(scene_pos, self._parent_item)
         )
         delta = current_pos - self._drag_start_pos
+        # A later link in an EQUAL chain may refuse the frame. Restore the last
+        # accepted frame, including any partners already changed by propagation.
+        partners = getattr(self._parent_item, "_equal_partner_pre_states", ())
+        if partners:
+            from open_garden_planner.ui.canvas.geometry_apply import capture_rect_like_geometry
+
+            previous = [(obj, capture_rect_like_geometry(obj))
+                        for obj in [self._parent_item, *(p[0] for p in partners)]]
         self._apply_resize(delta)
 
         # Propagate to EQUAL-constrained partners in real time
-        if hasattr(self._parent_item, '_propagate_equal_resize_live'):
-            self._parent_item._propagate_equal_resize_live()
+        if partners:
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import common_messages, message_for
+            from open_garden_planner.ui.canvas.geometry_apply import apply_rect_like_geometry
+
+            try:
+                self._parent_item._propagate_equal_resize_live()
+            except OperationRefused as refused:
+                for obj, geometry in reversed(previous):
+                    if capture_rect_like_geometry(obj) != geometry:
+                        apply_rect_like_geometry(obj, geometry)
+                for view in self._parent_item.scene().views():
+                    if hasattr(view, "set_status_message"):
+                        view.set_status_message(message_for(common_messages(), refused))
+                return
 
         _announce_live_edit(self._parent_item)
 

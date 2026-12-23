@@ -418,15 +418,23 @@ def test_an_exempt_operation_needs_no_tool_parameter(copy: Path) -> None:
     assert check(copy) == []
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="known hole (§8.38): a call that spreads **kwargs is not checked statically",
-)
-def test_known_hole_a_call_spreading_kwargs(copy: Path) -> None:
+def test_a_required_parameter_cannot_be_filled_only_with_a_literal(copy: Path) -> None:
+    path = copy / PKG / "agent_api/tools/layers.py"
+    text = path.read_text(encoding="utf-8")
+    old = 'providers.call("reorder_layers", layer_ids=layer_ids)'
+    assert old in text
+    path.write_text(text.replace(old, 'providers.call("reorder_layers", layer_ids=[])'),
+                    encoding="utf-8")
+    [error] = check(copy)
+    assert "required parameter reorder_layers.layer_ids receives only one fixed literal" in error
+
+
+def test_a_call_spreading_kwargs_fails(copy: Path) -> None:
     plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
         body="return providers.call('rename_layer', **{'colour': item_id})"
     ))
-    assert check(copy) != []
+    [error] = check(copy)
+    assert "spreads arguments into rename_layer" in error
 
 
 def test_a_resource_reaching_a_write_operation_fails(copy: Path) -> None:

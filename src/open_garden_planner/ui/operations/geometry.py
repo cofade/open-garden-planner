@@ -98,27 +98,21 @@ def _finish_panel_resize(
     new_geometry: dict[str, Any],
     command: Command,
     *,
-    command_manager: Any,
-    scene: Any,
-    solve: bool,
+    ctx: OpContext | None,
+    detached_manager: Any = None,
 ) -> None:
     """Apply the panel's live resize and register its one step (#1255)."""
     from open_garden_planner.ui.canvas.geometry_apply import apply_rect_like_geometry
 
     apply_rect_like_geometry(item, new_geometry)
-    if scene is None:
-        if command_manager is not None:
-            command_manager.register_applied(command)
+    if ctx is None:
+        if detached_manager is not None:
+            detached_manager.register_applied(command)
         return
-    if solve:
-        from open_garden_planner.ui.operations.constrained import (
-            register_live_edit_with_solve,
-        )
+    from open_garden_planner.ui.operations.constrained import register_live_edit_with_solve
 
-        register_live_edit_with_solve(command_manager, scene, item, command)
-    elif command_manager is not None:
-        command_manager.register_applied(command)
-    update = getattr(scene, "update", None)
+    register_live_edit_with_solve(ctx, item, command)
+    update = getattr(ctx.scene, "update", None)
     if callable(update):
         update()
 
@@ -144,9 +138,8 @@ def resize_detached_item(
         item,
         new_geometry,
         command,
-        command_manager=command_manager,
-        scene=None,
-        solve=False,
+        ctx=None,
+        detached_manager=command_manager,
     )
 
 
@@ -218,9 +211,7 @@ def resize_object(
             item,
             new_geometry,
             command,
-            command_manager=ctx.command_manager,
-            scene=ctx.scene,
-            solve=True,
+            ctx=ctx,
         )
         cx, cy = item_center(ctx, item)
         rect = item.rect()

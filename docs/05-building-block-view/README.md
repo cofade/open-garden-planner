@@ -490,7 +490,7 @@ Black-box view of the unified Tasks tab. See ADR-029 and FR-TASK.
 
 Black-box view of the embedded MCP server for AI agents. See ADR-033/034/035/036, FR-AGENT, §8.19. Default-on, loopback-only, toggle to disable; structural/spatial/diagnostics/vision reads plus four file-producing export/save tools (D1.4, no scene mutation except `save_plan`; behind the write token since #812); read-only resources (seven today; five from D1.5) and read-analysis prompts (D1.5, no new business logic — they call the same operations as the tools); an in-app "Connect your AI assistant" onboarding dialog (D1.6, detects Cursor/Claude Code/Claude Desktop and registers the connect URL where each client's own docs support it safely); and the token-gated D2 write surface, including live geometry reads, absolute positioning, vertex edits, and the global GUI/agent `undo`/`redo` bridge.
 
-Since epic #810 (ADR-084) the subsystem has four layers: the **operations** (`ui/operations/<domain>.py`, one plain function per user action, registered by name in `core/operations.OPERATIONS`); the **tool modules** (`agent_api/tools/<domain>.py`, one typed `async def` handler per tool, registered through `agent_api/registry.Registrar` with its effect, gate and toolset); the **dispatcher** (`agent_api/providers.OperationDispatcher`, built by `AgentHost.build_dispatcher()`, which hops to the Qt main thread once per call); and the GUI handlers. Each tool runs its operation and holds no logic of its own; GUI sites that still build their own command instead of calling the operation are counted by gates G1-G7 and listed as TD-043 (§8.38).
+Since epic #810 (ADR-084) the subsystem has four layers: the **operations** (`ui/operations/<domain>.py`, one plain function per user action, registered by name in `core/operations.OPERATIONS`); the **tool modules** (`agent_api/tools/<domain>.py`, one typed `async def` handler per tool, registered through `agent_api/registry.Registrar` with its effect, gate and toolset); the **dispatcher** (`agent_api/providers.OperationDispatcher`, built by `AgentHost.build_dispatcher()`, which hops to the Qt main thread once per call); and the GUI handlers. Tools validate arguments, coordinate requests and return typed results. The operations own plan edits. GUI sites that still build their own command instead of calling the operation are counted by gates G1-G7 and listed as TD-043 (§8.38).
 
 | Building block | Responsibility | Interface (in → out) |
 |----------------|----------------|----------------------|
@@ -540,7 +540,7 @@ Since epic #810 (ADR-084) the subsystem has four layers: the **operations** (`ui
 | `ui/canvas/geometry_apply.py` (`apply_rect_like_geometry`, `apply_rotation`, `build_*_resize`, `build_*_vertex`, D2.2/D2.6) | Qt-**touching**, main-thread only. **The one geometry-command apply path**: rect-backed resize/rotation plus the `MoveVertexCommand`/`AddVertexCommand`/`DeleteVertexCommand` builders shared by interactive vertex commits and Agent API writes. The authoritative caller list and deliberate rect-resize exceptions live only in this module's docstring. Rect apply is `prepareGeometryChange` → `setRect` → #219 transform-origin re-pin → `setPos`; vertex apply delegates only to the item protocol. `local_vertex_for_scene` reuses the exact current local point for an unchanged live vertex, so inverse-transform noise is detected as a no-op rather than becoming an empty Agent API command. | item + target geometry → `(old, new)` command state / applied geometry |
 | `ui/canvas/group_poses.py` | Validates that detached group members have representable poses. Captures scene and local poses for `UngroupCommand` and converts scene transforms to each member's stored geometry. | group member and pose to detached geometry or exact undo state |
 | `ui/canvas/geometry_inspect.py` (`describe_geometry`, D2.6) | Main-thread live projection into the curated Agent geometry shape. Uses `mapToScene` for current polygon/polyline vertices and Bezier anchors/handles, reads native extents/radius/rotation, emits Arc/construction/leader/group data, and projects constraint records in deterministic order. It never reads geometry from the raw serializer and never mutates the scene. | live `QGraphicsItem` + centre/constraints → schema-shaped plain dict |
-| `app/application.py` (wiring) | `_setup_agent_api` (bridge + deferred auto-start); `_maybe_start_agent_api`/`_start_agent_api`/`_stop_agent_api` (the only methods that forward to `AgentHost`); `_on_frost_alerts_ready` (keeps the calendar's frost alerts for `OpContext.frost_alerts`); `_on_preferences` (live restart), `closeEvent` (abort + stop), `agent_api_running_url` (D1.6, the single accessor both the Help menu and Preferences dialog query — never a settings/widget-state reconstruction) and `agent_api_write_token`, `_on_connect_ai_assistant` (D1.6, opens `ConnectAiAssistantDialog` with that URL). No agent body lives here. Many GUI handlers call their operation with `self._agent_host.op_context`; the ones that still build their own command (the Layers panel handlers, Set North Orientation, the succession dialog) are TD-043. | settings + signals → server lifecycle |
+| `app/application.py` (wiring) | `_setup_agent_api` (bridge + deferred auto-start); `_maybe_start_agent_api`/`_start_agent_api`/`_stop_agent_api` (the only methods that forward to `AgentHost`); `_on_frost_alerts_ready` (keeps the calendar's frost alerts for `OpContext.frost_alerts`); `_on_preferences` (live restart), `closeEvent` (abort + stop), `agent_api_running_url` (D1.6, the single accessor both the Help menu and Preferences dialog query — never a settings/widget-state reconstruction) and `agent_api_write_token`, `_on_connect_ai_assistant` (D1.6, opens `ConnectAiAssistantDialog` with that URL). No agent body lives here. Many GUI handlers call their operation with `self._agent_host.op_context`; the ones that still build their own command are TD-043. | settings + signals → server lifecycle |
 
 The D2.4/D2.5 extension keeps the server/operation split intact: layer reads
 map the existing snapshot records into the curated `Layer` model, layer writes
@@ -557,28 +557,16 @@ D2.6 keeps the same split: `edits.py` validates points and indices Qt-free;
 constructs the one vertex command path shared with the GUI; and the operations
 (`ui/operations/objects.py`, `geometry.py`) own policy and orchestration. Absolute positioning computes
 a delta and enters the existing move helper rather than duplicating child or
-bed-reparenting behavior. All constrained geometry writes refuse at the shared
-perimeter; `get_geometry` remains the unauthenticated explanatory read.
+bed-reparenting behavior. Constrained edits use the shared trial solve and reject changes to locked followers.
+`get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **239 tools, 7 resources and 6 prompts** (`reorder_layers` joined in #813,
-the five property tools of `agent_api/tools/properties.py` in #816, the ten site-measurement and
-height tools of #1043 on the merge of master, the seven multi-object tools of `agent_api/tools/selection.py` in #817,
-the twelve copy-and-repeat tools of `agent_api/tools/editing.py` in #832, the twelve drawing-board tools of #818,
-the seven constraint tools of `agent_api/tools/constraints.py` in #819,
-the fifteen garden-record tools of `agent_api/tools/garden.py` in #820 and the two laboratory
-soil-test tools of #1169,
-the nine plan-data tools of `agent_api/tools/plan_data.py` in #821,
-the eighteen library tools of `agent_api/tools/libraries.py` (with `export_library` and `import_library`, #767) and the six guild tools of `agent_api/tools/guilds.py` in #822,
-the eleven File-menu tools of `agent_api/tools/files.py` in #823,
-the sixteen plan-setup tools of `agent_api/tools/plan_setup.py` in #833 (with `move_background_image`, #1170),
-the five network tools of `agent_api/tools/network.py` in #834,
-the nine settings, view-state, selection and sun-clock tools of #824,
-the eleven 3D workspace tools of `agent_api/tools/view3d.py` in #835, and the nine tools of
-#826's group A: north orientation, the plan's saved camera tours, reference points and the
-plant grid, and `set_objects_layer` of #826's group B, plus `get_propagation_dates` and `get_permaculture_auto_assign` in #1141,
-`move_background_image` in #1170, and `apply_custom_species` in #1168)
-(67 tools with the write gate off since #812, which moved saving and exporting behind it; the write tools disappear then). The committed
+editing enabled the server registers 241 tools, 7 resources and 6 prompts. The 67 open
+reads remain available without editing. Section 8.19 lists tools by gate and toolset.
+`agent_api/tools/network.py` uses the calendar's `ForecastHolder` for `weather_forecast`.
+Refresh joins or starts the calendar worker. Polling reads its current state.
+`agent_api/tools/view3d.py` routes `set_3d_walk_pitch` through the same walk controller as
+vertical dragging. Both tools need the editing token and leave plan history alone. The
 snapshot `tests/data/agent_api_surface.json` is the exact record (#811, ADR-084). `services/agent/domain.py`
 curates task lists/month buckets and soil records/recommendations/mismatches;
 `schema.py` owns the per-bed models and explicit soil aggregate envelopes.

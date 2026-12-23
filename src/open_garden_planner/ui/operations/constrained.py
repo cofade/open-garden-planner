@@ -28,10 +28,10 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from open_garden_planner.core.operations import OperationRefused
-from open_garden_planner.ui.operations.resolve import item_center, item_uuid
+from open_garden_planner.ui.operations.resolve import item_center, item_is_locked, item_uuid
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Sequence
 
     from open_garden_planner.core.commands import Command
     from open_garden_planner.core.constraints import Constraint
@@ -363,6 +363,31 @@ def restore_trial(
     return ", ".join(problems)
 
 
+def require_solver_moves_unlocked(
+    ctx: OpContext,
+    moves: Sequence[tuple[Any, ...]],
+    vertex_moves: Sequence[tuple[Any, ...]],
+    rotations: Sequence[tuple[Any, ...]] = (),
+) -> None:
+    """Guard the solver's actual changes, including followers outside the selection.
+
+    Only translations carry a bed's plants. Check against the graph that will be
+    committed, since an override can remove a child's own constraint.
+    """
+    from open_garden_planner.ui.operations.objects import require_carried_children_unlocked
+
+    for changes in (moves, vertex_moves, rotations):
+        for item, *_ in changes:
+            if item_is_locked(ctx, item):
+                raise OperationRefused(
+                    "locked_layer",
+                    f"The constraint would change {item_uuid(item)} on a locked layer. "
+                    "Unlock the layer first (set_layer_property). Nothing was changed.",
+                )
+    movers = [item for item, _old, _new in moves]
+    require_carried_children_unlocked(ctx, movers, moved=set(movers))
+
+
 def plan_constrained(
     ctx: OpContext,
     primary: Command,
@@ -447,17 +472,7 @@ def plan_constrained(
                 extra_pinned=set(pinned), scope_ids=set(scope), drop_below=0.0
             )
             if moves or vertex_moves:
-                # The follower command carries a moved bed's plants. The requested
-                # movers were checked already; a DIFFERENT follower bed was not, so
-                # validate the solver's actual moves before the command runs (#1174).
-                from open_garden_planner.ui.operations.objects import (
-                    require_carried_children_unlocked,
-                )
-
-                follower_parents = [item for item, _before, _after in moves]
-                require_carried_children_unlocked(
-                    ctx, follower_parents, moved=set(follower_parents)
-                )
+                require_solver_moves_unlocked(ctx, moves, vertex_moves)
                 pending = ConstraintFollowCommand(moves, vertex_moves)
                 pending.execute()
                 follow = pending
@@ -609,9 +624,7 @@ def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
     return out
 
 
-def register_live_edit_with_solve(
-    manager: Any, scene: Any, item: Any, command: Command
-) -> None:
+def register_live_edit_with_solve(ctx: OpContext, item: Any, command: Command) -> None:
     """Register an edit already applied live, with the constraint solve it asks for.
 
     The Properties panel's size fields (#825 step 4): the resize is applied live, then
@@ -619,8 +632,8 @@ def register_live_edit_with_solve(
     solves it (nothing pinned, the committed tolerance). Before #825 those solver moves
     were not on the undo stack, so one Ctrl+Z restored the size and left the partners
     where the solver put them. Now they ride in the resize's own step
-    (``ConstraintFollowCommand``). ``manager`` ``None``: the moves are applied, nothing
-    is registered (the panel without a command manager, as before).
+    (``ConstraintFollowCommand``). If the solve would move a locked object, roll back
+    the live edit before reporting the refusal.
     """
     from open_garden_planner.core.commands import (
         CompoundCommand,
@@ -628,19 +641,22 @@ def register_live_edit_with_solve(
         register_applied_with_membership,
     )
 
+    scene, manager = ctx.scene, ctx.command_manager
     follow: ConstraintFollowCommand | None = None
     graph = getattr(scene, "constraint_graph", None)
-    views = scene.views() if scene is not None else []
     item_id = item_uuid(item)
-    if graph is not None and graph.constraints and views and item_id is not None:
+    if graph is not None and graph.constraints and scene.views() and item_id is not None:
         component = graph.get_connected_component(item_id)
-        moves, vertex_moves = views[0]._compute_constraint_solve_moves(scope_ids=component)
+        moves, vertex_moves = ctx.view._compute_constraint_solve_moves(scope_ids=component)
         if moves or vertex_moves:
+            try:
+                require_solver_moves_unlocked(ctx, moves, vertex_moves)
+            except OperationRefused:
+                command.undo()  # The panel applied the resize before solving.
+                raise
             follow = ConstraintFollowCommand(moves, vertex_moves)
             follow.execute()
             scene.update_dimension_lines()
-    if manager is None:
-        return
     if follow is None:
         # A bed resized from the panel re-decides its plants in this ONE step (#443).
         register_applied_with_membership(scene, manager, command, item)

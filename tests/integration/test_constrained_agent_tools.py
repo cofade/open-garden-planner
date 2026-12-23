@@ -497,6 +497,48 @@ def test_a_constraint_on_an_object_the_solver_cannot_place_is_refused(
     refuses(ctx, "constraint_unverifiable", lambda: move(ctx, tool, a, 50.0))
 
 
+@pytest.mark.parametrize("chain", [False, True], ids=("direct", "transitive"))
+def test_equal_resize_protects_a_partner_on_a_locked_layer(ctx: OpContext, chain: bool) -> None:
+    from open_garden_planner.models.layer import Layer
+    from open_garden_planner.ui.canvas.items.resize_handle import HandlePosition, ResizeHandle
+    from open_garden_planner.ui.operations.constraints import add_constraint
+    from open_garden_planner.ui.operations.geometry import resize_object
+    from tests.integration.constrained_cases import rect
+
+    items = build_case(ctx, "EQUAL")
+    a, b = items["A"], items["B"]
+    partner = b
+    if chain:
+        partner = rect(ctx, 2000, 1000, 200, 100)
+        add_constraint(
+            ctx, constraint_type="EQUAL",
+            a_item_id=str(b.item_id), a_anchor_type="EDGE_TOP", a_anchor_index=0,
+            b_item_id=str(partner.item_id), b_anchor_type="EDGE_TOP", b_anchor_index=0,
+        )
+    locked = Layer(name="Protected")
+    ctx.scene.add_layer(locked)
+    partner.layer_id = locked.id
+    ctx.scene.update_layer_lock(locked.id, True)
+    with_redo(ctx, items)
+    refuses(ctx, "locked_layer", lambda: resize_object(
+        ctx, item_id=str(a.item_id), width=360.0, height=None, radius=None))
+
+    a.setSelected(True)
+    handle = next(h for h in a.childItems() if isinstance(h, ResizeHandle)
+                  and h.handle_position == HandlePosition.MIDDLE_RIGHT)
+    before = plan_state(ctx)
+    start = handle.scenePos()
+    assert handle.begin_drag(start)
+    handle.apply_drag(start + QPointF(60, 0))
+    assert plan_state(ctx) == before
+    handle.end_drag()
+    assert plan_state(ctx) == before
+
+    # EQUAL relates widths only. Changing A's height leaves B completely alone.
+    resize_object(ctx, item_id=str(a.item_id), width=None, height=150.0, radius=None)
+    assert a.rect().height() == 150 and b.rect().height() == 100
+
+
 def test_a_locked_equal_partner_refuses_the_resize(ctx: OpContext) -> None:
     """The resize handle resizes an EQUAL partner along; a partner locked in place must
     not change, so resize_object refuses (a FIXED always reads as satisfied)."""

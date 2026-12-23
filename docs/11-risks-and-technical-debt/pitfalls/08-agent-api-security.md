@@ -441,3 +441,13 @@ When the GUI and the agent share an operation, the refusal text is written for t
 - **Legacy:** none (new entry)
 
 An agent on loopback without the token may read; a file name of the owner's machine (a season's file, a background image, a template, a recent plan) is information about the owner and is gated like a write (`list_seasons`, `list_background_images`, `list_guild_templates`, `list_plan_templates`, `list_recent_plans`, `list_dxf_layers`). In the frozen build the working folder is the install folder (#199), so a relative path resolved there reads or writes in the wrong place; `default_dialog_dir`, the folder the GUI's dialogs open in, is the base. Tools that existed before P3 keep the gate they shipped with.
+
+### PF-API-30
+
+- **Rule:** Check locked layers on all actual geometry changes, including carried plants, follower vertices and EQUAL partners. Restore the full preview on refusal and undo the whole accepted gesture in one step.
+- **Pinned by:** `tests/integration/test_locked_layer_protection.py::test_gesture_refuses_locked_solver_follower`, `tests/integration/test_constrained_agent_tools.py::test_equal_resize_protects_a_partner_on_a_locked_layer`, `tests/integration/test_agent_constraints.py::test_constraints_cannot_carry_a_plant_on_a_locked_layer`
+- **Source:** #826, #1174, ADR-084
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+A locked polygon can change shape with zero translation. Check the solver's vertex corrections as well as positions. After an accepted drag, compare the serialized plan before the drag and after one undo.
