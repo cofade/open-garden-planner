@@ -10532,8 +10532,9 @@ colour cue. LOD0 whole clumps: tulip 5 flowers 270 -> 1,340 triangles (50/10) an
 stay at 6,432-7,776 triangles, far under 25k. The bundled spring-garden LOD0 snapshot
 grows from 287,362 to 424,314 triangles (flowers 135,286 -> 272,398 on 580 bulb flowers;
 vertex bytes 27.55 -> 34.26 MB) while its LOD1 mass stays 111,498 (was 111,566); its
-plan-budget row in `test_plant_forge_flower_budget.py` is updated to 437,000 / 1.90, the
-other three plans keep their ceilings. FR-3D-FORGE-14, ADR-064 addendum 10.
+plan-budget row in `test_plant_forge_flower_budget.py` was updated to 437,000 / 1.90 (later
+449,000 / 1.90 with all four ceilings after #1233-#1237; see addendum 14 and the test
+docstring). FR-3D-FORGE-14, ADR-064 addendum 10.
 
 **Attached crowns, wood, habits, and baked open-sky depth (#1233-#1237).**
 `shoots.py` converts the final skeleton into a compact `ShootField` with stable
@@ -10541,20 +10542,39 @@ primary-limb ids and places every leaf root on a real segment (`LeafPlacement`
 carries root, tangent, coherent spray normal, parent segment, limb id, exposure,
 rank and phase); `distribute_leaf_counts` gives terminals/viable shoots first
 shares and splits the rest by exposed length and crown position without RNG.
-`fit_forged_parts` gives each foliage organ its root's collar shift and records
+`plan_leaf_placements` twists leaf pairs 25 degrees and gives each shoot a
+deterministic +/-12 degree initial rotation from its child-segment golden-ratio
+phase; `distribute_detailed_counts` lets each terminal shoot's outermost pair claim
+detail before the remaining quotas spread. `fit_forged_parts` gives each foliage organ its root's collar shift and records
 fitted roots/group metadata; `leaf_anchor_points` supplies one anchor per organ.
 `tube.limb_tubes` adds a detailed LOD0/LOD1 path (parallel-transported rings,
 asymmetric root flare, substantial fork collars with socketed roots, slow oak/
-birch/generic bark variation, recomputed face-consistent normals, LOD0-only
-extra rings from half the #1232 spare allowance, exact soil bottom); LOD2 stays
-the legacy sweep. `TreeHabit` adds willow, Japanese maple, apple and cherry
-profiles in `skeleton.py` with stable size-bucket axes and no double willow
-droop. `foliage.py` holds eight batched recipe templates (diamond fallback,
-ovate, cordate, cupped, strap, lobed, maple, pinnate) selected by the resolved
-recipe shape without rewriting it, fold-aware normals and per-organ metadata;
-the budget spends up to 75% of spare capacity on ranked detailed LOD0 organs.
-`shoots.open_sky_openness` (12^3 fixed grid, 6 steps, 5 directions, principal
-horizontal frame) feeds `apply_sky_shading`, a mean-neutral ±8% linear vertex
+birch/generic bark variation capped at 0.47 linear for birch with a 0.60 lower order-zero
+trunk fade easing to 1.0 over 0.45H-0.60H and a 0.16 birch dark-mark coefficient,
+recomputed
+face-consistent normals, LOD0-only extra rings from half the #1232 spare
+allowance capped to keep the seasonal plan exact, exact soil bottom); LOD2 stays
+the legacy sweep and oak/birch keep their base LOD2 outline and skeleton stream.
+`TreeHabit` adds willow, Japanese maple, apple and cherry profiles in
+`skeleton.py` with stable size-bucket axes, no double willow droop, a 12°/order
+two-by-two cherry lateral plan and cherry's 0.426 descendant share keeping its full
+protected blossom cloud on 18-25 cm spurs; LOD1 decimates primary chains to
+stations/strongest bends/tips and reserves two outward order-2 endpoints per limb
+(matched masks retain >= 0.80 area and >= 0.50 IoU; min apple 0.814/0.528, cherry
+0.953/0.686, maple 0.835/0.605, willow 0.860/0.588 across three seeds and five
+azimuths) with apple's LOD1 leaf length scaled 1.10 inside its protected plan;
+apple grows optional descendants only
+inside `canopy_crop_wood_budget` (blossoms and fruit preserved); the cherry collar
+eases over 0.42H with smoothstep, and near canopy fruit anchors to fitted foliage
+roots within half a fruit radius. `foliage.py`
+holds eight batched recipe templates (diamond fallback, ovate, cordate, cupped,
+strap, lobed, maple, pinnate) selected by the resolved recipe shape without
+rewriting it, fold-aware normals and per-organ metadata; the budget spends up to
+75% of spare capacity on ranked detailed LOD0 organs and trades half the
+reference leaf budget for folded + large diamond organs on tight crowns
+(area-preserving). `shoots.open_sky_openness` (12^3 fixed grid, 6 steps, 5
+directions, principal horizontal frame, 12-frame yaw average for a near-isotropic
+covariance) feeds `apply_sky_shading`, a mean-neutral ±8% linear vertex
 multiplier softened by leaf density and palette-clamped; no shader or uniform
 changed. Tests live in `tests/unit/test_plant_forge_crown_form.py`,
 `test_plant_forge_wood_form.py`, `tests/integration/test_plant_forge_wood_workspace.py`,

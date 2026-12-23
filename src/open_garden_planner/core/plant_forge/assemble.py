@@ -45,6 +45,66 @@ def lean_anchor_weight(lean_strength: float) -> float:
     return min(max(float(lean_strength) / LEAN_ANCHOR_FULL, 0.0), 1.0)
 
 
+def _row_cross(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Row-wise cross product without NumPy's general-axis dispatch overhead."""
+    return np.stack(
+        (
+            a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1],
+            a[:, 2] * b[:, 0] - a[:, 0] * b[:, 2],
+            a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0],
+        ),
+        axis=1,
+    )
+
+
+def _best_front_normal(faces: np.ndarray, current: np.ndarray) -> np.ndarray:
+    """Unit direction maximizing the minimum dot with all incident unit faces.
+
+    Folded leaf templates stretched by the crown fit can leave a vertex between
+    two nearly opposing faces; the fast nudge loop can then stall.  The optimal
+    direction is the normalized sum of the active face normals (at most three in
+    3D), so enumerate the small active subsets for the few offending vertices.
+    """
+    k = len(faces)
+    if k == 0:
+        return current
+    best_n = current
+    best_m = float((faces @ current).min())
+    candidates: list[np.ndarray] = []
+    total = faces.sum(axis=0)
+    if float(total @ total) > 1e-18:
+        candidates.append(total / math.sqrt(float(total @ total)))
+    for i in range(k):
+        candidates.append(faces[i])
+    for i in range(k):
+        for j in range(i + 1, k):
+            s = faces[i] + faces[j]
+            n2 = float(s @ s)
+            if n2 > 1e-18:
+                candidates.append(s / math.sqrt(n2))
+    if k >= 3:
+        for i in range(k):
+            for j in range(i + 1, k):
+                for j3 in range(j + 1, k):
+                    a = faces[[i, j, j3]]
+                    # Solve a x = 1, then normalize: equal dot on three active faces.
+                    det = float(np.linalg.det(a))
+                    if abs(det) < 1e-9:
+                        continue
+                    x = np.linalg.solve(a, np.ones(3, dtype=np.float64))
+                    xn = math.sqrt(float(x @ x))
+                    if xn > 1e-12:
+                        candidates.append(x / xn)
+    for n in candidates:
+        m = float((faces @ n).min())
+        if m > best_m + 1e-12 or (
+            abs(m - best_m) <= 1e-12 and float(n @ current) > float(best_n @ current)
+        ):
+            best_m = m
+            best_n = n
+    return best_n
+
+
 def _fix_vc_flat_normals(pos: np.ndarray, nrm: np.ndarray, tri: np.ndarray) -> np.ndarray:
     """Ensure every flat-shaded triangle in a ``vc`` mesh stores its exact winding normal."""
     out = normalize_vec(nrm.astype(np.float64)).astype(np.float32)
@@ -66,6 +126,43 @@ def _fix_vc_flat_normals(pos: np.ndarray, nrm: np.ndarray, tri: np.ndarray) -> n
             out[t[f_idx, 0]] = wn
             out[t[f_idx, 1]] = wn
             out[t[f_idx, 2]] = wn
+    return out
+
+
+def _fix_vc_flat_normals_fast(pos: np.ndarray, nrm: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    """Vectorised flat-normal pass for detailed canopy wood (#1234)."""
+    out = normalize_vec(nrm.astype(np.float64)).astype(np.float32)
+    if len(tri) == 0:
+        return out
+    t = tri.reshape(-1, 3)
+    n0 = out[t[:, 0]]
+    n1 = out[t[:, 1]]
+    n2 = out[t[:, 2]]
+    flat = (
+        (np.abs(n1 - n0).max(axis=1) < 1e-5)
+        & (np.abs(n2 - n0).max(axis=1) < 1e-5)
+    )
+    if not np.any(flat):
+        return out
+    tf = t[flat]
+    p = pos.astype(np.float64)
+    a = p[tf[:, 1]] - p[tf[:, 0]]
+    b = p[tf[:, 2]] - p[tf[:, 0]]
+    cx = a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1]
+    cy = a[:, 2] * b[:, 0] - a[:, 0] * b[:, 2]
+    cz = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+    area2 = np.sqrt(cx * cx + cy * cy + cz * cz)
+    keep = area2 > 1e-6
+    if not np.any(keep):
+        return out
+    flat_tri = tf[keep]
+    winding = (
+        np.stack((cx[keep], cy[keep], cz[keep]), axis=1)
+        / area2[keep, None]
+    ).astype(np.float32)
+    # Fancy assignment resolves repeated indices last-write-wins in ascending
+    # triangle order, matching the per-triangle loop this replaced (#1234).
+    out[flat_tri.ravel()] = np.repeat(winding, 3, axis=0)
     return out
 
 
@@ -278,13 +375,18 @@ def fit_forged_parts(
         p = geo.pos.copy()
         p[:, 2] = (p[:, 2] - z_min) * sz
         collar_deriv: np.ndarray | None = None
+        leaf_metadata = (
+            name == PART_FOLIAGE and geo.leaf_vertex_offsets is not None
+            and geo.root_vertex_indices is not None
+        )
         # Smoothly blend horizontal centring above ground so trunk base doesn't jump
         # off-centre. With ``smooth_collar`` every part follows the same eased blend so
         # a conifer's low boughs stay attached to the wood that carries them (#1242).
         # For a canopy with shoot-attached foliage (#1233), each leaf organ follows
         # the exact collar shift of its own root so no low leaf separates from its
-        # branch when the wood and crown centre differ.
-        if (name == PART_WOOD or smooth_collar) and collar_share > 0.0:
+        # branch when the wood and crown centre differ; the same eased (smoothstep)
+        # root shift applies when the cherry collar spans 0.42H (#1233-1237).
+        if (name == PART_WOOD or (smooth_collar and not leaf_metadata)) and collar_share > 0.0:
             raw_collar = p[:, 2] / max(float(height_cm) * collar_share, 1e-3)
             collar = np.clip(raw_collar, 0.0, 1.0)
             slope = ((raw_collar > 0.0) & (raw_collar < 1.0)).astype(np.float64) / max(
@@ -296,11 +398,7 @@ def fit_forged_parts(
             collar_deriv = slope
             p[:, 0] = (p[:, 0] - cx * collar) * sxy
             p[:, 1] = (p[:, 1] - cy * collar) * sxy
-        elif (
-            name == PART_FOLIAGE and collar_share > 0.0
-            and geo.leaf_vertex_offsets is not None
-            and geo.root_vertex_indices is not None
-        ):
+        elif leaf_metadata and collar_share > 0.0:
             offsets = np.asarray(geo.leaf_vertex_offsets, dtype=np.int64).reshape(-1)
             roots = np.asarray(geo.root_vertex_indices, dtype=np.int64).reshape(-1)
             if len(offsets) >= 2 and len(roots) == len(offsets) - 1:
@@ -312,6 +410,8 @@ def fit_forged_parts(
                     collar_root = np.clip(
                         root_z / max(float(height_cm) * collar_share, 1e-3), 0.0, 1.0
                     )
+                    if smooth_collar:
+                        collar_root = collar_root * collar_root * (3.0 - 2.0 * collar_root)
                     shift = collar_root[organ_idx]
                     p[:, 0] = (p[:, 0] - cx * shift) * sxy
                     p[:, 1] = (p[:, 1] - cy * shift) * sxy
@@ -355,17 +455,24 @@ def fit_forged_parts(
                 )
             geo.uv[:, 1] = np.clip(geo.uv[:, 1], 0.0, 0.999999)
 
-        raw_nrm = geo.nrm.astype(np.float64)
-        shear_nrm = raw_nrm * inv_scale[None, :]
-        if (name == PART_WOOD and geo.detailed_wood and collar_deriv is not None):
+        if name == PART_WOOD and geo.detailed_wood and collar_deriv is not None:
+            raw_nrm = geo.nrm.astype(np.float64)
+            shear_nrm = raw_nrm * inv_scale[None, :]
             # The trunk collar shears x/y with z; transform normals by the full
             # deformation Jacobian so shaded faces stay consistent with their winding.
             shear_nrm[:, 2] += (
                 cx * raw_nrm[:, 0] + cy * raw_nrm[:, 1]
             ) * collar_deriv
-        scaled_nrm = normalize_vec(shear_nrm).astype(np.float32)
+            scaled_nrm = normalize_vec(shear_nrm).astype(np.float32)
+        else:
+            # Keep the legacy float32 multiply before normalize so control paths
+            # (palm, grass, head, bulb and non-detailed parts) stay byte-identical.
+            scaled_nrm = normalize_vec(geo.nrm * inv_scale[None, :]).astype(np.float32)
         if mat == "vc":
-            geo.nrm = _fix_vc_flat_normals(geo.pos, scaled_nrm, geo.tri)
+            if geo.detailed_wood:
+                geo.nrm = _fix_vc_flat_normals_fast(geo.pos, scaled_nrm, geo.tri)
+            else:
+                geo.nrm = _fix_vc_flat_normals(geo.pos, scaled_nrm, geo.tri)
         else:
             geo.nrm = scaled_nrm
         if ((name == PART_WOOD and geo.detailed_wood) or (
@@ -377,37 +484,106 @@ def fit_forged_parts(
             # winding with its vertex normals so fold/shadow passes keep one orientation.
             t = geo.tri.reshape(-1, 3)
             p64 = geo.pos.astype(np.float64)
-            face = np.cross(
-                p64[t[:, 1]] - p64[t[:, 0]], p64[t[:, 2]] - p64[t[:, 0]]
-            )
-            mean_n = geo.nrm.astype(np.float64)[t].mean(axis=1)
-            bad = (face * mean_n).sum(axis=1) < 0.0
-            if np.any(bad):
+            p0 = p64[t[:, 0]]
+            p1 = p64[t[:, 1]]
+            p2 = p64[t[:, 2]]
+            a = p1 - p0
+            b = p2 - p0
+            face = np.empty((len(t), 3), dtype=np.float64)
+            face[:, 0] = a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1]
+            face[:, 1] = a[:, 2] * b[:, 0] - a[:, 0] * b[:, 2]
+            face[:, 2] = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+            n_tri = geo.nrm[t]
+            mean_n = (n_tri[:, 0] + n_tri[:, 1] + n_tri[:, 2]) / 3.0
+            bad = (
+                face[:, 0] * mean_n[:, 0]
+                + face[:, 1] * mean_n[:, 1]
+                + face[:, 2] * mean_n[:, 2]
+            ) < 0.0
+            flipped = bool(np.any(bad))
+            if flipped:
                 fixed = t.copy()
                 fixed[bad, 1], fixed[bad, 2] = t[bad, 2], t[bad, 1]
                 geo.tri = fixed.astype(geo.tri.dtype)
+                t = geo.tri.reshape(-1, 3)
+                face[bad] = -face[bad]
             if name == PART_FOLIAGE:
                 # A compressed sliver can leave one corner's normal in the back
                 # hemisphere of its face; nudge only those corners toward the face
-                # (#1236 folded normals must agree with winding).
+                # (#1236 folded normals must agree with winding).  The fitted
+                # triangle frame never changes during the normal nudges, so its face
+                # cross, area and unit direction are hoisted out of the loop.
                 n64 = geo.nrm.astype(np.float64)
                 t = geo.tri.reshape(-1, 3).astype(np.int64)
-                for _ in range(3):
-                    face = np.cross(
-                        p64[t[:, 1]] - p64[t[:, 0]], p64[t[:, 2]] - p64[t[:, 0]]
+                n_quick = n_tri
+                if flipped:
+                    n_quick = n_tri.copy()
+                    n_quick[bad, 1] = n_tri[bad, 2]
+                    n_quick[bad, 2] = n_tri[bad, 1]
+                quick_dots = (
+                    face[:, 0, None] * n_quick[:, :, 0]
+                    + face[:, 1, None] * n_quick[:, :, 1]
+                    + face[:, 2, None] * n_quick[:, :, 2]
+                )
+                if bool(np.all(quick_dots > 1e-9)):
+                    # Comfortably front-facing everywhere: the exact unit-face test
+                    # below would break on its first pass.  Keep the same final
+                    # normalization of the fitted normals.
+                    geo.nrm = normalize_vec(n64).astype(np.float32)
+                else:
+                    area = np.sqrt(
+                        face[:, 0] * face[:, 0] + face[:, 1] * face[:, 1]
+                        + face[:, 2] * face[:, 2]
                     )
-                    area = np.linalg.norm(face, axis=1)
                     valid = area > 1e-9
                     unit = face / np.maximum(area[:, None], 1e-12)
-                    dots = (unit[:, None, :] * n64[t]).sum(axis=-1)
-                    corner_bad = (dots < 0.0) & valid[:, None]
-                    if not np.any(corner_bad):
-                        break
-                    corr = np.zeros_like(n64)
-                    choices = np.broadcast_to(unit[:, None, :], corner_bad.shape + (3,))
-                    np.add.at(corr, t[corner_bad], choices[corner_bad])
-                    n64 = normalize_vec(n64 + 0.5 * corr)
-                geo.nrm = normalize_vec(n64).astype(np.float32)
+                    u0 = unit[:, None, 0]
+                    u1 = unit[:, None, 1]
+                    u2 = unit[:, None, 2]
+                    u_broadcast = np.broadcast_to(
+                        unit[:, None, :], (len(t), 3, 3)
+                    )
+                    for _iteration in range(3):
+                        n_sel = n64[t]
+                        dots = (
+                            u0 * n_sel[:, :, 0]
+                            + u1 * n_sel[:, :, 1]
+                            + u2 * n_sel[:, :, 2]
+                        )
+                        corner_bad = (dots < 0.0) & valid[:, None]
+                        if not np.any(corner_bad):
+                            break
+                        sel = t[corner_bad]
+                        weights = u_broadcast[corner_bad]
+                        corr = np.empty_like(n64)
+                        for axis in range(3):
+                            corr[:, axis] = np.bincount(
+                                sel.reshape(-1),
+                                weights=weights[:, axis],
+                                minlength=len(n64),
+                            )
+                        corr *= 0.5
+                        corr += n64
+                        n64 = normalize_vec(corr)
+                    n_sel = n64[t]
+                    dots = (
+                        u0 * n_sel[:, :, 0]
+                        + u1 * n_sel[:, :, 1]
+                        + u2 * n_sel[:, :, 2]
+                    )
+                    corner_bad = (dots <= 1e-2) & valid[:, None]
+                    if np.any(corner_bad):
+                        bad_verts = np.unique(t[corner_bad])
+                        for vidx in bad_verts:
+                            inc = (
+                                ((t[:, 0] == vidx) | (t[:, 1] == vidx)
+                                 | (t[:, 2] == vidx))
+                                & valid
+                            )
+                            n64[int(vidx)] = _best_front_normal(
+                                unit[inc], n64[int(vidx)],
+                            )
+                    geo.nrm = normalize_vec(n64).astype(np.float32)
 
         # ``raw_out`` exposes the fitted copies for logical root/anchor diagnostics (#1233,
         # #1236): fitted foliage keeps its organ offsets and updated ``root_positions``.

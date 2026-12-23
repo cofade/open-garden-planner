@@ -114,6 +114,7 @@ def _select_crown_anchors(
     *,
     z_range: tuple[float, float] = (0.35, 0.92),
     radial_range: tuple[float, float] = (0.45, 0.92),
+    contraction: float = 0.92,
 ) -> np.ndarray:
     """Pick `count` well-distributed 3D anchor points on the outer crown/foliage."""
     if count <= 0:
@@ -138,8 +139,9 @@ def _select_crown_anchors(
         indices = np.clip(indices + jitter, 0, len(candidates) - 1)
         chosen: np.ndarray = np.asarray(candidates[indices], dtype=np.float64).copy()
         # Pull slightly inward so accent geometry never breaches REACH_MAX * radius_cm
-        chosen[:, 0] *= 0.92
-        chosen[:, 1] *= 0.92
+        # (fruit keeps the fitted root position: contraction 1.0, #1233-1237).
+        chosen[:, 0] *= contraction
+        chosen[:, 1] *= contraction
         chosen[:, 2] = np.clip(chosen[:, 2], height_cm * 0.06, height_cm * 0.95)
         return chosen
 
@@ -241,12 +243,17 @@ def build_fruit_accents(
     *,
     lod: int = LOD0,
     anchor_points: np.ndarray | None = None,
+    root_points: np.ndarray | None = None,
     max_units: int | None = None,
 ) -> RawGeo:
     """Build 3D fruit spheroids/clusters from a recipe `fruit` or `fruit2` mapping.
 
     ``max_units`` caps the emitted complete fruit spheroids in the same order; the
-    pure planner and this emitter share ``fruit_layout`` / ``fruit_spec_units``."""
+    pure planner and this emitter share ``fruit_layout`` / ``fruit_spec_units``.
+    ``root_points`` are the fitted foliage roots one per logical leaf: a canopy's
+    near fruit hangs on those actual supports (not leaf tips), keeps full horizontal
+    reach (no 0.92 contraction) and stays within half a fruit radius of its support
+    (#1233-1237: the floating cherry in the grazing view)."""
     if lod == LOD2:
         return empty_geo()
 
@@ -269,20 +276,22 @@ def build_fruit_accents(
 
     is_ground_vine = kind in ("pumpkin", "butternut")
     z_range = (0.06, 0.30) if is_ground_vine else (0.32, 0.84)
+    use_roots = root_points is not None and len(root_points) >= 4
     anchors = _select_crown_anchors(
-        anchor_points,
+        root_points if use_roots else anchor_points,
         total_clusters,
         height_cm,
         radius_cm,
         rng,
         z_range=z_range,
         radial_range=(0.45, 0.88),
+        contraction=1.0 if use_roots else 0.92,
     )
 
     # A grape bunch hangs: berries stacked down a cone that narrows to its tip (#940)
     hanging_bunch = kind == "grape"
-    centers_list: list[np.ndarray] = []
-    for a_pt in anchors:
+    offsets_list: list[np.ndarray] = []
+    for _a_pt in anchors:
         for k in range(items_per_cluster):
             if hanging_bunch:
                 depth = k / max(items_per_cluster - 1, 1)
@@ -292,14 +301,28 @@ def build_fruit_accents(
                 offset = rng.normal(0.0, fruit_r * 0.65, size=3) if k > 0 else np.zeros(3)
             # Hang slightly below twig/foliage node
             offset[2] -= fruit_r * 0.55
-            centers_list.append(a_pt + offset)
+            offsets_list.append(offset)
 
-    centers = np.asarray(centers_list, dtype=np.float64)[:n_fruits]
-    n_fruits = len(centers)
+    offsets = np.asarray(offsets_list, dtype=np.float64)[:n_fruits]
     r_xy = fruit_r * rng.uniform(0.88, 1.14, size=n_fruits)
     # Pear, fig, lemon, olive, eggplant, and butternut are slightly elongated vertically
     aspect_z = 1.32 if kind in ("pear", "fig", "lemon", "olive", "eggplant", "butternut") else (0.78 if kind == "pumpkin" else 1.02)
     r_z = r_xy * aspect_z
+    supports = np.repeat(anchors, items_per_cluster, axis=0)[:n_fruits]
+    if use_roots:
+        # Tree fruit stays on its supporting shoot: never more than half a fruit
+        # radius from the fitted leaf root (no detached sky fruit).  This uses each
+        # fruit's actual horizontal/vertical radius so every spheroid overlaps it.
+        max_offset = 0.5 * np.minimum(r_xy, r_z)
+        off_norm = np.linalg.norm(offsets, axis=1)
+        scale = np.where(
+            off_norm > max_offset,
+            max_offset / np.maximum(off_norm, 1e-12),
+            1.0,
+        )
+        offsets = offsets * scale[:, None]
+    centers = supports + offsets
+    n_fruits = len(centers)
     sides = fruit_spheroid_sides(lod)
     # #973: each fruit has its own phase, so the part fades in fruit by fruit as its
     # ripeness rises instead of every apple appearing on the harvest window's first day.
@@ -1346,6 +1369,167 @@ def wood_flower_anchors(
     return a + u[:, None] * (b - a) + v[:, None] * (c - a), outward_all[chosen]
 
 
+#: ... and the outer reach of a blossom tree's shell spurs (#1233-1237): blossoms stand
+#: on lateral twigs off the crown's wood instead of sticking to the bare branches.
+CLOUD_SPUR_MIN_CM: Final[float] = 18.0
+_CLOUD_SPUR_TARGET_CM: Final[float] = 22.0
+#: Coarse-cloud margins: a dense 80-samples/triangle audit sits up to ~0.5 cm
+#: closer than the 12-samples/triangle clearance cloud, so keep the nominal band
+#: inside 18..25 cm with room to spare on both ends (#1233-1237).
+_CLOUD_CLEARANCE_MIN_CM: Final[float] = CLOUD_SPUR_MIN_CM + 1.0
+_CLOUD_SPUR_REACH_CM: Final[float] = CLOUD_REACH_CM - 0.8
+_CLOUD_RELAX_ITERATIONS: Final[int] = 12
+_CLOUD_FALLBACK_TIPS: Final[int] = 32
+_CLOUD_WOOD_SAMPLES_PER_TRIANGLE: Final[int] = 12
+
+
+def _dense_wood_cloud(wood: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
+    """Deterministic dense points over the wood's triangles for blossom clearance.
+
+    Twelve fixed samples per triangle approximate the wood surface to a fraction of a
+    centimetre without touching the main forge RNG stream.  A blossom spur must end
+    18..25 cm from every piece of wood; the random six-sample lookup is too coarse to
+    certify that no other branch crosses the gap (#1233-1237).
+    """
+    pos = np.asarray(wood[0], dtype=np.float64)
+    tri = pos[np.asarray(wood[1], dtype=np.int64).reshape(-1, 3)]
+    if len(tri) == 0:
+        return np.zeros((0, 3), dtype=np.float64)
+    rng = np.random.default_rng(0xC10D5A17)
+    uv = rng.random((len(tri), _CLOUD_WOOD_SAMPLES_PER_TRIANGLE, 2))
+    uv = np.where(uv.sum(axis=-1, keepdims=True) > 1.0, 1.0 - uv, uv)
+    return (tri[:, None, 0] + uv[..., :1] * (tri[:, None, 1] - tri[:, None, 0])
+            + uv[..., 1:] * (tri[:, None, 2] - tri[:, None, 0])).reshape(-1, 3)
+
+
+def _relax_cloud_anchors(
+    cloud: np.ndarray,
+    anchors: np.ndarray,
+    direction: np.ndarray,
+    *,
+    threshold: float = _CLOUD_CLEARANCE_MIN_CM,
+    target: float = _CLOUD_SPUR_TARGET_CM,
+    iterations: int = _CLOUD_RELAX_ITERATIONS,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Push anchors out of wood nearer than ``threshold`` to ``target`` cm clearance.
+
+    Returns ``(anchors, roots, dist)`` where the last nearest wood sample/distance is
+    for each anchor.  A direction that hits another branch is re-pushed from that
+    branch; the caller replaces any anchor that cannot settle in the 18..25 cm band.
+    """
+    if len(anchors) == 0 or len(cloud) == 0:
+        return anchors, np.zeros_like(anchors), np.zeros(len(anchors))
+    idx = _nearest_sample_indices(cloud, anchors)
+    near = cloud[idx]
+    dist = np.linalg.norm(anchors - near, axis=1)
+    for _ in range(iterations):
+        bad = np.flatnonzero(dist < threshold)
+        if len(bad) == 0:
+            break
+        away = anchors[bad] - near[bad]
+        norm = np.linalg.norm(away, axis=1, keepdims=True)
+        use = norm[:, 0] > 1e-6
+        step = np.where(
+            use[:, None], away / np.maximum(norm, 1e-6), direction[bad],
+        )
+        anchors = anchors.copy()
+        anchors[bad] = near[bad] + step * target
+        near[bad] = cloud[_nearest_sample_indices(cloud, anchors[bad])]
+        dist[bad] = np.linalg.norm(anchors[bad] - near[bad], axis=1)
+    return anchors, near, dist
+
+
+def _cloud_shell_anchors(
+    anchor_points: np.ndarray,
+    wood: tuple[np.ndarray, np.ndarray],
+    count: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``count`` well-spread blossom spurs on the crown shell, each 18..25 cm off wood.
+
+    A blossom tree's leaf shell can cluster tips along a shoot; sampling those tips
+    at random stacks its cloud in narrow lines on the bare branches and lets flowers
+    overlap (review run 2 of #1233-1237).  Instead, select leaf tips by farthest-point
+    sampling (starting at the top tip), then stand each blossom on an outward spur
+    ``CLOUD_REACH_CM`` from the nearest wood.  A dense wood-surface cloud certifies the
+    finished anchor clears every branch by at least ``_CLOUD_CLEARANCE_MIN_CM``; any
+    spur whose ray passes into another branch is pushed into clear air, or replaced by
+    the next spread tip when it cannot settle.  The returned ``outward`` is that spur
+    direction so petals face out of the crown; ``roots`` are the spur bases on wood.
+    Deterministic; no random directions.
+    """
+    pts = np.asarray(anchor_points, dtype=np.float64)
+    if count <= 0 or len(pts) == 0:
+        empty = np.zeros((0, 3), dtype=np.float64)
+        return empty, empty, empty
+    if len(pts) < count:
+        # Degenerate tiny crown: cycle the tips so the caller still receives ``count``.
+        reps = int(math.ceil(count / float(len(pts))))
+        pts = np.tile(pts, (reps, 1))[:count]
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    center = 0.5 * (lo + hi)
+    half = np.maximum(0.5 * (hi - lo), 1e-3)
+    total = min(len(pts), count + _CLOUD_FALLBACK_TIPS)
+    chosen = np.empty(total, dtype=np.int64)
+    # Farthest-point sampling over the leaf tips: evenly spread anchors, no rng order.
+    chosen[0] = int(np.argmax(pts[:, 2]))
+    best = np.sum((pts - pts[chosen[0]]) ** 2, axis=1)
+    for k in range(1, total):
+        j = int(np.argmax(best))
+        chosen[k] = j
+        best = np.minimum(best, np.sum((pts - pts[j]) ** 2, axis=1))
+    tips = pts[chosen]
+    cloud = _dense_wood_cloud(wood)
+    if len(cloud) == 0:
+        return tips[:count], np.tile([0.0, 0.0, 1.0], (count, 1)), np.zeros_like(tips[:count])
+    root_idx = _nearest_sample_indices(cloud, tips)
+    roots = cloud[root_idx]
+    vec = tips - roots
+    dist = np.linalg.norm(vec, axis=1)
+    radial = normalize_vec((tips - center) / half)
+    direction = normalize_vec(np.where(
+        dist[:, None] > 1e-6, vec / np.maximum(dist, 1e-6)[:, None], radial,
+    ))
+    proposed = roots + direction * _CLOUD_SPUR_REACH_CM
+    anchors, roots, clear = _relax_cloud_anchors(cloud, proposed, direction)
+    direction = direction.copy()
+    if total > count:
+        # Replace any anchor stuck between crossing branches with the next spread tip.
+        next_slot = count
+        attempts = 0
+        while next_slot < total and attempts < 3:
+            bad = np.flatnonzero(clear[:count] < _CLOUD_CLEARANCE_MIN_CM)
+            if len(bad) == 0:
+                break
+            for bad_slot in bad:
+                if next_slot >= total:
+                    break
+                new_root = roots[next_slot]
+                new_dir = direction[next_slot]
+                new_anchor = new_root + new_dir * _CLOUD_SPUR_REACH_CM
+                fixed, new_root2, new_clear = _relax_cloud_anchors(
+                    cloud, new_anchor[None, :], new_dir[None, :],
+                )
+                if float(new_clear[0]) >= _CLOUD_CLEARANCE_MIN_CM:
+                    anchors[bad_slot] = fixed[0]
+                    roots[bad_slot] = new_root2[0]
+                    direction[bad_slot] = new_dir
+                    clear[bad_slot] = new_clear[0]
+                next_slot += 1
+            attempts += 1
+        bad = np.flatnonzero(clear[:count] < _CLOUD_CLEARANCE_MIN_CM)
+        if len(bad):
+            # Last resort: move radially outward from the crown centre until in the band.
+            radial_world = normalize_vec((anchors[bad] - center) / half)
+            anchors[bad] = anchors[bad] + radial_world * (
+                _CLOUD_SPUR_TARGET_CM - clear[bad]
+            )[:, None]
+            anchors[bad], roots[bad], _ = _relax_cloud_anchors(
+                cloud, anchors[bad], direction[bad],
+            )
+            direction[bad] = normalize_vec(anchors[bad] - roots[bad])
+    return anchors[:count], direction[:count], roots[:count]
+
+
 def _crown_flowers_geo(
     traits: Traits3D,
     flower: FlowerTraits,
@@ -1397,13 +1581,9 @@ def _crown_flowers_geo(
                                                crown=anchor_points)
         if n_shell:
             assert anchor_points is not None
-            shell_at, shell_out = crown_flower_anchors(anchor_points, n_shell, rng)
-            # no further than CLOUD_REACH_CM from its nearest wood: a 1 m twig fanned out
-            # from a branch like a forsythia's spokes (#974 round 3: p50 25, p90 53 cm)
-            roots = _nearest_wood_points(wood, shell_at, rng)
-            reach = np.linalg.norm(shell_at - roots, axis=1, keepdims=True)
-            shell_at = roots + (shell_at - roots) * np.minimum(
-                1.0, CLOUD_REACH_CM / np.maximum(reach, 1e-6))
+            shell_at, shell_out, _shell_roots = _cloud_shell_anchors(
+                anchor_points, wood, n_shell,
+            )
             anchors = np.concatenate([anchors, shell_at])
             outward = np.concatenate([outward, shell_out])
             tied[count - n_shell:] = lod == LOD0
@@ -1442,23 +1622,114 @@ def _twigs_to_wood(
                          color_rgba=colour)
 
 
-def _nearest_wood_points(
-    wood: tuple[np.ndarray, np.ndarray], tips: np.ndarray, rng: np.random.Generator,
-) -> np.ndarray:
-    """For each of ``tips`` the nearest of points spread over the wood's triangles (not
-    its ring vertices, where twigs met in starbursts)."""
-    tri = np.asarray(wood[0], dtype=np.float64)[np.asarray(wood[1], dtype=np.int64).reshape(-1, 3)]
-    uv = rng.random((len(tri), 6, 2))
-    uv = np.where(uv.sum(axis=-1, keepdims=True) > 1.0, 1.0 - uv, uv)
-    wood_points = (tri[:, None, 0] + uv[..., :1] * (tri[:, None, 1] - tri[:, None, 0])
-                   + uv[..., 1:] * (tri[:, None, 2] - tri[:, None, 0])).reshape(-1, 3)
+def _brute_nearest_wood(tips: np.ndarray, wood_points: np.ndarray) -> np.ndarray:
+    """Exhaustive nearest wood-point lookup (small meshes / fallback)."""
     nearest = np.empty(len(tips), dtype=np.int64)
     w2 = (wood_points * wood_points).sum(axis=1)
     for i in range(0, len(tips), 2048):
         chunk = tips[i:i + 2048]
         d2 = (chunk * chunk).sum(axis=1)[:, None] + w2[None, :] - 2.0 * chunk @ wood_points.T
         nearest[i:i + 2048] = np.argmin(d2, axis=1)
-    return wood_points[nearest]
+    return nearest
+
+
+def _nearest_sample_indices(points: np.ndarray, tips: np.ndarray) -> np.ndarray:
+    """Index of each of ``tips``'s nearest point in ``points`` (exact over the cloud).
+
+    A padded uniform grid (searched with an expanding radius until the nearest candidate
+    is provably inside the searched box) avoids the O(tips x points) matrix.  Shared by
+    the wood lookup and the deterministic dense wood cloud used for blossom clearance
+    (#1233-1237); the exhaustive brute path handles small meshes identically.
+    """
+    pts = np.asarray(points, dtype=np.float64)
+    tips_arr = np.asarray(tips, dtype=np.float64)
+    if len(pts) == 0 or len(tips_arr) == 0:
+        return np.zeros(len(tips_arr), dtype=np.int64)
+    if len(pts) <= 2048:
+        return _brute_nearest_wood(tips_arr, pts)
+    lo = pts.min(axis=0)
+    hi = pts.max(axis=0)
+    extent = float((hi - lo).max())
+    n_axis = max(1, int(round(len(pts) ** (1.0 / 3.0))))
+    cell = max(extent / n_axis, 1e-6)
+    dims = np.maximum(np.floor((hi - lo) / cell).astype(np.int64) + 1, 1)
+    nx, ny, nz = int(dims[0]), int(dims[1]), int(dims[2])
+    padded_y, padded_z = ny + 2, nz + 2
+    wi = np.floor((pts - lo) / cell).astype(np.int64) + 1
+    keys = (wi[:, 0] * padded_y + wi[:, 1]) * padded_z + wi[:, 2]
+    order = np.argsort(keys)
+    keys_s = keys[order]
+    bounds = np.flatnonzero(np.r_[True, keys_s[1:] != keys_s[:-1], True])
+    starts = bounds[:-1]
+    counts = bounds[1:] - bounds[:-1]
+    cells = {
+        key: (int(start), int(count))
+        for key, start, count in zip(
+            keys_s[starts].tolist(), starts.tolist(), counts.tolist(), strict=True
+        )
+    }
+    ti = np.floor((tips_arr - lo) / cell).astype(np.int64) + 1
+    offset_cache: dict[int, list[int]] = {}
+
+    def offsets_for(radius: int) -> list[int]:
+        cached = offset_cache.get(radius)
+        if cached is None:
+            cached = [
+                (dx * padded_y + dy) * padded_z + dz
+                for dx in range(-radius, radius + 1)
+                for dy in range(-radius, radius + 1)
+                for dz in range(-radius, radius + 1)
+            ]
+            offset_cache[radius] = cached
+        return cached
+
+    nearest = np.zeros(len(tips_arr), dtype=np.int64)
+    get_cell = cells.get
+    max_dim = max(nx, ny, nz)
+    for tip_i in range(len(tips_arr)):
+        bx, by, bz = int(ti[tip_i, 0]), int(ti[tip_i, 1]), int(ti[tip_i, 2])
+        base = (bx * padded_y + by) * padded_z + bz
+        radius = 1
+        while True:
+            chunks: list[np.ndarray] = []
+            for off in offsets_for(radius):
+                item = get_cell(base + off)
+                if item is not None:
+                    start, count = item
+                    chunks.append(order[start:start + count])
+            if chunks:
+                cand = chunks[0] if len(chunks) == 1 else np.concatenate(chunks)
+                diff = tips_arr[tip_i] - pts[cand]
+                d2 = diff[:, 0] * diff[:, 0] + diff[:, 1] * diff[:, 1] + diff[:, 2] * diff[:, 2]
+                nearest_k = int(np.argmin(d2))
+                if float(d2[nearest_k]) <= (radius * cell) ** 2:
+                    nearest[tip_i] = int(cand[nearest_k])
+                    break
+            radius += 1
+            if radius > max_dim:
+                nearest[tip_i] = int(_brute_nearest_wood(
+                    tips_arr[tip_i:tip_i + 1], pts
+                )[0])
+                break
+    return nearest
+
+
+def _nearest_wood_points(
+    wood: tuple[np.ndarray, np.ndarray], tips: np.ndarray, rng: np.random.Generator,
+) -> np.ndarray:
+    """For each of ``tips`` the nearest of points spread over the wood's triangles (not
+    its ring vertices, where twigs met in starbursts).
+
+    The random samples and their exact nearest neighbour are unchanged from the
+    exhaustive reference; a padded uniform grid avoids the O(tips x samples) matrix
+    now that detailed wood has thousands of triangles (#1234).
+    """
+    tri = np.asarray(wood[0], dtype=np.float64)[np.asarray(wood[1], dtype=np.int64).reshape(-1, 3)]
+    uv = rng.random((len(tri), 6, 2))
+    uv = np.where(uv.sum(axis=-1, keepdims=True) > 1.0, 1.0 - uv, uv)
+    wood_points = (tri[:, None, 0] + uv[..., :1] * (tri[:, None, 1] - tri[:, None, 0])
+                   + uv[..., 1:] * (tri[:, None, 2] - tri[:, None, 0])).reshape(-1, 3)
+    return np.asarray(wood_points[_nearest_sample_indices(wood_points, tips)])
 
 
 #: Where a cluster may stand: from this share of the crown's height range up (#974).
@@ -1892,6 +2163,7 @@ def build_accents(
     *,
     lod: int = LOD0,
     anchor_points: np.ndarray | None = None,
+    root_points: np.ndarray | None = None,
     basal_center: np.ndarray | None = None,
     max_tris: int | None = None,
     family: str | None = None,
@@ -1902,7 +2174,9 @@ def build_accents(
     """Build combined seasonal accent geometry (`PART_ACCENTS`) for `traits`. ``plant_tris``:
     the plant's own wood and foliage triangles, which cap its flowers' (#972).
     ``planned``: complete-unit counts from the pure planner (#1232); every emitter shares
-    those counts so no prefix triangle cut is made."""
+    those counts so no prefix triangle cut is made.  ``root_points`` (#1233-1237) are
+    one fitted foliage root per logical leaf, used by near-canopy fruit instead of
+    the leaf tips in ``anchor_points``."""
     validate_lod(lod)
     if lod == LOD2:
         return empty_geo()
@@ -1986,6 +2260,7 @@ def build_accents(
                     rng,
                     lod=lod,
                     anchor_points=anchor_points,
+                    root_points=root_points,
                     max_units=fruit_entry.units,
                 )
             )
@@ -2221,6 +2496,7 @@ def attach_accents(
     lod: int = LOD0,
     allocation: ForgeAllocation | None = None,
     anchor_points: np.ndarray | None = None,
+    root_points: np.ndarray | None = None,
 ) -> tuple[MeshPart, ...]:
     """Attach `PART_ACCENTS` to an already-fitted `(wood, foliage)` part tuple without altering them.
 
@@ -2232,6 +2508,9 @@ def attach_accents(
     ``foliage.leaf_anchor_points`` (#1236).  Mixed leaf templates have different vertex
     counts, so sampling raw foliage vertices would favour detailed leaves; a canopy
     builder passes its fitted, reference-crown-only anchors instead.
+
+    ``root_points`` (#1233-1237): the fitted reference-crown leaf roots from the same
+    canopy builder; near fruit hangs on these actual supports rather than leaf tips.
     """
     present = {p.name for p in parts} & SEASONAL_PARTS
     if lod == LOD2:
@@ -2339,7 +2618,7 @@ def attach_accents(
                 continue
         accent_geo = build_accents(
             traits, height_cm, radius_cm, seed, lod=lod,
-            anchor_points=anchors, basal_center=basal_center,
+            anchor_points=anchors, root_points=root_points, basal_center=basal_center,
             max_tris=allocation.budget if allocation is not None else remaining, family=family,
             wood=(wood_part.mesh.positions, wood_part.mesh.indices) if wood_part is not None else None,
             plant_tris=plant_tris,

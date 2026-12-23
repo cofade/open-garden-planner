@@ -1005,7 +1005,11 @@ turns the grown skeleton into a shoot field, attaches every leaf root to a real
 segment, places batched recipe leaf templates from `foliage.LEAF_TEMPLATES` and
 bakes bounded open-sky vertex shading from a fixed occupancy grid. `tube.py`
 adds the detailed LOD0/LOD1 wood path (root flare, fork collars, species bark
-variation and budgeted LOD0 rings) while keeping the legacy LOD2 sweep. Its cache
+variation at a 0.47 linear birch cap, a 0.60 lower-trunk fade easing to 1.0 over
+0.45H-0.60H, 0.16 birch dark-mark bands and budgeted LOD0 rings) while keeping the
+legacy LOD2 sweep; oak/birch keep their base skeleton and LOD2 output, and the
+protected seasonal accents (including cherry's blossom cloud) are never evicted.
+Its cache
 stores fully sized, seeded immutable meshes, bounded by 256 entries and 64 MiB
 of array data.
 `core/phenology.py` evaluates date, hemisphere and recorded harvest windows;

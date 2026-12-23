@@ -72,11 +72,11 @@ def _real_species_parts(species: str, height: float, radius: float, lod: int = L
 
 
 @cache
-def _real_species_wood_compare(species: str, height: float, radius: float):
+def _real_species_wood_compare(species: str, height: float, radius: float, seed: int = 303):
     traits = traits_for(SpriteRef("species", species))
     habit = tree_habit_for(traits.sprite)
     nodes, attractors, sides = lod_skeleton_budget(LOD0, traits.branching.attractors)
-    base_seed = (303 * 2654435761 + 0x9E3779B9) & 0xFFFFFFFFFFFFFFFF
+    base_seed = (seed * 2654435761 + 0x9E3779B9) & 0xFFFFFFFFFFFFFFFF
     structure, fine, _leaf = np.random.SeedSequence(base_seed).spawn(3)
     skeleton = grow_skeleton(
         height, radius, traits.crown, traits.branching,
@@ -178,9 +178,39 @@ def test_synthetic_trunk_flare_profile_bark_variation_and_lod2_bytes(
     else:
         assert cv0 > cv1 > legacy_cv
     assert corr0 >= 0.5  # slow along the limb, not salt-and-pepper noise
-    # Palette mean retained relative to the legacy sweep.
-    assert np.allclose(cols0[..., :3].mean(axis=(0, 1)), legacy_cols[..., :3].mean(axis=(0, 1)),
-                       rtol=0.05)
+    # Palette mean retained relative to the legacy sweep. Birch's lower order-zero
+    # trunk carries a raking-light guard (#1233-1237): a 0.60 multiplier fading
+    # linearly to 1.0 between 0.45 H and 0.60 H. That deliberately lowers the mean
+    # over a bare all-trunk synthetic skeleton to 0.80 x legacy while every upper
+    # trunk ring (>= 0.60 H) is identical to the legacy sweep.
+    if bark_style == "birch":
+        legacy_rings = legacy_cols[..., :3].mean(axis=(1, 2))
+        new_rings = cols0[..., :3].mean(axis=(1, 2))
+        ratios = new_rings / legacy_rings
+        assert ratios[0] == pytest.approx(0.60, abs=0.02)
+        assert ratios[-1] == pytest.approx(1.0, abs=0.02)
+        assert np.all(np.diff(ratios[3:-3]) >= -0.02)  # smooth upward fade
+        low = skeleton.positions[:, 2] <= 0.45 * skeleton.positions[:, 2].max()
+        high = skeleton.positions[:, 2] >= 0.60 * skeleton.positions[:, 2].max()
+        np.testing.assert_allclose(
+            cols0[low, :, :3].mean(axis=(1, 2)),
+            0.60 * legacy_cols[low, :, :3].mean(axis=(1, 2)),
+            rtol=0.03,
+        )
+        np.testing.assert_allclose(
+            cols0[high, :, :3].mean(axis=(1, 2)),
+            legacy_cols[high, :, :3].mean(axis=(1, 2)),
+            rtol=0.02,
+        )
+        assert np.allclose(
+            cols0[..., :3].mean(axis=(0, 1)),
+            legacy_cols[..., :3].mean(axis=(0, 1)) * ratios.mean(),
+            rtol=0.03,
+        )
+    else:
+        assert np.allclose(cols0[..., :3].mean(axis=(0, 1)),
+                           legacy_cols[..., :3].mean(axis=(0, 1)),
+                           rtol=0.05)
     # No white clipping at noon (linear gate) and no pitch-black vertices.
     assert float(cols0[..., :3].max()) <= 0.80
     assert float(cols0[..., :3].min()) >= 0.005
@@ -239,9 +269,49 @@ def test_three_woody_species_hold_flare_palette_mean_and_slow_bark(
     assert float(np.mean(corrs)) >= 0.35, (species, np.mean(corrs))
     old_mean = legacy.col[..., :3].astype(np.float64).mean(axis=0)
     new_mean = detail.col[..., :3].astype(np.float64).mean(axis=0)
-    assert np.allclose(new_mean, old_mean, rtol=0.02), (species, new_mean, old_mean)
+    # Birch's 0.47 linear cap and 0.16 dark-mark bands trade up to ~9.7 % of the
+    # red-channel mean (worst 950x400 seed 7: -9.62 %, green -6.42 %, blue -0.75 %;
+    # 420x180 seed 303 -8.13 % / -5.09 % / -1.06 %: measured 0.4635/0.4604/0.4247 vs
+    # legacy 0.5045/0.4850/0.4293) for keeping every wood vertex below white
+    # clipping in noon and 10-degree raking light. A cap bounds the red mean, so the shift
+    # is arithmetic, not an accident; oak and the generic control keep the tighter 2 % pin.
+    mean_tol = 0.10 if species == "birch" else 0.02
+    assert np.allclose(new_mean, old_mean, rtol=mean_tol), (
+        species, new_mean, old_mean,
+    )
     # Same part structure, material kind and matte bark surface are pinned on the full plant.
     assert float(detail.col[..., :3].max()) < 0.90
+
+
+@pytest.mark.parametrize("height,radius", [
+    (420.0, 180.0), (950.0, 400.0), (300.0, 150.0),
+])
+def test_birch_cap_fade_and_palette_margin_hold_across_seeds_and_sizes(
+        height: float, radius: float) -> None:
+    """#1233-1237: the birch lower-trunk raking guard (0.60 eased multiplier through
+    0.45 H, fading to 1.0 by 0.60 H), 0.47 cap and 0.16 dark marks keep the
+    white-clipping guard while staying inside the documented 10 % real-species
+    palette-mean tolerance at three seeds and sizes (worst -9.62 % red / -6.42 %
+    green / -1.10 % blue across 950x400, 420x180 and 300x150)."""
+    for seed in (7, 303, 1024):
+        skeleton, detail, legacy, chain_len, sides = _real_species_wood_compare(
+            "birch", height, radius, seed,
+        )
+        assert chain_len > 8
+        new_mean = detail.col[..., :3].astype(np.float64).mean(axis=0)
+        old_mean = legacy.col[..., :3].astype(np.float64).mean(axis=0)
+        ratio = new_mean / old_mean
+        assert np.all(ratio <= 1.0), (seed, ratio)
+        assert 0.90 <= float(ratio[0]) <= 0.93, (seed, ratio)
+        assert 0.93 <= float(ratio[1]) <= 0.96, (seed, ratio)
+        assert 0.98 <= float(ratio[2]) <= 1.00, (seed, ratio)
+        assert np.allclose(new_mean, old_mean, rtol=0.10), (seed, new_mean, old_mean)
+        # No birch wood vertex reaches the 0.47 linear cap.
+        assert float(detail.col[..., :3].max()) <= 0.47 + 1e-6
+        # The bottom trunk ring is visibly darkened from the legacy bark colour.
+        bottom_new = detail.col[:sides, :3].astype(np.float64).mean()
+        bottom_old = legacy.col[:sides, :3].astype(np.float64).mean()
+        assert bottom_new <= 0.62 * bottom_old, (seed, bottom_new, bottom_old)
 
 
 def test_fork_collars_socket_inside_parent_and_extra_rings_are_lod0_only() -> None:
@@ -411,3 +481,67 @@ def test_wood_parts_materials_and_budget_are_preserved(
         )
     )
     assert 100_000 < total_bytes < 12_000_000, (species, total_bytes)
+
+
+def test_root_attached_fork_uses_root_position_not_an_unbound_or_stale_parent() -> None:
+    """#1234: a fork whose parent is root node 0 (``parent_rows[0] == -1``) must
+    read the root position.  Before the fix the ``px, py, pz`` assignment sat in the
+    ``parent_rows[p] >= 0`` branch, so a root-only order-1 fork raised
+    ``UnboundLocalError`` and a root fork after an upper fork silently reused the
+    previous fork parent's position (senior review P1)."""
+    sides = 8
+    colour = (0.12, 0.08, 0.05, 1.0)
+    base_pos = [[0.0, 0.0, 0.0], [0.0, 0.0, 60.0], [0.0, 0.0, 120.0],
+                [0.0, 0.0, 180.0], [42.0, 0.0, 12.0], [55.0, 0.0, 45.0],
+                [60.0, 0.0, 80.0]]
+    root_only = Skeleton(
+        positions=np.array(base_pos, dtype=np.float64),
+        parents=np.array([-1, 0, 1, 2, 0, 4, 5], np.int32),
+        radii=np.array([28, 21, 16, 12, 10, 7, 4], dtype=np.float64),
+        order=np.array([0, 0, 0, 0, 1, 1, 1], np.int32),
+        tip_indices=np.array([3, 6], np.int32),
+        continuation=np.array([1, 2, 3, -1, 5, 6, -1], np.int32),
+    )
+    upper_then_root = Skeleton(
+        positions=np.array(
+            base_pos[:4] + [[35.0, 0.0, 120.0], [55.0, 10.0, 155.0], [60.0, 15.0, 190.0]]
+            + base_pos[4:],
+            dtype=np.float64,
+        ),
+        parents=np.array([-1, 0, 1, 2, 2, 4, 5, 0, 7, 8], np.int32),
+        radii=np.array([28, 21, 16, 12, 10, 7, 4, 10, 7, 4], dtype=np.float64),
+        order=np.array([0, 0, 0, 0, 1, 1, 1, 1, 1, 1], np.int32),
+        tip_indices=np.array([3, 6, 9], np.int32),
+        continuation=np.array([1, 2, 3, -1, 5, 6, -1, 8, 9, -1], np.int32),
+    )
+    # Same node table and positions, but the earlier side branch is order 0 so it
+    # does not qualify as a fork and never assigns px/py/pz.  The root-attached fork
+    # (nodes 7-9) stays at the same indices, keeping per-node ring variation equal.
+    skipped_upper_then_root = Skeleton(
+        positions=upper_then_root.positions.copy(),
+        parents=upper_then_root.parents.copy(),
+        radii=upper_then_root.radii.copy(),
+        order=np.array([0, 0, 0, 0, 0, 0, 0, 1, 1, 1], np.int32),
+        tip_indices=np.array([3, 6, 9], np.int32),
+        continuation=upper_then_root.continuation.copy(),
+    )
+    first = limb_tubes(
+        root_only, sides=sides, color_rgba=colour, lod=LOD0,
+        bark_style="oak", ring_budget_tris=0,
+    )
+    second = limb_tubes(
+        upper_then_root, sides=sides, color_rgba=colour, lod=LOD0,
+        bark_style="oak", ring_budget_tris=0,
+    )
+    third = limb_tubes(
+        skipped_upper_then_root, sides=sides, color_rgba=colour, lod=LOD0,
+        bark_style="oak", ring_budget_tris=0,
+    )
+    for geo in (first, second, third):
+        assert geo.vertex_count > 0 and geo.triangle_count > 0
+        assert np.isfinite(geo.pos).all() and np.isfinite(geo.nrm).all()
+    # Both ten-node skeletons end with the same root-attached fork chain
+    # ([0, 7, 8, 9]).  Its geometry must match whether or not an earlier fork ran;
+    # a stale parent position from the upper fork would bend it differently.
+    tail = 4 * sides
+    assert second.pos[-tail:].tobytes() == third.pos[-tail:].tobytes()

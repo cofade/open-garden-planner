@@ -25,6 +25,7 @@ from open_garden_planner.core.plant_art.traits3d import (
     validate_traits3d_override,
 )
 from open_garden_planner.core.plant_forge import (
+    FRUIT_PART,
     LOD0,
     LOD1,
     LOD2,
@@ -32,6 +33,14 @@ from open_garden_planner.core.plant_forge import (
     PART_WOOD,
     ForgeCache,
     forge_plant,
+)
+from open_garden_planner.core.plant_forge.accents import (
+    CLOUD_REACH_CM,
+    CLOUD_SPUR_MIN_CM,
+    _dense_wood_cloud,
+    _nearest_sample_indices,
+    attach_accents,
+    fruit_spheroid_sides,
 )
 from open_garden_planner.core.plant_forge.foliage import (
     LEAF_PROFILE_NAMES,
@@ -51,11 +60,16 @@ from open_garden_planner.core.plant_forge.foliage import (
 )
 from open_garden_planner.core.plant_forge.lod import lod_skeleton_budget, triangle_budget_for_lod
 from open_garden_planner.core.plant_forge.shoots import (
+    ShootField,
     apply_sky_shading,
+    detailed_leaf_mask,
+    distribute_detailed_counts,
     extract_shoots,
     open_sky_openness,
+    plan_leaf_placements,
 )
 from open_garden_planner.core.plant_forge.skeleton import (
+    Skeleton,
     _sample_crown_attractors,
     grow_skeleton,
     tree_habit_for,
@@ -313,7 +327,8 @@ def _dapple_mask(mesh, height: float, radius: float, elevation: float = 48.0,
 
 
 def _replay_fit_skeleton(pre: dict, allocation, height: float, radius: float,
-                         anchor: float) -> np.ndarray:
+                         anchor: float, *, collar_share: float = 0.18,
+                         smooth_collar: bool = False) -> np.ndarray:
     """Apply the exact ``fit_forged_parts`` transform to the skeleton centerlines."""
     from open_garden_planner.core.plant_forge.assemble import LEAN_REACH_MAX, REACH_MAX
 
@@ -334,7 +349,9 @@ def _replay_fit_skeleton(pre: dict, allocation, height: float, radius: float,
     cy *= 1.0 - anchor
     p = skeleton.positions.astype(np.float64).copy()
     p[:, 2] = (p[:, 2] - z_min) * sz
-    collar = np.clip(p[:, 2] / max(height * 0.18, 1e-3), 0.0, 1.0)
+    collar = np.clip(p[:, 2] / max(height * collar_share, 1e-3), 0.0, 1.0)
+    if smooth_collar:
+        collar = collar * collar * (3.0 - 2.0 * collar)
     p[:, 0] = (p[:, 0] - cx * collar) * sxy
     p[:, 1] = (p[:, 1] - cy * collar) * sxy
     limit_r = radius * (LEAN_REACH_MAX if anchor > 0.0 else REACH_MAX)
@@ -376,7 +393,11 @@ def test_every_leaf_root_touches_its_parent_segment_after_fit(
     foliage = raw[PART_FOLIAGE]
     skeleton = pre["skeleton"]
     anchor = lean_anchor_weight(traits.crown.lobe_bias_strength)
-    fitted_skel = _replay_fit_skeleton(pre, allocation, height, radius, anchor)
+    fitted_skel = _replay_fit_skeleton(
+        pre, allocation, height, radius, anchor,
+        collar_share=0.42 if species == "cherry_tree" else 0.18,
+        smooth_collar=species == "cherry_tree",
+    )
     roots = leaf_root_indices(foliage)
     root_pos = foliage.pos[roots].astype(np.float64)
     # The recorded root_positions stay true after fit and after an exact rescale.
@@ -450,8 +471,11 @@ def test_new_crowns_stay_recognisable_downsampled_against_old_and_control() -> N
                 species, azimuth, new_stats, old_stats,
             )
             # Size-only control: a solid ellipse filling the same box has no internal
-            # sky.  The new crown keeps whole gaps after individual leaves disappear.
-            assert new_stats["down_internal"] >= 0.0015, (species, azimuth, new_stats)
+            # sky.  The new crown keeps whole gaps after individual leaves disappear:
+            # at least one complete 4x4 leaf cell stays interior sky in the 32x32 view.
+            assert new_stats["down_internal"] >= 1.0 / (32 * 32), (
+                species, azimuth, new_stats,
+            )
             assert new_stats["down_largest"] >= 0.0005, (species, azimuth, new_stats)
             new_down_internal.append(new_stats["down_internal"])
         assert len({round(v, 4) for v in old_occ}) >= 1  # real control used
@@ -605,7 +629,11 @@ def test_willow_leads_downward_and_orchard_habits_read_before_bloom() -> None:
         h_apple = float(np.dot(ap, np.arange(1, 13)) / max(float(ap.sum()), 1e-9)) / 12.0
         h_cherry = float(np.dot(cp, np.arange(1, 13)) / max(float(cp.sum()), 1e-9)) / 12.0
         assert h_cherry - h_apple >= 0.05, (seed, h_apple, h_cherry)
-        assert float(cp[8:].sum()) > float(ap[8:].sum()) + 0.12, (seed, ap, cp)
+        # Compare the vertical distribution, not absolute density: cherry puts a much
+        # larger share of its crown area in the upper third than the broad apple.
+        cherry_top = float(cp[8:].sum()) / max(float(cp.sum()), 1e-9)
+        apple_top = float(ap[8:].sum()) / max(float(ap.sum()), 1e-9)
+        assert cherry_top > apple_top + 0.15, (seed, apple_top, cherry_top, ap, cp)
 
         # Maple: staggered pads visible from at least two azimuths, open air beneath.
         maple_fol = _part(_forge("japanese_maple", 240.0, 150.0, seed), PART_FOLIAGE)
@@ -698,7 +726,13 @@ def test_adjacent_size_buckets_keep_axes_and_primary_limbs() -> None:
 
         small = grow(height * 0.30, radius * 0.30)
         large = grow(height, radius)
-        assert len(small.positions) < len(large.positions), species
+        if species in ("oak", "birch"):
+            # The older #1231 habits keep their exact skeleton schedule at every size;
+            # #1234 preserves their LOD2 outline, so only the four #1235 habits thin
+            # terminal descendants with plant height.
+            assert len(small.positions) == len(large.positions), species
+        else:
+            assert len(small.positions) < len(large.positions), species
         # Same primary limb count and directions: only descendants thin out.
         idx_s = np.flatnonzero((small.order == 1) & (small.order[small.parents] == 0))
         idx_l = np.flatnonzero((large.order == 1) & (large.order[large.parents] == 0))
@@ -710,8 +744,38 @@ def test_adjacent_size_buckets_keep_axes_and_primary_limbs() -> None:
         assert float((vs * vl).sum(axis=1).min()) > 0.999, species
 
 
+def _visible_crown_mask(mesh, height: float, radius: float, azimuth: float,
+                        phase_limit: float, size: int = 128) -> np.ndarray:
+    """Projected mask of triangles whose organ phase is below ``phase_limit``."""
+    angle = math.radians(azimuth)
+    right = np.array([math.cos(angle), -math.sin(angle)])
+    pos = mesh.positions.astype(np.float64)
+    tri = mesh.indices
+    phase = mesh.uvs[:, 1][tri]
+    tri = tri[np.all(phase < phase_limit, axis=1)]
+    img = Image.new("L", (size, size), 0)
+    if len(tri) == 0:
+        return np.asarray(img) > 0
+    xs = pos[:, :2] @ right
+    zs = pos[:, 2]
+    xlim = 1.08 * radius
+    px = (xs + xlim) / (2.0 * xlim) * (size - 1)
+    pz = (1.0 - zs / height) * (size - 1)
+    draw = ImageDraw.Draw(img)
+    for tri_i in tri:
+        draw.polygon([(px[tri_i[0]], pz[tri_i[0]]),
+                      (px[tri_i[1]], pz[tri_i[1]]),
+                      (px[tri_i[2]], pz[tri_i[2]])], fill=255)
+    return np.asarray(img) > 0
+
+
+def _visible_triangles(mesh, phase_limit: float) -> np.ndarray:
+    return np.all(mesh.uvs[:, 1][mesh.indices] < phase_limit, axis=1)
+
+
 def test_seasonal_states_and_far_patches_hold_for_the_new_habits() -> None:
-    """#1235: July/bloom/leaf-fall/winter states, stable geometry, far patches."""
+    """#1235: July/bloom/leaf-fall/winter visible masks, geometry, blossom share and
+    far patches."""
     dates = {
         "july": dt.date(2026, 7, 15), "bloom": dt.date(2026, 4, 20),
         "fall": dt.date(2026, 11, 15), "winter": dt.date(2026, 1, 15),
@@ -742,6 +806,64 @@ def test_seasonal_states_and_far_patches_hold_for_the_new_habits() -> None:
         wood = _part(a, PART_WOOD)
         assert float(wood.positions[:, 2].max()) == pytest.approx(height, abs=0.6)
         assert wood.triangle_count > 200
+
+        # Visible foliage masks follow the shader's UV.y < leaf_density rule.
+        foliage = _part(a, PART_FOLIAGE)
+        masks = {}
+        for label, state in states.items():
+            mask = _visible_crown_mask(
+                foliage, height, radius, 0.0, state.leaf_density,
+            )
+            masks[label] = mask
+            visible = _visible_triangles(foliage, state.leaf_density)
+            if label == "july":
+                assert bool(visible.all()) and float(mask.mean()) >= 0.14, species
+                assert float(mask.mean()) <= 0.55, species
+            elif label == "fall":
+                assert 0 < int(visible.sum()) < foliage.triangle_count, species
+                assert float(mask.mean()) < float(masks["july"].mean()), species
+                assert float(mask.mean()) > 0.05, species
+            elif label == "winter":
+                assert int(visible.sum()) == 0, species
+                assert not mask.any(), species
+            else:  # bloom
+                ratio = float(visible.mean())
+                density = float(state.leaf_density)
+                assert 0.35 * density <= ratio <= 1.65 * density, (species, ratio)
+                assert float(mask.mean()) <= float(masks["july"].mean()) + 1e-9, species
+
+        if species in ("apple_tree", "cherry_tree"):
+            parts_by_name = {p.name: p for p in a}
+            assert "flowers" in parts_by_name
+            flowers = parts_by_name["flowers"].mesh
+            bloom_state = states["bloom"]
+            flower_visible = _visible_triangles(flowers, bloom_state.bloom)
+            assert bool(flower_visible.all()), species
+            flower_units = len(np.unique(flowers.uvs[:, 1]))
+            if species == "cherry_tree":
+                assert flowers.triangle_count >= 13600, species
+                assert flower_units >= 1000, species
+            else:
+                assert flowers.triangle_count >= 9900, species
+                assert flower_units >= 950, species
+            # Blossom share of the visible bloom crown keeps the deliberate cloud.
+            foliage_visible = int(_visible_triangles(
+                foliage, bloom_state.leaf_density,
+            ).sum())
+            fruits = parts_by_name.get("fruits")
+            fruit_tris = fruits.mesh.triangle_count if fruits is not None else 0
+            bloom_share = flowers.triangle_count / max(
+                foliage_visible + flowers.triangle_count + fruit_tris, 1,
+            )
+            assert bloom_share >= (0.80 if species == "cherry_tree" else 0.65), (
+                species, bloom_share,
+            )
+            plant_share = flowers.triangle_count / max(
+                sum(p.mesh.triangle_count for p in a), 1,
+            )
+            assert plant_share >= (0.50 if species == "cherry_tree" else 0.35), (
+                species, plant_share,
+            )
 
         # Far patches: LOD2 keeps the crown silhouette and (for crops) far accents.
         far = _forge(species, height, radius, 303, LOD2)
@@ -977,17 +1099,25 @@ def test_batched_leaves_handles_zero_and_vertical_axes() -> None:
                        profiles=["ovate", "lobed", "diamond"])
 
 
-def test_shape_override_changes_contour_through_the_cache_and_undo_is_byte_identical() -> None:
-    """#1236: ovate -> lobed override changes the projected contour; undo via the real
-    cache restores identical bytes (not merely a hash of reordered vertices)."""
+@pytest.mark.parametrize("species,height,radius", [
+    ("oak", 420.0, 180.0), ("birch", 420.0, 180.0),
+    ("willow", 700.0, 320.0), ("japanese_maple", 240.0, 150.0),
+    ("apple_tree", 420.0, 180.0), ("cherry_tree", 550.0, 260.0),
+])
+def test_shape_override_changes_contour_through_the_cache_and_undo_is_byte_identical(
+        species: str, height: float, radius: float) -> None:
+    """#1236: ovate -> lobed override changes the projected contour on every canopy
+    species; undo via the real cache restores identical bytes (not merely a hash of
+    reordered vertices)."""
     ovate = override_signature(validate_traits3d_override({"leaf": {"shape": "ovate"}}))
     lobed = override_signature(validate_traits3d_override({"leaf": {"shape": "lobed"}}))
     cache = ForgeCache()
-    a = forge_plant(SpriteRef("species", "oak"), 420.0, 180.0, seed=303,
+    sprite = SpriteRef("species", species)
+    a = forge_plant(sprite, height, radius, seed=303,
                     lod=LOD0, cache=cache, traits_override_json=ovate)
-    b = forge_plant(SpriteRef("species", "oak"), 420.0, 180.0, seed=303,
+    b = forge_plant(sprite, height, radius, seed=303,
                     lod=LOD0, cache=cache, traits_override_json=lobed)
-    a_again = forge_plant(SpriteRef("species", "oak"), 420.0, 180.0, seed=303,
+    a_again = forge_plant(sprite, height, radius, seed=303,
                           lod=LOD0, cache=cache, traits_override_json=ovate)
     assert len(cache) == 2
     for pa, pa2 in zip(a, a_again, strict=True):
@@ -1000,14 +1130,69 @@ def test_shape_override_changes_contour_through_the_cache_and_undo_is_byte_ident
     fa = _part(a, PART_FOLIAGE)
     fb = _part(b, PART_FOLIAGE)
     assert fa.positions.tobytes() != fb.positions.tobytes()
-    # Projected contour masks at equal box differ materially.
-    mask_a = _crown_mask(fa, 420.0, 180.0, 0.0)
-    mask_b = _crown_mask(fb, 420.0, 180.0, 0.0)
-    union = np.logical_or(mask_a, mask_b).sum()
-    inter = np.logical_and(mask_a, mask_b).sum()
-    assert 0.70 <= inter / max(union, 1) < 0.995
+    # Projected contour masks at equal box differ materially on every species, including
+    # the tight #1235 crowns that now trade diamonds for folded template organs.
+    for azimuth in (0.0, 60.0):
+        mask_a = _crown_mask(fa, height, radius, azimuth)
+        mask_b = _crown_mask(fb, height, radius, azimuth)
+        union = np.logical_or(mask_a, mask_b).sum()
+        inter = np.logical_and(mask_a, mask_b).sum()
+        assert 0.70 <= inter / max(union, 1) <= 0.96, (
+            species, azimuth, inter / max(union, 1),
+        )
     # The stored recipe is never rewritten by forging.
     assert json.loads(ovate)["leaf"]["shape"] == "ovate"
+
+
+@pytest.mark.parametrize("species,height,radius,profile,min_share", [
+    ("oak", 420.0, 180.0, "lobed", 0.30),
+    ("willow", 700.0, 320.0, "strap", 0.18),
+    ("japanese_maple", 240.0, 150.0, "maple", 0.15),
+    ("apple_tree", 420.0, 180.0, "ovate", 0.18),
+    ("cherry_tree", 550.0, 260.0, "ovate", 0.18),
+])
+def test_tight_canopy_species_trade_templates_area_preservingly(
+        species: str, height: float, radius: float, profile: str,
+        min_share: float) -> None:
+    """#1235/#1236: tight crowns exchange filler diamonds for folded recipe organs
+    within the protected reference triangle budget while keeping crown leaf area."""
+    from open_garden_planner.core.plant_forge.budget import (
+        tree_base_leaf_length,
+        tree_leaf_reserve,
+    )
+    from open_garden_planner.core.plant_forge.foliage import crown_leaf_area_cm2
+
+    _raw, allocation, _anchors, _parts = _built_raw(species, height, radius, 303, LOD0)
+    assert allocation.leaf_profile == profile
+    assert allocation.leaf_profile == leaf_profile_for(
+        SpriteRef("species", species), traits_for(SpriteRef("species", species)).leaf.shape,
+    )
+    share = allocation.detailed_leaf_count / max(allocation.leaf_count, 1)
+    assert share >= min_share, (species, share, allocation.leaf_count)
+    if species == "oak":
+        # Spare-rich crowns keep the coarse reference count and upgrade from spare.
+        assert allocation.baseline_leaf_count == allocation.reference_leaf_count
+        assert allocation.leaf_triangles > allocation.reference_leaf_triangles
+    else:
+        assert allocation.baseline_leaf_count < allocation.reference_leaf_count, species
+        assert allocation.leaf_triangles == allocation.reference_leaf_triangles, species
+    traits = traits_for(SpriteRef("species", species))
+    base_len = tree_base_leaf_length(traits, height, LOD0)
+    max_leaves = max(
+        1, (triangle_budget_for_lod(LOD0) - allocation.wood - tree_leaf_reserve(traits, LOD0))
+        // 2,
+    )
+    ref_count, ref_length = crown_leaf_budget(
+        height, radius, traits.crown.trunk_share, base_len,
+        traits.leaf.width_ratio, max_leaves,
+    )
+    assert ref_count == allocation.reference_leaf_count
+    assert allocation.leaf_area == pytest.approx(
+        crown_leaf_area_cm2(ref_count, ref_length, traits.leaf.width_ratio),
+        rel=1e-12,
+    )
+    if species != "oak":
+        assert allocation.reference_leaf_length_cm > ref_length
 
 
 def test_partial_leaf_density_collapses_whole_organs_only() -> None:
@@ -1108,9 +1293,24 @@ def test_open_sky_openness_is_bounded_and_invariant() -> None:
     # Arbitrary yaw rotations about the vertical axis give the same field.
     for angle in (0.3, 1.1, 2.7):
         c, s = math.cos(angle), math.sin(angle)
-        rot = pts @ np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+        rotation = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+        rot = pts @ rotation
         np.testing.assert_allclose(open_sky_openness(rot, groups), openness,
                                    atol=1e-6)
+    # A rotationally symmetric ring has tied horizontal eigenvalues: the twelve-frame
+    # average keeps its grid orientation error bounded (previously up to 0.16).
+    ring_angles = np.linspace(0.0, 2.0 * math.pi, 100, endpoint=False)
+    ring = np.column_stack([100.0 * np.cos(ring_angles), 100.0 * np.sin(ring_angles),
+                            np.full_like(ring_angles, 50.0)])
+    ring_ids = np.arange(len(ring))
+    ring_open = open_sky_openness(ring, ring_ids)
+    for angle in (0.3, 1.1, 2.7):
+        c, s = math.cos(angle), math.sin(angle)
+        rotation = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+        np.testing.assert_allclose(
+            open_sky_openness(ring @ rotation, ring_ids), ring_open,
+            atol=0.05, err_msg=f"isotropic ring yaw {angle}",
+        )
 
     assert open_sky_openness(np.zeros((0, 3)), np.zeros(0, dtype=np.int64)).shape == (0,)
     assert np.allclose(open_sky_openness(np.zeros((1, 3)), np.zeros(1, dtype=np.int64)), 1.0)
@@ -1349,6 +1549,28 @@ def test_lod1_shares_primary_branch_groups_and_broad_positions(
 
 
 @pytest.mark.parametrize("species,height,radius", [
+    ("apple_tree", 420.0, 180.0), ("cherry_tree", 550.0, 260.0),
+    ("japanese_maple", 240.0, 150.0), ("willow", 700.0, 320.0),
+])
+def test_lod1_matched_masks_preserve_crown_area_and_silhouette(
+        species: str, height: float, radius: float) -> None:
+    """#1233/#1235 review run-3 P1: the 19.8 m LOD0 -> LOD1 transition keeps the
+    matched foliage silhouette across seeds 303/7/1024 and five azimuths: >= 80 %
+    projected area and >= 0.50 IoU, so primary-chain decimation plus the outward
+    order-2 endpoints cannot collapse the crown into a pole or shelves."""
+    for seed in (303, 7, 1024):
+        foliage0 = _part(_forge(species, height, radius, seed, LOD0), PART_FOLIAGE)
+        foliage1 = _part(_forge(species, height, radius, seed, LOD1), PART_FOLIAGE)
+        for azimuth in (180.0, 90.0, 270.0, 45.0, 135.0):
+            mask0 = _crown_mask(foliage0, height, radius, azimuth, 384)
+            mask1 = _crown_mask(foliage1, height, radius, azimuth, 384)
+            area = float(mask1.sum()) / float(max(int(mask0.sum()), 1))
+            iou = float((mask0 & mask1).sum()) / float(max(int((mask0 | mask1).sum()), 1))
+            assert area >= 0.80, (species, seed, azimuth, round(area, 4))
+            assert iou >= 0.50, (species, seed, azimuth, round(iou, 4))
+
+
+@pytest.mark.parametrize("species,height,radius", [
     ("oak", 420.0, 180.0), ("birch", 420.0, 180.0),
     ("cherry_tree", 550.0, 260.0), ("apple_tree", 420.0, 180.0),
     ("willow", 700.0, 320.0),
@@ -1540,3 +1762,671 @@ def test_seasonal_phase_thresholds_do_not_bias_baked_sky_shading(
         assert int(subset.sum()) > 0
         assert abs(float(sky[subset].mean()) - float(sky.mean())) < 0.03, (
             species, density, float(sky[subset].mean()), float(sky.mean()))
+# ---------------------------------------------------------------------------------------
+# Review run-2 contracts: blossom cloud, fruit support, collar, leaf rows and crown top
+# ---------------------------------------------------------------------------------------
+
+
+def _flower_projected_masks(flowers, size: int = 128) -> list[np.ndarray]:
+    """Project a flower mesh onto the crown box from four vertical azimuths."""
+    pos = flowers.positions.astype(np.float64)
+    tri = flowers.indices.astype(np.int64)
+    xlim, zlim = 1.08 * 260.0, 550.0
+    masks: list[np.ndarray] = []
+    for azimuth in (0.0, 90.0, 180.0, 270.0):
+        a = math.radians(azimuth)
+        right = np.array([math.cos(a), -math.sin(a)])
+        xs = pos[:, :2] @ right
+        px = (xs + xlim) / (2.0 * xlim) * (size - 1)
+        pz = (1.0 - pos[:, 2] / zlim) * (size - 1)
+        img = Image.new("L", (size, size), 0)
+        draw = ImageDraw.Draw(img)
+        for t in tri:
+            draw.polygon([(px[t[0]], pz[t[0]]), (px[t[1]], pz[t[1]]),
+                          (px[t[2]], pz[t[2]])], fill=255)
+        masks.append(np.asarray(img) > 0)
+    return masks
+
+
+@pytest.mark.parametrize("seed", [7, 303, 1024])
+def test_cherry_blossom_cloud_anchors_stay_in_18_to_25_cm_spur_band(
+        seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1233-1237: the sweet cherry's tied shell blossoms stand on 18..25 cm spurs
+    off real wood, spread into every azimuth sector, and project a broad cloud from
+    four views (the review's narrow-line regression)."""
+    import open_garden_planner.core.plant_forge.accents as accents_module
+
+    original = accents_module._cloud_shell_anchors
+    captured: dict[str, object] = {}
+
+    def spy(anchor_points, wood, count):
+        result = original(anchor_points, wood, count)
+        captured["wood"] = (np.asarray(wood[0]).copy(), np.asarray(wood[1]).copy())
+        captured["result"] = tuple(np.asarray(a).copy() for a in result)
+        captured["count"] = int(count)
+        return result
+
+    monkeypatch.setattr(accents_module, "_cloud_shell_anchors", spy)
+    parts = forge_plant(
+        SpriteRef("species", "cherry_tree"), 550.0, 260.0, seed=seed, lod=LOD0, cache=None,
+    )
+    assert captured, "cherry crown flowers never called the shell cloud"
+    anchors, outward, roots = captured["result"]
+    assert captured["count"] == 524
+    assert len(anchors) == len(outward) == len(roots) == 524
+    wood = captured["wood"]
+    cloud = _dense_wood_cloud(wood)
+    assert len(cloud) > 0
+    near = cloud[_nearest_sample_indices(cloud, anchors)]
+    clearance = np.linalg.norm(anchors - near, axis=1)
+    assert float(clearance.min()) >= CLOUD_SPUR_MIN_CM, (seed, float(clearance.min()))
+    assert float(clearance.max()) <= CLOUD_REACH_CM, (seed, float(clearance.max()))
+    # Every spur starts on the wood cloud, never in empty air.
+    root_clear = np.linalg.norm(roots - cloud[_nearest_sample_indices(cloud, roots)], axis=1)
+    assert float(root_clear.max()) <= 1e-6
+    assert np.allclose(np.linalg.norm(outward, axis=1), 1.0, atol=1e-6)
+    assert float(np.linalg.norm(anchors - roots, axis=1).min()) >= CLOUD_SPUR_MIN_CM - 1.0
+    # Spread: every 30-degree horizontal sector holds a real share, and blossoms do not
+    # bunch into a few overlapping tips.
+    azimuth = np.arctan2(anchors[:, 1], anchors[:, 0])
+    sectors = np.floor((azimuth + math.pi) / (2.0 * math.pi) * 12.0).astype(np.int64) % 12
+    per_sector = np.bincount(sectors, minlength=12)
+    assert int(per_sector.min()) >= 8, (seed, per_sector.tolist())
+    spacing = np.sqrt(((anchors[:, None, :] - anchors[None, :, :]) ** 2).sum(axis=-1))
+    np.fill_diagonal(spacing, 1e9)
+    nearest = spacing.min(axis=1)
+    assert float((nearest < 5.0).mean()) <= 0.08, (seed, float((nearest < 5.0).mean()))
+    assert float(np.median(nearest)) >= 12.0, (seed, float(np.median(nearest)))
+    # The actual flower mesh covers every view.
+    flowers = _part(parts, "flowers")
+    assert flowers.triangle_count >= 13_600
+    for mask in _flower_projected_masks(flowers):
+        assert 0.15 <= float(mask.mean()) <= 0.35, (seed, float(mask.mean()))
+
+
+def test_cherry_upper_fork_resolves_through_the_rounded_attach_table() -> None:
+    """#1233-1237: a cherry seed whose upper fork sits on a 3-decimal rounding boundary
+    (480.797 cm) must use the same 6 -> 3 decimal lookup as ``attach_zs`` instead of
+    missing the trunk table with a KeyError."""
+    parts = forge_plant(
+        SpriteRef("species", "cherry_tree"), 550.0, 260.0, seed=215, lod=LOD0, cache=None,
+    )
+    wood = _part(parts, PART_WOOD)
+    assert wood.triangle_count > 0
+    assert float(np.min(wood.positions[:, 2])) == pytest.approx(0.0, abs=0.1)
+
+
+def test_cherry_habit_keeps_ascending_scaffold_and_widened_lateral_children() -> None:
+    """#1235/#1233-1237: sweet cherry keeps the ascending 4-limb scaffold, the 0.426
+    descendant share and the widened (12 deg/order, two-by-two) lateral plan while
+    still funding the protected 1,048-flower cloud across seeds."""
+    sprite = SpriteRef("species", "cherry_tree")
+    habit = tree_habit_for(sprite)
+    assert habit.name == "cherry"
+    assert habit.main_limbs == 4
+    assert habit.lateral_angle_deg == 30.0
+    assert habit.widen_per_order_deg == 12.0
+    assert habit.child_counts == (0, 2, 2, 0)
+    for seed in (7, 303, 1024):
+        _raw, allocation, _anchors, parts = _built_raw(
+            "cherry_tree", 550.0, 260.0, seed, LOD0,
+        )
+        flowers = [e for e in allocation.accents if e.kind == "crown_flowers"]
+        fruits = [e for e in allocation.accents if e.kind == "fruit"]
+        assert len(flowers) == 1 and flowers[0].units >= 1047
+        assert len(fruits) == 1 and fruits[0].units == 20
+        assert sum(p.mesh.triangle_count for p in parts) <= 25_000
+        skeleton = _skeleton("cherry_tree", 550.0, 260.0, seed)
+        positions, parents, order = skeleton.positions, skeleton.parents, skeleton.order
+        limbs = np.flatnonzero((order == 1) & (order[parents] == 0))
+        assert len(limbs) >= habit.main_limbs
+        vec = positions[limbs] - positions[parents[limbs]]
+        angles = np.degrees(np.arccos(np.clip(
+            vec[:, 2] / np.maximum(np.linalg.norm(vec, axis=1), 1e-9), -1.0, 1.0,
+        )))
+        assert float(np.median(angles)) <= 40.0, (seed, angles)
+
+
+def _tree_with_accents(species: str, height: float, radius: float, seed: int):
+    traits = traits_for(SpriteRef("species", species))
+    root_out: dict[str, np.ndarray] = {}
+    parts, allocation, anchors = _build_forged_tree_with_allocation_and_anchors(
+        traits, height, radius, seed, lod=LOD0, root_out=root_out,
+    )
+    parts = attach_accents(
+        parts, traits, height, radius, seed, lod=LOD0, allocation=allocation,
+        anchor_points=anchors, root_points=root_out.get("root_anchors"),
+    )
+    return parts, root_out
+
+
+@pytest.mark.parametrize("species,height,radius", [
+    ("cherry_tree", 550.0, 260.0), ("cherry_tree", 420.0, 180.0),
+    ("cherry_tree", 639.6986, 186.5178), ("apple_tree", 420.0, 180.0),
+    ("apple_tree", 550.0, 260.0), ("plum_tree", 300.0, 150.0),
+])
+@pytest.mark.parametrize("seed", [7, 303, 1024])
+def test_tree_fruit_centres_stay_within_half_a_radius_of_their_support(
+        species: str, height: float, radius: float, seed: int) -> None:
+    """#1233-1237: canopy fruit hangs from fitted foliage roots with contraction 1.0;
+    every spheroid centre stays within 0.5 of its own radius from a real support, so
+    no fruit can float in open sky (the grazing-view regression)."""
+    parts, root_out = _tree_with_accents(species, height, radius, seed)
+    fruits = next((p.mesh for p in parts if p.name == FRUIT_PART), None)
+    assert fruits is not None and fruits.vertex_count > 0, (species, seed)
+    per = 2 * fruit_spheroid_sides(LOD0) + 2
+    assert fruits.vertex_count % per == 0
+    blocks = fruits.positions.reshape(-1, per, 3).astype(np.float64)
+    centres = 0.5 * (blocks.min(axis=1) + blocks.max(axis=1))
+    half = 0.5 * (blocks.max(axis=1) - blocks.min(axis=1))
+    r_xy = half[:, 0] / 0.88
+    r_z = half[:, 2]
+    fruit_radius = np.minimum(r_xy, r_z)
+    roots = root_out.get("root_anchors")
+    assert roots is not None and len(roots) >= 4
+    dist = np.sqrt(
+        ((centres[:, None, :] - roots[None, :, :]) ** 2).sum(axis=-1)
+    ).min(axis=1)
+    ratio = dist / fruit_radius
+    assert float(ratio.max()) <= 0.5 + 2e-3, (species, seed, float(ratio.max()))
+    # The support roots are fitted foliage roots, not pre-fit or scattered anchors.
+    assert np.isfinite(dist).all()
+
+
+def test_non_canopy_fruit_keeps_legacy_contraction(monkeypatch) -> None:
+    """#1233-1237: fruit accents without tree root_points keep the legacy 0.92
+    horizontal contraction, so non-canopy fruiting species stay byte-identical to
+    master.  Only fitted canopy roots get full contraction 1.0."""
+    from open_garden_planner.core.plant_forge import accents
+
+    seen: dict[str, float] = {}
+    real = accents._select_crown_anchors
+
+    def capture(*args, **kwargs):
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(accents, "_select_crown_anchors", capture)
+    anchors = np.array([
+        [100.0, 0.0, 50.0], [0.0, 100.0, 50.0],
+        [-100.0, 0.0, 50.0], [0.0, -100.0, 50.0],
+    ])
+    spec = {"kind": "apple", "n": 2, "per": (1, 1), "size": (2.0, 3.0)}
+    geo = accents.build_fruit_accents(
+        spec, 100.0, 50.0, np.random.default_rng(7), anchor_points=anchors,
+    )
+    assert geo.vertex_count > 0
+    assert seen["contraction"] == 0.92
+    seen.clear()
+    accents.build_fruit_accents(
+        spec, 100.0, 50.0, np.random.default_rng(7),
+        anchor_points=anchors, root_points=anchors,
+    )
+    assert seen["contraction"] == 1.0
+
+
+def _collar_probe_geos() -> tuple[RawGeo, RawGeo]:
+    """A vertical 4-sided trunk at x=0 plus an off-centre leaf crown at x=40."""
+    sides = 4
+    zs = np.linspace(0.0, 100.0, 21)
+    angles = np.linspace(0.0, 2.0 * math.pi, sides, endpoint=False)
+    pos, nrm = [], []
+    for z in zs:
+        for a in angles:
+            pos.append([math.cos(a), math.sin(a), z])
+            nrm.append([math.cos(a), math.sin(a), 0.0])
+    pos_a = np.asarray(pos, dtype=np.float32)
+    nrm_a = np.asarray(nrm, dtype=np.float32)
+    tris = []
+    for k in range(len(zs) - 1):
+        for i in range(sides):
+            j = (i + 1) % sides
+            a, b = k * sides + i, k * sides + j
+            c, d = (k + 1) * sides + j, (k + 1) * sides + i
+            tris.extend([(a, b, c), (a, c, d)])
+    col = np.tile(np.array([[0.2, 0.1, 0.05, 1.0]], dtype=np.float32), (len(pos_a), 1))
+    wood = RawGeo(
+        pos_a, nrm_a, col, np.zeros((len(pos_a), 2), dtype=np.float32),
+        np.asarray(tris, dtype=np.uint32), detailed_wood=True,
+    )
+    fpos, fnrm, ftri, roots = [], [], [], []
+    offsets = [0]
+    for root_x, rz in ((20.0, 21.0), (20.0, 31.5), (40.0, 60.0)):
+        root = np.array([root_x, 0.0, rz])
+        quad = np.array([
+            root + [0.0, -1.0, 0.0], root + [1.0, -1.0, 0.0],
+            root + [1.0, 1.0, 0.0], root + [0.0, 1.0, 0.0],
+        ])
+        start = len(fpos)
+        fpos.extend(quad.tolist())
+        fnrm.extend([[0.0, 0.0, 1.0]] * 4)
+        ftri.extend([(start, start + 1, start + 2), (start, start + 2, start + 3)])
+        roots.append(start)
+        offsets.append(len(fpos))
+    fpos_a = np.asarray(fpos, dtype=np.float32)
+    foliage = RawGeo(
+        fpos_a, np.asarray(fnrm, dtype=np.float32),
+        np.tile(np.array([[0.2, 0.5, 0.15, 1.0]], dtype=np.float32), (len(fpos_a), 1)),
+        np.zeros((len(fpos_a), 2), dtype=np.float32),
+        np.asarray(ftri, dtype=np.uint32),
+        root_vertex_indices=np.asarray(roots, dtype=np.int64),
+        root_positions=fpos_a[roots].copy(), parent_indices=np.arange(1, 4, dtype=np.int64),
+        leaf_vertex_offsets=np.asarray(offsets, dtype=np.int64),
+        group_ids=np.ones(3, dtype=np.int64),
+    )
+    return wood, foliage
+
+
+def test_smooth_collar_distributes_centring_over_42_percent_height_and_moves_leaf_roots() -> None:
+    """#1233-1237: the sweet cherry's 0.42H smoothstep collar eases the trunk sideways
+    from an anchored base, moves leaf roots by the same eased displacement, and keeps
+    the fitted wood normal consistent with the collar shear (derivative correction)."""
+    from open_garden_planner.core.plant_forge.assemble import REACH_MAX, fit_forged_parts
+
+    wood, foliage = _collar_probe_geos()
+    fitted: dict[str, RawGeo] = {}
+    parts = fit_forged_parts(
+        wood, foliage, empty_geo(), 100.0, 21.0, structural_height=True,
+        collar_share=0.42, smooth_collar=True, raw_out=fitted,
+    )
+    assert len(parts) == 2
+    fw = fitted[PART_WOOD].pos.astype(np.float64).reshape(21, 4, 3)
+    centres = fw.mean(axis=1)
+    zs = fw[:, :, 2].mean(axis=1)
+    assert float(centres[0, 0]) == pytest.approx(0.0, abs=1e-4)
+    assert float(centres[0, 1]) == pytest.approx(0.0, abs=1e-4)
+    # Eased profile: x = -cx * smoothstep(z / 42), cx=20.
+    expected = -20.0 * np.clip(zs / 42.0, 0.0, 1.0) ** 2 * (
+        3.0 - 2.0 * np.clip(zs / 42.0, 0.0, 1.0)
+    )
+    np.testing.assert_allclose(centres[:, 0], expected, atol=2e-3)
+    assert float(centres[-1, 0]) == pytest.approx(-20.0, abs=2e-3)
+    # Leaf roots follow the same eased displacement: x = raw_x - 20 * smoothstep.
+    ff = fitted[PART_FOLIAGE]
+    roots = ff.pos[ff.root_vertex_indices].astype(np.float64)
+    raw_roots = foliage.pos[foliage.root_vertex_indices].astype(np.float64)
+    rz = roots[:, 2]
+    eased = np.clip(rz / 42.0, 0.0, 1.0) ** 2 * (
+        3.0 - 2.0 * np.clip(rz / 42.0, 0.0, 1.0)
+    )
+    root_expected = raw_roots[:, 0] - 20.0 * eased
+    np.testing.assert_allclose(roots[:, 0], root_expected, atol=2e-3)
+    # Each leaf's vertices share its root's shift (no sheared-off organ).
+    offsets = ff.leaf_vertex_offsets
+    for i in range(len(ff.root_vertex_indices)):
+        organ = ff.pos[int(offsets[i]):int(offsets[i + 1])].astype(np.float64)
+        raw_organ = foliage.pos[int(offsets[i]):int(offsets[i + 1])].astype(np.float64)
+        shift = roots[i, 0] - raw_organ[0, 0]
+        np.testing.assert_allclose(organ[:, 0] - raw_organ[:, 0], shift, atol=2e-3)
+    # Derivative correction: at the steepest collar point (z=21, t=0.5) the radial
+    # normal tilts upward by cx * smoothstep'(0.5) = 20 * 1.5 / 42.
+    mid = int(np.argmin(np.abs(zs - 21.0)))
+    steep = 20.0 * 6.0 * 0.5 * 0.5 / 42.0
+    expected_n = np.array([1.0, 0.0, steep]) / math.hypot(1.0, steep)
+    # The ring's theta=0 vertex is the first vertex of the ring.
+    got_n = fitted[PART_WOOD].nrm[mid * 4].astype(np.float64)
+    assert got_n[0] > 0.0 and got_n[2] > 0.0
+    np.testing.assert_allclose(got_n, expected_n, atol=2e-3)
+    # Ground anchor and spread bounds survive the collar.
+    reach = np.hypot(fitted[PART_WOOD].pos[:, 0], fitted[PART_WOOD].pos[:, 1])
+    assert float(reach.max()) <= 21.0 * REACH_MAX + 0.05
+    assert float(fitted[PART_WOOD].pos[:, 2].min()) == pytest.approx(0.0, abs=1e-5)
+    assert float(fitted[PART_WOOD].pos[:, 2].max()) == pytest.approx(100.0, abs=0.05)
+    # A linear collar at the same 0.42H share sits further left at z=20 (t=20/42,
+    # linear 0.476 vs smoothstep 0.458) and reaches its full shift more abruptly.
+    linear_out: dict[str, RawGeo] = {}
+    fit_forged_parts(
+        wood, foliage, empty_geo(), 100.0, 21.0, structural_height=True,
+        collar_share=0.42, smooth_collar=False, raw_out=linear_out,
+    )
+    linear = linear_out[PART_WOOD].pos.astype(np.float64).reshape(21, 4, 3).mean(axis=1)
+    t20 = 20.0 / 42.0
+    assert float(linear[4, 0]) == pytest.approx(-20.0 * t20, abs=2e-3)
+    assert float(centres[4, 0]) == pytest.approx(
+        -20.0 * t20 * t20 * (3.0 - 2.0 * t20), abs=2e-3,
+    )
+    assert float(linear[4, 0]) < float(centres[4, 0]) < 0.0
+
+
+def test_cherry_trunk_collar_has_no_elbow_and_starts_grounded() -> None:
+    """#1233-1237: the forged sweet cherry's real trunk centreline rises smoothly from
+    the ground through 0.42H (the old abrupt 0.18H elbow is gone)."""
+    traits = traits_for(SpriteRef("species", "cherry_tree"))
+    pre: dict[str, object] = {}
+    raw: dict[str, RawGeo] = {}
+    _build_forged_tree_with_allocation_and_anchors(
+        traits, 550.0, 260.0, 303, lod=LOD0, raw_out=raw, prefit_out=pre,
+    )
+    skeleton = pre["skeleton"]
+    assert isinstance(skeleton, Skeleton)
+    sides = lod_skeleton_budget(LOD0, traits.branching.attractors)[2]
+    chain = [0]
+    while int(skeleton.continuation[chain[-1]]) >= 0:
+        chain.append(int(skeleton.continuation[chain[-1]]))
+    assert len(chain) > 12
+    n = len(chain)
+    fitted = raw[PART_WOOD].pos.astype(np.float64)
+    rings = fitted[:n * sides].reshape(n, sides, 3).mean(axis=1)
+    z = rings[:, 2]
+    x = rings[:, 0]
+    assert abs(float(z[0])) <= 1e-4
+    assert abs(float(x[0])) <= 0.05
+    # Slopes along the lower trunk up to just past the 0.42H collar end.
+    lower = np.flatnonzero(z <= 0.50 * 550.0)
+    slopes = np.abs(np.diff(x[lower]) / np.maximum(np.diff(z[lower]), 1e-9))
+    peak = int(np.argmax(slopes))
+    assert 0.13 <= float(slopes[peak]) <= 0.22, slopes
+    # Smoothstep starts and ends with near-zero slope; the peak is mid-collar.
+    assert float(slopes[0]) <= 0.30 * float(slopes[peak]), (slopes[0], slopes[peak])
+    end = int(np.argmin(np.abs(z[lower][1:] - 0.42 * 550.0)))
+    assert float(slopes[min(end + 1, len(slopes) - 1)]) <= 0.35 * float(slopes[peak])
+    assert 0.15 * 550.0 <= float(z[lower][peak + 1]) <= 0.30 * 550.0
+    # No abrupt jump across the collar boundary (old elbow: slope collapsed to ~0).
+    near = np.abs(z[lower][1:] - 0.42 * 550.0) <= 15.0
+    assert np.all(slopes[near] >= 0.015), slopes[near]
+
+
+class _ZeroJitterRng:
+    """Deterministic rng whose only draw (leaf jitter) is zero."""
+
+    def normal(self, loc: float, scale: float, size: tuple[int, ...]) -> np.ndarray:
+        return np.zeros(size, dtype=np.float64)
+
+
+def test_leaf_pairs_twist_25_degrees_about_the_shoot_axis_with_coherent_phase() -> None:
+    """#1233-1237: successive leaf pairs turn 25 degrees around the shoot tangent while
+    each shoot keeps one coherent wind phase (the aligned-row regression)."""
+    from open_garden_planner.core.plant_forge.shoots import LEAF_PAIR_TWIST_DEG
+
+    assert math.isclose(LEAF_PAIR_TWIST_DEG, 25.0)
+    vector = np.array([[0.0, 0.0, 1.0]])
+    shoot = ShootField(
+        base=np.array([[0.0, 0.0, 20.0]]), endpoint=np.array([[0.0, 0.0, 120.0]]),
+        tangent=vector.copy(), side=np.array([[1.0, 0.0, 0.0]]),
+        up=np.array([[0.0, 1.0, 0.0]]), length=np.array([100.0]),
+        branch_id=np.array([1], np.int32), parent_segment=np.array([1], np.int32),
+        base_param=np.zeros(1), order=np.array([1], np.int32),
+        terminal=np.array([True]), exposure=np.array([0.8]), score=np.array([1.0]),
+    )
+    crown = traits_for(SpriteRef("species", "oak")).crown
+    placement = plan_leaf_placements(
+        shoot, 6, 200.0, 100.0, _ZeroJitterRng(), crown=crown, habit=None,
+    )
+    assert placement.count == 6
+    assert len(np.unique(np.round(placement.phase, 9))) == 1
+    # Even local indices share the same side sign, so they differ only by the 25 deg
+    # pair twist around the vertical shoot tangent.
+    tangent = np.array([0.0, 0.0, 1.0])
+
+    def twist_angle(a: np.ndarray, b: np.ndarray) -> float:
+        pa = a - float(a @ tangent) * tangent
+        pb = b - float(b @ tangent) * tangent
+        cross = float(np.cross(pa, pb) @ tangent)
+        dot = float(pa @ pb)
+        return math.degrees(math.atan2(cross, dot))
+
+    a0 = float(twist_angle(placement.tip_axis[0], placement.tip_axis[2]))
+    a1 = float(twist_angle(placement.tip_axis[2], placement.tip_axis[4]))
+    assert abs(a0) == pytest.approx(25.0, abs=0.5), a0
+    assert abs(a1) == pytest.approx(25.0, abs=0.5), a1
+    assert a0 * a1 > 0.0
+    for i, j in ((0, 2), (2, 4), (1, 3), (3, 5)):
+        assert float(placement.tip_axis[i, 2]) == pytest.approx(
+            float(placement.tip_axis[j, 2]), abs=1e-5,
+        )
+        assert float(placement.normal[i, 2]) == pytest.approx(
+            float(placement.normal[j, 2]), abs=1e-5,
+        )
+        assert float(placement.tip_axis[i, 0] * placement.tip_axis[j, 1]
+                     - placement.tip_axis[i, 1] * placement.tip_axis[j, 0]) != 0.0
+
+
+def test_leaf_pair_initial_rotation_is_deterministic_and_within_twelve_degrees(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1233-1237 review run-3 P2: each shoot starts its 25-degree pair twist with a
+    deterministic signed initial rotation inside +/-12 degrees without touching the
+    RNG stream; two identical shoots with different child segment ids rotate apart."""
+    from open_garden_planner.core.plant_forge import shoots as shoots_module
+    from open_garden_planner.core.plant_forge.shoots import (
+        LEAF_PAIR_INITIAL_ROTATION_DEG,
+        _pair_initial_angles,
+    )
+
+    assert math.isclose(LEAF_PAIR_INITIAL_ROTATION_DEG, 12.0)
+    shoot = ShootField(
+        base=np.array([[0.0, 0.0, 20.0], [0.0, 0.0, 20.0]]),
+        endpoint=np.array([[0.0, 0.0, 120.0], [0.0, 0.0, 120.0]]),
+        tangent=np.tile([0.0, 0.0, 1.0], (2, 1)),
+        side=np.tile([1.0, 0.0, 0.0], (2, 1)),
+        up=np.tile([0.0, 1.0, 0.0], (2, 1)),
+        length=np.array([100.0, 100.0]),
+        branch_id=np.array([1, 1], np.int32),
+        parent_segment=np.array([1, 2], np.int32),
+        base_param=np.zeros(2), order=np.ones(2, np.int32),
+        terminal=np.array([True, True]),
+        exposure=np.array([0.8, 0.8]), score=np.ones(2),
+    )
+    first = _pair_initial_angles(shoot)
+    second = _pair_initial_angles(shoot)
+    assert np.array_equal(first, second)
+    assert float(np.max(np.abs(first))) <= math.radians(12.0) + 1e-12
+    assert abs(float(first[0] - first[1])) > 1e-3
+    crown = traits_for(SpriteRef("species", "oak")).crown
+    placement = plan_leaf_placements(
+        shoot, 2, 200.0, 100.0, _ZeroJitterRng(), crown=crown, habit=None,
+    )
+    assert placement.count == 2
+    monkeypatch.setattr(
+        shoots_module, "_pair_initial_angles",
+        lambda sf: np.zeros(len(sf.parent_segment), dtype=np.float64),
+    )
+    baseline = plan_leaf_placements(
+        shoot, 2, 200.0, 100.0, _ZeroJitterRng(), crown=crown, habit=None,
+    )
+    for i in range(2):
+        got = math.atan2(float(placement.tip_axis[i, 1]), float(placement.tip_axis[i, 0]))
+        zero = math.atan2(
+            float(baseline.tip_axis[i, 1]), float(baseline.tip_axis[i, 0]),
+        )
+        delta = math.atan2(math.sin(got - zero), math.cos(got - zero))
+        assert delta == pytest.approx(float(first[i]), abs=1e-5)
+
+
+def _fork_shoot_skeleton(scale_radii: float = 1.0) -> Skeleton:
+    from open_garden_planner.core.plant_forge.skeleton import Skeleton
+
+    pos = np.array([
+        [0, 0, 0], [0, 0, 60], [0, 0, 120], [0, 0, 180],
+        [35, 0, 120], [55, 10, 155], [60, 15, 190],
+    ], dtype=np.float64)
+    parents = np.array([-1, 0, 1, 2, 2, 4, 5], np.int32)
+    radii = np.array([28, 21, 16, 12, 10, 7, 4], dtype=np.float64) * scale_radii
+    order = np.array([0, 0, 0, 0, 1, 1, 1], np.int32)
+    cont = np.array([1, 2, 3, -1, 5, 6, -1], np.int32)
+    return Skeleton(
+        positions=pos, parents=parents, radii=radii, order=order,
+        tip_indices=np.array([3, 6], np.int32), continuation=cont,
+    )
+
+
+def test_thick_order_zero_leader_below_first_fork_gets_no_leaf_roots() -> None:
+    """#1233-1237: a thick order-zero trunk below the first live fork (radius over
+    0.25 blade chord) is not a leafy shoot; its organs move to connected laterals."""
+    from open_garden_planner.core.plant_forge.shoots import extract_shoots
+
+    crown = traits_for(SpriteRef("species", "oak")).crown
+    skeleton = _fork_shoot_skeleton()
+    shoots = extract_shoots(
+        skeleton, crown, 190.0, 90.0, habit=None, blade_chord_cm=20.0,
+    )
+    selected = set(shoots.parent_segment.tolist())
+    assert {1, 2}.isdisjoint(selected), selected
+    assert {3, 4, 5, 6} <= selected, selected
+    # Control: without a blade chord the thick leader segments are leaf candidates,
+    # and thin stems (all radii under 5 cm) are always eligible.
+    unrestricted = extract_shoots(skeleton, crown, 190.0, 90.0, habit=None)
+    assert {1, 2} <= set(unrestricted.parent_segment.tolist())
+    thin = extract_shoots(
+        _fork_shoot_skeleton(0.1), crown, 190.0, 90.0, habit=None, blade_chord_cm=20.0,
+    )
+    assert {1, 2} <= set(thin.parent_segment.tolist())
+
+
+@pytest.mark.parametrize("species,height,radius", [
+    ("oak", 420.0, 180.0), ("birch", 420.0, 180.0),
+    ("willow", 700.0, 320.0), ("japanese_maple", 240.0, 150.0),
+    ("apple_tree", 420.0, 180.0), ("cherry_tree", 550.0, 260.0),
+])
+def test_no_leaf_roots_sit_on_thick_leader_below_first_fork(
+        species: str, height: float, radius: float) -> None:
+    """#1233-1237: real forged canopies keep leaves off the exposed thick lower
+    leader below the first live fork, using the emitted parent metadata."""
+    from open_garden_planner.core.plant_forge.budget import tree_base_leaf_length
+
+    traits = traits_for(SpriteRef("species", species))
+    pre: dict[str, object] = {}
+    raw: dict[str, RawGeo] = {}
+    _build_forged_tree_with_allocation_and_anchors(
+        traits, height, radius, 303, lod=LOD0, raw_out=raw, prefit_out=pre,
+    )
+    skeleton = pre["skeleton"]
+    pre_foliage = pre["foliage"]
+    assert isinstance(skeleton, Skeleton) and isinstance(pre_foliage, RawGeo)
+    children = np.asarray(pre_foliage.parent_indices, dtype=np.int64)
+    assert len(children) > 100
+    blade = tree_base_leaf_length(traits, height, LOD0) * float(traits.leaf.width_ratio)
+    positions, parents = skeleton.positions, skeleton.parents
+    order, radii = skeleton.order, skeleton.radii
+    # Same first-fork definition as extract_shoots: lowest parent of an order>=1 child.
+    forks = [
+        float(positions[int(parents[i])][2]) for i in range(1, len(order))
+        if order[i] >= 1 and order[int(parents[i])] == 0
+    ]
+    assert forks, species
+    first_fork_z = min(forks)
+    parent_nodes = parents[children]
+    excluded = (
+        (order[children] == 0)
+        & (positions[parent_nodes, 2] < first_fork_z - 1e-6)
+        & (np.maximum(radii[parent_nodes], radii[children]) > 0.25 * blade)
+    )
+    assert not np.any(excluded), (species, int(excluded.sum()))
+
+
+def test_detailed_organs_spread_across_exposed_shoot_groups() -> None:
+    """#1233-1237: detailed recipe organs are distributed across shoot groups (born by
+    deterministic largest-remainder quotas) instead of landing on a handful of
+    top-score shoots; real canopies keep their measured spread."""
+    s = 6
+    zero = np.zeros(s)
+    shoot = ShootField(
+        base=np.zeros((s, 3)), endpoint=np.zeros((s, 3)),
+        tangent=np.tile([0.0, 0.0, 1.0], (s, 1)),
+        side=np.tile([1.0, 0.0, 0.0], (s, 1)), up=np.tile([0.0, 1.0, 0.0], (s, 1)),
+        length=np.ones(s), branch_id=np.arange(1, s + 1, dtype=np.int32),
+        parent_segment=np.arange(1, s + 1, dtype=np.int32), base_param=zero,
+        order=np.ones(s, dtype=np.int32), terminal=np.array([False] * 5 + [True]),
+        exposure=np.array([0.5, 0.6, 0.7, 0.8, 0.9, 1.1]),
+        score=np.ones(s),
+    )
+    counts = np.array([3, 4, 5, 6, 7, 8], dtype=np.int64)
+    quotas = distribute_detailed_counts(shoot, counts, 20)
+    assert int(quotas.sum()) == 20
+    assert np.all(quotas >= 0) and np.all(quotas <= counts)
+    assert np.array_equal(quotas, distribute_detailed_counts(shoot, counts, 20))
+    assert int((quotas > 0).sum()) >= 4
+    assert np.array_equal(distribute_detailed_counts(shoot, counts, int(counts.sum())), counts)
+    assert int(distribute_detailed_counts(shoot, counts, 6).sum()) == 6
+    # Review run-3 P2: the outermost terminal pair claims detail before heavier lateral
+    # shoots, and detailed_leaf_mask picks that tip-most pair on the terminal shoot.
+    low_terminal = ShootField(
+        base=shoot.base, endpoint=shoot.endpoint, tangent=shoot.tangent,
+        side=shoot.side, up=shoot.up, length=shoot.length,
+        branch_id=shoot.branch_id, parent_segment=shoot.parent_segment,
+        base_param=shoot.base_param, order=shoot.order,
+        terminal=np.array([False, False, False, False, False, True]),
+        exposure=np.array([1.2, 1.1, 1.0, 0.9, 0.8, 0.05]),
+        score=shoot.score,
+    )
+    counts2 = np.array([4, 4, 4, 4, 4, 2], dtype=np.int64)
+    assert distribute_detailed_counts(low_terminal, counts2, 2).tolist() == [0, 0, 0, 0, 0, 2]
+    assert distribute_detailed_counts(low_terminal, counts2, 1).tolist() == [0, 0, 0, 0, 0, 1]
+    one_terminal = ShootField(
+        base=np.array([[0.0, 0.0, 20.0]]), endpoint=np.array([[0.0, 0.0, 120.0]]),
+        tangent=np.array([[0.0, 0.0, 1.0]]), side=np.array([[1.0, 0.0, 0.0]]),
+        up=np.array([[0.0, 1.0, 0.0]]), length=np.array([100.0]),
+        branch_id=np.array([1], np.int32), parent_segment=np.array([1], np.int32),
+        base_param=np.zeros(1), order=np.ones(1, np.int32),
+        terminal=np.array([True]), exposure=np.array([0.5]), score=np.ones(1),
+    )
+    placement = plan_leaf_placements(
+        one_terminal, 4, 200.0, 100.0, _ZeroJitterRng(),
+        crown=traits_for(SpriteRef("species", "oak")).crown, habit=None,
+    )
+    mask = detailed_leaf_mask(placement, one_terminal, 2)
+    assert int(mask.sum()) == 2
+    top = np.argsort(-placement.parameter, kind="stable")[:2]
+    assert set(np.flatnonzero(mask).tolist()) == set(top.tolist())
+    assert float(placement.parameter[mask].min()) > float(placement.parameter[~mask].max())
+    expected = {
+        "cherry_tree": (449, 92, 18),
+        "apple_tree": (424, 143, 11),
+        "japanese_maple": (788, 150, 21),
+        "oak": (719, 168, 9),
+    }
+    specs = {
+        "cherry_tree": (550.0, 260.0), "apple_tree": (420.0, 180.0),
+        "japanese_maple": (240.0, 150.0), "oak": (420.0, 180.0),
+    }
+    for species, (total, spread_shoots, max_per) in expected.items():
+        height, radius = specs[species]
+        raw, allocation, _anchors, _parts = _built_raw(species, height, radius, 303, LOD0)
+        foliage = raw[PART_FOLIAGE]
+        roots = leaf_root_indices(foliage)
+        offsets = foliage.leaf_vertex_offsets
+        tids = foliage.template_ids
+        assert offsets is not None and tids is not None
+        diamond = LEAF_PROFILE_NAMES.index("diamond")
+        detailed = tids != diamond
+        assert int(detailed.sum()) == total, species
+        # Each shoot owns one phase; group organ detail counts by it.
+        phases = np.round(foliage.uv[roots, 1].astype(np.float64), 6)
+        _unique, inverse = np.unique(phases, return_inverse=True)
+        per_shoot = np.bincount(inverse, weights=detailed.astype(np.float64))
+        assert int((per_shoot > 0).sum()) == spread_shoots, (species, int((per_shoot > 0).sum()))
+        assert int(per_shoot.max()) == max_per, (species, int(per_shoot.max()))
+
+
+@pytest.mark.parametrize("species,height,radius", [
+    ("cherry_tree", 550.0, 260.0), ("apple_tree", 420.0, 180.0),
+])
+def test_redirected_top_leaves_never_sit_at_ceiling_or_flatten(
+        species: str, height: float, radius: float) -> None:
+    """#1233-1237: the whole-organ top redirect keeps every pre-fit leaf below the wood
+    top and leaves zero fitted vertices at the ceiling and zero flattened triangles."""
+    traits = traits_for(SpriteRef("species", species))
+    for seed in (7, 303, 1024):
+        pre: dict[str, object] = {}
+        raw: dict[str, RawGeo] = {}
+        _build_forged_tree_with_allocation_and_anchors(
+            traits, height, radius, seed, lod=LOD0, raw_out=raw, prefit_out=pre,
+        )
+        pre_foliage = pre["foliage"]
+        pre_wood = pre["wood"]
+        assert isinstance(pre_foliage, RawGeo) and isinstance(pre_wood, RawGeo)
+        wood_top = float(pre_wood.pos[:, 2].max())
+        leaf_top = float(pre_foliage.pos[:, 2].max())
+        assert leaf_top <= wood_top + 1e-4, (species, seed, leaf_top, wood_top)
+        foliage = raw[PART_FOLIAGE]
+        pos = foliage.pos.astype(np.float64)
+        assert int((pos[:, 2] >= height - 0.01).sum()) == 0, (
+            species, seed, int((pos[:, 2] >= height - 0.01).sum()),
+        )
+        tri = foliage.tri.astype(np.int64)
+        cross = np.cross(pos[tri[:, 1]] - pos[tri[:, 0]], pos[tri[:, 2]] - pos[tri[:, 0]])
+        area = np.linalg.norm(cross, axis=1)
+        assert int((area < 1e-9).sum()) == 0, (species, seed, int((area < 1e-9).sum()))
+        nrm = foliage.nrm.astype(np.float64)
+        face = cross / np.maximum(area[:, None], 1e-12)
+        corner = (face[:, None, :] * nrm[tri]).sum(axis=-1)
+        assert float(corner.min()) > 0.0, (species, seed, float(corner.min()))

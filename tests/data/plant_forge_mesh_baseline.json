@@ -1,171 +1,171 @@
 {
   "apple_lod0_exact": {
-    "flowers": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "280dd4f591a9b7817e90c671a1d104df4f586aea03771fe313f08a669b814088",
-        "shape": [
-          29790,
-          4
-        ]
-      },
-      "indices": {
-        "dtype": "<u4",
-        "sha256": "5291cdf39f608141975cad26ba35a3f90b59d8efd6be33949b327622a184d0fa",
-        "shape": [
-          9930,
-          3
-        ]
-      },
-      "normals": {
-        "dtype": "<f4",
-        "sha256": "e1d1cb1a795523b0b8d039d097be2a553c803468ecc56ecc3c4a97caa1564b8a",
-        "shape": [
-          29790,
-          3
-        ]
-      },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "20d0828486df130874a09fc013a5b972383f48819dded3873d3f09cd58947daf",
-        "shape": [
-          29790,
-          3
-        ]
-      },
-      "uvs": {
-        "dtype": "<f4",
-        "sha256": "f98e1a0260d721db9691055bf10cca6a860eef2517548f70628a204df8d1d32a",
-        "shape": [
-          29790,
-          2
-        ]
-      }
-    },
-    "foliage": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "4229b37fa7a1f89b22822670b274171fec2d00514c668dffdc8860ccf9270b0e",
-        "shape": [
-          14528,
-          4
-        ]
-      },
-      "indices": {
-        "dtype": "<u4",
-        "sha256": "91d09c3772830807f02404a84da29a2ac426b64ff36e3c6cfc9b85c1b81e7450",
-        "shape": [
-          7536,
-          3
-        ]
-      },
-      "normals": {
-        "dtype": "<f4",
-        "sha256": "09e1e64c424448d3e9fcce298a3a75502318f98b69b4e81bd512f6031f0b47fe",
-        "shape": [
-          14528,
-          3
-        ]
-      },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "49bc9f4b062e2d28bc638f2c425c13bf1e17f43de088d487e86a29e055ea8c63",
-        "shape": [
-          14528,
-          3
-        ]
-      },
-      "uvs": {
-        "dtype": "<f4",
-        "sha256": "69fe87f617f28c93719c9ef0fbdd01ae9f861cc67335638617257990ead07f6b",
-        "shape": [
-          14528,
-          2
-        ]
-      }
-    },
-    "fruits": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "407ae1969b064804c14793874cc163d7ba1dba82eaa85b2a8aacbbbc3f423a6a",
-        "shape": [
-          224,
-          4
-        ]
-      },
-      "indices": {
-        "dtype": "<u4",
-        "sha256": "a162f79819bc15a421b958adace300b2a7f2ba4fb4cc1c4e1f157e997bbb1ae7",
-        "shape": [
-          384,
-          3
-        ]
-      },
-      "normals": {
-        "dtype": "<f4",
-        "sha256": "87cb963515509eb8a49a65a6058cef06a8c5c1706fc8563083f4fc10117a82be",
-        "shape": [
-          224,
-          3
-        ]
-      },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "43dc1a7f4f1e0298cc1d748233a4e1e4efec250ee7798ddef1ddddeb95de9ef1",
-        "shape": [
-          224,
-          3
-        ]
-      },
-      "uvs": {
-        "dtype": "<f4",
-        "sha256": "ef56bede3d7e2a4fdffb6943ab686a4327aa733f3134c2bca2f832b02fb23706",
-        "shape": [
-          224,
-          2
-        ]
-      }
-    },
     "wood": {
-      "colors": {
+      "positions": {
+        "shape": [
+          4746,
+          3
+        ],
         "dtype": "<f4",
-        "sha256": "734a57a4743bd55f327e57ab48f2d4b41530aeadbc4d1dca97fdf9b7963a61d3",
+        "sha256": "f0b51639a76ce62f11e7dcb3c333d34a33b765945ff93a909cbdf1470e41422c"
+      },
+      "normals": {
+        "shape": [
+          4746,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "9c8f1d25473d717f46a2ef9a154d77ce9cb6a85f36e0ee0bc72defd1d6458fd1"
+      },
+      "colors": {
         "shape": [
           4746,
           4
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "734a57a4743bd55f327e57ab48f2d4b41530aeadbc4d1dca97fdf9b7963a61d3"
+      },
+      "uvs": {
+        "shape": [
+          4746,
+          2
+        ],
+        "dtype": "<f4",
+        "sha256": "89b0c8bf0c4946d93df85238d097b1e37e639cb35caed5d4f7f7380f6f480caa"
       },
       "indices": {
-        "dtype": "<u4",
-        "sha256": "1ec064b561d09628fcd1880ed90b61538cabff1c786610582bcba2387d73190e",
         "shape": [
           7014,
           3
-        ]
+        ],
+        "dtype": "<u4",
+        "sha256": "1ec064b561d09628fcd1880ed90b61538cabff1c786610582bcba2387d73190e"
+      }
+    },
+    "foliage": {
+      "positions": {
+        "shape": [
+          10696,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "f62378e6a548038db1343cb15eeb5a0cc0a592c85e6ec20bb4a4f9b905ea3ff5"
       },
       "normals": {
-        "dtype": "<f4",
-        "sha256": "c4eda512feffe16ef56d4b8f31f0b25269f3d720bf85b1ca968afb1b3d220c4c",
         "shape": [
-          4746,
+          10696,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "88f7caa49ad6a62608a8c3c44d2ea4ced991900a068430f8d07895014e3cee1e"
       },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "f79c509622b9fb0c5867a5b601c3ac259b5c24898093acf6f94a123205ee4d19",
+      "colors": {
         "shape": [
-          4746,
-          3
-        ]
+          10696,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "7d78b6cadfc41828921b25e3d0e1cdfd572eda01d674037ead007695887c0603"
       },
       "uvs": {
-        "dtype": "<f4",
-        "sha256": "89b0c8bf0c4946d93df85238d097b1e37e639cb35caed5d4f7f7380f6f480caa",
         "shape": [
-          4746,
+          10696,
           2
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "641483a1adfbe7f648150a86a4d6208268eb371c947933431d9c532596b8ac6c"
+      },
+      "indices": {
+        "shape": [
+          7128,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "3553fec84ea06ed22d8dea43f1757c070f779e9a4e836d9af698122dce4c8d43"
+      }
+    },
+    "fruits": {
+      "positions": {
+        "shape": [
+          224,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "7f8647b6425fd8a54e2f24abd0b988c5122becb688146015ed24e67d6d4afe4c"
+      },
+      "normals": {
+        "shape": [
+          224,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "87cb963515509eb8a49a65a6058cef06a8c5c1706fc8563083f4fc10117a82be"
+      },
+      "colors": {
+        "shape": [
+          224,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "407ae1969b064804c14793874cc163d7ba1dba82eaa85b2a8aacbbbc3f423a6a"
+      },
+      "uvs": {
+        "shape": [
+          224,
+          2
+        ],
+        "dtype": "<f4",
+        "sha256": "ef56bede3d7e2a4fdffb6943ab686a4327aa733f3134c2bca2f832b02fb23706"
+      },
+      "indices": {
+        "shape": [
+          384,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "a162f79819bc15a421b958adace300b2a7f2ba4fb4cc1c4e1f157e997bbb1ae7"
+      }
+    },
+    "flowers": {
+      "positions": {
+        "shape": [
+          29790,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "c3a87c2432667d9dd40fbb42d121da31b0d1950708977cc028fabe978e0d8c24"
+      },
+      "normals": {
+        "shape": [
+          29790,
+          3
+        ],
+        "dtype": "<f4",
+        "sha256": "b639294e7d2a4f4572d19903f3b1b2bc469596310a8a59cacb8f11df5fffbe9c"
+      },
+      "colors": {
+        "shape": [
+          29790,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "280dd4f591a9b7817e90c671a1d104df4f586aea03771fe313f08a669b814088"
+      },
+      "uvs": {
+        "shape": [
+          29790,
+          2
+        ],
+        "dtype": "<f4",
+        "sha256": "f98e1a0260d721db9691055bf10cca6a860eef2517548f70628a204df8d1d32a"
+      },
+      "indices": {
+        "shape": [
+          9930,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "5291cdf39f608141975cad26ba35a3f90b59d8efd6be33949b327622a184d0fa"
       }
     }
   },
@@ -298,174 +298,174 @@
     }
   },
   "oak_lod0_bucketed": {
-    "foliage": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "13c49f34a7a4e4466b5f3eb34a6f02857f40842d40b378aa469ad32e9d79e004",
+    "wood": {
+      "positions": {
         "shape": [
-          15154,
-          4
-        ]
-      },
-      "indices": {
-        "dtype": "<u4",
-        "sha256": "1c84cabeb59bd2fc78e69a4e6cfffbfeb638fdc487fd3346afc4aa71a2269f5d",
-        "shape": [
-          14480,
+          5168,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "c068b05f0653a5f60e8151bc6c383687aff9f764333260280f368783502221b5"
       },
       "normals": {
-        "dtype": "<f4",
-        "sha256": "921af30107a73512278747c9951b7eb9e4f3d62495299d31989445f76bf0653b",
         "shape": [
-          15154,
+          5168,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "6e77fd21178ffdce27b4f8e84ef99698de1ba40b0e6142663845c423b0049eae"
       },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "2a77555fbde3ee3f56104ac594e223dd8e2a51dbb8a7e1fa9a178db853db2daf",
+      "colors": {
         "shape": [
-          15154,
-          3
-        ]
+          5168,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "feee843da24d4e4351771e7e088114e7eced81570ab870c008c91679dc4aa923"
       },
       "uvs": {
-        "dtype": "<f4",
-        "sha256": "4e5afee2807247dd4a2be8675c43ae3002bd04baa86fb2566100e611bec79c3f",
         "shape": [
-          15154,
+          5168,
           2
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "5c5e89dedc0992b5cf52fa9bd06268d8b586b928cf50275e1d50a774f1fb7917"
+      },
+      "indices": {
+        "shape": [
+          7632,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "1444b95333f56927046a38fb594bab059ab2b51d590747fcf43e9c86728c4866"
       }
     },
-    "wood": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "77306cd073e7da553b3b0b49b4089f8c7a91f18360d16782bd63bef88b6b1a54",
+    "foliage": {
+      "positions": {
         "shape": [
-          4692,
-          4
-        ]
-      },
-      "indices": {
-        "dtype": "<u4",
-        "sha256": "fd8c08bb068637399d4e74dc991a16ecccc374fc7c16ba226250bbcf68e169e8",
-        "shape": [
-          6932,
+          14774,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "a8d8287e853a1e52ac8478a77f99885e70977c4c85ffc84b8d454b08cdb4d464"
       },
       "normals": {
-        "dtype": "<f4",
-        "sha256": "1d7d9ccd578772222d26ec177d8615dfda44ed6cc99333cca8e774d8c42c3b36",
         "shape": [
-          4692,
+          14774,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "fb992e2d07c52bb72bc0f8f4f12e52d134fa9e6942955f9761f80dbf2ce17cdf"
       },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "6da23931e6269986723b4cff7168f92d6005283be75e62ddab193ba675ec1115",
+      "colors": {
         "shape": [
-          4692,
-          3
-        ]
+          14774,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "f3a1c06489ddcb15acb73d1607c6e2e7b9a904a5f3d10bf95067d76b9534f358"
       },
       "uvs": {
-        "dtype": "<f4",
-        "sha256": "38204ff1db2dac35f22baf786a9e2f0d47881c11aa73b5080245c0394a6ff2bd",
         "shape": [
-          4692,
+          14774,
           2
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "26df916c16c9fd694d132ae00baf45a0f166b5ea4bbd96a002144890916f993f"
+      },
+      "indices": {
+        "shape": [
+          13948,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "4e4dba5bad655ba3bbeeb36df7dcb664ed1877d0ce04c8ebe80680eb6c4f66d2"
       }
     }
   },
   "oak_lod0_exact": {
-    "foliage": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "44916c27cd3a27f134e0536520ad368a93c3f5d9e88df49504caedfcf1d0eb3a",
+    "wood": {
+      "positions": {
         "shape": [
-          15110,
-          4
-        ]
-      },
-      "indices": {
-        "dtype": "<u4",
-        "sha256": "86160cc09137b63c2125a0127e1c36b1a05ce9b65ded2f0bb408a34579eba15b",
-        "shape": [
-          14458,
+          5847,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "35715062f872c906917e53cbc24432992c46119ec672b9fceb01538345ceec51"
       },
       "normals": {
-        "dtype": "<f4",
-        "sha256": "e58a425f972f39446c74c3c247dc9a01b38b95015428de324a720c17ccb44a41",
         "shape": [
-          15110,
+          5847,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "0c72426f0f00636ce55871f77e689c3cab57ab7e36726407fa20fd02871296ea"
       },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "3dbb2b79ba22662296ad61837ac682de1552a56efd73de3078f19e531301c200",
+      "colors": {
         "shape": [
-          15110,
-          3
-        ]
+          5847,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "ba1000e108cd7330dd563c2d3ea2740ca325fed1a31084602871b81374ce4c41"
       },
       "uvs": {
-        "dtype": "<f4",
-        "sha256": "593a4ca363823db2e00d972648c06949dd9a9bf6e7c881264545f812dc25a1d3",
         "shape": [
-          15110,
+          5847,
           2
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "4acc0fc9628e9d9cd2fcad4d9dc67ff3dfcd24184747f5fb672fd3533be7ff85"
+      },
+      "indices": {
+        "shape": [
+          8416,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "0b8f4757bd095bd695573a5c3e015228716adb0df039291be7d19bd2eb2da2a9"
       }
     },
-    "wood": {
-      "colors": {
-        "dtype": "<f4",
-        "sha256": "fc92efb79638cfc2d3422581ae291fe7760df45e19efccf13ddadd36768faab4",
+    "foliage": {
+      "positions": {
         "shape": [
-          4706,
-          4
-        ]
-      },
-      "indices": {
-        "dtype": "<u4",
-        "sha256": "a354f80c0819d0701985c601a8bdc76365e5d34d7ef5b5631151e4f5964cab4b",
-        "shape": [
-          6960,
+          14330,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "81b08568a40f9035073d559ae37b67ddcba713df502a37e4c08390cbeb6654bd"
       },
       "normals": {
-        "dtype": "<f4",
-        "sha256": "a701ed6f04c90dee0c571f7b5c77fe2cfbe49e808b9f2a50452cc83413d264e7",
         "shape": [
-          4706,
+          14330,
           3
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "446f13f22b4f7a1c52f9239c9c76700306347563a7a4c90a05b30a83c6a4e58b"
       },
-      "positions": {
-        "dtype": "<f4",
-        "sha256": "1a97d4d0c8903478754453443763a4f931f0161b04e4880b8edfaa7b06d2be5c",
+      "colors": {
         "shape": [
-          4706,
-          3
-        ]
+          14330,
+          4
+        ],
+        "dtype": "<f4",
+        "sha256": "33dcf468200447b7351d7221454a1e5fcc183922464875fb8a47cbfe5e64eddf"
       },
       "uvs": {
-        "dtype": "<f4",
-        "sha256": "121e87f530297bcdcc8082de5095c1bdface746bcd06d153fe26fd5cb6d2e8a1",
         "shape": [
-          4706,
+          14330,
           2
-        ]
+        ],
+        "dtype": "<f4",
+        "sha256": "7fc9484e69219ff21f20d9fe124a91a305d0233de10664ff66f99b762ee30128"
+      },
+      "indices": {
+        "shape": [
+          13366,
+          3
+        ],
+        "dtype": "<u4",
+        "sha256": "c6ae5985f165de66fdd71b75ed793b3219467ec50b026560fb581c876b0dc6dc"
       }
     }
   },
@@ -473,7 +473,7 @@
     "foliage": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "cde6b0864c9f289e863fd221bbce7779826ed695b572f7cf4208c64a9421cf49",
+        "sha256": "406d0f96b68bf52e14cedadb349b0f13f8a381234783c7c6f3398536dfa0e26e",
         "shape": [
           684,
           4
@@ -489,7 +489,7 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "161a315ad28c0d9f9fa7a5d4c6a5af08639e5c4f254c5781e4e41efebb5100b5",
+        "sha256": "9dd715a2eca606d47318a3895f4513f94a9fea0a5346a503fa8ff460a74961bf",
         "shape": [
           684,
           3
@@ -497,7 +497,7 @@
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "a5eb6d8abf9a85e03a2e91472a1fbe339692de1a5b177fee94776865c6545f4e",
+        "sha256": "1904701ee93f90b446ec5b15215d7bbe7c530a5610e3fc16f5a7255cc8900dd3",
         "shape": [
           684,
           3
@@ -505,7 +505,7 @@
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "a0dca63969896dc9a0370bc9060d0d9c9a27110c995d7f096f76c588b250813f",
+        "sha256": "c0a20e38d119dd1c0d9e9e913e3c7969a1ff67b2b5242ab7a61cfa3ec1207ab1",
         "shape": [
           684,
           2
@@ -515,15 +515,15 @@
     "wood": {
       "colors": {
         "dtype": "<f4",
-        "sha256": "d2f74de2456bfa90234be19e4f5a6f074df07850f9ef4f53001fd7ecf2dd1040",
+        "sha256": "67979f57860e92a064029b1bd8e9227124d15f3c95dfc95315331ac5d21b71db",
         "shape": [
-          172,
+          180,
           4
         ]
       },
       "indices": {
         "dtype": "<u4",
-        "sha256": "2890b90b20c269d27439909a1ca3e0812493081b11c010a4707da71ab6dcf7df",
+        "sha256": "42456a5c52a3f276fe08850024e5fb615abe2d56d819c540197c6a40e0c3d436",
         "shape": [
           248,
           3
@@ -531,25 +531,25 @@
       },
       "normals": {
         "dtype": "<f4",
-        "sha256": "520145de620031a7970cddef3c1f6c2817e602c1d59bba4c6bf1cd15cd307995",
+        "sha256": "e7b7e9cbcf84770aad227654a691b4f7c3861999b459af62f512c34e5b37f193",
         "shape": [
-          172,
+          180,
           3
         ]
       },
       "positions": {
         "dtype": "<f4",
-        "sha256": "a406fa97422c6d7e06cac1fde25caab7b630969b5dfa2504d43c11eddd29e3f0",
+        "sha256": "cd8839ff0ba53c506e59ec0ed6b422fd550313c96142f4f0d6cd4bd688cf911c",
         "shape": [
-          172,
+          180,
           3
         ]
       },
       "uvs": {
         "dtype": "<f4",
-        "sha256": "49a28074f77667d03ee25c87c88bbe7ccba834fb8b9c0b09db7b70035c8a703e",
+        "sha256": "52dbd4365b026555e3382c056240376d3aa319c7e46c1aa7c38caa4883570517",
         "shape": [
-          172,
+          180,
           2
         ]
       }

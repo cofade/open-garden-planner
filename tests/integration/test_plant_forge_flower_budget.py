@@ -19,15 +19,16 @@ wildlife garden  466k         607k    544k (116k)                560k
 At LOD1: 121k -> 112k, 144k -> 133k, 218k -> 176k, 235k -> 203k.
 
 #1243 replaced the LOD0 bulb flower patch with sculpted tulip/crocus cups and daffodil
-trumpets: at LOD0 the spring garden now measures 424,314 triangles (272,398 flowers on
-166 bulbs' 580 flowers) against its previous 287,362 (135,286 flowers); its LOD1 mass is
-unchanged at 111,498 triangles (was 111,566). The spring-garden ceiling and flower share
-below are updated for the sculpted LOD0 flower cloud; the other three plans stay within
-their existing ceilings.
-
-The structure is exact here (a plan's flowers never exceed its wood and foliage by the
-stated share); the totals are ceilings. The engine case (``perf`` marker) draws the
-wildlife garden on its showcase day in bloom and out of it, same camera.
+trumpets, and the #1233-#1237 shoot-attached crowns, detailed wood and leaf templates:
+measured at LOD0 against origin/master (8e64bda7), the bundled plans grew spring-garden
+424,294 -> 435,970 (+2.75%), cottage-garden 360,638 -> 360,638 (0%), food-forest
+462,910 -> 497,326 (+7.44%) and wildlife-garden 548,972 -> 567,092 (+3.30%). The growth
+is accepted as the cost of the detailed wood and gapped crowns while every per-plant
+25,000 / 6,000 / 800 cap holds and the live presentation p95 stays within the #1229
+target; the ceilings below are the measured totals plus ~3 % headroom. The structure is
+exact here (a plan's flowers never exceed its wood and foliage by the stated share); the
+totals are ceilings. The engine case (``perf`` marker) draws the wildlife garden on its
+showcase day in bloom and out of it, same camera.
 """
 
 from __future__ import annotations
@@ -47,17 +48,17 @@ from tests.example_specs import SPECS
 from tests.integration.quick3d_render_support import render_alone
 
 #: A plan's plant triangles at LOD0, every plant forged (a ceiling: the measured total and
-#: about 3 %), and the most its flowers may be of its wood and foliage.
+#: roughly 2-3 % headroom), and the most its flowers may be of its wood and foliage.
 PLAN_CEILINGS = {
-    # #1233-#1237: shoot-attached crowns with mixed recipe leaf templates and the
-    # detailed wood changed the totals; measured 2026-12-22 by the test's own
-    # _plan_triangles: spring 439,516 (272,034 flowers on 166,234 wood+leaf), cottage
-    # 360,638, food-forest 500,808, wildlife 568,552. Ceilings keep the ~3 % headroom
-    # of the earlier measurements for the flower cloud's sculpted LOD0 bulbs (#1243).
-    "spring-garden": (455_000, 1.90),
+    # #1233-#1237: measured 2026-12-22 by this test's own _plan_triangles after the
+    # final fixes: spring 435,970 (272,398 flowers on 162,324 wood+leaf), cottage
+    # 360,638, food-forest 497,326, wildlife 567,092. Ceilings keep ~3 % headroom
+    # over those measured totals (accepted scene growth is recorded in the module
+    # docstring and ADR-064 addendum 14).
+    "spring-garden": (449_000, 1.90),
     "cottage-garden": (368_000, 0.45),
     "food-forest": (512_000, 0.58),
-    "wildlife-garden": (582_000, 0.32),
+    "wildlife-garden": (584_000, 0.32),
 }
 
 

@@ -90,7 +90,15 @@ from .climbers import (
     recipe_traits,
     resolve_climber_support,
 )
-from .foliage import RawGeo, concat_geo, empty_geo, micro_leaves, palette_leaf_colors
+from .foliage import (
+    LEAF_VERTICES,
+    RawGeo,
+    concat_geo,
+    empty_geo,
+    leaf_root_indices,
+    micro_leaves,
+    palette_leaf_colors,
+)
 from .herbaceous import (
     GOLDEN_ANGLE,
     build_forged_allium,
@@ -245,10 +253,14 @@ def forge_plant(
         traits = traits_with_override_json(traits_for(sprite), traits_override_json)
         allocation: ForgeAllocation | None = None
         anchor_points: np.ndarray | None = None
+        root_points: np.ndarray | None = None
         if traits.archetype == "canopy":
+            root_out: dict[str, np.ndarray] = {}
             parts, allocation, anchor_points = _build_forged_tree_with_allocation_and_anchors(
                 traits, h_bucket, r_bucket, seed, lod=lod, detail_demand=demand,
+                root_out=root_out,
             )
+            root_points = root_out.get("root_anchors")
         elif traits.archetype == "conifer":
             parts = build_forged_conifer(traits, h_bucket, r_bucket, seed, lod=lod)
         elif traits.archetype == "palm":
@@ -280,7 +292,8 @@ def forge_plant(
             return build_silhouette(recipe_for(sprite), int(seed), h_bucket, r_bucket)
         if include_accents:
             return attach_accents(parts, traits, h_bucket, r_bucket, seed, lod=lod,
-                                  allocation=allocation, anchor_points=anchor_points)
+                                  allocation=allocation, anchor_points=anchor_points,
+                                  root_points=root_points)
         # a bulb's or a stemmed flower's builder placed its own flowers (#940)
         return tuple(p for p in parts if p.name not in SEASONAL_PARTS)
 
@@ -493,11 +506,11 @@ def register_forged_plants(
 
 @dataclass(frozen=True, slots=True)
 class ForgeDiagnostics:
-    """Test-only planned and emitted counts for one uncached canopy forge (#1232).
+    """Test-only planned and emitted counts for one fresh uncached forge (#1232).
 
     Nothing is stored on a cached mesh or in a persistent cache: ``diagnose_forge_plant``
-    forges one fresh uncached plant and returns the pure allocation beside the emitted
-    part triangle counts.
+    forges one fresh uncached plant and returns the allocation beside the emitted part
+    triangle counts and the actual logical leaf-organ count from the emitted geometry.
     """
 
     allocation: ForgeAllocation
@@ -537,31 +550,59 @@ def diagnose_forge_plant(
     if not isinstance(demand, DetailDemand):
         raise TypeError("detail_demand must be a DetailDemand or None")
     traits = traits_with_override_json(traits_for(sprite), traits_override_json)
-    parts = forge_plant(
-        sprite,
-        height_cm,
-        radius_cm,
-        seed=seed,
-        lod=lod,
-        cache=None,
-        support=support,
-        traits_override_json=traits_override_json,
-        detail_demand=demand,
-    )
-    wood_part = next((p for p in parts if p.name == PART_WOOD), None)
-    allocation = plan_forge_allocation(
-        traits,
-        float(height_cm),
-        float(radius_cm),
-        lod=lod,
-        wood_triangles=wood_part.mesh.triangle_count if wood_part is not None else 0,
-        wood_vertices=wood_part.mesh.vertex_count if wood_part is not None else 0,
-        detail_demand=demand,
-    )
-    foliage_part = next((p for p in parts if p.name == PART_FOLIAGE), None)
-    # Mixed leaf templates have different vertex counts per organ (#1236), so the
-    # planned complete leaf count is the mesh's logical leaf count.
-    emitted_leaves = allocation.leaf_count if foliage_part is not None else 0
+    h = float(height_cm)
+    r = float(radius_cm)
+    if traits.archetype == "canopy":
+        # Count logical organs from the builder's actual emitted metadata rather than
+        # the plan: a mixed template batch has more vertices than ``count * LEAF_VERTICES``
+        # and the protected reference trade emits fewer organs than ``reference_leaf_count``.
+        raw_out: dict[str, RawGeo] = {}
+        root_out: dict[str, np.ndarray] = {}
+        parts, allocation, anchor_points = _build_forged_tree_with_allocation_and_anchors(
+            traits, h, r, seed, lod=lod, detail_demand=demand, raw_out=raw_out,
+            root_out=root_out,
+        )
+        parts = attach_accents(
+            parts, traits, h, r, seed, lod=lod,
+            allocation=allocation, anchor_points=anchor_points,
+            root_points=root_out.get("root_anchors"),
+        )
+        foliage = raw_out.get(PART_FOLIAGE)
+        if foliage is None:
+            emitted_leaves = 0
+        elif foliage.template_ids is not None:
+            emitted_leaves = int(len(foliage.template_ids))
+        else:
+            emitted_leaves = int(len(leaf_root_indices(foliage)))
+    else:
+        parts = forge_plant(
+            sprite,
+            height_cm,
+            radius_cm,
+            seed=seed,
+            lod=lod,
+            cache=None,
+            support=support,
+            traits_override_json=traits_override_json,
+            detail_demand=demand,
+        )
+        wood_part = next((p for p in parts if p.name == PART_WOOD), None)
+        allocation = plan_forge_allocation(
+            traits,
+            h,
+            r,
+            lod=lod,
+            wood_triangles=wood_part.mesh.triangle_count if wood_part is not None else 0,
+            wood_vertices=wood_part.mesh.vertex_count if wood_part is not None else 0,
+            detail_demand=demand,
+        )
+        foliage_part = next((p for p in parts if p.name == PART_FOLIAGE), None)
+        # Non-canopy archetypes keep their unchanged four-vertex leaves, so the emitted
+        # organ count follows directly from the actual foliage vertex buffer.
+        emitted_leaves = (
+            foliage_part.mesh.vertex_count // LEAF_VERTICES
+            if foliage_part is not None else 0
+        )
     return ForgeDiagnostics(
         allocation=allocation,
         emitted_triangles=tuple((part.name, part.mesh.triangle_count) for part in parts),

@@ -624,6 +624,7 @@ def scenario_crown_probe(ctx: Context) -> dict[str, Any]:
             host.project(cx + float(p[0]), cy + float(p[1]), float(p[2])) for p in root_pos
         ])
         shape = mask_no.shape
+        base_lum = linear_luma(base)
         rim = mask_no & ~_erode(mask_no, 3)
         interior_band = _erode(mask_no, 3)
         candidates: dict[int, dict[str, Any]] = {}
@@ -643,6 +644,7 @@ def scenario_crown_probe(ctx: Context) -> dict[str, Any]:
             candidates[int(g)] = {
                 "id": int(g), "leaves": int(sel.sum()), "mx": round(mx, 1), "my": round(my, 1),
                 "open": round(float(openness[sel].mean()), 4),
+                "luma": round(float(base_lum[visible].mean()), 5),
                 "rim_share": round(float(rim[visible].mean()), 4),
                 "interior_share": round(float(interior_band[visible].mean()), 4),
                 "circle": circle, "visible": visible,
@@ -652,14 +654,21 @@ def scenario_crown_probe(ctx: Context) -> dict[str, Any]:
                              if kk not in ("circle", "visible", "centroid")}
                          for k, v in candidates.items()}
         assert candidates, "no visible leaf group"
-        exposed = [g for g in candidates.values() if g["rim_share"] > 0.15]
+        # The outer group is an exposed rim group (rim_share > 0.15) with real leaf
+        # mass, chosen by its measured base-frame luminance; the interior group is the
+        # deepest sheltered group (highest interior_share, at least 20 leaves). This
+        # pairs the brightest outer window with the most sheltered inner window after
+        # leaf twist/redirected tops changed the group positions (#1233-1237).
+        exposed = [g for g in candidates.values() if g["rim_share"] > 0.15 and g["leaves"] >= 30]
         if not exposed:
             exposed = list(candidates.values())
-        lit_group = max(exposed, key=lambda g: g["open"] + 0.2 * g["rim_share"])
-        inner = [g for g in candidates.values() if g["interior_share"] > 0.45]
+        lit_group = max(exposed, key=lambda g: (g["luma"], g["rim_share"]))
+        inner = [g for g in candidates.values() if g["interior_share"] >= 0.9 and g["leaves"] >= 20]
+        if not inner:
+            inner = [g for g in candidates.values() if g["interior_share"] > 0.45]
         if not inner:
             inner = list(candidates.values())
-        interior_group = min(inner, key=lambda g: g["open"])
+        interior_group = max(inner, key=lambda g: (g["interior_share"], g["leaves"]))
         out["chosen"] = {"lit_group": lit_group["id"], "interior_group": interior_group["id"]}
         lit_window = _circle_mask(shape, lit_group["mx"], lit_group["my"], 8.0) & mask_no
         interior_window = (
@@ -691,6 +700,12 @@ def scenario_crown_probe(ctx: Context) -> dict[str, Any]:
         out["blocker"]["lit"] = window_mean(blocked, mask_blocked, lit_window)
         out["blocker"]["interior"] = window_mean(blocked, mask_blocked, interior_window)
         out["blocker"]["file"] = ctx.save("probe_blocked", blocked)
+        blocked_lum = linear_luma(blocked)
+        out["groups_blocked"] = {
+            str(g): round(float(blocked_lum[v["visible"] & mask_blocked].mean()), 5)
+            for g, v in candidates.items()
+            if int((v["visible"] & mask_blocked).sum()) >= 30
+        }
         set_wall(False)
 
         # 3) Cutaway: roofs hidden and the crown as a screen door (foliage_door.frag).
@@ -906,6 +921,60 @@ def scenario_bark_probe(ctx: Context) -> dict[str, Any]:
                 row["views"][label].update(stats)
             out["species"][species] = row
             ctx.log("bark_probe", species=species, **row["views"]["lit"])
+        # #1233-1237: the 1280x960 10-degree raking close-up (sun 10 deg,
+        # azimuth 250) at fixed camera azimuth 180. Separate channel saturation
+        # from all-channel white clipping: the expanded trunk box x500-780,
+        # y300-750 must stay below 252; full-frame single-channel saturation
+        # above row 300 includes sky glare and sunlit upper branches.
+        raking_sun = SunState(10.0, 250.0)
+        raking_look = look_for(raking_sun, preset)
+        sync.set_sun(raking_sun)
+        host.set_look(raking_look)
+        if not host.is_software_adapter():
+            host.set_sky(raking_look.sky)
+        raking_shot = PerspectiveShot(
+            eye=(cx + BARK_PROBE_DISTANCE * math.sin(math.radians(180.0)),
+                 cy + BARK_PROBE_DISTANCE * math.cos(math.radians(180.0)), 110.0),
+            target=(cx, cy, 70.0), fov_deg=40.0,
+        )
+        raking: dict[str, Any] = {
+            "sun": [10.0, 250.0], "size": [1280, 960],
+            "box": [500, 300, 780, 750], "species": {},
+        }
+        host.set_shot(raking_shot)
+        for species in BARK_PROBE_SPECIES:
+            sprite = SpriteRef("species", species)
+            parts = forge_plant(sprite, BARK_PROBE_HEIGHT, BARK_PROBE_RADIUS,
+                                seed=BARK_PROBE_SEED, lod=0, cache=None,
+                                include_accents=False)
+            set_tree(parts)
+            host.set_plant_seasons({"tree": evaluate_phenology(sprite, DAY)})
+            frame = np.asarray(image_rgba(
+                host.capture((1280, 960), wind_time_s=0.0))[..., :3])
+            box = frame[300:750, 500:780]
+            max_ch = frame.astype(np.int16).max(axis=-1)
+            min_ch = frame.astype(np.int16).min(axis=-1)
+            red = frame[..., 0].astype(np.int16)
+            raking["species"][species] = {
+                "file": ctx.save(f"bark_{species}_raking", frame),
+                "clipped_full": int((max_ch >= 252).sum()),
+                "clipped_red_full": int((red >= 254).sum()),
+                "clipped_lower": int((max_ch[300:] >= 252).sum()),
+                "clipped_box": int((box.astype(np.int16).max(axis=-1) >= 252).sum()),
+                "single_channel_box_254": int((box.max(axis=-1) >= 254).sum()),
+                "single_channel_full_254": int((max_ch >= 254).sum()),
+                "white_box_254": int((box.min(axis=-1) >= 254).sum()),
+                "white_full_254": int((min_ch >= 254).sum()),
+                "max_box": int(box.max()),
+                "max_channel": int(frame.max()),
+            }
+        out["raking"] = raking
+        noon_state = SunState(*BARK_PROBE_NOON)
+        noon_look = look_for(noon_state, preset)
+        sync.set_sun(noon_state)
+        host.set_look(noon_look)
+        if not host.is_software_adapter():
+            host.set_sky(noon_look.sky)
         set_tree((), present=False)
     finally:
         host.close()

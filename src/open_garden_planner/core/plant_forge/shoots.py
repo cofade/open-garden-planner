@@ -27,29 +27,76 @@ _VERTICAL_EPS: Final[float] = 1e-4
 def _safe_frame(tangents: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return right-handed perpendicular ``(side, up_perp)`` arrays for tangents."""
     t = normalize_vec(tangents)
-    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
-    side = np.cross(t, up)
-    n = np.linalg.norm(side, axis=1, keepdims=True)
+    side = np.empty_like(t)
+    side[:, 0] = t[:, 1] * 1.0 - t[:, 2] * 0.0
+    side[:, 1] = t[:, 2] * 0.0 - t[:, 0] * 1.0
+    side[:, 2] = t[:, 0] * 0.0 - t[:, 1] * 0.0
+    n = np.sqrt(
+        side[:, 0] * side[:, 0] + side[:, 1] * side[:, 1] + side[:, 2] * side[:, 2]
+    )[:, None]
     near_vertical = n[:, 0] < _VERTICAL_EPS
     if np.any(near_vertical):
-        side[near_vertical] = np.cross(
-            t[near_vertical], np.array([1.0, 0.0, 0.0], dtype=np.float64)
-        )
-        n = np.linalg.norm(side, axis=1, keepdims=True)
+        tv = t[near_vertical]
+        side[near_vertical, 0] = tv[:, 1] * 0.0 - tv[:, 2] * 0.0
+        side[near_vertical, 1] = tv[:, 2] * 1.0 - tv[:, 0] * 0.0
+        side[near_vertical, 2] = tv[:, 0] * 0.0 - tv[:, 1] * 1.0
+        n = np.sqrt(
+            side[:, 0] * side[:, 0] + side[:, 1] * side[:, 1] + side[:, 2] * side[:, 2]
+        )[:, None]
         still = n[:, 0] < _VERTICAL_EPS
         if np.any(still):
-            side[still] = np.cross(
-                t[still], np.array([0.0, 1.0, 0.0], dtype=np.float64)
-            )
-            n = np.linalg.norm(side, axis=1, keepdims=True)
+            ts = t[still]
+            side[still, 0] = ts[:, 1] * 0.0 - ts[:, 2] * 1.0
+            side[still, 1] = ts[:, 2] * 0.0 - ts[:, 0] * 0.0
+            side[still, 2] = ts[:, 0] * 1.0 - ts[:, 1] * 0.0
+            n = np.sqrt(
+                side[:, 0] * side[:, 0] + side[:, 1] * side[:, 1] + side[:, 2] * side[:, 2]
+            )[:, None]
     side = side / np.maximum(n, 1e-9)
-    up_perp = np.cross(side, t)
+    up_perp = np.empty_like(t)
+    up_perp[:, 0] = side[:, 1] * t[:, 2] - side[:, 2] * t[:, 1]
+    up_perp[:, 1] = side[:, 2] * t[:, 0] - side[:, 0] * t[:, 2]
+    up_perp[:, 2] = side[:, 0] * t[:, 1] - side[:, 1] * t[:, 0]
     up_perp = normalize_vec(up_perp)
     flip = up_perp[:, 2] < 0.0
     if np.any(flip):
         up_perp[flip] = -up_perp[flip]
         side[flip] = -side[flip]
     return side, up_perp
+
+
+#: Successive leaf pairs on a shoot rotate this far around its tangent (#1233-1237).
+LEAF_PAIR_TWIST_DEG: Final[float] = 25.0
+_PAIR_TWIST_RAD: Final[float] = math.radians(LEAF_PAIR_TWIST_DEG)
+#: Deterministic per-shoot initial rotation within +/-12 degrees (#1233-1237) so
+#: repeated coarse pairs on different shoots do not line up as regular rows.
+LEAF_PAIR_INITIAL_ROTATION_DEG: Final[float] = 12.0
+_PAIR_INITIAL_RAD: Final[float] = math.radians(LEAF_PAIR_INITIAL_ROTATION_DEG)
+
+
+def _pair_initial_angles(shoots: ShootField) -> np.ndarray:
+    """Per-shoot signed initial leaf-pair rotation, deterministic in +/-12 degrees.
+
+    The golden-ratio phase from the shoot's child segment id spreads adjacent shoots
+    over the whole [-12, +12] degree interval without consuming the RNG stream.
+    """
+    phase = np.mod(
+        (np.asarray(shoots.parent_segment, dtype=np.float64) + 0.5)
+        * 0.6180339887498949,
+        1.0,
+    )
+    return (2.0 * phase - 1.0) * _PAIR_INITIAL_RAD
+
+
+def _rotate_about_axis(
+    vectors: np.ndarray, axes: np.ndarray, angles: np.ndarray,
+) -> np.ndarray:
+    """Rodrigues rotation of each ``vectors`` row around its unit ``axes`` row by ``angles``."""
+    c = np.cos(angles)[:, None]
+    s = np.sin(angles)[:, None]
+    proj = np.sum(vectors * axes, axis=1, keepdims=True)
+    cross = np.cross(axes, vectors)
+    return np.asarray(vectors * c + cross * s + axes * proj * (1.0 - c))
 
 
 @dataclass(frozen=True)
@@ -117,11 +164,18 @@ def extract_shoots(
     radius_cm: float,
     *,
     habit: TreeHabit | None = None,
+    blade_chord_cm: float | None = None,
 ) -> ShootField:
-    """Build the candidate shoot array from the final skeleton segments (#1233)."""
+    """Build the candidate shoot array from the final skeleton segments (#1233).
+
+    ``blade_chord_cm`` (#1233-1237): when given, thick order-zero segments below the
+    first live fork (max endpoint radius > 0.25 chord) are not leafy shoots: leaves
+    stay on the connected lateral shoots instead of penetrating the exposed leader.
+    """
     pos = np.asarray(skeleton.positions, dtype=np.float64)
     parent = np.asarray(skeleton.parents, dtype=np.int64)
     order = np.asarray(skeleton.order, dtype=np.int64)
+    radii = np.asarray(skeleton.radii, dtype=np.float64)
     n = len(pos)
     if n < 2:
         return _empty_shoot_field()
@@ -131,28 +185,56 @@ def extract_shoots(
 
     # Primary limb id: the first order>=1 child of the trunk gets an id in skeleton
     # node order; descendants inherit it, so LOD0/LOD1 work on the same limbs.
-    limb_of = np.zeros(n, dtype=np.int32)
+    parent_l = parent.tolist()
+    order_l = order.tolist()
+    has_child_l = has_child.tolist()
+    pos_l = pos.tolist()
+    radii_l = radii.tolist()
+    first_fork_z: float | None = None
+    for i in range(1, n):
+        p_i = parent_l[i]
+        if order_l[i] >= 1 and order_l[p_i] == 0:
+            pz = float(pos_l[p_i][2])
+            if first_fork_z is None or pz < first_fork_z:
+                first_fork_z = pz
+    radius_limit = (
+        0.25 * float(blade_chord_cm)
+        if blade_chord_cm is not None and float(blade_chord_cm) > 0.0 else None
+    )
+    limb_of_l = [0] * n
     next_limb = 1
     for i in range(1, n):
-        p = int(parent[i])
-        if order[p] == 0 and order[i] >= 1 and limb_of[p] == 0 and limb_of[i] == 0:
-            limb_of[i] = next_limb
+        p = parent_l[i]
+        if (order_l[p] == 0 and order_l[i] >= 1
+                and limb_of_l[p] == 0 and limb_of_l[i] == 0):
+            limb_of_l[i] = next_limb
             next_limb += 1
         else:
-            limb_of[i] = limb_of[p] if limb_of[p] != 0 else 0
+            lp = limb_of_l[p]
+            limb_of_l[i] = lp if lp != 0 else 0
+    limb_of = np.asarray(limb_of_l, dtype=np.int32)
 
     min_z = max(height_cm * 0.04, height_cm * min(float(crown.trunk_share) * 0.65, 0.16))
     trunk_leaf_z = height_cm * max(float(crown.trunk_share) * 0.75, 0.28)
     selected: list[int] = []
     for i in range(1, n):
-        p = int(parent[i])
+        p = parent_l[i]
+        zi = pos_l[i][2]
+        if (
+            radius_limit is not None and order_l[i] == 0
+            and first_fork_z is not None
+            and float(pos_l[p][2]) < first_fork_z - 1e-6
+            and max(float(radii_l[p]), float(radii_l[i])) > radius_limit
+        ):
+            # Thick exposed lower leader: no leafy shoot; keep organs on the laterals.
+            continue
         # A true terminal is always a candidate so no woody tip is left bare.
-        if not has_child[i] and order[i] >= 1:
+        if not has_child_l[i] and order_l[i] >= 1:
             selected.append(i)
-        elif order[i] >= 1:
-            if float(pos[i, 2]) >= min_z or float(pos[p, 2]) >= min_z:
+        elif order_l[i] >= 1:
+            if zi >= min_z or pos_l[p][2] >= min_z:
                 selected.append(i)
-        elif float(pos[i, 2]) >= trunk_leaf_z:
+        elif zi >= trunk_leaf_z:
             # The upper leader carries its crown top; never the bare lower trunk.
             selected.append(i)
     if not selected:
@@ -163,7 +245,9 @@ def extract_shoots(
     base = pos[pnode]
     endpoint = pos[child]
     vec = endpoint - base
-    length = np.linalg.norm(vec, axis=1)
+    length = np.sqrt(
+        vec[:, 0] * vec[:, 0] + vec[:, 1] * vec[:, 1] + vec[:, 2] * vec[:, 2]
+    )
     keep = length > 1e-6
     child, pnode, base, endpoint, vec, length = (
         child[keep], pnode[keep], base[keep], endpoint[keep], vec[keep], length[keep]
@@ -237,6 +321,102 @@ def distribute_leaf_counts(shoots: ShootField, leaf_count: int) -> np.ndarray:
     return counts
 
 
+def distribute_detailed_counts(
+    shoots: ShootField, leaf_counts: np.ndarray, detailed_count: int,
+) -> np.ndarray:
+    """Whole detailed organs per shoot, spread by exposed shoot group (#1233-1237).
+
+    Weights each shoot's leaves by ``exposure**2.4`` and its terminal factor
+    (1.55 terminal / 0.72 lateral) and splits ``detailed_count`` with a deterministic
+    largest-remainder quota capped by each shoot's leaf count.  Unlike a global
+    top-score cut, no handful of shoots takes every folded organ while neighbouring
+    sprays stay cheap diamonds.
+    """
+    s = shoots.count
+    counts = np.asarray(leaf_counts, dtype=np.int64).reshape(-1)
+    alloc = np.zeros(s, dtype=np.int64)
+    if s == 0 or len(counts) != s or int(counts.sum()) <= 0:
+        return alloc
+    remaining = max(0, min(int(detailed_count), int(counts.sum())))
+    if remaining == 0:
+        return alloc
+    exposure = np.maximum(np.asarray(shoots.exposure, dtype=np.float64), 1e-6)
+    terminal_factor = np.where(shoots.terminal, 1.55, 0.72)
+    # #1233-1237: each terminal shoot's outermost pair claims detail first; the
+    # remaining quota spreads by exposed shoot weight as before.
+    terminal_shoots = np.flatnonzero(
+        np.asarray(shoots.terminal, dtype=bool) & (counts > 0)
+    )
+    if len(terminal_shoots) > 0:
+        priority = exposure[terminal_shoots] * (
+            0.5 + counts[terminal_shoots].astype(np.float64)
+        )
+        order_t = terminal_shoots[np.lexsort((terminal_shoots, -priority))]
+        for j in order_t:
+            if remaining <= 0:
+                break
+            take = min(2, int(counts[j]) - int(alloc[j]), remaining)
+            if take > 0:
+                alloc[j] += take
+                remaining -= take
+    weights = counts.astype(np.float64) * exposure**2.4 * terminal_factor
+    weights = np.maximum(weights, 1e-12)
+    while remaining > 0:
+        capacity = counts - alloc
+        active = capacity > 0
+        if not np.any(active):
+            break
+        w = np.where(active, weights, 0.0)
+        total_w = float(w.sum())
+        if total_w <= 0.0:
+            w = np.where(active, capacity.astype(np.float64), 0.0)
+            total_w = float(w.sum())
+        ideal = remaining * w / total_w
+        floor_add = np.minimum(np.floor(ideal).astype(np.int64), capacity)
+        if int(floor_add.sum()) > 0:
+            alloc += floor_add
+            remaining -= int(floor_add.sum())
+            continue
+        remainders = ideal - np.floor(ideal)
+        order = np.lexsort((np.arange(s), -remainders))
+        for j in order:
+            if remaining <= 0:
+                break
+            if active[j] and alloc[j] < counts[j]:
+                alloc[j] += 1
+                remaining -= 1
+        if remaining > 0 and len(order) == 0:
+            break
+    return alloc
+
+
+def detailed_leaf_mask(
+    placement: LeafPlacement, shoots: ShootField, detailed_count: int,
+) -> np.ndarray:
+    """Mask of ``placement`` organs granted a detailed recipe template (#1233-1237)."""
+    n = placement.count
+    mask = np.zeros(n, dtype=bool)
+    if n == 0 or detailed_count <= 0 or shoots.count == 0:
+        return mask
+    leaf_counts = np.bincount(placement.shoot_index, minlength=shoots.count)
+    quotas = distribute_detailed_counts(shoots, leaf_counts, detailed_count)
+    if int(quotas.sum()) <= 0:
+        return mask
+    # Sort once by shoot, then by descending placement rank within each shoot.
+    order = np.lexsort((
+        np.arange(n, dtype=np.int64), -placement.rank_score,
+        placement.shoot_index.astype(np.int64),
+    ))
+    sorted_shoots = placement.shoot_index[order]
+    starts = np.searchsorted(sorted_shoots, np.arange(shoots.count, dtype=np.int64))
+    ends = np.searchsorted(sorted_shoots, np.arange(shoots.count, dtype=np.int64), side="right")
+    for shoot in range(shoots.count):
+        quota = int(quotas[shoot])
+        if quota > 0:
+            mask[order[int(starts[shoot]):int(ends[shoot])][:quota]] = True
+    return mask
+
+
 def _empty_placement() -> LeafPlacement:
     e3 = np.zeros((0, 3), dtype=np.float64)
     ef = np.zeros((0,), dtype=np.float64)
@@ -263,19 +443,23 @@ def plan_leaf_placements(
         return _empty_placement()
 
     shoot_idx = np.repeat(np.arange(shoots.count, dtype=np.int64), counts)
+    group_starts = np.cumsum(counts) - counts
+    local_index = np.arange(total, dtype=np.int64) - np.repeat(group_starts, counts)
+    c_rep = counts[shoot_idx]
+    term_rep = shoots.terminal[shoot_idx]
     params = np.empty(total, dtype=np.float64)
-    cursor = 0
-    for si in np.flatnonzero(counts):
-        c = int(counts[si])
-        if c == 1:
-            params[cursor] = 1.0 if shoots.terminal[si] else 0.72
-        else:
-            lo = 0.20 if shoots.terminal[si] else 0.16
-            vals = np.linspace(lo, 1.0, c, dtype=np.float64)
-            if not shoots.terminal[si]:
-                vals = vals * 0.92
-            params[cursor:cursor + c] = vals
-        cursor += c
+    single = c_rep == 1
+    params[single] = np.where(term_rep[single], 1.0, 0.72)
+    multi = ~single
+    if np.any(multi):
+        c_m = c_rep[multi].astype(np.float64)
+        lo_m = np.where(term_rep[multi], 0.20, 0.16)
+        li_m = local_index[multi]
+        step_m = (1.0 - lo_m) / (c_m - 1.0)
+        vals = li_m.astype(np.float64) * step_m + lo_m
+        vals[li_m == c_rep[multi] - 1] = 1.0
+        vals = np.where(term_rep[multi], vals, vals * 0.92)
+        params[multi] = vals
 
     base = (shoots.base[shoot_idx]
             + (shoots.endpoint[shoot_idx] - shoots.base[shoot_idx]) * params[:, None])
@@ -286,20 +470,33 @@ def plan_leaf_placements(
     branch_id = shoots.branch_id[shoot_idx]
 
     # A stable per-shoot phase and coherent limb tilt; never camera/sun dependent.
-    phase_raw = (branch_id.astype(np.float64) * 2.399963229728653
-                 + parent_segment.astype(np.float64) * 0.713521
-                 + shoots.exposure[shoot_idx] * 1.7)
-    phase = np.mod(phase_raw, 1.0)
-    local_index = np.concatenate([np.arange(int(c), dtype=np.float64)
-                                  for c in counts if c > 0])
-    div_sign = np.where((local_index % 2.0) == 0.0, 1.0, -1.0)
+    # Stratify phases by each shoot's leaf load in a deterministic hash order so any
+    # seasonal density threshold drops whole sprays in proportion to their organ
+    # count instead of happening to group heavy shoots behind one cut (#1233-1237).
+    shoot_phase_raw = np.mod(
+        shoots.branch_id.astype(np.float64) * 2.399963229728653
+        + shoots.parent_segment.astype(np.float64) * 0.713521,
+        1.0,
+    )
+    shoot_order = np.argsort(shoot_phase_raw, kind="stable")
+    sorted_counts = counts[shoot_order].astype(np.float64)
+    sorted_total = max(float(sorted_counts.sum()), 1.0)
+    sorted_cum = np.cumsum(sorted_counts)
+    phase_by_shoot = np.empty(shoots.count, dtype=np.float64)
+    phase_by_shoot[shoot_order] = (
+        sorted_cum - 0.5 * sorted_counts
+    ) / sorted_total
+    phase = np.clip(phase_by_shoot[shoot_idx], 0.0, 0.999999)
+    div_sign = np.where((local_index % 2) == 0, 1.0, -1.0)
 
     crown_center = np.array(
         [0.0, 0.0, height_cm * (0.30 + 0.5 * float(crown.trunk_share))],
         dtype=np.float64,
     )
     radial = base[:, :2] - crown_center[None, :2]
-    rn = np.linalg.norm(radial, axis=1, keepdims=True)
+    rn = np.sqrt(
+        radial[:, 0] * radial[:, 0] + radial[:, 1] * radial[:, 1]
+    )[:, None]
     safe_rad = np.where(
         rn > 1e-6,
         radial / np.maximum(rn, 1e-9),
@@ -307,10 +504,13 @@ def plan_leaf_placements(
     )
     horiz_out = normalize_vec(np.column_stack([safe_rad[:, 0], safe_rad[:, 1],
                                                 np.zeros(total)]))
-    out = horiz_out - (horiz_out * tangent).sum(axis=1, keepdims=True) * tangent
-    out = normalize_vec(np.where(
-        np.linalg.norm(out, axis=1, keepdims=True) > 1e-5, out, up
-    ))
+    h_dot_t = (horiz_out[:, 0] * tangent[:, 0]
+               + horiz_out[:, 1] * tangent[:, 1]
+               + horiz_out[:, 2] * tangent[:, 2])[:, None]
+    out = horiz_out - h_dot_t * tangent
+    out_n = np.sqrt(out[:, 0] * out[:, 0] + out[:, 1] * out[:, 1]
+                    + out[:, 2] * out[:, 2])[:, None]
+    out = normalize_vec(np.where(out_n > 1e-5, out, up))
     up_vec = np.array([0.0, 0.0, 1.0], dtype=np.float64)[None, :]
 
     profile = habit.name if (habit is not None and not habit.is_neutral()) else "neutral"
@@ -376,23 +576,35 @@ def plan_leaf_placements(
 
     tip_axis = normalize_vec(tip + 0.10 * tilt_group)
     normal = normalize_vec(leaf_n)
+    # Deterministic per-shoot initial rotation in +/-12 degrees: adjacent shoots
+    # start their 25-degree pair twist at different offsets, breaking aligned rows.
+    shoot_initial = _pair_initial_angles(shoots)
+    pair_angle = (
+        shoot_initial[shoot_idx]
+        + (local_index // 2).astype(np.float64) * _PAIR_TWIST_RAD
+    )
+    if np.any(pair_angle != 0.0):
+        # Successive leaf pairs rotate 25 degrees around the shoot axis, breaking the
+        # aligned blade rows while each shoot keeps one coherent wind phase (#1233-1237).
+        tip_axis = normalize_vec(_rotate_about_axis(tip_axis, tangent, pair_angle))
+        normal = normalize_vec(_rotate_about_axis(normal, tangent, pair_angle))
     leaf_side = normalize_vec(np.cross(tip_axis, normal))
     rank_score = (shoots.exposure[shoot_idx].astype(np.float64)
                   + 0.18 * shoots.terminal[shoot_idx].astype(np.float64)
                   + 0.12 * params)
     return LeafPlacement(
-        base=base.astype(np.float64),
-        tip_axis=tip_axis.astype(np.float64),
-        side=leaf_side.astype(np.float64),
-        normal=normal.astype(np.float64),
-        shoot_index=shoot_idx.astype(np.int64),
+        base=base,
+        tip_axis=tip_axis,
+        side=leaf_side,
+        normal=normal,
+        shoot_index=shoot_idx,
         branch_id=branch_id.astype(np.int64),
         parent_segment=parent_segment.astype(np.int64),
-        parameter=params.astype(np.float64),
-        exposure=shoots.exposure[shoot_idx].astype(np.float64),
-        terminal=shoots.terminal[shoot_idx].astype(bool),
-        rank_score=rank_score.astype(np.float64),
-        phase=phase.astype(np.float64),
+        parameter=params,
+        exposure=shoots.exposure[shoot_idx],
+        terminal=shoots.terminal[shoot_idx],
+        rank_score=rank_score,
+        phase=phase,
     )
 
 
@@ -416,56 +628,20 @@ OPEN_SKY_DIRECTIONS: Final[np.ndarray] = np.asarray(
 )
 
 
-def open_sky_openness(
-    points: np.ndarray,
-    group_ids: np.ndarray,
-    *,
-    grid_size: int = OPEN_SKY_GRID,
-    steps: int = OPEN_SKY_STEPS,
+#: Horizontal eigenvalue ratio above which the covariance has no unique principal axis.
+_OPEN_SKY_ISOTROPIC_RATIO: Final[float] = 0.98
+#: Evenly spaced yaw frames averaged for a near-isotropic crown (grid tie-breaker).
+_OPEN_SKY_ISOTROPIC_FRAMES: Final[int] = 12
+
+
+def _open_sky_field(
+    local: np.ndarray,
+    inverse: np.ndarray,
+    n_groups: int,
+    grid: int,
+    steps: int,
 ) -> np.ndarray:
-    """Bounded open-sky fraction per point/group from a fixed occupancy grid (#1237).
-
-    ``points`` are local leaf/shoot roots.  The crown's bounds in a principal-axis frame
-    fill a ``grid_size`` cube of occupied samples; each group (a shoot) casts a handful
-    of fixed rays (up and four horizontal sides) through that grid, so the cost is a
-    bounded lookup, never a pairwise leaf or per-frame search.  Returns values in
-    ``[0, 1]``: 1 is open air, 0 deeply enclosed.  Empty input returns an empty array;
-    a degenerate extent has no blocker beyond the origin so it is open.  The mapping is
-    translation invariant and consistent under arbitrary yaw rotations about Z."""
-    pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
-    n = len(pts)
-    if n == 0:
-        return np.zeros(0, dtype=np.float64)
-    groups = np.asarray(group_ids, dtype=np.int64).reshape(-1)
-    if len(groups) != n:
-        raise ValueError("group_ids must have one entry per point")
-    # A tiny flat crown gets no invented self-occlusion.
-    if float((pts.max(axis=0) - pts.min(axis=0)).max()) <= 1e-5:
-        return np.ones(n, dtype=np.float64)
-    grid = max(int(grid_size), 3)
-    steps = max(int(steps), 1)
-
-    # Rotation consistency: align the horizontal grid with the crown's principal
-    # horizontal axis.  A global yaw rotates both the points and this frame, while the
-    # 5 symmetric sample directions make axis sign/swap irrelevant.
-    mean_xy = pts[:, :2].mean(axis=0)
-    rel_xy = pts[:, :2] - mean_xy[None, :]
-    cov = rel_xy.T @ rel_xy / max(float(n), 1.0)
-    try:
-        eigvals, eigvecs = np.linalg.eigh(cov)
-        axis = eigvecs[:, int(np.argmax(eigvals))]
-    except np.linalg.LinAlgError:
-        axis = np.array([1.0, 0.0], dtype=np.float64)
-    ax_len = float(np.hypot(axis[0], axis[1]))
-    if ax_len < 1e-12 or not math.isfinite(ax_len):
-        axis = np.array([1.0, 0.0], dtype=np.float64)
-    else:
-        axis = axis / ax_len
-    perp = np.array([-axis[1], axis[0]], dtype=np.float64)
-    local_xy = np.column_stack(
-        [rel_xy @ axis, rel_xy @ perp]
-    )
-    local = np.column_stack([local_xy, pts[:, 2]])
+    """Open-sky fraction for points already expressed in the probe grid frame."""
     lo = local.min(axis=0)
     hi = local.max(axis=0)
     center = 0.5 * (lo + hi)
@@ -475,8 +651,10 @@ def open_sky_openness(
     # Occupancy: count points per voxel, then a smooth bounded density.
     grid_pos = (u_norm + 1.0) * 0.5 * grid  # continuous grid coordinate
     idx = np.clip(np.floor(grid_pos).astype(np.int64), 0, grid - 1)
-    occ = np.zeros((grid, grid, grid), dtype=np.float64)
-    np.add.at(occ, (idx[:, 0], idx[:, 1], idx[:, 2]), 1.0)
+    flat_idx = (idx[:, 0] * grid + idx[:, 1]) * grid + idx[:, 2]
+    occ = np.bincount(flat_idx, minlength=grid * grid * grid).astype(
+        np.float64
+    ).reshape(grid, grid, grid)
     occ = occ / max(float(occ.max()), 1.0)
     # Soften one voxel once so a ray is not all-or-nothing; deterministic.
     if grid >= 3:
@@ -491,12 +669,11 @@ def open_sky_openness(
         )
 
     # One representative sample per group: the centroid of its member points.
-    unique_groups, inverse = np.unique(groups, return_inverse=True)
-    counts = np.bincount(inverse, minlength=len(unique_groups)).astype(np.float64)
-    reps = np.zeros((len(unique_groups), 3), dtype=np.float64)
+    counts = np.bincount(inverse, minlength=n_groups).astype(np.float64)
+    reps = np.zeros((n_groups, 3), dtype=np.float64)
     for axis_i in range(3):
         reps[:, axis_i] = np.bincount(
-            inverse, weights=local[:, axis_i], minlength=len(unique_groups)
+            inverse, weights=local[:, axis_i], minlength=n_groups
         ) / counts
     rep_norm = (reps - center) / half
     rep_pos = (rep_norm + 1.0) * 0.5 * grid  # continuous grid coordinates
@@ -521,6 +698,90 @@ def open_sky_openness(
     blockage = np.clip(direction_block @ weights, 0.0, 1.0)
     group_open = np.clip(1.0 - blockage, 0.0, 1.0)
     return np.asarray(group_open[inverse], dtype=np.float64)
+
+
+def open_sky_openness(
+    points: np.ndarray,
+    group_ids: np.ndarray,
+    *,
+    grid_size: int = OPEN_SKY_GRID,
+    steps: int = OPEN_SKY_STEPS,
+) -> np.ndarray:
+    """Bounded open-sky fraction per point/group from a fixed occupancy grid (#1237).
+
+    ``points`` are local leaf/shoot roots.  The crown's bounds in a principal-axis frame
+    fill a ``grid_size`` cube of occupied samples; each group (a shoot) casts a handful
+    of fixed rays (up and four horizontal sides) through that grid, so the cost is a
+    bounded lookup, never a pairwise leaf or per-frame search.  Returns values in
+    ``[0, 1]``: 1 is open air, 0 deeply enclosed.  Empty input returns an empty array;
+    a degenerate extent has no blocker beyond the origin so it is open.  The mapping is
+    translation invariant and consistent under arbitrary yaw rotations about Z; a
+    near-isotropic horizontal covariance (no unique principal axis) averages twelve
+    evenly spaced yaw frames so a degenerate eigenvector tie cannot steer the grid.
+    """
+    pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    n = len(pts)
+    if n == 0:
+        return np.zeros(0, dtype=np.float64)
+    groups = np.asarray(group_ids, dtype=np.int64).reshape(-1)
+    if len(groups) != n:
+        raise ValueError("group_ids must have one entry per point")
+    # A tiny flat crown gets no invented self-occlusion.
+    if float((pts.max(axis=0) - pts.min(axis=0)).max()) <= 1e-5:
+        return np.ones(n, dtype=np.float64)
+    grid = max(int(grid_size), 3)
+    steps = max(int(steps), 1)
+
+    if n > 1 and bool(np.all(groups[1:] >= groups[:-1])):
+        # Leaf placements arrive grouped by shoot already; skipping np.unique's
+        # sort keeps the same ascending group ids and inverse mapping (#1237).
+        change = np.empty(n, dtype=bool)
+        change[0] = True
+        np.not_equal(groups[1:], groups[:-1], out=change[1:])
+        starts = np.flatnonzero(change)
+        unique_groups = groups[starts]
+        inverse = np.cumsum(change) - 1
+    else:
+        unique_groups, inverse = np.unique(groups, return_inverse=True)
+    n_groups = len(unique_groups)
+
+    # Rotation consistency: align the horizontal grid with the crown's principal
+    # horizontal axis.  A global yaw rotates both the points and this frame, while the
+    # 5 symmetric sample directions make axis sign/swap irrelevant.  When the two
+    # horizontal eigenvalues tie, no principal axis exists, so average equally spaced
+    # yaw frames instead of trusting one numerically arbitrary eigenvector.
+    mean_xy = pts[:, :2].mean(axis=0)
+    rel_xy = pts[:, :2] - mean_xy[None, :]
+    cov = rel_xy.T @ rel_xy / max(float(n), 1.0)
+    try:
+        eigvals, eigvecs = np.linalg.eigh(cov)
+        axis = eigvecs[:, int(np.argmax(eigvals))]
+        isotropy = float(eigvals[0]) / max(float(eigvals[1]), 1e-12)
+    except np.linalg.LinAlgError:
+        axis = np.array([1.0, 0.0], dtype=np.float64)
+        isotropy = 0.0
+    ax_len = float(np.hypot(axis[0], axis[1]))
+    if ax_len < 1e-12 or not math.isfinite(ax_len):
+        axis = np.array([1.0, 0.0], dtype=np.float64)
+    else:
+        axis = axis / ax_len
+    if isotropy > _OPEN_SKY_ISOTROPIC_RATIO:
+        total = np.zeros(n, dtype=np.float64)
+        frames = _OPEN_SKY_ISOTROPIC_FRAMES
+        for frame in range(frames):
+            angle = 2.0 * math.pi * float(frame) / float(frames)
+            c, s = math.cos(angle), math.sin(angle)
+            rot_x = rel_xy[:, 0] * c - rel_xy[:, 1] * s
+            rot_y = rel_xy[:, 0] * s + rel_xy[:, 1] * c
+            local = np.column_stack([rot_x, rot_y, pts[:, 2]])
+            total += _open_sky_field(local, inverse, n_groups, grid, steps)
+        return total / float(frames)
+    perp = np.array([-axis[1], axis[0]], dtype=np.float64)
+    local_xy = np.column_stack(
+        [rel_xy @ axis, rel_xy @ perp]
+    )
+    local = np.column_stack([local_xy, pts[:, 2]])
+    return _open_sky_field(local, inverse, n_groups, grid, steps)
 
 
 def apply_sky_shading(

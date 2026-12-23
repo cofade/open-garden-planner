@@ -28,7 +28,7 @@ import numpy as np
 from ..plant_art.resolve import SpriteRef
 from ..plant_art.traits3d import CROWN_BOUNDS, BranchingTraits, CrownTraits
 from .foliage import normalize_vec
-from .lod import LOD0, LOD2, triangle_budget_for_lod
+from .lod import LOD0, LOD2, lod_skeleton_budget, triangle_budget_for_lod
 
 #: Farthest a recipe's canopy lean moves the crown, as a share of the crown radius
 #: (#1040). The fit keeps the planned diameter (span fit) and uses FR-3D-PLANT-02's 10 %
@@ -206,16 +206,29 @@ CHERRY_HABIT: Final[TreeHabit] = TreeHabit(
     leader_persistence=0.72,
     fork_height_band=(0.10, 0.52),
     lateral_angle_deg=30.0,
-    widen_per_order_deg=4.0,
+    widen_per_order_deg=12.0,
     end_droop_deg=-24.0,
     bend_correlation=0.68,
     main_limbs=4,
     offshoot_scale=0.48,
     plan_orders=3,
-    child_counts=(0, 3, 1, 0),
+    child_counts=(0, 2, 2, 0),
     leader_extra_forks=2,
     fine_ends=28,
 )
+
+#: Habits added in #1235.  These alone own the fixed-size bend draw stream and the
+#: height-scaled descendant budget; the older #1231 oak/birch stream stays untouched so
+#: their skeletons (and LOD2 outlines) remain byte-identical to the base build.
+_EXTENDED_HABIT_NAMES: Final[frozenset[str]] = frozenset(
+    {"willow", "japanese_maple", "apple", "cherry"}
+)
+
+#: Sweet cherry's descendant share (#1235/#1236).  Its baseline blossom cloud needs
+#: most of the 25k LOD0 budget, so filler descendants are thinned while the primary
+#: ascending forks and lifted terminal ends keep the species habit.  Measured across
+#: the 7/303/1024 sweep: 0.426 leaves enough wood budget for the full baseline cloud.
+_CHERRY_DESCENDANT_SHARE: Final[float] = 0.426
 
 _TREE_HABITS: Final[dict[tuple[str, str], TreeHabit]] = {
     ("species", "oak"): OAK_HABIT,
@@ -454,24 +467,41 @@ class _PlanLimb:
     importance: float = 0.0
 
 
+def _lateral_basis_floats(
+    tx: float, ty: float, tz: float
+) -> tuple[float, float, float, float, float, float]:
+    """Scalar ``(side, up_perp)`` frame perpendicular to unit ``(tx, ty, tz)``."""
+    sx, sy, sz = ty, -tx, 0.0
+    n = math.sqrt(sx * sx + sy * sy + sz * sz)
+    if n < 1e-4:
+        sx, sy, sz = 0.0, tz, -ty
+        n = math.sqrt(sx * sx + sy * sy + sz * sz)
+        if n < 1e-4:
+            sx, sy, sz = 0.0, 1.0, 0.0
+            n = 1.0
+    sx, sy, sz = sx / n, sy / n, sz / n
+    ux = sy * tz - sz * ty
+    uy = sz * tx - sx * tz
+    uz = sx * ty - sy * tx
+    un = math.sqrt(ux * ux + uy * uy + uz * uz)
+    if un < 1e-9:
+        un = 1e-9
+    ux, uy, uz = ux / un, uy / un, uz / un
+    if uz < 0.0:
+        ux, uy, uz = -ux, -uy, -uz
+        sx, sy, sz = -sx, -sy, -sz
+    return sx, sy, sz, ux, uy, uz
+
+
 def _lateral_basis(tangent: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return a right-handed ``(side, up_perp)`` frame perpendicular to ``tangent``."""
-    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
-    side = np.cross(tangent, up)
-    n = float(np.linalg.norm(side))
-    if n < 1e-4:
-        side = np.cross(tangent, np.array([1.0, 0.0, 0.0], dtype=np.float64))
-        n = float(np.linalg.norm(side))
-        if n < 1e-4:
-            side = np.array([0.0, 1.0, 0.0], dtype=np.float64)
-            n = 1.0
-    side = side / n
-    up_perp = np.cross(side, tangent)
-    up_perp /= max(float(np.linalg.norm(up_perp)), 1e-9)
-    if float(np.dot(up_perp, up)) < 0.0:
-        up_perp = -up_perp
-        side = -side
-    return side, up_perp
+    sx, sy, sz, ux, uy, uz = _lateral_basis_floats(
+        float(tangent[0]), float(tangent[1]), float(tangent[2])
+    )
+    return (
+        np.array([sx, sy, sz], dtype=np.float64),
+        np.array([ux, uy, uz], dtype=np.float64),
+    )
 
 
 def _lateral_limits(habit: TreeHabit, radius_cm: float) -> tuple[float, float]:
@@ -547,14 +577,19 @@ def _limb_tangent(points: np.ndarray, idx: int) -> np.ndarray:
     i1 = min(int(idx) + 1, k - 1)
     if i1 == i0:
         i1 = min(i0 + 1, k - 1)
-    v = points[i1] - points[i0]
-    n = float(np.linalg.norm(v))
+    vx = float(points[i1, 0]) - float(points[i0, 0])
+    vy = float(points[i1, 1]) - float(points[i0, 1])
+    vz = float(points[i1, 2]) - float(points[i0, 2])
+    n = math.sqrt(vx * vx + vy * vy + vz * vz)
     if n < 1e-9:
-        v = points[min(int(idx) + 1, k - 1)] - points[int(idx)]
-        n = float(np.linalg.norm(v))
+        j = min(int(idx) + 1, k - 1)
+        vx = float(points[j, 0]) - float(points[int(idx), 0])
+        vy = float(points[j, 1]) - float(points[int(idx), 1])
+        vz = float(points[j, 2]) - float(points[int(idx), 2])
+        n = math.sqrt(vx * vx + vy * vy + vz * vz)
     if n < 1e-9:
         return np.array([0.0, 0.0, 1.0], dtype=np.float64)
-    return np.asarray(v / n, dtype=np.float64)
+    return np.array([vx / n, vy / n, vz / n], dtype=np.float64)
 
 
 def _grow_limb(
@@ -575,65 +610,100 @@ def _grow_limb(
     n_seg = int(round(max(length_cm, 1e-3) / max(step_cm, 1e-6)))
     n_seg = max(min_segments, min(max_segments, n_seg))
     seg_len = max(length_cm, 1e-3) / n_seg
-    d0 = normalize_vec(np.asarray(d0, dtype=np.float64)[None, :])[0]
-    h = d0.copy()
-    h[2] = 0.0
-    hn = float(np.linalg.norm(h))
+    d0_arr = np.asarray(d0, dtype=np.float64)
+    d0x, d0y, d0z = float(d0_arr[0]), float(d0_arr[1]), float(d0_arr[2])
+    n0 = math.sqrt(d0x * d0x + d0y * d0y + d0z * d0z)
+    div0 = n0 if n0 > 1e-9 else 1e-9
+    d0x, d0y, d0z = d0x / div0, d0y / div0, d0z / div0
+    hx_s = d0x
+    hy_s = d0y
+    hn = math.sqrt(hx_s * hx_s + hy_s * hy_s)
     if hn < 1e-4:
         az = float(rng.uniform(0.0, 2.0 * math.pi))
-        h = np.array([math.cos(az), math.sin(az), 0.0], dtype=np.float64)
+        hx_s, hy_s = math.cos(az), math.sin(az)
     else:
-        h = h / hn
+        hx_s, hy_s = hx_s / hn, hy_s / hn
     drift = float(rng.uniform(-0.38, 0.38))
-    c, s = math.cos(drift), math.sin(drift)
-    hx = h[0] * c - h[1] * s
-    hy = h[0] * s + h[1] * c
-    tz = float(np.clip(tip_z, -0.92, 0.92))
+    c, s_dr = math.cos(drift), math.sin(drift)
+    hx = hx_s * c - hy_s * s_dr
+    hy = hx_s * s_dr + hy_s * c
+    tz = float(min(max(float(tip_z), -0.92), 0.92))
     h_scale = math.sqrt(max(1.0 - tz * tz, 0.0))
-    tip = normalize_vec(
-        np.array([[hx * h_scale, hy * h_scale, tz]], dtype=np.float64)
-    )[0]
-    corr = float(np.clip(habit.bend_correlation, 0.0, 0.98))
+    tipx = hx * h_scale
+    tipy = hy * h_scale
+    tipz = tz
+    tn = math.sqrt(tipx * tipx + tipy * tipy + tipz * tipz)
+    tdiv = tn if tn > 1e-9 else 1e-9
+    tipx, tipy, tipz = tipx / tdiv, tipy / tdiv, tipz / tdiv
+    corr = float(min(max(float(habit.bend_correlation), 0.0), 0.98))
     bend_state = rng.normal(0.0, 1.0, size=2)
-    # Fixed draw count per limb: changing the number of interpolated segments with a
-    # 2 % size bucket never shifts the seed stream of the following limbs (#1235).
-    bend_draws = rng.normal(0.0, 1.0, size=(max_segments, 2))
+    bs0 = float(bend_state[0])
+    bs1 = float(bend_state[1])
+    fixed_stream = habit.name in _EXTENDED_HABIT_NAMES
+    # Fixed draw count per limb for the #1235 habits: changing the number of
+    # interpolated segments with a 2 % size bucket never shifts the seed stream of the
+    # following limbs.  Oak/birch keep their original per-segment stream byte-for-byte.
+    bend_draws = (
+        rng.normal(0.0, 1.0, size=(max_segments, 2)) if fixed_stream else None
+    )
     amp0 = math.radians(9.0) * bend_gain
     points = np.empty((n_seg + 1, 3), dtype=np.float64)
     points[0] = origin
-    p = origin.copy()
+    px = float(origin[0])
+    py = float(origin[1])
+    pz = float(origin[2])
     willow = habit.name == "willow"
     min_z = height_cm * (0.08 if willow else 0.025)
     max_z = height_cm * 0.992
+    corr_scale = math.sqrt(max(1.0 - corr * corr, 0.0))
+    maple = habit.name == "japanese_maple"
+    origin_z = float(origin[2])
     for k in range(n_seg):
         f = (k + 1) / n_seg
         w = f**1.15
-        base = (1.0 - w) * d0 + w * tip
-        bn = float(np.linalg.norm(base))
-        d = base / bn if bn > 1e-9 else tip
-        side, up_perp = _lateral_basis(d)
-        if corr > 0.0:
-            rv = bend_draws[k]
-            bend_state = corr * bend_state + math.sqrt(max(1.0 - corr * corr, 0.0)) * rv
+        bw = 1.0 - w
+        bx = bw * d0x + w * tipx
+        by = bw * d0y + w * tipy
+        bz = bw * d0z + w * tipz
+        bn = math.sqrt(bx * bx + by * by + bz * bz)
+        if bn > 1e-9:
+            dx, dy, dz = bx / bn, by / bn, bz / bn
         else:
-            bend_state = bend_draws[k]
+            dx, dy, dz = tipx, tipy, tipz
+        sx, sy, sz, ux, uy, uz = _lateral_basis_floats(dx, dy, dz)
+        rv = bend_draws[k] if bend_draws is not None else rng.normal(0.0, 1.0, size=2)
+        rv0, rv1 = float(rv[0]), float(rv[1])
+        if corr > 0.0:
+            bs0 = corr * bs0 + corr_scale * rv0
+            bs1 = corr * bs1 + corr_scale * rv1
+        else:
+            bs0, bs1 = rv0, rv1
         # Smaller directional changes toward the tip; the final segment keeps the
         # habit's terminal slope so terminal runs read clearly.
         amp = amp0 * max(1.0 - 0.68 * f, 0.25)
         if k == n_seg - 1:
             amp *= 0.45
-        d = d + amp * (bend_state[0] * side + bend_state[1] * up_perp)
-        dn = float(np.linalg.norm(d))
-        d = d / dn if dn > 1e-9 else tip
-        p = p + d * seg_len
-        p[2] = min(max(float(p[2]), min_z), max_z)
-        if habit.name == "japanese_maple" and 0.0 <= tip_z <= 0.2:
+        dx = dx + amp * (bs0 * sx + bs1 * ux)
+        dy = dy + amp * (bs0 * sy + bs1 * uy)
+        dz = dz + amp * (bs0 * sz + bs1 * uz)
+        dn = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if dn > 1e-9:
+            dx, dy, dz = dx / dn, dy / dn, dz / dn
+        else:
+            dx, dy, dz = tipx, tipy, tipz
+        px = px + dx * seg_len
+        py = py + dy * seg_len
+        pz = pz + dz * seg_len
+        pz = min(max(pz, min_z), max_z)
+        if maple and 0.0 <= tip_z <= 0.2:
             # Each lateral fan stays a thin horizontal pad: limit vertical wander to a
             # few centimetres so the staggered layers keep open air between them (#1235).
-            expected_z = float(origin[2]) + seg_len * n_seg * tip_z * f
+            expected_z = origin_z + seg_len * n_seg * tip_z * f
             band = max(seg_len * n_seg * 0.035, 1.0)
-            p[2] = min(max(float(p[2]), expected_z - band), expected_z + band)
-        points[k + 1] = p
+            pz = min(max(pz, expected_z - band), expected_z + band)
+        points[k + 1, 0] = px
+        points[k + 1, 1] = py
+        points[k + 1, 2] = pz
     return points
 
 
@@ -770,7 +840,12 @@ def _build_primary_plan(
     trunk_index = {
         round(z, 3): int(np.argmin(np.abs(np.asarray(tower_zs) - z))) for z in attach_zs
     }
-    trunk_len = float(np.linalg.norm(np.diff(trunk_pts, axis=0), axis=1).sum())
+    trunk_d = trunk_pts[1:] - trunk_pts[:-1]
+    trunk_len = float(np.sqrt(
+        trunk_d[:, 0] * trunk_d[:, 0]
+        + trunk_d[:, 1] * trunk_d[:, 1]
+        + trunk_d[:, 2] * trunk_d[:, 2]
+    ).sum())
     limbs: list[_PlanLimb] = [
         _PlanLimb(
             limb_id=0,
@@ -791,7 +866,12 @@ def _build_primary_plan(
         pts: np.ndarray,
     ) -> _PlanLimb:
         _limit_radius(pts, base_xy, plan_rad_limit)
-        seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+        seg_d = pts[1:] - pts[:-1]
+        seg = np.sqrt(
+            seg_d[:, 0] * seg_d[:, 0]
+            + seg_d[:, 1] * seg_d[:, 1]
+            + seg_d[:, 2] * seg_d[:, 2]
+        )
         limb = _PlanLimb(
             limb_id=len(limbs),
             parent_limb=parent.limb_id,
@@ -860,7 +940,9 @@ def _build_primary_plan(
     else:
         upper_tip_z = 0.80
     for i, z_attach in enumerate(upper_zs):
-        attach_idx = trunk_index[round(float(z_attach), 3)]
+        # Resolve through the same 6 -> 3 decimal rounding as ``attach_zs``; a direct
+        # round of the raw float can cross a half-way boundary and miss the table.
+        attach_idx = trunk_index[round(round(float(z_attach), 6), 3)]
         az = az0 + (n_main + i) * _GOLDEN_ANGLE + float(rng.uniform(-0.5, 0.5))
         if habit.name == "oak":
             theta_deg = float(rng.uniform(24.0, 35.0))
@@ -973,6 +1055,18 @@ def _build_primary_plan(
     return limbs
 
 
+def _strongest_bend_index(points: np.ndarray) -> int | None:
+    """Interior index with the sharpest turn along a planned limb polyline."""
+    k = len(points)
+    if k < 3:
+        return None
+    seg = points[1:] - points[:-1]
+    lens = np.sqrt(seg[:, 0] * seg[:, 0] + seg[:, 1] * seg[:, 1] + seg[:, 2] * seg[:, 2])
+    units = seg / np.maximum(lens, 1e-12)[:, None]
+    dots = np.sum(units[:-1] * units[1:], axis=1)
+    return int(np.argmin(dots)) + 1
+
+
 def _instantiate_plan(
     limbs: list[_PlanLimb],
     habit: TreeHabit,
@@ -990,10 +1084,42 @@ def _instantiate_plan(
     for i, lb in enumerate(limbs):
         if lb.order <= 1:
             selected[i] = True
+    # #1235/#1233 LOD1 transition: the four new habits keep every primary limb's
+    # attachment stations, strongest bend and tip, plus the two most outward order-2
+    # laterals per primary limb as one segment from the LOD0 plan (further laterals
+    # follow by subtree importance).  This retains the crown extent at the 19.8 m
+    # LOD0 -> LOD1 boundary without changing oak/birch or any LOD0/LOD2.
+    extended_lod1 = lod == 1 and habit.name in _EXTENDED_HABIT_NAMES
 
     def kept_indices(i: int, ids: list[int]) -> list[int]:
         lb = limbs[i]
         k = len(lb.points)
+        if extended_lod1:
+            if i == 0:
+                keep = {0, k - 1}
+                bend = _strongest_bend_index(lb.points)
+                if bend is not None:
+                    keep.add(bend)
+                for child in limbs:
+                    if child.parent_limb == 0:
+                        keep.add(int(child.attach_index))
+                return sorted(keep)
+            if lb.order == 1:
+                keep = {k - 1} if k > 1 else set()
+                bend = _strongest_bend_index(lb.points)
+                if bend is not None:
+                    keep.add(bend)
+                for child in limbs:
+                    if child.parent_limb == lb.limb_id and child.order == 2:
+                        keep.add(int(child.attach_index))
+                if len(keep) == 1 and k > 2:
+                    keep.add(1)
+                return sorted(k for k in keep if k != 0)
+            if lb.order == 2:
+                if k <= 1:
+                    return []
+                return [k - 1]
+            return list(range(k))
         if i == 0:
             if lod == LOD2:
                 keep = {0, k - 1}
@@ -1016,6 +1142,7 @@ def _instantiate_plan(
 
     base_ids = [i for i, ok in enumerate(selected) if ok]
     base_cost = cost(base_ids)
+    current_cost = base_cost
     target_cap = max(int(plan_cap), base_cost)
     if lod == LOD0:
         candidates = [i for i in range(1, n_limbs) if limbs[i].order >= 2]
@@ -1024,7 +1151,36 @@ def _instantiate_plan(
     else:
         candidates = []
     ordered = sorted(candidates, key=lambda i: (-limbs[i].importance, i))
-    if lod == 1:
+    if extended_lod1:
+        # Two outward lateral endpoints per primary limb claim wood first; the
+        # remaining laterals follow by subtree importance.  Outward means the tip's
+        # horizontal radial reach from the trunk axis.
+        by_parent: dict[int, list[int]] = {}
+        for i in candidates:
+            parent = limbs[i].parent_limb
+            if parent >= 0:
+                by_parent.setdefault(parent, []).append(i)
+
+        def outward(i: int) -> float:
+            tip = limbs[i].points[-1]
+            return math.hypot(float(tip[0]), float(tip[1]))
+
+        reserved: list[int] = []
+        for parent in sorted(by_parent):
+            children = sorted(
+                by_parent[parent],
+                key=lambda i: (-outward(i), -limbs[i].importance, i),
+            )
+            reserved.extend(children[:2])
+        reserved_set = set(reserved)
+        ordered = reserved + [
+            i for i in ordered if i not in reserved_set
+        ]
+        reserved_cost = sum(
+            len([k for k in kept_indices(i, [i]) if k > 0]) for i in reserved
+        )
+        target_cap = max(target_cap, base_cost + reserved_cost)
+    elif lod == 1:
         # Thin by subtree importance at distance, but keep at least one finer-order
         # child on every principal limb before adding a second child anywhere.
         first_by_parent: dict[int, int] = {}
@@ -1034,85 +1190,133 @@ def _instantiate_plan(
                 first_by_parent[parent] = i
         reserved = list(first_by_parent.values())
         ordered = reserved + [i for i in ordered if i not in set(reserved)]
+    # For LOD0/LOD1 a non-root limb's kept-node cost depends only on its own point
+    # count, so add its contribution incrementally instead of replaying cost(trial)
+    # over every selected limb (#1234 cold-forge cost).
+    contrib = {
+        i: len([k for k in kept_indices(i, [i]) if k > 0]) for i in ordered
+    }
     for i in ordered:
         parent = limbs[i].parent_limb
         if parent >= 0 and not selected[parent]:
             continue
-        trial = [j for j, ok in enumerate(selected) if ok] + [i]
-        if cost(trial) <= target_cap:
+        add = contrib[i]
+        if current_cost + add <= target_cap:
             selected[i] = True
+            current_cost += add
 
     selected_ids = [i for i, ok in enumerate(selected) if ok]
     kept_by_limb = {i: kept_indices(i, selected_ids) for i in selected_ids}
     scale = np.array([radius_cm, radius_cm, height_cm], dtype=np.float64)
-    pos_list: list[np.ndarray] = []
-    parent_list: list[int] = []
-    order_list: list[int] = []
-    dirs_list: list[np.ndarray] = []
-    role_list: list[int] = []
-    cont_list: list[int] = []
+    total_nodes = 0
+    for i in selected_ids:
+        kept = kept_by_limb[i]
+        total_nodes += len(kept) if i == 0 else sum(1 for k in kept if k != 0)
+    pos_all = np.empty((total_nodes, 3), dtype=np.float64)
+    parent_all = np.empty(total_nodes, dtype=np.int32)
+    order_all = np.empty(total_nodes, dtype=np.int32)
+    dirs_all = np.empty((total_nodes, 3), dtype=np.float64)
+    role_all = np.empty(total_nodes, dtype=np.int32)
+    cont_all = np.empty(total_nodes, dtype=np.int32)
     maps: dict[int, dict[int, int]] = {}
     up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    cursor = 0
     for i in selected_ids:
         lb = limbs[i]
         kept = kept_by_limb[i]
         pts_cm = lb.points * scale[None, :]
-        mapping: dict[int, int] = {}
         if i == 0:
-            first_k = kept[0]
-            pos_list.append(pts_cm[first_k].copy())
-            parent_list.append(-1)
-            order_list.append(0)
-            dirs_list.append(up.copy())
-            role_list.append(0)
-            cont_list.append(-1)
-            mapping[first_k] = 0
-            prev_node = 0
-            for k in kept[1:]:
-                nidx = len(pos_list)
-                pos_list.append(pts_cm[k].copy())
-                parent_list.append(prev_node)
-                order_list.append(0)
-                d = pts_cm[k] - pos_list[prev_node]
-                dn = float(np.linalg.norm(d))
-                dirs_list.append(d / dn if dn > 1e-9 else up.copy())
-                role_list.append(0)
-                cont_list.append(-1)
-                cont_list[prev_node] = nidx
-                mapping[k] = nidx
-                prev_node = nidx
+            rows_kept = kept
+            m = len(rows_kept)
+            base = cursor
+            mapping: dict[int, int] = {}
+            if m:
+                idx_arr = np.asarray(rows_kept, dtype=np.int64)
+                rows = pts_cm[idx_arr]
+                pos_all[base:base + m] = rows
+                parent_all[base] = -1
+                if m > 1:
+                    parent_all[base + 1:base + m] = np.arange(base, base + m - 1, dtype=np.int32)
+                order_all[base:base + m] = 0
+                dirs_all[base:base + m] = up[None, :]
+                if m > 1:
+                    d = rows[1:] - rows[:-1]
+                    dn = np.sqrt(
+                        d[:, 0] * d[:, 0] + d[:, 1] * d[:, 1] + d[:, 2] * d[:, 2]
+                    )
+                    safe = dn > 1e-9
+                    np.divide(
+                        d, dn[:, None], out=dirs_all[base + 1:base + m],
+                        where=safe[:, None],
+                    )
+                role_all[base:base + m] = 0
+                cont_all[base:base + m] = -1
+                if m > 1:
+                    cont_all[base:base + m - 1] = np.arange(base + 1, base + m, dtype=np.int32)
+                mapping = {int(k): base + idx for idx, k in enumerate(rows_kept)}
+            maps[i] = mapping
+            cursor += m
         else:
-            parent_node = maps[lb.parent_limb][lb.attach_index]
-            prev_node = parent_node
+            parent_node = int(maps[lb.parent_limb][lb.attach_index])
+            rows_kept = [k for k in kept if k != 0]
+            m = len(rows_kept)
             role_flag = 0 if lb.role == "leader" else (2 if lb.role == "leader_fork" else 1)
-            first = True
-            for k in kept:
-                if k == 0:
-                    continue
-                nidx = len(pos_list)
-                pos_list.append(pts_cm[k].copy())
-                parent_list.append(prev_node)
-                order_list.append(int(lb.order))
-                d = pts_cm[k] - pos_list[prev_node]
-                dn = float(np.linalg.norm(d))
-                dirs_list.append(d / dn if dn > 1e-9 else up.copy())
-                role_list.append(role_flag)
-                cont_list.append(-1)
-                if not first:
-                    cont_list[prev_node] = nidx
-                mapping[k] = nidx
-                prev_node = nidx
-                first = False
-        maps[i] = mapping
+            mapping = {}
+            if m:
+                base = cursor
+                idx_arr = np.asarray(rows_kept, dtype=np.int64)
+                rows = pts_cm[idx_arr]
+                pos_all[base:base + m] = rows
+                parent_all[base] = parent_node
+                if m > 1:
+                    parent_all[base + 1:base + m] = np.arange(base, base + m - 1, dtype=np.int32)
+                order_all[base:base + m] = int(lb.order)
+                d = np.empty((m, 3), dtype=np.float64)
+                d[0] = rows[0] - pos_all[parent_node]
+                if m > 1:
+                    d[1:] = rows[1:] - rows[:-1]
+                dn = np.sqrt(
+                    d[:, 0] * d[:, 0] + d[:, 1] * d[:, 1] + d[:, 2] * d[:, 2]
+                )
+                safe = dn > 1e-9
+                dirs_all[base:base + m] = up[None, :]
+                np.divide(
+                    d, dn[:, None], out=dirs_all[base:base + m], where=safe[:, None]
+                )
+                role_all[base:base + m] = role_flag
+                cont_all[base:base + m] = -1
+                if m > 1:
+                    cont_all[base:base + m - 1] = np.arange(base + 1, base + m, dtype=np.int32)
+                mapping = {int(k): base + idx for idx, k in enumerate(rows_kept)}
+            maps[i] = mapping
+            cursor += m
     del habit
-    return (
-        np.asarray(pos_list, dtype=np.float64),
-        np.asarray(parent_list, dtype=np.int32),
-        np.asarray(order_list, dtype=np.int32),
-        np.asarray(dirs_list, dtype=np.float64),
-        np.asarray(role_list, dtype=np.int32),
-        np.asarray(cont_list, dtype=np.int32),
-    )
+    return pos_all, parent_all, order_all, dirs_all, role_all, cont_all
+
+
+def _squared_distances(points_a: np.ndarray, points_b: np.ndarray) -> np.ndarray:
+    """Exact squared Euclidean distances ``(A, B)``; row chunks stay in cache.
+
+    The arithmetic per row is identical to the full ``(A, B)`` broadcast (no BLAS
+    reassociation), so nearest-attractor ties and every skeleton coordinate are
+    unchanged while the transient scratch arrays stay small on the cold-forge path.
+    """
+    na = len(points_a)
+    nb = len(points_b)
+    out = np.empty((na, nb), dtype=np.float64)
+    if na == 0 or nb == 0:
+        return out
+    bx = points_b[:, 0]
+    by = points_b[:, 1]
+    bz = points_b[:, 2]
+    for start in range(0, na, 16):
+        stop = min(start + 16, na)
+        a = points_a[start:stop]
+        dx = a[:, None, 0] - bx[None, :]
+        dy = a[:, None, 1] - by[None, :]
+        dz = a[:, None, 2] - bz[None, :]
+        out[start:stop] = dx * dx + dy * dy + dz * dz
+    return out
 
 
 def _grow_habit_skeleton(
@@ -1128,24 +1332,36 @@ def _grow_habit_skeleton(
     habit: TreeHabit,
     fine_rng: np.random.Generator | None,
     lod: int,
+    wood_triangle_budget: int | None = None,
 ) -> Skeleton:
     """Habit-driven skeleton for the resolved broadleaf tree species (#1231, #1235)."""
     # #1235: a smaller measured plant keeps the same primary forks but fewer terminal
     # descendants.  The primary plan runs first with the unchanged seed stream, then
-    # attractors, node cap and fine ends all scale smoothly with height.
-    size_share = _habit_size_complexity(height_cm)
+    # attractors, node cap and fine ends all scale smoothly with height.  Oak/birch
+    # (#1231) keep their original fixed budgets.
+    extended = habit.name in _EXTENDED_HABIT_NAMES
+    size_share = _habit_size_complexity(height_cm) if extended else 1.0
     base_attr = attractors if attractors is not None else branching.attractors
-    num_attr = max(12, int(round(base_attr * size_share)))
+    num_attr = max(12, int(round(base_attr * size_share))) if extended else base_attr
     if habit.name == "japanese_maple":
         # Keep the layered fans legible: fewer filler attractors, leaving the fine
         # ends to detail the pad edges (#1235).
         num_attr = max(12, int(round(num_attr * 0.45)))
-    cap = max(int(round(max(max_nodes, 32) * size_share)), 32)
+    elif habit.name == "cherry":
+        # Thin filler descendants so the baseline crown and blossom cloud stay whole.
+        num_attr = max(12, int(round(num_attr * _CHERRY_DESCENDANT_SHARE)))
+    cap = (
+        max(int(round(max(max_nodes, 32) * size_share)), 32)
+        if extended else max(max_nodes, 32)
+    )
+    if habit.name == "cherry":
+        cap = max(32, int(round(cap * _CHERRY_DESCENDANT_SHARE)))
     fine_ends = (
         max(1, int(round(habit.fine_ends * size_share))) if habit.fine_ends > 0 else 0
-    )
+    ) if extended else habit.fine_ends
+    if habit.name == "cherry" and fine_ends > 0:
+        fine_ends = max(1, int(round(fine_ends * _CHERRY_DESCENDANT_SHARE)))
     step = max(height_cm * 0.048, 1.5)
-    up_vec = np.array([0.0, 0.0, 1.0], dtype=np.float64)
 
     limbs = _build_primary_plan(
         habit, height_cm, radius_cm, crown, branching, rng, trunk_base_xy
@@ -1175,10 +1391,26 @@ def _grow_habit_skeleton(
         _limit_radius(pos0, base_xy, plan_rad_limit)
         for i in range(1, len(pos0)):
             d = pos0[i] - pos0[int(parent0[i])]
-            dn = float(np.linalg.norm(d))
+            dx, dy, dz = float(d[0]), float(d[1]), float(d[2])
+            dn = math.sqrt(dx * dx + dy * dy + dz * dz)
             if dn > 1e-9:
                 dirs0[i] = d / dn
     n = len(pos0)
+    wood_budget = (
+        None if wood_triangle_budget is None
+        else max(0, int(wood_triangle_budget))
+    )
+    if wood_budget is not None:
+        # #1233-1237: keep the primary scaffold whole and grow optional descendants
+        # and fine twigs only within the wood ceiling that still funds the baseline
+        # seasonal crop plan (the apple review's blossom/fruit reserve).
+        sides = lod_skeleton_budget(lod, branching.attractors)[2]
+        per_macro = 2 * max(int(sides), 3)
+        primary_tris = per_macro * max(n - 1, 0)
+        available = max(0, wood_budget - primary_tris)
+        reserved_fine_tris = min(6 * int(fine_reserve), available)
+        max_extra_macro = (available - reserved_fine_tris) // per_macro
+        macro_cap = min(macro_cap, n + int(max_extra_macro))
     if n > cap:
         # _instantiate_plan keeps the bounded primary scaffold as the minimum plan;
         # when a caller's max_nodes is below its size, grow the working buffer so
@@ -1203,8 +1435,7 @@ def _grow_habit_skeleton(
     kill_r2 = max(step * 1.45, step * 1.15) ** 2
     influence_r2 = max(height_cm * 0.34, step * 3.5) ** 2
     if len(attr):
-        diff0 = attr[:, None, :] - pos[None, :n, :]
-        d2_0 = (diff0 * diff0).sum(axis=2)
+        d2_0 = _squared_distances(attr, pos[:n])
         nearest_node = d2_0.argmin(axis=1).astype(np.int32)
         d2_min = d2_0[np.arange(len(attr)), nearest_node]
         active &= d2_min > kill_r2
@@ -1213,6 +1444,26 @@ def _grow_habit_skeleton(
         d2_min = np.zeros(0, dtype=np.float64)
 
     max_iters = 56
+    child_counts = np.bincount(parent[1:n], minlength=cap)
+    willow_habit = habit.name == "willow"
+    maple_habit = habit.name == "japanese_maple"
+    cherry_habit = habit.name == "cherry"
+    weeping_crown = crown.shape == "weeping"
+    pendent_tips = (
+        habit.end_droop_deg > 0.0
+        and not (willow_habit and not weeping_crown)
+    )
+    droop_gain = min(
+        1.0,
+        abs(math.sin(math.radians(max(habit.end_droop_deg, 0.0)))) / 0.6,
+    )
+    cherry_lift = -math.sin(math.radians(habit.end_droop_deg))
+    apical_bias = float(branching.apical_bias)
+    gnarl = float(branching.gnarl)
+    min_grow_z = height_cm * (0.08 if willow_habit else 0.05)
+    base_x = float(base_xy[0])
+    base_y = float(base_xy[1])
+    lat_limit = float(lateral_limit)
     for _ in range(max_iters):
         if n >= macro_cap or not np.any(active):
             break
@@ -1228,78 +1479,71 @@ def _grow_habit_skeleton(
         unique_parents, inv = np.unique(winners, return_inverse=True)
         sums = np.zeros((len(unique_parents), 3), dtype=np.float64)
         np.add.at(sums, inv, unit_vecs)
-        child_counts = np.bincount(parent[1:n], minlength=n)
         old_n = n
         for p_idx, pull in zip(unique_parents, sums, strict=True):
             if n >= macro_cap:
                 break
             p_i = int(p_idx)
-            if order[p_i] == 0:
+            p_order = int(order[p_i])
+            if p_order == 0:
                 # The planned limbs own every trunk fork; colonisation extends them
                 # with finer orders instead of sprouting extra rods from the trunk.
                 continue
-            pull_dir = normalize_vec(pull[None, :])[0]
-            jitter = rng.normal(0.0, branching.gnarl, size=3)
-            raw_dir = (
-                0.32 * dirs[p_i]
-                + 0.68 * pull_dir
-                + branching.apical_bias * up_vec
-                + jitter
-            )
-            if habit.name == "japanese_maple":
+            px, py, pz = float(pull[0]), float(pull[1]), float(pull[2])
+            pn = math.sqrt(px * px + py * py + pz * pz)
+            if pn < 1e-9:
+                pn = 1e-9
+            px, py, pz = px / pn, py / pn, pz / pn
+            jitter = rng.normal(0.0, gnarl, size=3)
+            rx = (0.32 * float(dirs[p_i, 0]) + 0.68 * px) + float(jitter[0])
+            ry = (0.32 * float(dirs[p_i, 1]) + 0.68 * py) + float(jitter[1])
+            rz = ((0.32 * float(dirs[p_i, 2]) + 0.68 * pz)
+                  + apical_bias) + float(jitter[2])
+            if maple_habit:
                 # Lateral fans grow sideways; the short fine ends lift separately.
-                raw_dir[2] *= 0.22
-            if crown.shape == "weeping" and order[p_i] >= 2 and habit.name != "willow":
-                raw_dir[2] -= 0.35
-            pendent_tips = (
-                habit.end_droop_deg > 0.0
-                and not (habit.name == "willow" and crown.shape != "weeping")
-            )
-            if pendent_tips and order[p_i] >= 1:
+                rz *= 0.22
+            if weeping_crown and p_order >= 2 and not willow_habit:
+                rz -= 0.35
+            if pendent_tips and p_order >= 1:
                 # Pendent terminal habit continues into the finer grown tips.  Birch and
                 # willow turn strongly; apple's slight terminal droop stays gentle so its
                 # broad orchard scaffold does not read as weeping (#1231, #1235).
-                droop_gain = min(
-                    1.0,
-                    abs(math.sin(math.radians(max(habit.end_droop_deg, 0.0)))) / 0.6,
-                )
-                raw_dir[2] -= 0.55 * droop_gain * min(
-                    1.0, 0.5 + 0.35 * float(order[p_i])
-                )
-            elif (
-                habit.name == "cherry"
-                and habit.end_droop_deg < 0.0
-                and order[p_i] >= 1
-            ):
+                rz -= 0.55 * droop_gain * min(1.0, 0.5 + 0.35 * float(p_order))
+            elif cherry_habit and habit.end_droop_deg < 0.0 and p_order >= 1:
                 # Ascending fine ends (Japanese maple, cherry) keep their lifted
                 # terminal tendency; oak's #1231 path stays unchanged.
-                raw_dir[2] += 0.50 * min(
-                    1.0, 0.5 + 0.35 * float(order[p_i])
-                ) * (-math.sin(math.radians(habit.end_droop_deg)))
-            new_dir = normalize_vec(raw_dir[None, :])[0]
-            new_pos = pos[p_i] + new_dir * step
-            new_pos[2] = max(
-                new_pos[2], height_cm * (0.08 if habit.name == "willow" else 0.05)
-            )
-            dx = float(new_pos[0] - base_xy[0])
-            dy = float(new_pos[1] - base_xy[1])
+                rz += 0.50 * min(1.0, 0.5 + 0.35 * float(p_order)) * cherry_lift
+            rn = math.sqrt(rx * rx + ry * ry + rz * rz)
+            if rn < 1e-9:
+                rn = 1e-9
+            nx, ny, nz = rx / rn, ry / rn, rz / rn
+            new_x = float(pos[p_i, 0]) + nx * step
+            new_y = float(pos[p_i, 1]) + ny * step
+            new_z = float(pos[p_i, 2]) + nz * step
+            if new_z < min_grow_z:
+                new_z = min_grow_z
+            dx = new_x - base_x
+            dy = new_y - base_y
             rr = math.hypot(dx, dy)
-            if rr > lateral_limit:
-                f = lateral_limit / max(rr, 1e-9)
-                new_pos[0] = base_xy[0] + dx * f
-                new_pos[1] = base_xy[1] + dy * f
-            pos[n] = new_pos
+            if rr > lat_limit:
+                f = lat_limit / max(rr, 1e-9)
+                new_x = base_x + dx * f
+                new_y = base_y + dy * f
+            pos[n, 0] = new_x
+            pos[n, 1] = new_y
+            pos[n, 2] = new_z
             parent[n] = p_i
-            order[n] = min(order[p_i] + (1 if child_counts[p_i] > 0 else 0), 5)
-            dirs[n] = new_dir
+            order[n] = min(p_order + (1 if child_counts[p_i] > 0 else 0), 5)
+            dirs[n, 0] = nx
+            dirs[n, 1] = ny
+            dirs[n, 2] = nz
             role[n] = 1
             child_counts[p_i] += 1
             n += 1
         if n == old_n:
             break
         act_idx = np.flatnonzero(active)
-        new_diff = attr[act_idx, None, :] - pos[None, old_n:n, :]
-        new_d2 = (new_diff * new_diff).sum(axis=2)
+        new_d2 = _squared_distances(attr[act_idx], pos[old_n:n])
         best_local = new_d2.argmin(axis=1)
         best_d2 = new_d2[np.arange(len(act_idx)), best_local]
         improved = best_d2 < d2_min[act_idx]
@@ -1324,34 +1568,61 @@ def _grow_habit_skeleton(
     has_child[parent[1:]] = True
     leader_terms = (~has_child) & (role == 0)
     accum[leader_terms] *= 1.0 + 0.6 * habit.leader_persistence
-    continuation = np.full(n, -1, dtype=np.int32)
-    best_child_weight = np.full(n, -1.0, dtype=np.float64)
+    parent_rows = parent.tolist()
+    accum_l = accum.tolist()
+    best_child_l = [-1.0] * n
+    cont_l = [-1] * n
+    # Alignment factors depend only on the finished directions; precompute them
+    # once instead of three list reads and a multiply inside the reverse loop.
+    parent_idx = parent[1:].astype(np.int64)
+    p_dirs = dirs[parent_idx]
+    c_dirs = dirs[1:]
+    align = (
+        p_dirs[:, 0] * c_dirs[:, 0]
+        + p_dirs[:, 1] * c_dirs[:, 1]
+        + p_dirs[:, 2] * c_dirs[:, 2]
+    )
+    np.maximum(align, 0.1, out=align)
+    align_factor = (0.65 + 0.35 * align).tolist()
     for i in range(n - 1, 0, -1):
-        p_i = int(parent[i])
+        p_i = parent_rows[i]
         if p_i >= 0:
-            has_child[p_i] = True
-            accum[p_i] += accum[i]
-            align = max(0.1, float(np.dot(dirs[p_i], dirs[i])))
-            weight = accum[i] * (0.65 + 0.35 * align)
-            if weight > best_child_weight[p_i]:
-                best_child_weight[p_i] = weight
-                continuation[p_i] = i
+            accum_l[p_i] += accum_l[i]
+            weight = accum_l[i] * align_factor[i - 1]
+            if weight > best_child_l[p_i]:
+                best_child_l[p_i] = weight
+                cont_l[p_i] = i
+    accum = np.asarray(accum_l, dtype=np.float64)
     radii = accum ** (1.0 / power)
     # The visible continuation of a fork is its thickest child, so the main axis never
     # reads thinner than a side branch (#1231). A planned continuation keeps the tie.
     child_lists: list[list[int]] = [[] for _ in range(n)]
     for i in range(1, n):
-        child_lists[int(parent[i])].append(i)
+        child_lists[parent_rows[i]].append(i)
+    radii_l = radii.tolist()
+    plan_cont_l = plan_cont.tolist()
     for p_i in range(n):
         kids = child_lists[p_i]
         if not kids:
             continue
-        top_r = max(radii[k] for k in kids)
-        planned = int(plan_cont[p_i])
-        if planned in kids and radii[planned] >= top_r - 1e-9:
-            continuation[p_i] = planned
+        top_r = radii_l[kids[0]]
+        for k in kids[1:]:
+            rv = radii_l[k]
+            if rv > top_r:
+                top_r = rv
+        planned = plan_cont_l[p_i]
+        if planned in kids and radii_l[planned] >= top_r - 1e-9:
+            cont_l[p_i] = planned
         else:
-            continuation[p_i] = max(kids, key=lambda k: radii[k])
+            best_k = kids[0]
+            best_r = radii_l[best_k]
+            for k in kids[1:]:
+                rv = radii_l[k]
+                if rv > best_r:
+                    best_r = rv
+                    best_k = k
+            cont_l[p_i] = best_k
+    continuation = np.asarray(cont_l, dtype=np.int32)
     max_trunk_r = max(height_cm * 0.055, radius_cm * 0.18, tip_r * 2.5)
     if radii[0] > max_trunk_r:
         scale_r = (max_trunk_r - tip_r) / max(radii[0] - tip_r, 1e-6)
@@ -1360,10 +1631,17 @@ def _grow_habit_skeleton(
 
     # Local second pass: split ranked true terminal ends into short tapered twigs.
     if lod == LOD0 and fine_ends > 0 and n < cap:
-        path_len = np.zeros(n, dtype=np.float64)
+        pos_rows = pos.tolist()
+        path_len_l = [0.0] * n
         for i in range(1, n):
-            p_i = int(parent[i])
-            path_len[i] = path_len[p_i] + float(np.linalg.norm(pos[i] - pos[p_i]))
+            p_i = parent_rows[i]
+            pi = pos_rows[i]
+            pp = pos_rows[p_i]
+            px = pi[0] - pp[0]
+            py = pi[1] - pp[1]
+            pz = pi[2] - pp[2]
+            path_len_l[i] = path_len_l[p_i] + math.sqrt(px * px + py * py + pz * pz)
+        path_len = np.asarray(path_len_l, dtype=np.float64)
         terms = np.flatnonzero(~has_child)
         if len(terms):
             radial = np.hypot(pos[:n, 0], pos[:n, 1]) / max(radius_cm, 1e-6)
@@ -1381,6 +1659,11 @@ def _grow_habit_skeleton(
             base_wood_tris = 2 * 7 * max(n - 1, 0)
             tri_spare = triangle_budget_for_lod(lod) - base_wood_tris - 12000
             max_fine_nodes = min(cap - n, max(0, tri_spare // 6))
+            if wood_budget is not None:
+                # Fine twigs cost six triangles each; never overshoot the wood ceiling.
+                max_fine_nodes = min(
+                    max_fine_nodes, max(0, wood_budget - base_wood_tris) // 6
+                )
             frng = (
                 fine_rng
                 if fine_rng is not None
@@ -1402,23 +1685,30 @@ def _grow_habit_skeleton(
             role_cap = np.ones(cap, dtype=np.int32)
             role_cap[:n] = role
             role = role_cap
-            fine_pendent = (
-                habit.end_droop_deg > 0.0
-                and not (habit.name == "willow" and crown.shape != "weeping")
-            )
-            fine_droop_deg = habit.end_droop_deg if fine_pendent else 0.0
+            if extended:
+                fine_pendent = (
+                    habit.end_droop_deg > 0.0
+                    and not (habit.name == "willow" and crown.shape != "weeping")
+                )
+                fine_droop_deg = habit.end_droop_deg if fine_pendent else 0.0
+            else:
+                fine_droop_deg = habit.end_droop_deg
             tip_target_z = float(
                 np.clip(math.sin(math.radians(-fine_droop_deg)), -0.85, 0.85)
             )
-            drop_bias = up_vec * (tip_target_z * 0.35)
             started = n
+            min_fine_z = height_cm * (0.085 if willow_habit else 0.02)
+            max_fine_z = height_cm * 0.992
             for end_rank, term in enumerate(ranked):
                 if end_rank >= fine_ends or n >= cap:
                     break
                 if n - started >= max_fine_nodes or cap - n < 4:
                     break
-                in_dir = dirs[int(term)]
-                side, up_perp = _lateral_basis(in_dir)
+                term_i = int(term)
+                in_x = float(dirs[term_i, 0])
+                in_y = float(dirs[term_i, 1])
+                in_z = float(dirs[term_i, 2])
+                sx, sy, sz, ux, uy, uz = _lateral_basis_floats(in_x, in_y, in_z)
                 phi0 = float(frng.uniform(0.0, 2.0 * math.pi))
                 for run_i in range(2):
                     n_seg = 2 + int(frng.integers(0, 2))
@@ -1430,74 +1720,102 @@ def _grow_habit_skeleton(
                         + float(frng.uniform(-0.25, 0.25))
                     )
                     theta = math.radians(float(frng.uniform(24.0, 52.0)))
-                    lat = math.cos(phi) * up_perp + math.sin(phi) * side
-                    d0 = normalize_vec(
-                        (
-                            math.cos(theta) * in_dir
-                            + math.sin(theta) * lat
-                            + drop_bias
-                        )[None, :]
-                    )[0]
-                    h = d0.copy()
-                    h[2] = 0.0
-                    hn = float(np.linalg.norm(h))
+                    cphi, sphi = math.cos(phi), math.sin(phi)
+                    lat_x = cphi * ux + sphi * sx
+                    lat_y = cphi * uy + sphi * sy
+                    lat_z = cphi * uz + sphi * sz
+                    cth, sth = math.cos(theta), math.sin(theta)
+                    d0x = cth * in_x + sth * lat_x
+                    d0y = cth * in_y + sth * lat_y
+                    d0z = (cth * in_z + sth * lat_z) + tip_target_z * 0.35
+                    d0n = math.sqrt(d0x * d0x + d0y * d0y + d0z * d0z)
+                    if d0n < 1e-9:
+                        d0n = 1e-9
+                    d0x, d0y, d0z = d0x / d0n, d0y / d0n, d0z / d0n
+                    hx0, hy0 = d0x, d0y
+                    hn = math.sqrt(hx0 * hx0 + hy0 * hy0)
                     if hn < 1e-4:
-                        h = side.copy()
-                        hn = max(float(np.linalg.norm(h)), 1e-9)
-                    h = h / hn
+                        hx0, hy0 = sx, sy
+                        hn = math.sqrt(hx0 * hx0 + hy0 * hy0)
+                        if hn < 1e-9:
+                            hn = 1e-9
+                    hx0, hy0 = hx0 / hn, hy0 / hn
                     drift = float(frng.uniform(-0.45, 0.45))
-                    c, s = math.cos(drift), math.sin(drift)
-                    hx = h[0] * c - h[1] * s
-                    hy = h[0] * s + h[1] * c
+                    c, s_dr = math.cos(drift), math.sin(drift)
+                    hx1 = hx0 * c - hy0 * s_dr
+                    hy1 = hx0 * s_dr + hy0 * c
                     h_scale = math.sqrt(max(1.0 - tip_target_z * tip_target_z, 0.0))
-                    tip = normalize_vec(
-                        np.array([[hx * h_scale, hy * h_scale, tip_target_z]], dtype=np.float64)
-                    )[0]
-                    corr = float(np.clip(habit.bend_correlation * 0.8, 0.0, 0.95))
+                    tipx = hx1 * h_scale
+                    tipy = hy1 * h_scale
+                    tipz = tip_target_z
+                    tn = math.sqrt(tipx * tipx + tipy * tipy + tipz * tipz)
+                    if tn < 1e-9:
+                        tn = 1e-9
+                    tipx, tipy, tipz = tipx / tn, tipy / tn, tipz / tn
+                    corr = float(min(max(habit.bend_correlation * 0.8, 0.0), 0.95))
+                    corr_scale = math.sqrt(max(1.0 - corr * corr, 0.0))
                     bend_state = frng.normal(0.0, 1.0, size=2)
+                    bs0 = float(bend_state[0])
+                    bs1 = float(bend_state[1])
                     amp0 = math.radians(10.0)
-                    prev_idx = int(term)
-                    r_parent = float(radii_all[int(term)])
-                    p = pos[int(term)].copy()
+                    prev_idx = term_i
+                    r_parent = float(radii_all[term_i])
+                    px = float(pos[term_i, 0])
+                    py = float(pos[term_i, 1])
+                    pz = float(pos[term_i, 2])
                     for k in range(n_seg):
                         f = (k + 1) / n_seg
                         w = f**1.15
-                        base = (1.0 - w) * d0 + w * tip
-                        bn = float(np.linalg.norm(base))
-                        d = base / bn if bn > 1e-9 else tip
-                        b_side, b_up = _lateral_basis(d)
-                        rv = frng.normal(0.0, 1.0, size=2)
-                        bend_state = (
-                            corr * bend_state
-                            + math.sqrt(max(1.0 - corr * corr, 0.0)) * rv
+                        bw = 1.0 - w
+                        bx = bw * d0x + w * tipx
+                        by = bw * d0y + w * tipy
+                        bz = bw * d0z + w * tipz
+                        bn = math.sqrt(bx * bx + by * by + bz * bz)
+                        if bn > 1e-9:
+                            dx, dy, dz = bx / bn, by / bn, bz / bn
+                        else:
+                            dx, dy, dz = tipx, tipy, tipz
+                        bs_x, bs_y, bs_z, bu_x, bu_y, bu_z = _lateral_basis_floats(
+                            dx, dy, dz
                         )
+                        rv = frng.normal(0.0, 1.0, size=2)
+                        bs0 = corr * bs0 + corr_scale * float(rv[0])
+                        bs1 = corr * bs1 + corr_scale * float(rv[1])
                         amp = amp0 * max(1.0 - 0.65 * f, 0.25)
                         if k == n_seg - 1:
                             amp *= 0.45
-                        d = d + amp * (bend_state[0] * b_side + bend_state[1] * b_up)
-                        dn = float(np.linalg.norm(d))
-                        d = d / dn if dn > 1e-9 else tip
+                        dx = dx + amp * (bs0 * bs_x + bs1 * bu_x)
+                        dy = dy + amp * (bs0 * bs_y + bs1 * bu_y)
+                        dz = dz + amp * (bs0 * bs_z + bs1 * bu_z)
+                        dn = math.sqrt(dx * dx + dy * dy + dz * dz)
+                        if dn > 1e-9:
+                            dx, dy, dz = dx / dn, dy / dn, dz / dn
+                        else:
+                            dx, dy, dz = tipx, tipy, tipz
                         seg_len = step * float(frng.uniform(0.2, 0.5))
-                        p = p + d * seg_len
-                        p[2] = min(
-                            max(
-                                float(p[2]),
-                                height_cm * (0.085 if habit.name == "willow" else 0.02),
-                            ),
-                            height_cm * 0.992,
-                        )
-                        dx = float(p[0] - base_xy[0])
-                        dy = float(p[1] - base_xy[1])
-                        rr = math.hypot(dx, dy)
-                        if rr > lateral_limit:
-                            f = lateral_limit / max(rr, 1e-9)
-                            p[0] = base_xy[0] + dx * f
-                            p[1] = base_xy[1] + dy * f
+                        px = px + dx * seg_len
+                        py = py + dy * seg_len
+                        pz = pz + dz * seg_len
+                        if pz < min_fine_z:
+                            pz = min_fine_z
+                        elif pz > max_fine_z:
+                            pz = max_fine_z
+                        rx = px - base_x
+                        ry = py - base_y
+                        rr = math.hypot(rx, ry)
+                        if rr > lat_limit:
+                            ff = lat_limit / max(rr, 1e-9)
+                            px = base_x + rx * ff
+                            py = base_y + ry * ff
                         idx_new = n
-                        pos[n] = p
+                        pos[n, 0] = px
+                        pos[n, 1] = py
+                        pos[n, 2] = pz
                         parent[n] = prev_idx
                         order[n] = FINE_TWIG_ORDER
-                        dirs[n] = d
+                        dirs[n, 0] = dx
+                        dirs[n, 1] = dy
+                        dirs[n, 2] = dz
                         role[n] = 1
                         radii_all[n] = max(r_parent * (0.58 ** (k + 1)), 0.05)
                         cont_all[n] = -1
@@ -1559,6 +1877,7 @@ def grow_skeleton(
     habit: TreeHabit | None = None,
     fine_rng: np.random.Generator | None = None,
     lod: int = LOD0,
+    wood_triangle_budget: int | None = None,
 ) -> Skeleton:
     """Grow a space-colonisation skeleton for a tree or woody shrub."""
     if habit is not None and not habit.is_neutral() and int(branching.basal_stems) <= 1:
@@ -1574,6 +1893,7 @@ def grow_skeleton(
             habit=habit,
             fine_rng=fine_rng,
             lod=lod,
+            wood_triangle_budget=wood_triangle_budget,
         )
     num_attr = attractors if attractors is not None else branching.attractors
     attr = _sample_crown_attractors(num_attr, height_cm, radius_cm, crown, rng)
@@ -1732,7 +2052,12 @@ def grow_skeleton(
             has_child[p_i] = True
             accum[p_i] += accum[i]
             # Prefer straightest, thickest child as continuation of the limb
-            align = max(0.1, float(np.dot(dirs[p_i], dirs[i])))
+            align = max(
+                0.1,
+                float(dirs[p_i, 0]) * float(dirs[i, 0])
+                + float(dirs[p_i, 1]) * float(dirs[i, 1])
+                + float(dirs[p_i, 2]) * float(dirs[i, 2]),
+            )
             weight = accum[i] * (0.65 + 0.35 * align)
             if weight > best_child_weight[p_i]:
                 best_child_weight[p_i] = weight

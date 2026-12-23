@@ -174,6 +174,24 @@ def concat_geo(parts: Sequence[RawGeo]) -> RawGeo:
     return out
 
 
+def _row_norms(v: np.ndarray) -> np.ndarray:
+    """Euclidean row norms for the canopy batch emitter's float64 arrays.
+
+    The explicit three-term sum avoids BLAS dispatch inside ``batched_leaves``
+    (#1233-#1237) but can differ from ``np.linalg.norm`` by an ulp, so the
+    shared ``normalize_vec`` keeps ``np.linalg.norm`` for byte-identical control
+    paths.
+    """
+    arr = np.asarray(v)
+    if arr.dtype == np.float64 and arr.ndim >= 1 and arr.shape[-1] == 3:
+        return np.asarray(np.sqrt(
+            arr[..., 0] * arr[..., 0]
+            + arr[..., 1] * arr[..., 1]
+            + arr[..., 2] * arr[..., 2]
+        ))[..., None]
+    return np.asarray(np.linalg.norm(arr, axis=-1, keepdims=True))
+
+
 def normalize_vec(v: np.ndarray) -> np.ndarray:
     """Normalise row vectors ``(..., 3)`` safely."""
     norm = np.linalg.norm(v, axis=-1, keepdims=True)
@@ -595,6 +613,21 @@ def _build_leaf_templates() -> dict[str, LeafTemplate]:
 
 LEAF_TEMPLATES: dict[str, LeafTemplate] = _build_leaf_templates()
 _PROFILE_IDS: dict[str, int] = {name: i for i, name in enumerate(LEAF_PROFILE_NAMES)}
+_ID_TO_TEMPLATE: tuple[LeafTemplate, ...] = tuple(
+    LEAF_TEMPLATES[name] for name in LEAF_PROFILE_NAMES
+)
+_TEMPLATE_VERTEX_COUNTS: np.ndarray = np.asarray(
+    [tpl.vertex_count for tpl in _ID_TO_TEMPLATE], dtype=np.int64
+)
+_TEMPLATE_TRI_COUNTS: np.ndarray = np.asarray(
+    [tpl.triangle_count for tpl in _ID_TO_TEMPLATE], dtype=np.int64
+)
+_TEMPLATE_ROOT_INDICES: np.ndarray = np.asarray(
+    [tpl.root_index for tpl in _ID_TO_TEMPLATE], dtype=np.int64
+)
+_SHAPE_TO_ID: dict[str, int] = {
+    shape: _PROFILE_IDS[profile] for shape, profile in PROFILE_BY_SHAPE.items()
+}
 
 
 def leaf_profile_for(sprite: SpriteRef | None, shape: str) -> str:
@@ -620,6 +653,11 @@ def leaf_profile_for_traits(traits: object) -> str:
 def leaf_template(profile: str) -> LeafTemplate:
     """Template table for ``profile`` (unknown names: diamond fallback)."""
     return LEAF_TEMPLATES.get(profile, LEAF_TEMPLATES["diamond"])
+
+
+def leaf_profile_id(profile: str) -> int:
+    """Numeric template id for ``profile`` (unknown names: diamond id)."""
+    return _PROFILE_IDS.get(str(profile), 0)
 
 
 def leaf_template_cost(profile: str) -> tuple[int, int]:
@@ -676,16 +714,23 @@ def leaf_anchor_points(geo: RawGeo) -> np.ndarray:
         return pos[2::LEAF_VERTICES].copy() if len(pos) % LEAF_VERTICES == 0 else pos.copy()
     organ_idx = np.repeat(np.arange(len(roots), dtype=np.int64), np.diff(offsets))
     root_xyz = pos[roots[organ_idx]]
-    d2 = ((pos - root_xyz) ** 2).sum(axis=1)
-    order = np.lexsort((d2, organ_idx))
-    picks = order[offsets[1:] - 1]
+    diff = pos - root_xyz
+    d2 = diff[:, 0] * diff[:, 0] + diff[:, 1] * diff[:, 1] + diff[:, 2] * diff[:, 2]
+    starts = offsets[:-1]
+    group_max = np.maximum.reduceat(d2, starts)
+    equal = d2 == group_max[organ_idx]
+    candidate = np.where(equal, np.arange(len(pos), dtype=np.int64), -1)
+    picks = np.maximum.reduceat(candidate, starts)
     return pos[picks].copy()
 
 
 def _safe_unit(vectors: np.ndarray, fallback: np.ndarray) -> np.ndarray:
-    n = np.linalg.norm(vectors, axis=-1, keepdims=True)
-    out = np.where(n > 1e-9, vectors / np.maximum(n, 1e-12), fallback)
-    return normalize_vec(out)
+    arr = np.asarray(vectors)
+    n = _row_norms(arr)
+    out = np.asarray(arr / np.maximum(n, 1e-12))
+    if n.size == 0 or np.any(n <= 1e-9):
+        out = np.asarray(np.where(n > 1e-9, out, fallback))
+    return out
 
 
 def batched_leaves(
@@ -700,6 +745,7 @@ def batched_leaves(
     shape: str | Sequence[str] = "diamond",
     *,
     profiles: Sequence[str] | None = None,
+    profile_ids: Sequence[int] | np.ndarray | None = None,
     spherize: float = 0.35,
     sway_weight: np.ndarray | float | None = None,
     parent_indices: np.ndarray | None = None,
@@ -737,20 +783,38 @@ def batched_leaves(
     if ph.size == 1:
         ph = np.full(k, float(ph[0]), dtype=np.float64)
 
-    if profiles is not None:
-        prof_list = [str(p) for p in profiles]
+    if profile_ids is not None:
+        prof_arr = np.asarray(profile_ids, dtype=np.int16).reshape(-1)
+        if len(prof_arr) == 1 and k > 1:
+            prof_ids = np.full(k, int(prof_arr[0]), dtype=np.int16)
+        elif len(prof_arr) != k:
+            raise ValueError(f"leaf profile id count {len(prof_arr)} != leaf count {k}")
+        else:
+            prof_ids = prof_arr
+    elif profiles is not None:
+        prof_list = list(profiles)
+        if not all(type(p) is str for p in prof_list):
+            prof_list = [str(p) for p in prof_list]
         if len(prof_list) == 1 and k > 1:
-            prof_list = prof_list * k
+            prof_ids = np.full(k, _PROFILE_IDS.get(prof_list[0], 0), dtype=np.int16)
+        elif len(prof_list) != k:
+            raise ValueError(f"leaf shape/profile count {len(prof_list)} != leaf count {k}")
+        else:
+            get_id = _PROFILE_IDS.get
+            prof_ids = np.asarray([get_id(p, 0) for p in prof_list], dtype=np.int16)
     elif isinstance(shape, str):
-        prof_list = [leaf_profile_for(None, shape)] * k
+        prof_ids = np.full(k, _SHAPE_TO_ID.get(shape, 0), dtype=np.int16)
     else:
-        shape_list = [str(s) for s in shape]
+        shape_list = list(shape)
+        if not all(type(s) is str for s in shape_list):
+            shape_list = [str(s) for s in shape_list]
         if len(shape_list) == 1 and k > 1:
-            shape_list = shape_list * k
-        prof_list = [leaf_profile_for(None, s) for s in shape_list]
-    if len(prof_list) != k:
-        raise ValueError(f"leaf shape/profile count {len(prof_list)} != leaf count {k}")
-    prof_names = [p if p in LEAF_TEMPLATES else "diamond" for p in prof_list]
+            prof_ids = np.full(k, _SHAPE_TO_ID.get(shape_list[0], 0), dtype=np.int16)
+        elif len(shape_list) != k:
+            raise ValueError(f"leaf shape/profile count {len(shape_list)} != leaf count {k}")
+        else:
+            get_shape = _SHAPE_TO_ID.get
+            prof_ids = np.asarray([get_shape(s, 0) for s in shape_list], dtype=np.int16)
 
     # Orthonormal, right-handed local frames: x=side, y=tip, z=normal, x × y = z.
     tip = _safe_unit(tip_in, np.array([0.0, 0.0, 1.0]))
@@ -771,9 +835,8 @@ def batched_leaves(
         spray_n[oppose] = z_basis[oppose]
 
     # Per-leaf template counts and output vertex/triangle ranges (input leaf order).
-    tpls = [LEAF_TEMPLATES[p] for p in prof_names]
-    v_counts = np.asarray([t.vertex_count for t in tpls], dtype=np.int64)
-    t_counts = np.asarray([t.triangle_count for t in tpls], dtype=np.int64)
+    v_counts = _TEMPLATE_VERTEX_COUNTS[prof_ids]
+    t_counts = _TEMPLATE_TRI_COUNTS[prof_ids]
     v_offsets = np.empty(k + 1, dtype=np.int64)
     v_offsets[0] = 0
     np.cumsum(v_counts, out=v_offsets[1:])
@@ -786,7 +849,6 @@ def batched_leaves(
     pos = np.zeros((total_v, 3), dtype=np.float32)
     nrm = np.zeros((total_v, 3), dtype=np.float32)
     col = np.zeros((total_v, 4), dtype=np.float32)
-    uv = np.zeros((total_v, 2), dtype=np.float32)
     tri = np.zeros((total_t, 3), dtype=np.uint32)
 
     if sway_weight is None:
@@ -798,16 +860,22 @@ def batched_leaves(
             sw = np.full(k, float(sw[0]), dtype=np.float64)
         sway = np.clip(sw, 0.0, 1.0)
     phase_f = np.clip(ph, 0.0, 0.999999).astype(np.float32)
+    # Every vertex of one organ shares UV.x (sway weight) and UV.y (phase); build
+    # those two channels once for all leaves instead of scattering per profile group.
+    leaf_of_vertex = np.repeat(np.arange(k, dtype=np.int64), v_counts)
+    uv = np.empty((total_v, 2), dtype=np.float32)
+    uv[:, 0] = sway[leaf_of_vertex]
+    uv[:, 1] = phase_f[leaf_of_vertex]
 
     # Group by template profile (a handful of unique values; never per-leaf Python).
-    order = np.argsort(np.asarray([_PROFILE_IDS[p] for p in prof_names], dtype=np.int16))
-    sorted_ids = np.asarray([_PROFILE_IDS[prof_names[i]] for i in order], dtype=np.int16)
+    order = np.argsort(prof_ids)
+    sorted_ids = prof_ids[order]
     boundaries = np.flatnonzero(np.r_[True, sorted_ids[1:] != sorted_ids[:-1], True])
     blend = float(np.clip(spherize, 0.0, 1.0))
     for start, stop in zip(boundaries[:-1], boundaries[1:], strict=True):
         ids = order[int(start):int(stop)]
-        profile = prof_names[int(ids[0])]
-        tpl = LEAF_TEMPLATES[profile]
+        profile_id = int(prof_ids[int(ids[0])])
+        tpl = _ID_TO_TEMPLATE[profile_id]
         M, Vt, Tt = len(ids), tpl.vertex_count, tpl.triangle_count
         starts = v_offsets[ids]  # (M,)
         slot = starts[:, None] + np.arange(Vt, dtype=np.int64)[None, :]  # (M, Vt)
@@ -824,27 +892,31 @@ def batched_leaves(
 
         # Local bent normals across the fold, restrained toward the local spray.
         ln_local = tpl.normals  # (Vt, 3)
-        wn = (side_u[ids, None, :] * ln_local[None, :, 0, None]
-              + tip[ids, None, :] * ln_local[None, :, 1, None]
-              + z_basis[ids, None, :] * ln_local[None, :, 2, None])
-        mixed = (1.0 - blend) * wn + blend * spray_n[ids, None, :]
-        mixed = _safe_unit(mixed, z_basis[ids, None, :])
+        side_i = side_u[ids, None, :]
+        tip_i = tip[ids, None, :]
+        z_i = z_basis[ids, None, :]
+        wn = (side_i * ln_local[None, :, 0, None]
+              + tip_i * ln_local[None, :, 1, None]
+              + z_i * ln_local[None, :, 2, None])
+        mixed = (1.0 - blend) * wn
+        mixed += blend * spray_n[ids, None, :]
+        mixed = _safe_unit(mixed, z_i)
         # A blended normal must stay in the front hemisphere of the folded face.
-        front = (mixed * z_basis[ids, None, :]).sum(axis=-1, keepdims=True)
-        mixed = np.where(front > 0.05, mixed, _safe_unit(wn, z_basis[ids, None, :]))
+        front = (mixed[..., 0] * z_i[..., 0]
+                 + mixed[..., 1] * z_i[..., 1]
+                 + mixed[..., 2] * z_i[..., 2])[..., None]
+        bad_front = front <= 0.05
+        if np.any(bad_front):
+            mixed = np.where(bad_front, _safe_unit(wn, z_i), mixed)
         nrm[slot.reshape(-1)] = mixed.reshape(-1, 3).astype(np.float32)
 
         # Subtle linear base-to-tip / vein contrast, clipped to palette luma bounds.
         factors = tpl.color_factors[None, :, None]
-        c = np.broadcast_to(cols_in[ids, None, :], (M, Vt, 4)).copy()
-        c[..., :3] *= factors
-        c[..., :3] = np.clip(c[..., :3], _LEAF_LINEAR_MIN, _LEAF_LINEAR_MAX)
-        col[slot.reshape(-1)] = c.reshape(-1, 4).astype(np.float32)
-
-        uv_slot = np.empty((M, Vt, 2), dtype=np.float32)
-        uv_slot[..., 0] = sway[ids, None]
-        uv_slot[..., 1] = phase_f[ids, None]
-        uv[slot.reshape(-1)] = uv_slot.reshape(-1, 2)
+        rgb = cols_in[ids, None, :3] * factors
+        np.clip(rgb, _LEAF_LINEAR_MIN, _LEAF_LINEAR_MAX, out=rgb)
+        c = np.ones((M, Vt, 4), dtype=np.float32)
+        c[..., :3] = rgb
+        col[slot.reshape(-1)] = c.reshape(-1, 4)
 
         ts = t_offsets[ids]
         tri_slots = ts[:, None] + np.arange(Tt, dtype=np.int64)[None, :]
@@ -853,13 +925,9 @@ def batched_leaves(
 
     out = RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=tri)
     out.leaf_vertex_offsets = v_offsets
-    out.root_vertex_indices = (v_offsets[:-1] + np.asarray(
-        [LEAF_TEMPLATES[p].root_index for p in prof_names], dtype=np.int64
-    ))
+    out.root_vertex_indices = v_offsets[:-1] + _TEMPLATE_ROOT_INDICES[prof_ids]
     out.root_positions = pts.astype(np.float32)
-    out.template_ids = np.asarray(
-        [_PROFILE_IDS[p] for p in prof_names], dtype=np.int16
-    )
+    out.template_ids = prof_ids.copy()
     if parent_indices is not None:
         out.parent_indices = np.asarray(parent_indices, dtype=np.int64).reshape(k).copy()
     if group_ids is not None:
@@ -891,6 +959,7 @@ __all__ = [
     "leaf_anchor_points",
     "leaf_profile_for",
     "leaf_profile_for_traits",
+    "leaf_profile_id",
     "leaf_root_indices",
     "leaf_template",
     "leaf_template_area_scale",

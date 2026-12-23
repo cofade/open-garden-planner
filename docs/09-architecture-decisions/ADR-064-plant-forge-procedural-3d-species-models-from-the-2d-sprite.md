@@ -827,7 +827,8 @@ at LOD0 (all 191 plants forged) measures 424,314 triangles, 272,398 of them flow
 166 bulbs' 580 flowers (was 287,362 / 135,286) and 34.26 MB vertex bytes (was 27.55 MB);
 its LOD1 distance mass is unchanged at 111,498 (was 111,566). The spring-garden entry in
 `tests/integration/test_plant_forge_flower_budget.py` carries that measured LOD0 total and
-flower share (437,000 / 1.90); the other three plan ceilings are unchanged. Top/height fit
+flower share (437,000 / 1.90 at #1243; all four ceilings later re-measured for
+#1233-#1237 in addendum 14). Top/height fit
 is exact, the strap foliage top is unchanged (leaves clearly lower), upward area share is
 about 0.50 (two-sided winding) and no permanent stalk exists in the wood part. Pinned by
 `tests/unit/test_plant_forge_bloom.py` (cross-section depth, ring overlap, throat opening,
@@ -1076,22 +1077,47 @@ non-terminal x0.72) with a stable largest-remainder split and no RNG, so LOD0
 and LOD1 read the same limbs. Every root lies on an actual segment centreline at
 a span parameter (terminal `0.20..1.0`, non-terminal `0.16..0.92`) with
 alternating divergence, a stable per-shoot phase from golden-angle limb id plus
-parent segment and exposure, and a per-habit leaf-axis profile (oak fans, birch
+parent segment, and a per-habit leaf-axis profile (oak fans, birch
 hanging sprays, willow curtains, maple lateral pads, apple broad scaffold,
-cherry ascending ends). No leaf is placed in an empty envelope. `fit_forged_parts`
+cherry ascending ends). No leaf is placed in an empty envelope. Successive leaf pairs
+twist 25 degrees around the shoot tangent while sharing one phase, and each shoot
+adds a deterministic initial rotation inside +/-12 degrees derived from its
+child-segment golden-ratio phase without consuming the RNG; thick order-zero leaders
+below the first live fork (radius > 0.25 blade chord) are excluded from leaf roots
+(`extract_shoots(..., blade_chord_cm=...)`); `distribute_detailed_counts` lets each
+terminal shoot's outermost pair claim up to two detailed organs first, then spreads
+detailed recipe organs across exposed shoot groups by deterministic largest-remainder
+quotas; and `trees._redirect_top_leaf_frames` turns a whole organ sideways when its
+projected rise exceeds 95% of headroom (target 80% of headroom), removing flattened top
+leaves. `fit_forged_parts`
 shifts each foliage organ by the exact collar shift of its own root, records
 `root_positions`/`root_vertex_indices`/`group_ids`/`parent_indices` through fit,
 and `leaf_anchor_points` gives one representative point per logical organ
 (#1236). Measured on oak/birch 420x180 seed 303: oak crop occupancy drops
-0.4145/0.4330/0.3901 -> 0.3641/0.3871/0.3524 at azimuths 0/60/120, birch
-0.4666/0.4532/0.4293 -> 0.3514/0.3832/0.3456; birch largest internal sky patch
-grows 0.00104/0.00085/0.00085 -> 0.00751/0.00824/0.00513 and internal sky
-0.0129/0.0057/0.0095 -> 0.0448/0.0446/0.0309. Ground shade is broken and
+0.4145/0.4330/0.3901 -> 0.3559/0.4077/0.3636 at azimuths 0/60/120, birch
+0.4666/0.4532/0.4293 -> 0.3760/0.4012/0.3669; birch largest internal sky patch
+grows 0.00104/0.00085/0.00085 -> 0.00299/0.00714/0.00452 and internal sky
+0.0129/0.0057/0.0095 -> 0.0151/0.0256/0.0209. Ground shade is broken and
 dappled; downsampled crowns stay recognisably open against the old shell and a
 size-only solid control; tall-crown coverage, side/top/below projected area,
 winter bareness, zero-density and custom lean hold. LOD1 shares primary limb
-ids and centroid positions (<= 0.55 cm), and LOD2 remains the four-vertex
-diamond proxy pinned by `assemble.pin_foliage_spread`.
+ids and normalized crown-box centroid positions (distance <= 0.55,
+dimensionless), and LOD2 remains the four-vertex diamond proxy pinned by
+`assemble.pin_foliage_spread`. For the four extended habits the LOD1 skeleton keeps
+primary trunk/order-1 attachment stations, strongest bends and tips, and reserves at
+least two outward order-2 lateral endpoints per primary limb from the LOD0 plan before
+the remaining wood budget; apple's LOD1 emitter scales leaf length by 1.10 while
+keeping its protected 790 wood / 1,325 leaf / 233 flower / 8 fruit allocation (5,930
+triangles), without touching LOD0 allocations. Independent matched masks over seeds
+303/7/1024 and five azimuths retain >= 0.80 projected area and >= 0.50 silhouette IoU:
+apple min 0.814 / 0.528, cherry 0.953 / 0.686, Japanese maple 0.835 / 0.605 and
+willow 0.860 / 0.588 (medians 0.847/0.603, 1.014/0.705, 1.008/0.670, 0.932/0.664;
+run-3 had measured median areas 66.8% / 69.0% / 76.5% for apple/cherry/maple). A fresh
+19.7 m -> 19.9 m swap render shows the same crown volume across three azimuths. Non-extended oak/birch/neutral crowns keep the
+legacy LOD2 foliage builder byte-for-byte; the four #1235 habits carry their
+new skeleton into the LOD2 proxy. The fixed-size bend draw stream and
+height-scaled descendant budget are scoped to those four habits, so oak/birch
+keep their #1231 skeleton stream and `oak_lod2_exact` matches master.
 
 **Weighted wood at the soil and plausible forks (#1234).** `tube.limb_tubes`
 takes `lod`, `bark_style` and `ring_budget_tris`; `trees.build_forged_tree`
@@ -1103,24 +1129,50 @@ centreline), substantial fork collars (turns >= 14 degrees, child radius >=
 max(0.008 H, 0.2) and >= 0.22 parent; parent bulge 0.28/0.12, child root boost
 1.14/1.06, child socket ring capped inside the parent so no daylight crack or
 coplanar cap), slow circumferential bark variation (oak ridges/creases, birch
-broken light bands plus occasional junction marks, generic control) and
-recomputed face-consistent normals. Thin twigs receive no collar or relief; LOD1
+broken light bands plus 0.16 dark-mark bands and occasional junction marks, generic
+control) and recomputed face-consistent normals. Thin twigs receive no collar or relief; LOD1
 is calmer and spends no extra rings; LOD2 calls the unchanged legacy sweep
-(pinned byte-for-byte against the legacy builder). LOD0 extra rings come only
-from half of the #1232 spare allowance via `canopy_wood_detail_spare`, in
-priority order root, substantial fork collars and large bends; a smaller budget
-buys fewer rings and the total stays under the 25k cap. The lowest ring is
-exactly on local soil and all rings clamp at z >= 0; the ring centre stays at
-the origin. Fitted collar normals follow the collar deformation Jacobian. The
-birch linear vertex colour is capped at 0.52 (measured 3 m noon crop max 249
-sRGB, zero clipped pixels) while the palette mean stays within 2% of legacy for
-oak, birch and generic. One wood part, `vc`/`BARK_SURFACE` and matte
-roughness 0.92 / specular 0.10 remain. Paired wood cost (seed 303): oak 7,042 ->
-7,826 triangles, birch 6,304 -> 7,186; on the RTX 4070 fixed 3 m crop lit/shaded
-mean luma is oak 0.0213/0.0082 (row self-correlation 0.818/0.602) and birch
-0.4151/0.0783 with 0 clipped pixels; the old oak crop was 0.0195/0.0067 with
-row self-correlation 0.351/0.367 and old birch lit clipped 0.00022 at max luma
-0.942.
+(pinned byte-for-byte against the legacy builder for every species). LOD0 extra
+rings come only from half of the #1232 spare allowance via
+`canopy_ring_budget`, in priority order root, substantial fork collars and
+large bends; the ring budget is capped at the largest count whose pure plan
+keeps exactly the same baseline seasonal accents/costs, so the final allocation
+stays a pure function of the actual wood triangle count and never evicts a
+protected flower or fruit family (#1232). A smaller budget buys fewer rings and
+the total stays under the 25k cap. The lowest ring is exactly on local soil and
+all rings clamp at z >= 0; the ring centre stays at the origin. Fitted collar
+normals follow the collar deformation Jacobian. The birch linear vertex colour
+is capped at 0.47 on every wood vertex (0.52 first pass, 0.47 second pass) with a
+0.60 lower order-zero trunk multiplier easing to 1.0 from 0.45H to 0.60H, and the
+birch dark-mark coefficient is 0.16 (raised from 0.11). At the fixed 1,280x960
+10-degree raking close-up (sun 10/250 degrees, camera azimuth 180) the expanded
+x500-780/y300-750 trunk box has zero pixels at any channel >= 252 (birch max
+sRGB 249, oak max 211) and none below row 300; the 312 full-frame birch pixels
+above row 300 reaching single-channel saturation (257 at >= 254) are sky glare and
+sunlit upper branches, with zero all-channel white pixels (min channel >= 254).
+A fresh 12-azimuth 30-degree sweep around the same trunk at sun (10, 250) stays
+clean in the box at all azimuths except 300 degrees, where single-channel hits
+are 477/104/178 across seeds 7/303/1024 (e.g. seed-303 RGB (254, 220, 170),
+min channel 169) and all-channel white stays zero in every frame. The 960x540
+noon bark probe has one wood pixel at 253 red (3e-05 clipped at 252; no channel
+>= 254; max linear luma 0.9340, p99.9 0.8977), with shaded zero. The palette mean
+stays within 2% of legacy for oak and generic and within 10% for birch (worst
+measured across seeds 7/303/1024 and sizes: 950x400 seed 7 red -9.62%,
+0.4656 vs 0.5152, green -6.42%, blue -0.75%; 420x180 seed 303 red/green/blue
+0.4635/0.4604/0.4247 vs 0.5045/0.4850/0.4293 = -8.13%/-5.09%/-1.06%; blue worst
+-1.10% at 950x400 seed 1024; a 0.47 cap bounds the red mean at 0.47). One wood
+part, `vc`/`BARK_SURFACE` and matte roughness 0.92 / specular 0.10 remain. The
+sweet cherry collar distributes centring over 0.42H with a cubic smoothstep and
+carries attached organ roots and the sheared normal derivative through the same
+eased profile (anchored base, no lower-trunk elbow). Paired wood cost (seed 303):
+oak 7,042 -> 7,700 triangles, birch 6,304 -> 6,570; on the RTX 4070 fixed 3 m
+960x540 crop the lit/shaded linear mean is oak 0.01987/0.00764 (2.60x, max
+0.646/0.591, row self-correlation 0.325/0.585, row contrast 0.00230/0.00139)
+and birch 0.25979/0.06481 (4.01x, max 0.934/0.726, row self-correlation
+0.899/0.941, row contrast 0.01287/0.00415; row band frequency share
+0.024-0.050), with zero clipped pixels in every shaded view and one lit birch
+pixel at 253 red (threshold 252, 3e-05); the old oak crop measured 0.0195/0.0067
+with row self-correlation 0.351/0.367.
 
 **Recognisable habits (#1235).** `skeleton.py` adds private immutable `TreeHabit`
 records for willow, Japanese maple, apple and cherry, keyed by resolved sprite;
@@ -1136,17 +1188,48 @@ above a soil margin before emission so no strand leaves the crown through the
 ground; foliage stays above 0 and wood base at 0. Adjacent 2% size buckets keep
 the same axes/limb directions (positions move < 1%) while smaller sizes thin
 descendants; seasonal states remain shader state on date-independent geometry,
-and far patches, blossom shares and the calendar pass are unchanged. Measured:
-willow downward terminal share > 0.55 in every seed and exceeds all other
-habits; apple/cherry order-1 angle 70.4 vs 27.9 degrees (contract >= 55 / <= 40
-and >= 20 apart), normalized foliage mean height 0.687 vs 0.749 and upper
-silhouette mass 0.627 vs 0.669; maple shows open air under its lowest pads and
-staggered breaks from two azimuths. The seed-303 six-tree contact sheet with a
-separate key (June 21 2026, High, sun 35/218, shuffled order willow, maple, oak,
-cherry, apple, birch) was guessed 4/6; both misses swapped apple and cherry from
-the red fruit colour cue, while the structural metrics above still separate them,
-so no structural change was made. Wrong guesses and evidence live in the
-package evidence folder (`renders/habits/`).
+and far patches, blossom shares and the calendar pass are unchanged. Sweet
+cherry's descendant share is 0.426 over the 7/303/1024 sweep, with 12 deg/order
+lateral widening and (0,2,2,0) child counts: it keeps the ascending scaffold and
+lifted ends while thinning filler descendants so the detailed wood fits beside
+the protected cherry blossom cloud. That restores the baseline 1,048 crown
+flowers / 13,624 triangles and 480 fruit triangles (tree total 24,926 of 25,000
+at 550x260 seed 303; mature golden entries restored). The 524 tied shell
+blossoms now stand 18-25 cm off dense 12-samples-per-triangle wood samples,
+chosen by farthest-point sampling over leaf tips: every 30-degree azimuth
+sector holds at least 8 anchors, median nearest-neighbour spacing is at least
+12 cm, anchors stay inside the 18..25 cm band, and a fresh 12-view paired April
+pink coverage audit reads 54,647 vs master 50,382 (+8.5%; seeds
+18,053/18,620/17,974 vs 17,931/16,428/16,023; per seed-azimuth cell
+94.6-122.7% of master). Apple's optional descendants stop at the
+allocation-derived `canopy_crop_wood_budget` ceiling (measured seed 303 wood
+6,808/1,170/1,270/6,164 and ceilings 6,858/1,666/1,358/6,222 at 550x260 L0,
+420x180 L1, 529x195 L1, 300x150 L0), keeping attainable blossoms and projected
+areas against master: 993/300,292 cm2 vs 993/299,613; 195/158,927 vs
+146/120,942; 233/188,928 vs 225/182,351; 993/179,043 vs 993/177,787 (seeds
+7/1024 also at least master units). Near canopy fruit anchors on the fitted
+foliage roots (`root_points`, contraction 1.0), and its centre stays within 0.5
+fruit radius of a real support across cherry (550x260, 420x180,
+639.6986x186.5178), apple (420x180, 550x260) and plum (300x150) at all three
+seeds. The seasonal test now asserts visible July/leaf-fall/winter/bloom masks,
+flower units and blossom share for apple and cherry. Measured: willow downward
+terminal share 0.644-0.683 (> 0.55) and upward share 0.139-0.160 (< 0.25), above
+all other habits; apple/cherry order-1 angle 70.4 vs 27.9 degrees at seed 303
+(seed ranges 65.5-70.4 vs 27.9-29.7; contract >= 55 / <= 40 and >= 20 apart),
+normalized foliage mean height 0.683 vs 0.836 at seed 303 (cherry exceeds apple
+in every seed) and upper-third silhouette mass 0.446 vs 0.809 (ranges
+0.446-0.507 vs 0.791-0.840); maple shows open air under its lowest pads and
+staggered breaks from two azimuths. Fresh seed-303 six-tree contact sheets with
+separate shuffled keys were read blind by two independent vision-only readers
+(each saw only the three PNGs, no keys or scripts): both scored 4/6 on the
+colour sheet, 4/6 on the June greyscale sheet and 4/6 on the 20 March 2026
+before-bloom sheet. Reader 1's three misses each swapped oak and apple (both
+420x180); reader 2's three misses swapped apple with cherry. Neither reader's
+errors depended on colour (colour, greyscale and before-bloom scored alike).
+Across the 6 sheet-reader evaluations (36 tree-cell guesses, 24 correct = 4/6
+per sheet per reader), willow, Japanese maple and birch scored 6/6, oak 3/6,
+cherry 3/6 and apple 0/6. Guesses, keys and wrong guesses live in the package
+evidence folder (`renders/habits/habit_identification.json`).
 
 **Recipe leaf templates (#1236).** `foliage.py` defines `LeafTemplate` and eight
 shared compact profiles (`LEAF_TEMPLATES`): diamond 2 triangles / 4 vertices
@@ -1161,28 +1244,46 @@ normals blended restrainedly (`spherize` 0.38 in trees) toward the spray normal
 and kept in the face hemisphere, subtle base-to-tip/vein linear contrast within
 the sRGB 41..238 gate, one UV.x (sway weight) and one UV.y (phase) per organ, and
 explicit `leaf_vertex_offsets`, `root_vertex_indices`, `template_ids`,
-`root_positions`, `parent_indices` and `group_ids`. The budget spends up to 75%
-of spare capacity on the resolved recipe template for the reference crown in
-rank order, with extra leaves remaining cheap diamonds; detailed templates are
+`root_positions`, `parent_indices` and `group_ids`. The budget first spends up
+to 75% of spare capacity on the resolved recipe template for the reference crown
+in rank order. When that spare alone cannot buy at least half of the reference
+leaf triangle budget as folded organs, the LOD0 recipe-template trade exchanges
+50% of the reference leaf triangles into folded organs and keeps the other half
+as cheap diamonds, with the leaf length scaled by
+`sqrt(reference_count / baseline_count)` to preserve total projected leaf area;
+`reference_leaf_count`/`reference_leaf_triangles` stay the protected coarse
+values and a higher demand never shrinks the baseline batch (#1232). Measured
+seed-303 LOD0 organs: oak 719/1,935 lobed, willow 977/4,889 strap, Japanese
+maple 788/4,731 maple, apple 424/2,120 ovate, cherry 449/2,246 ovate; birch's
+resolved profile is diamond (all 6,029 organs cheap). Detailed templates are
 scaled to preserve the diamond's projected area; exact plan/emitted triangle and
-vertex counts match per organ, and own-shape overrides change the projected
-contour through the real cache while undo recovers byte-identical buffers. All
-six canopy species emit detailed organs at LOD0; LOD2 keeps four-vertex
+vertex counts match per organ, and own-shape ovate->lobed overrides change the
+projected contour through the real cache on all six canopy species (mask IoU
+0.826-0.915 across azimuths 0/60/120) while undo recovers byte-identical
+buffers. LOD2 keeps four-vertex
 diamonds; partial density drops whole organs only (no detached half-leaf); old
 and batched emitters share identical root positions on the same shoot plan;
 seasonal anchors are one point per organ regardless of vertex count; folded
-normals agree with winding and metadata after fit. The fitted winding/normal
-reconciliation and template metadata apply only to canopy foliage carrying
-template metadata and to detailed canopy wood; palm, grass, head and bulb
-control paths remain byte-identical. Pinned by
+normals agree with winding and metadata after fit (every species has a positive
+minimum corner margin). The fitted winding/normal reconciliation and template
+metadata apply only to canopy foliage carrying template metadata and to detailed
+canopy wood; palm, grass, head and bulb control paths remain byte-identical.
+Diagnostics (`diagnose_forge_plant.emitted_leaves`) count logical organs from
+the actual emitted metadata for canopy trees and from emitted vertices for
+non-canopy archetypes (lavender 1,960, tulip 66, tomato 1,960 actual), never from
+the plan. Pinned by
 `test_plant_forge_crown_form.py` plus the updated l31/review/budget tests.
 
 **Baked open-sky depth, vertex-only (#1237).** `shoots.open_sky_openness` places
 the crown's leaf roots into a fixed 12^3 occupancy grid in the crown's
 principal horizontal-axis frame, smooths one voxel and probes 6 bounded steps
 along 5 fixed directions (up weight 0.28, four sides 0.18 each) from each shoot
-group centroid, skipping the leaf's own voxel. It is bounded, translation and
-yaw invariant, and returns 0..1 openness. `apply_sky_shading` converts that to a
+group centroid, skipping the leaf's own voxel. For a near-isotropic horizontal
+covariance (eigenvalue ratio > 0.98) it averages 12 evenly spaced yaw frames so a
+degenerate PCA eigenvector tie cannot steer the grid; all six test crowns have
+ratios <= 0.854 and stay on the single-frame path. It is bounded, translation
+invariant, and yaw-consistent (an isotropic ring's max yaw deviation is 0.038
+vs 0.16 before, mean ~0.009), and returns 0..1 openness. `apply_sky_shading` converts that to a
 mean-neutral linear RGB multiplier bounded by ±8% (LOD0 0.08, LOD1 0.04, LOD2 0)
 and scaled by leaf density (`count / reference_count` times static
 `bloom_leaf_density`), so sparse/winter states soften and density 0 is a byte
@@ -1191,29 +1292,79 @@ leaf palette's linear gate; it is baked into vertex colours before templates.
 No shader, uniform, pass, draw, texture loop, persistent volume or season
 payload changed (`foliage.frag`/`.vert`/`foliage_door.*` untouched; existing
 `SHADOW_CONTRIB` 0.35, wet roughness floor, specular and matte bark stay as
-they were). `stripes` now measures High 0.3944 / no-AO 0.3622 / bias0 0.4456
-and Ultra 0.3914 / 0.3629 / 0.4455 at 1920x1080 (1.09x / 1.08x over no-AO; the
-#805 gate keeps 1.25x and its bias0 control threshold is >= 1.15x no-AO plus
-+0.05 absolute, measured 1.23x / +0.083). At 960x540 the paired cherry stripe
-statistic moved 0.2748 / 0.2109 / 0.3248 -> 0.4724 / 0.4080 / 0.5101. On the
-staged crown probe at 640x360 the lit rim is 0.1230 against interior 0.0417,
-the opaque blocker drops the lit group from 0.1050 to 0.0378 (36%) and interior
-from 0.0828 to 0.0358, the leaf-free background is 0.3794, night mean is 0.0094
-with rim/interior 1.12x (no outline), cutaway sits between crown and leaf-free,
-wind moves without sparkle, and 8-step pane/capture orbits stay free of clipping
-and jumps. Pure tests pin open-sky ordering, bounded occlusion, rotation and
+they were). `stripes` now measures High 0.3616 / no-AO 0.3260 / bias0 0.4269
+and Ultra 0.3557 / 0.3257 / 0.4254 at 1920x1080 (1.109x / 1.092x over no-AO;
+the #805 gate keeps 1.25x and its bias0 control threshold is >= 1.15x no-AO plus
++0.05 absolute, measured 1.310x / +0.101 and 1.306x / +0.100). At 960x540 the
+High stripe statistic moved from 0.2748 / 0.2109 / 0.3248 to 0.4614 / 0.3875 /
+0.5116, and on the cherry crown light views the back rim is 0.12028 vs interior
+0.05538, lit front mean 0.18056 (contrast 0.42053), grazing 0.08334 and leaf-free
+0.24111/0.23968/0.27147 (1.34x-3.94x the crown), clipping <=0.238%. On the
+staged crown probe at 640x360 the lit rim is 0.14579 against interior 0.06477,
+the opaque blocker drops the lit group from 0.07614 to 0.03293 (56.8% drop) and
+interior from 0.03969 to 0.03943 (99.3% left), mask agreement 0.9858, the
+leaf-free background is 0.37005 (sky window 0.38798), night mean is 0.01033 with
+rim/interior 1.06x (no outline), cutaway sits at 0.23561 between crown 0.09286
+and leaf-free, wind frames stay within 1.3% of rest with zero clipped pixels,
+and 8-step pane/capture orbits stay within 0.151% clipped (means 0.0845-0.2073,
+max cyclic step 0.06245/0.06242, drift <=0.0027). Pure tests pin open-sky ordering, bounded occlusion, rotation and
 translation consistency, degenerate/empty input, density softening, palette hue
 for fresh/redleaf/silver and phase independence from seasonal thresholds.
-Paired forge cost and live frame cost are recorded in the package evidence
+Paired forge cost and live cost are recorded in the package evidence
 (`metrics/forge_control_cost.json`, `cost_bench/` and
-`renders/cost_live_after`): on the family-garden scene
-at 960x540 High normal, five alternating base/candidate pairs measured readback frame
-time p50 10.011 -> 11.295 ms (1.08x) and p95 72.919 -> 78.347 ms (1.09x), edit p95
-87.2 -> 84.3 ms (0.96x), cold creation p50 15.2 -> 49.7 ms (3.29x), warm lookup
-0.315 -> 0.323 ms (1.03x), peak plant mesh bytes 36.03 -> 37.28 MB (+3.5%), with
-identical swap count (11) and upload count (683); the display was asleep so the
-presentation mode was finished readback, not visible frame gaps. Geometry total
-triangles stay within 25k/6k/800 on every tree and seed.
+`renders/cost_live_after`): on the family-garden scene at 960x540 High normal,
+five alternating base/candidate pairs after one warmup pair. The local display
+was asleep/off during the final run, so the driver fell back to finished
+readback latency and labels active-display visible frame gaps untested
+(`presentation_mode = readback`; no frames presented in the 1.0 s detection
+window). Measured medians (base -> candidate; pair-ratio median, range):
+finished-readback presentation p50 10.251 -> 9.624 ms (0.9545x, 0.819-1.178x)
+and p95 72.489 -> 76.265 ms (1.0799x, 0.993-1.102x), edit p95 85.328 -> 87.334
+ms (1.0235x, 0.913-1.136x), cold creation p50 13.7805 -> 13.3587 ms (0.9586x,
+0.903-1.040x) and p90 37.8503 -> 40.5438 ms (1.0594x, 1.041-1.092x), warm lookup
+0.3291 -> 0.3287 ms (0.9809x, 0.900-1.042x), peak resident mesh bytes
+44,900,568 -> 45,915,912 B (1.0226x, +2.26%) and peak plant mesh bytes
+36,029,760 -> 37,045,104 B (1.0282x, +2.82%), with identical swap count (11)
+and upload count (683). Both arms show one first-far-LOD-reveal stall of
+~6.6-6.8 s (max readback sample, excluded from p95 by sample size; it is why
+the driver watchdog was raised from 8 s to 30 s). Against #1229's targets the
+fresh readback p95 (1.080x), peak resident bytes (1.023x) and cold forge p90
+(1.059x) pass; visible active-display frame gaps remain untested on the final
+tree. Geometry total triangles stay within 25k/6k/800 on every tree and seed;
+bundled-plan LOD0 totals accepted explicitly are spring 424,294 -> 435,970
+(+2.75%), cottage 360,638 -> 360,638, food-forest 462,910 -> 497,326 (+7.44%)
+and wildlife 548,972 -> 567,092 (+3.30%), each ceil'd with ~3% headroom in
+`test_plant_forge_flower_budget.py`.
+
+**Run-2 review resolution.** The fresh independent 3D reviewer's three P1
+findings and four P2 findings are addressed in code, tests and fresh evidence:
+apple crop wood ceilings protect attainable blossom cover (measured above),
+cherry keeps its 1,048-flower cloud on 18-25 cm spurs with 12-view coverage
++8.5% over master, canopy fruit anchors on fitted foliage roots within half a
+fruit radius (no grazing-view floater), the sweet cherry collar eases over
+0.42H with smoothstep, leaf pairs twist 25 degrees with thick order-0 leaders
+excluded and detailed organs spread across shoot groups, whole organs redirect
+below the 95% headroom top, and the birch 0.47 cap plus 0.60 lower-trunk fade
+clears the expanded raking box (0 clipped, max 249; 0.16 dark marks) while
+staying inside the 10% palette-mean margin (-9.62% red worst). The upper-fork
+attach lookup now rounds through the same 6 -> 3 decimal trunk-station key as
+the main forks (seed 215 previously crossed a half-way boundary and raised
+KeyError; pinned by `test_cherry_upper_fork_resolves_through_the_rounded_attach_table`).
+
+**Run-3 review resolution.** The fresh independent 3D reviewer's P1 (LOD1 crown
+collapse at the first 19.8 m transition) and three P2 findings are addressed:
+`_instantiate_plan` now keeps primary trunk/order-1 attachment stations, strongest
+bends and tips and reserves at least two outward order-2 endpoints per primary limb
+from the LOD0 plan before remaining wood, with apple's LOD1 emitter scaling leaf
+length 1.10 inside its protected allocation; `shoots._pair_initial_angles` adds the
+deterministic +/-12 degree initial leaf-pair rotation from the child-segment
+golden-ratio phase (the 25 degree twist stays) and `distribute_detailed_counts` lets
+each terminal's outermost pair claim detail first; birch's dark-mark coefficient is
+0.16 retaining the 0.47 cap and 0.60 fade; and the clipping claims now separate the
+fixed-camera box (zero pixels >= 252 at 0.16, max 249 birch / 211 oak) from the
+single-channel saturation in the 12-azimuth sweep (box hits only at azimuth 300,
+zero all-channel white pixels), tested by matched-mask, rotation, terminal-quota and
+bark assertions plus fresh 19.7/19.9 m swap renders.
 
 Documentation: FR-3D-FORGE-15 to FR-3D-FORGE-19, section 8.29.11 and the roadmap
 updated; golden tree references and the exact mesh baseline regenerated for
@@ -1221,5 +1372,5 @@ the intentional geometry changes. Paired evidence:
 `pkg-1233-1237-evidence` (`metrics/{before,after}.json`, `paired_summary.md`,
 `forge_control_cost.json`, `renders/{before,after}_trees`,
 `renders/{before,after}_stripes`, `renders/{before,after}_bark`,
-`renders/after_crown_probe`, `renders/habits`, `renders/cost_live_after` and
-`cost_bench/`).
+`renders/bark_raking_after`, `renders/after_crown_probe`, `renders/habits`,
+`renders/board`, `renders/cost_live_after` and `cost_bench/`).

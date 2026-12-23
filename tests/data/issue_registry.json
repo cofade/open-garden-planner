@@ -329,6 +329,11 @@
     "state": "OPEN",
     "title": "Garden Assistant: embedded PydanticAI agent with a chat dock (epic)"
   },
+  "1294": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "CI: two whole-tree guard scans cross the 20 s duration budget on loaded runners (test_workspace_gate, test_date_fields)"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",
