@@ -783,7 +783,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--steps-each-way", type=int, default=16)
     parser.add_argument("--warmup-frames", type=int, default=4)
     parser.add_argument("--warmup-timeout-s", type=float, default=60.0)
-    parser.add_argument("--step-timeout-s", type=float, default=8.0)
+    # A presented sweep can hit a ~10 s first-reveal pipeline/render stall at the
+    # first far LOD swap on D3D11 (measured 7.4-9.6 s on the RTX 4070).  The
+    # watchdog only bounds a hung run; it does not alter the recorded gap stats.
+    parser.add_argument("--step-timeout-s", type=float, default=30.0)
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
         _output_outside_checkout(args.out)

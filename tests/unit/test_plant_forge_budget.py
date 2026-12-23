@@ -56,7 +56,9 @@ from open_garden_planner.core.plant_forge.budget import (
 )
 from open_garden_planner.core.plant_forge.foliage import (
     LEAF_TRIANGLES,
+    LEAF_VERTICES,
     REFERENCE_LEAF_TRIANGLES,
+    crown_leaf_area_cm2,
     crown_leaf_budget,
 )
 from open_garden_planner.core.plant_forge.lod import triangle_budget_for_lod
@@ -186,7 +188,7 @@ def test_a_higher_demand_never_evicts_the_baseline_seasonal_family() -> None:
     height, radius, seed = 550.0, 260.0, 303
     baseline = forge_plant(sprite, height, radius, seed=seed, lod=LOD0, cache=None)
     base_counts = {p.name: p.mesh.triangle_count for p in baseline}
-    assert base_counts == {"wood": 3640, "foliage": 7186, "fruits": 480, "flowers": 13624}
+    assert base_counts == {"wood": 3636, "foliage": 7186, "fruits": 480, "flowers": 13624}
     wood = _mesh(baseline, PART_WOOD)
     assert wood is not None
     base_alloc = plan_forge_allocation(
@@ -195,8 +197,25 @@ def test_a_higher_demand_never_evicts_the_baseline_seasonal_family() -> None:
     )
     assert base_alloc.reference_leaf_count == 3593
     assert base_alloc.reference_leaf_triangles == 7186
-    assert base_alloc.reference_leaf_count == base_alloc.leaf_count
-    assert base_alloc.discretionary_triangles == 70
+    # #1235/#1236: the tight cherry trades filler diamonds for half-budget folded
+    # ovate leaves and keeps the planned crown area; the reference formula is intact.
+    assert base_alloc.baseline_leaf_count == base_alloc.leaf_count == 2246
+    assert base_alloc.detailed_leaf_count == 449
+    assert base_alloc.leaf_profile == "ovate"
+    assert base_alloc.leaf_triangles == 7186
+    base_len = tree_base_leaf_length(traits, height, LOD0)
+    reference_count, reference_length = crown_leaf_budget(
+        height, radius, traits.crown.trunk_share, base_len,
+        traits.leaf.width_ratio,
+        max(1, (triangle_budget_for_lod(LOD0) - wood.triangle_count - tree_leaf_reserve(traits, LOD0))
+            // LEAF_TRIANGLES),
+    )
+    assert reference_count == 3593
+    assert base_alloc.leaf_area == pytest.approx(
+        crown_leaf_area_cm2(reference_count, reference_length, traits.leaf.width_ratio),
+        rel=1e-12,
+    )
+    assert base_alloc.discretionary_triangles == 74
     assert base_alloc.accent_units("fruit") == 20
     assert base_alloc.accent_units("crown_flowers") == 1048
     # #974 flower cloud: the baseline crown remains hundreds of enlarged blossoms.
@@ -257,12 +276,25 @@ def test_a_higher_demand_never_evicts_the_baseline_seasonal_family() -> None:
             assert entry.triangles == base_entry.triangles
             assert entry.radius_cm == pytest.approx(base_entry.radius_cm)
         # Higher demand only adds spare whole leaves; the baseline crown is untouched.
-        spare = allocation.discretionary_triangles + (
-            (allocation.leaf_count - base_alloc.reference_leaf_count) * LEAF_TRIANGLES
-        )
-        assert spare <= 70
-        assert allocation.leaf_count >= base_alloc.reference_leaf_count
+        extra_leaves = allocation.leaf_count - base_alloc.baseline_leaf_count
+        assert extra_leaves >= 0
+        spare = allocation.discretionary_triangles + extra_leaves * LEAF_TRIANGLES
+        assert spare <= base_alloc.discretionary_triangles
+        assert allocation.leaf_count >= base_alloc.baseline_leaf_count
         assert allocation.leaf_area >= base_alloc.leaf_area
+        baseline_foliage = _mesh(baseline, PART_FOLIAGE)
+        demanded_foliage = _mesh(parts, PART_FOLIAGE)
+        assert baseline_foliage is not None and demanded_foliage is not None
+        prefix = allocation.reference_leaf_vertex_count
+        np.testing.assert_array_equal(
+            demanded_foliage.positions[:prefix], baseline_foliage.positions[:prefix]
+        )
+        np.testing.assert_array_equal(
+            demanded_foliage.colors[:prefix], baseline_foliage.colors[:prefix]
+        )
+        np.testing.assert_array_equal(
+            demanded_foliage.uvs[:prefix], baseline_foliage.uvs[:prefix]
+        )
         # Peak and partial blooms keep the same mask, coverage, fruit and connected units.
         for season in (1.0, 0.5):
             metrics = _seasonal_metrics(parts, height, radius, season)
@@ -293,6 +325,38 @@ def test_every_canopy_baseline_crop_survives_high_demand(sprite: SpriteRef) -> N
         np.testing.assert_array_equal(other.indices, mesh.indices)
     _assert_whole_phase_triangles(demand)
     assert sum(p.mesh.triangle_count for p in demand) <= triangle_budget_for_lod(LOD0)
+
+
+@pytest.mark.parametrize("height,radius,lod,wood_ceiling,min_flowers,fruit_units", [
+    (550.0, 260.0, LOD0, 6858, 993, 16),
+    (420.0, 180.0, LOD1, 1666, 194, 8),
+    (529.0, 195.0, LOD1, 1358, 233, 8),
+    (300.0, 150.0, LOD0, 6222, 993, 16),
+])
+def test_apple_crop_wood_ceiling_keeps_attainable_blossom_cover(
+        height: float, radius: float, lod: int, wood_ceiling: int,
+        min_flowers: int, fruit_units: int) -> None:
+    """#1233-1237: the broad apple scaffold grows optional descendants only inside the
+    allocation-derived wood ceiling, keeping the protected blossom cloud and fruit at
+    every measured size and seed (the review's 550x260 L0, 420x180 L1, 529x195 L1 and
+    the smaller 300x150 L0)."""
+    sprite = SpriteRef("species", "apple_tree")
+    traits = traits_for(sprite)
+    assert traits.flower is not None
+    for seed in (7, 303, 1024):
+        diag = diagnose_forge_plant(sprite, height, radius, seed=seed, lod=lod)
+        emitted = diag.emitted_by_part()
+        assert emitted["wood"] <= wood_ceiling, (
+            height, radius, lod, seed, emitted["wood"],
+        )
+        assert emitted["wood"] == diag.allocation.wood
+        flowers = sum(e.units for e in diag.allocation.accents if e.kind == "crown_flowers")
+        fruits = sum(e.units for e in diag.allocation.accents if e.kind == "fruit")
+        assert flowers >= min_flowers, (height, radius, lod, seed, flowers)
+        assert fruits == fruit_units, (height, radius, lod, seed, fruits)
+        assert emitted["flowers"] == flowers * flower_triangles(traits.flower, lod)
+        assert diag.planned_by_part() == emitted
+        assert sum(emitted.values()) <= triangle_budget_for_lod(lod)
 
 
 def test_lod2_far_cue_and_the_64_vs_16_reserve_are_kept_under_demand() -> None:
@@ -536,7 +600,15 @@ def test_reference_crown_is_independent_of_a_heavier_leaf_template() -> None:
             SpriteRef("species", "cherry_tree"), 550.0, 260.0, seed=303, lod=LOD0,
             cache=None, detail_demand=DetailDemand(leaf_triangles=4, leaf_fallback_triangles=2),
         )
-    assert detailed.leaf_count == base.leaf_count == 3593
+    # The default LOD0 recipe uses the area-preserving trade: 449 folded ovate organs
+    # plus 1,797 filler diamonds emit the same 7,186 reference triangles and crown area.
+    assert base.leaf_count == base.baseline_leaf_count == 2246
+    assert base.detailed_leaf_count == 449
+    assert base.leaf_triangles == 7186
+    assert base.leaf_profile == "ovate"
+    assert base.reference_leaf_length_cm > tree_base_leaf_length(cherry, 550.0, LOD0)
+    # An explicit changed-template demand keeps the original #1232 planner arithmetic.
+    assert detailed.leaf_count == detailed.reference_leaf_count == 3593
     assert detailed.detailed_leaf_count == 35          # 70 spare / 2 extra triangles
     assert detailed.leaf_triangles == 7186 + 35 * 2
     assert detailed.total_planned_triangles == 25000
@@ -569,6 +641,11 @@ def test_reference_crown_is_independent_of_a_heavier_leaf_template() -> None:
 
 
 def test_extra_leaf_units_use_detailed_or_fallback_whole_units() -> None:
+    from open_garden_planner.core.plant_forge.foliage import (
+        REFERENCE_LEAF_TRIANGLES,
+        leaf_template_cost,
+    )
+
     oak = traits_for(SpriteRef("species", "oak"))
     parts = forge_plant(SpriteRef("species", "oak"), 420.0, 180.0, seed=7, lod=LOD0, cache=None)
     wood = _mesh(parts, PART_WOOD)
@@ -577,7 +654,14 @@ def test_extra_leaf_units_use_detailed_or_fallback_whole_units() -> None:
         oak, 420.0, 180.0, lod=LOD0,
         wood_triangles=wood.triangle_count, wood_vertices=wood.vertex_count,
     )
-    spare = base.discretionary_triangles
+    # The default painter now spends most spare on the recipe's lobed outline; add
+    # that back to recover the pre-detail spare capacity for the planner-only 4/2
+    # template arithmetic below (#1232 / #1236).
+    recipe_tris, _ = leaf_template_cost(base.leaf_profile)
+    spare = (
+        base.discretionary_triangles
+        + base.detailed_leaf_count * (recipe_tris - REFERENCE_LEAF_TRIANGLES)
+    )
     ref_count = base.reference_leaf_count
     remaining_after_upgrade = spare - ref_count * 2
     assert remaining_after_upgrade > 20 and ref_count > 0
@@ -646,7 +730,8 @@ def test_diagnostics_expose_planned_and_emitted_counts_without_cache_mutation() 
     assert diag.planned_by_part() == diag.emitted_by_part() == {
         p.name: p.mesh.triangle_count for p in base
     }
-    assert diag.emitted_leaves == diag.allocation.leaf_count == 3593
+    assert diag.emitted_leaves == diag.allocation.leaf_count == 2246
+    assert diag.allocation.detailed_leaf_count == 449
     assert diag.allocation.summary_units() == (("fruit", 20), ("crown_flowers", 1048))
     assert len(cache) == 1
     assert len(DEFAULT_FORGE_CACHE) == default_cache_len
@@ -661,7 +746,7 @@ def test_diagnostics_expose_planned_and_emitted_counts_without_cache_mutation() 
     )
     assert diag_demand.planned_by_part() == diag_demand.emitted_by_part()
     assert diag_demand.emitted_leaves == diag_demand.allocation.leaf_count
-    assert diag_demand.allocation.leaf_count > diag.allocation.reference_leaf_count
+    assert diag_demand.allocation.leaf_count > diag_demand.allocation.baseline_leaf_count
     assert diag_demand.allocation.summary_units() == diag.allocation.summary_units()
     assert len(cache) == 1
     assert len(DEFAULT_FORGE_CACHE) == default_cache_len
@@ -678,6 +763,46 @@ def test_diagnostics_expose_planned_and_emitted_counts_without_cache_mutation() 
     assert sum(p.mesh.triangle_count for p in demand_cached) > sum(
         p.mesh.triangle_count for p in cached_base
     )
+
+
+@pytest.mark.parametrize("species,height,radius", [
+    ("lavender", 60.0, 35.0), ("tulip", 50.0, 20.0), ("tomato", 120.0, 60.0),
+])
+def test_diagnostics_emitted_leaves_follow_actual_non_canopy_geometry(
+        species: str, height: float, radius: float) -> None:
+    """#1236: non-canopy archetypes keep four-vertex leaves, so emitted leaves come
+    from the actual foliage vertex buffer, not the canopy planner formula."""
+    sprite = SpriteRef("species", species)
+    diag = diagnose_forge_plant(sprite, height, radius, seed=11, lod=LOD0)
+    parts = forge_plant(sprite, height, radius, seed=11, lod=LOD0, cache=None)
+    foliage = _mesh(parts, PART_FOLIAGE)
+    assert foliage is not None
+    actual = foliage.vertex_count // LEAF_VERTICES
+    assert actual > 0
+    assert diag.emitted_leaves == actual
+    assert diag.emitted_by_part() == {p.name: p.mesh.triangle_count for p in parts}
+    # The canopy planner formula would have reported thousands for these small plants.
+    assert diag.allocation.leaf_count != actual
+
+
+def test_diagnostics_count_actual_mixed_template_and_override_organs() -> None:
+    """#1236: canopy diagnostics count emitted template organs, including the
+    area-preserving trade and an ovate override with extra demand."""
+    sprite = SpriteRef("species", "cherry_tree")
+    diag = diagnose_forge_plant(sprite, 550.0, 260.0, seed=303, lod=LOD0)
+    assert diag.emitted_leaves == diag.allocation.leaf_count == 2246
+    assert diag.emitted_leaves < diag.allocation.reference_leaf_count
+    assert diag.allocation.detailed_leaf_count == 449
+
+    override = override_signature(validate_traits3d_override({"leaf": {"shape": "ovate"}}))
+    extra = DetailDemand(extra_leaf_units=10)
+    diag_override = diagnose_forge_plant(
+        sprite, 550.0, 260.0, seed=303, lod=LOD0,
+        traits_override_json=override, detail_demand=extra,
+    )
+    assert diag_override.emitted_leaves == diag_override.allocation.leaf_count
+    assert diag_override.emitted_leaves > diag_override.allocation.baseline_leaf_count
+    assert diag_override.planned_by_part() == diag_override.emitted_by_part()
 
 
 def test_planner_is_pure_and_forge_plans_once(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -697,7 +822,7 @@ def test_planner_is_pure_and_forge_plans_once(monkeypatch: pytest.MonkeyPatch) -
         calls["skeleton"] += 1
         return original_skeleton(*args, **kwargs)
 
-    original_leaves = trees_module.micro_leaves
+    original_leaves = trees_module.batched_leaves
 
     def leaves_spy(*args: Any, **kwargs: Any) -> Any:
         calls["leaves"] += 1
@@ -705,7 +830,7 @@ def test_planner_is_pure_and_forge_plans_once(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(trees_module, "plan_forge_allocation", plan_spy)
     monkeypatch.setattr(trees_module, "grow_skeleton", skeleton_spy)
-    monkeypatch.setattr(trees_module, "micro_leaves", leaves_spy)
+    monkeypatch.setattr(trees_module, "batched_leaves", leaves_spy)
     forge_plant(
         sprite, 550.0, 260.0, seed=303, lod=LOD0, cache=None,
         detail_demand=DetailDemand(extra_leaf_units=2021),

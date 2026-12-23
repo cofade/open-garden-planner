@@ -105,6 +105,7 @@ def test_structural_fitting_keeps_a_leaf_joint_on_its_branch():
 @pytest.mark.parametrize("lod", [0, 1, 2])
 def test_summer_foliage_reaches_real_terminal_twigs(species, lod):
     from open_garden_planner.core.plant_art import traits_for
+    from open_garden_planner.core.plant_forge.foliage import leaf_root_indices
     from open_garden_planner.core.plant_forge.lod import lod_skeleton_budget
     from open_garden_planner.core.plant_forge.skeleton import grow_skeleton
     from open_garden_planner.core.plant_forge.trees import build_tree_foliage_from_skeleton
@@ -121,9 +122,9 @@ def test_summer_foliage_reaches_real_terminal_twigs(species, lod):
     terminals = np.ones(len(skeleton.positions), dtype=bool)
     terminals[skeleton.parents[1:]] = False
     twigs = skeleton.positions[terminals]
-    # Every diamond's first vertex is its attachment point. A separately
-    # randomized crown can be dense while missing these woody endpoints.
-    attachments = foliage.pos[::4]
+    # Every logical leaf organ starts at its real root (mixed templates have
+    # different vertex counts, so never assume every fourth vertex) (#1233/#1236).
+    attachments = foliage.pos[leaf_root_indices(foliage)]
     distances = np.linalg.norm(twigs[:, None, :] - attachments[None, :, :], axis=2)
     assert float(distances.min(axis=1).max()) < .001
 
