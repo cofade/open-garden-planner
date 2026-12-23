@@ -64,6 +64,7 @@ class MainThreadBridge(QObject):
         super().__init__(parent)
         self._lock = threading.Lock()
         self._pending: set[Future[Any]] = set()
+        self._closed = False
         # QueuedConnection => the slot runs in the thread that owns this QObject
         # (the main thread), regardless of which thread emits the signal.
         self._invoke.connect(
@@ -85,6 +86,8 @@ class MainThreadBridge(QObject):
             return fn()
         future: Future[T] = Future()
         with self._lock:
+            if self._closed:
+                raise BridgeClosedError("Agent API shutting down")
             self._pending.add(future)
         try:
             self._invoke.emit(fn, future)
@@ -117,6 +120,21 @@ class MainThreadBridge(QObject):
         for future in pending:
             if not future.done():
                 # InvalidStateError: raced with _on_invoke completing it — fine.
+                with contextlib.suppress(InvalidStateError):
+                    future.set_exception(BridgeClosedError("Agent API shutting down"))
+
+    def close(self) -> None:
+        """Permanently refuse new off-thread hops and abort every pending call.
+
+        Unlike :meth:`abort_pending`, subsequent :meth:`run_on_main` calls from
+        worker threads fail immediately with :class:`BridgeClosedError` instead
+        of queueing onto a bridge whose owner is tearing down.
+        """
+        with self._lock:
+            self._closed = True
+            pending = list(self._pending)
+        for future in pending:
+            if not future.done():
                 with contextlib.suppress(InvalidStateError):
                     future.set_exception(BridgeClosedError("Agent API shutting down"))
 

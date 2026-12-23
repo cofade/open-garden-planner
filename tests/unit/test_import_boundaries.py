@@ -10,8 +10,11 @@ from pathlib import Path
 import pytest
 from scripts.check_import_boundaries import (
     QT_CORE_ONLY,
+    QT_FREE_PACKAGES,
     check_function_budget,
     check_qt_core_only,
+    check_qt_free_packages,
+    check_repo,
     check_source,
     function_level_counts,
     write_function_baseline,
@@ -77,6 +80,85 @@ def test_compatibility_module_has_one_identity(old, new):
 )
 def test_boundary_detector(source, relative, forbidden):
     assert bool(check_source(source, relative)) is forbidden
+
+
+@pytest.mark.parametrize(
+    "target", ["agent_api", "services", "core", "models", "config", "assistant"]
+)
+def test_assistant_may_import_allowed_layers(target: str) -> None:
+    source = f"from open_garden_planner.{target} import x"
+    assert check_source(source, "assistant/x.py") == []
+
+
+@pytest.mark.parametrize("target", ["ui", "app"])
+def test_assistant_may_not_import_ui_or_app(target: str) -> None:
+    source = f"from open_garden_planner.{target} import x"
+    errors = check_source(source, "assistant/x.py")
+    assert errors and f"assistant -> {target}.x" in errors[0]
+
+
+def test_ui_may_import_assistant() -> None:
+    assert check_source("from open_garden_planner.assistant import x", "ui/x.py") == []
+
+
+@pytest.mark.parametrize("layer", ["agent_api", "services", "core", "models", "config"])
+def test_only_ui_and_assistant_may_import_assistant(layer: str) -> None:
+    errors = check_source("from open_garden_planner.assistant import x", f"{layer}/x.py")
+    assert errors and f"{layer} -> assistant.x" in errors[0]
+
+
+def test_qt_free_package_detector_catches_every_import_form(tmp_path: Path) -> None:
+    pkg = tmp_path / "assistant"
+    pkg.mkdir()
+    (pkg / "eager.py").write_text(
+        "import PyQt6.QtCore\n"
+        "from PyQt6.QtWidgets import QWidget\n"
+        "import os\n",
+        encoding="utf-8",
+    )
+    (pkg / "guarded.py").write_text(
+        "from typing import TYPE_CHECKING\n"
+        "if TYPE_CHECKING:\n"
+        "    from PyQt6.QtCore import Qt\n"
+        "def f():\n"
+        "    from PyQt6.QtCore import QObject\n"
+        "from open_garden_planner.core import x\n",
+        encoding="utf-8",
+    )
+    assert check_qt_free_packages(tmp_path) == [
+        "assistant/eager.py:1: assistant is Qt-free, must not import PyQt6.QtCore",
+        "assistant/eager.py:2: assistant is Qt-free, must not import PyQt6.QtWidgets",
+        "assistant/guarded.py:3: assistant is Qt-free, must not import PyQt6.QtCore",
+        "assistant/guarded.py:5: assistant is Qt-free, must not import PyQt6.QtCore",
+    ]
+
+
+def test_qt_free_package_detector_ignores_non_qt_imports(tmp_path: Path) -> None:
+    pkg = tmp_path / "assistant"
+    pkg.mkdir()
+    (pkg / "safe.py").write_text(
+        "import os\n"
+        "from open_garden_planner.core import x\n"
+        "from typing import TYPE_CHECKING\n"
+        "if TYPE_CHECKING:\n"
+        "    from open_garden_planner.models import y\n",
+        encoding="utf-8",
+    )
+    assert check_qt_free_packages(tmp_path) == []
+
+
+def test_assistant_is_registered_qt_free_and_clean() -> None:
+    assert "assistant" in QT_FREE_PACKAGES
+    assert check_qt_free_packages(SRC) == []
+
+
+def test_qt_free_check_runs_from_check_repo(tmp_path: Path) -> None:
+    pkg = tmp_path / "assistant"
+    pkg.mkdir()
+    (pkg / "x.py").write_text("import PyQt6.QtCore\n", encoding="utf-8")
+    assert check_repo(tmp_path) == [
+        "assistant/x.py:1: assistant is Qt-free, must not import PyQt6.QtCore"
+    ]
 
 
 @pytest.mark.guard  # reads every module the QtCore-only closure reaches (#1054)

@@ -518,6 +518,24 @@ hardening), stage 3 (#1290 packaging, frozen-exe selftest and performance,
 #1291 documentation, translations and release readiness). Each issue keeps the
 gates and agent-parity rules stated in epic #1280.
 
+**Addendum (2026-12-23, #1282/#1283 implementation refinements)**: The
+implementation keeps the shutdown boundary symmetric: `AssistantHost` owns a
+dedicated `MainThreadBridge`, decoupled from `AgentApiServer`'s bridge, so
+shutting down the assistant never aborts external Agent API calls and vice versa.
+`AgentHost.dispatch` and `AgentHost.build_dispatcher` accept optional
+keyword-only `bridge` and `before_run` parameters for atomic main-thread
+plan-generation checks: `before_run` raises `PlanChangedError` before the
+operation body executes, and the worker thread rejects stale calls before any
+hop. Verified PydanticAI 2.83.0 contract notes observed in this repository's
+venv: `fastmcp-slim` resolved to 3.4.17, `anthropic` 2.25.0, `openai` 3.76.1,
+`google-genai` 3.12.0; `keywords_search(ctx, queries, tools)` returns tool-name
+strings; streaming text delivers the initial chunk in `PartStartEvent`
+(`TextPart`) and subsequent chunks in `PartDeltaEvent` (`TextPartDelta`); tool
+errors with `tool_error_behavior="failed"` return
+`ToolReturnPart(outcome="failed")`; `AgentRunResult.usage` is a `@property`;
+`ToolSearch(strategy=..., max_results=10, tools=deferred_names)` auto-defers the
+named MCP tools.
+
 **References**: epic #1280; issues #1281-#1291, #1182, #810; ADR-036 (write
 token gate), ADR-084 (agent parity and the operations layer), ADR-085 (guard
 tests and affected-test selection), ADR-090/ADR-083 (documentation rules);

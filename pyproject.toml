@@ -54,15 +54,20 @@ dependencies = [
     # Agent API (US-D1.1): embedded MCP server over streamable-HTTP.
     # Pinned to mcp v1 — v2 renames FastMCP -> MCPServer. uvicorn/starlette/
     # pydantic/anyio/sse-starlette come transitively but are listed where used.
-    # Floor is 1.23, the first release whose FastMCP auto-enables transport
-    # security for loopback hosts (#396). We now pass TransportSecuritySettings
-    # explicitly, but the floor still tracks the SDK behaviour the guard depends
-    # on rather than allowing a wheel where the default is off.
-    "mcp>=1.23,<2.0",
+    # Floor is 1.24: fastmcp-slim 3.4.x (Garden Assistant, ADR-092) requires
+    # mcp>=1.24,<2.0; loopback transport security auto-enabled since 1.23 (#396).
+    "mcp>=1.24,<2.0",
     "uvicorn>=0.30",
     "starlette>=0.37",
-    "pydantic>=2.11",
+    "pydantic>=2.12",
     "tzdata>=2024.1",
+    # Garden Assistant (epic #1280, ADR-092): embedded PydanticAI library with
+    # provider extras, harness capabilities and OS keyring storage. Imported
+    # lazily on first assistant use; fastmcp-slim<4 keeps mcp on v1.
+    "pydantic-ai-slim[openai,anthropic,google,mcp]>=2.83,<3",
+    "pydantic-ai-harness>=0.83,<1",
+    "fastmcp-slim[client]>=3.4,<4",
+    "keyring>=25.7,<26",
 ]
 
 [project.optional-dependencies]

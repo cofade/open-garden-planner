@@ -16,7 +16,7 @@ from __future__ import annotations
 import importlib
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 from PyQt6.QtCore import QCoreApplication, QThread
@@ -79,7 +79,14 @@ class AgentHost:
         self.op_context = OpContext(host)
 
     # -- the dispatcher (#813) ----------------------------------------------------
-    def dispatch(self, operation: str, params: Mapping[str, Any]) -> Any:
+    def dispatch(
+        self,
+        operation: str,
+        params: Mapping[str, Any],
+        *,
+        bridge: Any | None = None,
+        before_run: Callable[[], None] | None = None,
+    ) -> Any:
         """Run ``operation`` on the Qt main thread for the server; return its result.
 
         One hop, with what the operation's spec states: ``timeout_s`` for the wait,
@@ -89,12 +96,19 @@ class AgentHost:
         ``AGENT_POLL_S`` for at most ``AGENT_BUILD_WAIT_S`` (the 3D view warming up,
         #736) - short hops, so the GUI thread is never held and no nested event loop
         runs. Called on the main thread itself (a test), the body runs inline once.
+
+        ``bridge`` overrides the app's Agent API bridge (the Garden Assistant owns
+        its own), and ``before_run`` runs immediately before the body on the main
+        thread - and once on the calling thread before any hop, so a stale call
+        refuses without queuing.
         """
         spec = OPERATIONS[operation]
         context = self.op_context
         arguments = dict(params)
 
         def body() -> Any:
+            if before_run is not None:
+                before_run()
             # The body runs on the Qt main thread; the flag lets a path resolver
             # refuse a relative/default destination on another computer before it
             # probes it (#1175 review). Reset on the same thread, in finally.
@@ -105,17 +119,21 @@ class AgentHost:
                 AGENT_CALL.reset(token)
 
         host = self._host
-        bridge = host._agent_bridge
+        target_bridge = host._agent_bridge if bridge is None else bridge
+        if before_run is not None and QThread.currentThread() is not target_bridge.thread():
+            before_run()
         if spec.waits_for_sun_map:
-            return host._sun_export_gate.run_worker(bridge, body)
+            return host._sun_export_gate.run_worker(target_bridge, body)
         if not spec.retry_codes:
-            return bridge.run_on_main(body, timeout=spec.timeout_s)
-        on_main = QThread.currentThread() is bridge.thread()
+            return target_bridge.run_on_main(body, timeout=spec.timeout_s)
+        on_main = QThread.currentThread() is target_bridge.thread()
         # Module globals read at call time: tests shorten the wait.
         deadline = time.monotonic() + AGENT_BUILD_WAIT_S
         while True:
+            if before_run is not None and not on_main:
+                before_run()
             try:
-                return bridge.run_on_main(body, timeout=spec.timeout_s)
+                return target_bridge.run_on_main(body, timeout=spec.timeout_s)
             except Exception as refused:
                 if (on_main or getattr(refused, "code", None) not in spec.retry_codes
                         or time.monotonic() >= deadline):
@@ -130,16 +148,38 @@ class AgentHost:
         """Run ``operation`` inline on the calling thread (the main thread)."""
         return OPERATIONS[operation].fn(self.op_context, **params)
 
-    def build_dispatcher(self) -> OperationDispatcher:
+    def build_dispatcher(
+        self,
+        *,
+        bridge: Any | None = None,
+        before_run: Callable[[], None] | None = None,
+    ) -> OperationDispatcher:
         """The app's dispatcher, as the embedded MCP server serves it (#813, #826).
 
         Every tool calls :meth:`call_operation` through it. The app has every
         capability a tool asks about (a 3D view, the plant lists), and the prompt's
         plan date is the operation context's. Integration tests serve this same object,
         so they drive the exact wiring an agent reaches.
+
+        ``bridge`` and ``before_run`` (the Garden Assistant's own bridge and
+        plan-generation guard) ride into :meth:`dispatch`; with neither given the
+        dispatcher is the unchanged :meth:`call_operation` wiring.
         """
+        run: Callable[..., Any]
+        if bridge is None and before_run is None:
+            run = self.call_operation
+        else:
+            def _run(operation: str, /, **params: Any) -> Any:
+                return self.dispatch(
+                    operation,
+                    OPERATIONS[operation].bind(**params),
+                    bridge=bridge,
+                    before_run=before_run,
+                )
+
+            run = _run
         return OperationDispatcher(
-            run=self.call_operation,
+            run=run,
             capabilities=CAPABILITIES,
             plan_date=lambda: self.op_context.plan_date().isoformat(),
         )

@@ -105,6 +105,7 @@ if TYPE_CHECKING:
     import datetime
 
     from open_garden_planner.agent_api import AgentApiServer
+    from open_garden_planner.app.assistant_host import AssistantHost
     from open_garden_planner.core.sim_clock import SimChange
     from open_garden_planner.services.update_checker import ReleaseInfo
     from open_garden_planner.ui.view3d.workspace_capture import WorkspaceCaptureCoordinator
@@ -287,6 +288,12 @@ class GardenPlannerApp(QMainWindow):
         # Agent API (US-D1.1): bridge + opt-in embedded MCP server.
         self._setup_agent_api()
 
+        # Garden Assistant (ADR-092, #1283): lazy worker facade; no PydanticAI
+        # import or worker thread until the first turn is sent.
+        from open_garden_planner.app.assistant_host import AssistantHost
+
+        self._assistant_host = AssistantHost(self)
+
     def _migrate_library_at_startup(self) -> Any:
         """Copy the legacy user library into Documents once, before stores are built.
 
@@ -341,6 +348,11 @@ class GardenPlannerApp(QMainWindow):
         self._agent_server: AgentApiServer | None = None
         # Auto-start shortly after launch (when enabled in Preferences).
         QTimer.singleShot(1500, self._maybe_start_agent_api)
+
+    @property
+    def assistant_host(self) -> "AssistantHost":
+        """The lazy Garden Assistant host facade (ADR-092, #1283)."""
+        return self._assistant_host
 
     def _on_frost_alerts_ready(self, alerts: list[Any]) -> None:
         """Keep the app's copy of the calendar's frost alerts (US-D3.3).
@@ -2872,6 +2884,8 @@ class GardenPlannerApp(QMainWindow):
         Args:
             recovery_path: Path to the recovery file
         """
+        if getattr(self, "_assistant_host", None) is not None:
+            self._assistant_host.on_plan_changed()
         try:
             self._document_loading = True
             try:
@@ -3089,6 +3103,8 @@ class GardenPlannerApp(QMainWindow):
         (see ``CommandManager.clear``, which does not emit ``stack_changed`` so
         the new plan starts clean and not dirty), exactly as the GUI path did.
         """
+        if getattr(self, "_assistant_host", None) is not None:
+            self._assistant_host.on_plan_changed()
         # Reset constraints and dimension lines BEFORE scene.clear() to
         # avoid RuntimeError from accessing deleted C++ graphics objects
         self.canvas_scene.reset_constraints()
@@ -3334,6 +3350,8 @@ class GardenPlannerApp(QMainWindow):
         has no wrapper to do it. A recovery that only the GUI ran would have
         been a #337-class bug waiting on the caller the extraction created.
         """
+        if getattr(self, "_assistant_host", None) is not None:
+            self._assistant_host.on_plan_changed()
         self._document_loading = True
         try:
             # #865: a shipped example opened by its path is a COPY, exactly as the
@@ -4213,7 +4231,11 @@ class GardenPlannerApp(QMainWindow):
                 timer = getattr(self, timer_name, None)
                 if timer is not None:
                     timer.stop()
-            # Stop the Agent API server first, while the scene/bridge still exist.
+            # Stop the Garden Assistant worker and the Agent API server while
+            # the scene/bridge still exist (assistant first; it owns a separate
+            # bridge so shutting down never aborts the external server).
+            if getattr(self, "_assistant_host", None) is not None:
+                self._assistant_host.shutdown()
             self._stop_agent_api()
             # Join a running heatmap worker — a QThread destroyed while
             # running aborts the process (the #230 class).

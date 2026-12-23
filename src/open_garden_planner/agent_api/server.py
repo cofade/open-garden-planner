@@ -42,7 +42,7 @@ import socket
 import threading
 import time
 import urllib.parse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from mcp.server.fastmcp import FastMCP
@@ -389,6 +389,7 @@ def build_server(
     stateless_http: bool = True,
     write_token: str | None = None,
     writes_enabled: bool = False,
+    write_auth: Callable[[], None] | None = None,
     host: str = "127.0.0.1",
     port: int = 8765,
 ) -> AgentMCP:
@@ -422,26 +423,40 @@ def build_server(
             ``WRITE_TOOL_NAMES`` in ``tests/unit/test_agent_api_auth.py``.
         write_token: The bearer token every ``write_token`` tool call must
             present (see ``_require_write_auth``). Read tools never require it.
+        write_auth: When given (with ``writes_enabled=True``), write tools are
+            registered without needing ``write_token`` and every write call
+            invokes this callback instead of the bearer-token check (the in-app
+            assistant's write switch). Raises :class:`WriteAuthError` to refuse.
+            When ``None`` (default), the bearer-token gate applies.
         host: The loopback address the server binds. Used to build the
             Host/Origin allow-lists below (#396).
         port: The port the server binds. Same purpose.
     """
     from mcp.server.transport_security import TransportSecuritySettings
 
-    writes_active = bool(writes_enabled and write_token)
-    write_note = (
-        " scene-mutating tools (including move_object/delete_object and "
-        "undo/redo) edit the live plan (the history is the same global LIFO "
-        "stack used by the GUI) and require the write token, delivered in the "
-        "server URL as '?token=<token>' "
-        "(the 'Connect AI Assistant' dialog sets this up for a client). "
-        "save_plan/export_pdf/export_dxf/export_csv write a file to disk (the "
-        "project's own .ogp, or a PDF/DXF/CSV deliverable) without otherwise "
-        "modifying the plan; they need the write token as well, because they can "
-        "overwrite a file at the path given."
-        if writes_active
-        else ""
-    )
+    writes_active = bool(writes_enabled and (write_auth is not None or write_token))
+    if not writes_active:
+        write_note = ""
+    elif write_auth is None:
+        write_note = (
+            " scene-mutating tools (including move_object/delete_object and "
+            "undo/redo) edit the live plan (the history is the same global LIFO "
+            "stack used by the GUI) and require the write token, delivered in the "
+            "server URL as '?token=<token>' "
+            "(the 'Connect AI Assistant' dialog sets this up for a client). "
+            "save_plan/export_pdf/export_dxf/export_csv write a file to disk (the "
+            "project's own .ogp, or a PDF/DXF/CSV deliverable) without otherwise "
+            "modifying the plan; they need the write token as well, because they can "
+            "overwrite a file at the path given."
+        )
+    else:
+        write_note = (
+            " scene-mutating tools (including move_object/delete_object and "
+            "undo/redo) edit the live plan (the history is the same global LIFO "
+            "stack used by the GUI), and save_plan/export_pdf/export_dxf/export_csv "
+            "write a file to disk; write access is controlled by the in-app "
+            "assistant write switch."
+        )
     # Host/Origin validation (DNS-rebinding protection, #396).
     #
     # The Agent API is loopback-only and reads are unauthenticated by design
@@ -499,10 +514,15 @@ def build_server(
     # and registered through this registrar, in this fixed order. A write_token
     # tool is registered only while writes are active, and its every call runs
     # _require_write_auth first, in the request's own task (ADR-036).
+    check_write_auth: Callable[[], None] = (
+        write_auth
+        if write_auth is not None
+        else (lambda: _require_write_auth(write_token))
+    )
     r = Registrar(
         mcp,
         writes_active=writes_active,
-        check_write_auth=lambda: _require_write_auth(write_token),
+        check_write_auth=check_write_auth,
     )
     plan_tools.register(r, providers)
     objects_tools.register(r, providers)
