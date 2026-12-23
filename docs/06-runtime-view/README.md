@@ -1444,3 +1444,45 @@ writes a command or a plan value. Multi-quantity views (weather, calendar dashbo
 tasks, properties, seed inventory/plant database, canvas scene, status bar, 3D info
 card) subscribe to `units_notifier().profile_changed`; Properties defers its in-place
 value/feedback refresh by one event-loop turn, protecting the focused editor.
+
+## Garden Assistant turn and cancellation (#1282, #1283, ADR-092)
+
+```mermaid
+sequenceDiagram
+    participant UI as Caller / UI
+    participant Host as AssistantHost
+    participant Bridge as MainThreadBridge
+    participant Worker as AssistantWorker
+    participant Session as AssistantSession
+    participant Toolset as InProcessToolset / AgentMCP
+    participant Dispatch as AgentHost.dispatch
+    participant Main as MainThreadBridge
+    participant Op as Operation
+    participant Signals as Queued Qt signals
+
+    UI->>Host: send
+    Host->>Bridge: sample_context on the main thread
+    Bridge-->>Host: TurnContext
+    Host->>Worker: send text and context
+    Note over Worker: daemon thread, own asyncio loop
+    Worker->>Session: run turn
+    Session->>Toolset: tool call
+    Note over Toolset: in-process, no socket
+    Toolset->>Dispatch: operation call
+    Dispatch->>Main: bridge hop with before_run generation check
+    Main->>Op: run on the Qt main thread
+    Op-->>Main: result or PlanChangedError
+    Main-->>Dispatch: result
+    Dispatch-->>Toolset: plain result
+    Toolset-->>Session: tool result
+    Session-->>Worker: streamed events and final result
+    Worker->>Host: queued signal relay
+    Host-->>Signals: event_received, state_changed, turn_failed
+```
+
+`on_plan_changed()` increments the plan generation and cancels the active turn, so
+pending tool calls fail with `PlanChangedError` before mutating the new plan. `cancel()`
+never aborts the bridge: an already-executing main-thread tool finishes cleanly while
+its result is discarded. `shutdown()` aborts pending bridge hops before joining the
+worker thread, so closing never deadlocks and never affects the external
+`AgentApiServer`.

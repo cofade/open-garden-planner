@@ -340,6 +340,77 @@ def test_write_tools_present_when_enabled_and_tokened() -> None:
     assert names >= WRITE_TOOL_NAMES
 
 
+def test_write_auth_registers_write_tools_without_a_token() -> None:
+    mcp = build_server(_stub_providers(), writes_enabled=True, write_auth=lambda: None)
+    assert set(WRITE_TOOL_NAMES) <= set(_tool_names(mcp))
+
+
+def test_write_auth_registers_no_write_tools_when_writes_disabled() -> None:
+    mcp = build_server(_stub_providers(), writes_enabled=False, write_auth=lambda: None)
+    assert not (set(_tool_names(mcp)) & WRITE_TOOL_NAMES)
+
+
+@pytest.mark.parametrize(
+    "name,arguments",
+    [
+        ("move_object", {"item_id": "obj-1", "dx": 1.0, "dy": 0.0}),
+        ("save_plan", {}),
+    ],
+)
+def test_write_tool_checks_write_auth_before_provider(
+    name: str, arguments: dict[str, Any]
+) -> None:
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    calls: list[str] = []
+    checks: list[bool] = []
+
+    def _record(*_a: Any, **_k: Any) -> dict[str, Any]:
+        calls.append(name)
+        return {}
+
+    def _deny() -> None:
+        checks.append(True)
+        raise WriteAuthError("Plan changes are switched off for the assistant.")
+
+    providers = _stub_providers(**{name: _record})
+    mcp = build_server(providers, writes_enabled=True, write_auth=_deny)
+
+    async def call() -> None:
+        await mcp.call_tool(name, arguments)
+
+    with pytest.raises(ToolError, match="Plan changes are switched off for the assistant."):
+        asyncio.run(call())
+    assert checks == [True]
+    assert calls == []
+
+
+def test_write_tool_runs_when_write_auth_allows() -> None:
+    calls: list[str | None] = []
+    checks: list[bool] = []
+
+    def _save(file_path: str | None) -> dict[str, Any]:
+        calls.append(file_path)
+        return {"file_path": "x.ogp", "format": "ogp"}
+
+    def _allow() -> None:
+        checks.append(True)
+
+    providers = _stub_providers(save_plan=_save)
+    mcp = build_server(providers, writes_enabled=True, write_auth=_allow)
+    asyncio.run(mcp.call_tool("save_plan", {}))
+    assert checks == [True]
+    assert calls == [None]
+
+
+def test_write_auth_instructions_name_the_in_app_switch() -> None:
+    mcp = build_server(_stub_providers(), writes_enabled=True, write_auth=lambda: None)
+    assert "?token=" not in mcp.instructions
+    assert "in-app assistant write switch" in mcp.instructions
+    tokened = build_server(_stub_providers(), writes_enabled=True, write_token="tok")
+    assert "?token=<token>" in tokened.instructions
+
+
 def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
     """Appearing only with writes on is not enough: each of these must also be
     declared ``gate="write_token"``, or it would be listed without its token check

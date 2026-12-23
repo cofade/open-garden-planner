@@ -22,6 +22,14 @@ places upright text and tags with retained content signatures. The shared
 while `CanvasScene` retains annotation exclusions
 for sun-map contours. See the ADR-076 editing addendum and section 8.9.17.
 
+## Garden Assistant engine and wiring (#1282, #1283, ADR-092)
+
+| Block | Responsibility |
+|---|---|
+| `assistant/` | Qt-free package (`config.py`, `events.py`, `providers.py`, `catalog.py`, `toolset.py`, `prompts.py`, `history.py`, `engine.py`, `worker.py`): config and turn context, streaming events, lazy provider construction, core/deferred tool catalog and `ToolSearch`, in-process MCP toolset, prompts, history serialization, turn engine and the daemon-thread worker. 90% line floor in `quality/coverage-floors.json`; lazily imported and zero `PyQt6` enforced by `scripts/check_import_boundaries.py`. |
+| `agent_api/server.py` | Keyword-only `write_auth` callback seam on `build_server()` for in-process write gating without altering the network token path or `tests/data/agent_api_surface.json`. |
+| `app/assistant_host.py` | Lazy `QObject` facade: dedicated `MainThreadBridge`, queued Qt signal relays (`event_received`, `state_changed`, `turn_failed`), main-thread `TurnContext` sampling and the plan-generation guard. |
+
 ## 5.1 High-Level Architecture
 
 ### Measurement display and input (ADR-078 / ADR-081, #673 / #907)
@@ -98,9 +106,20 @@ flowchart TD
 src/open_garden_planner/
 ├── __main__.py, main.py          # Entry points
 ├── agent_api/                    # The MCP surface: server, registrar, tools/ (one module per domain), the dispatcher type (providers.py, §5.6)
+├── assistant/                    # Qt-free Garden Assistant engine (#1282, #1283, ADR-092)
+│   ├── config.py                 #   AssistantConfig + TurnContext
+│   ├── events.py                 #   streaming event types, usage, secret scrubbing
+│   ├── providers.py              #   lazy provider model construction + PydanticAI env guards
+│   ├── catalog.py                #   core/deferred tool catalog + ToolSearch capability
+│   ├── toolset.py                #   InProcessToolset: in-process build_server + MCPToolset
+│   ├── prompts.py                #   system prompt + per-turn input formatting
+│   ├── history.py                #   lazy JSON serialization of message history
+│   ├── engine.py                 #   AssistantSession turn engine over run_stream_events
+│   └── worker.py                 #   AssistantWorker: daemon thread with its own asyncio loop
 ├── app/
 │   ├── agent_host.py             # The operation dispatcher (AgentHost.dispatch, build_dispatcher) + server lifecycle (#813/#826, §5.6)
 │   ├── application.py            # Main window (GardenPlannerApp)
+│   ├── assistant_host.py         # Lazy Qt facade for the Garden Assistant: bridge, worker, signals, plan-generation guard (#1283, ADR-092)
 │   ├── paths.py                  # Safe file-dialog directory chokepoint (ADR-027)
 │   ├── settings.py               # Preferences + create_qsettings(), the ONE
 │   │                             #   settings-store factory (ADR-041)
