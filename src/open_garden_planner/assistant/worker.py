@@ -66,6 +66,10 @@ class AssistantWorker:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._session: AssistantSession | None = None
         self._active_future: concurrent.futures.Future[Any] | None = None
+        #: Monotonic id of the turn currently submitted, so late completions
+        #: from an earlier turn can never clobber the active turn's state.
+        self._turn_seq = 0
+        self._active_turn_id: int | None = None
         #: A write-mode change requested before the session exists (or deferred
         #: until the active turn exits): None means nothing to apply.
         self._pending_writes_enabled: bool | None = None
@@ -152,6 +156,9 @@ class AssistantWorker:
             if self._state != "idle":
                 return False
             self._state = "running"
+            self._turn_seq += 1
+            turn_id = self._turn_seq
+            self._active_turn_id = turn_id
         self._notify_state("running")
         try:
             self.start()
@@ -166,7 +173,7 @@ class AssistantWorker:
                     or not loop.is_running()
                 ):
                     raise RuntimeError("Assistant worker loop is not running")
-                coro = self._run_turn_coro(text, context)
+                coro = self._run_turn_coro(text, context, turn_id)
                 try:
                     future = asyncio.run_coroutine_threadsafe(coro, loop)
                 except Exception:
@@ -176,6 +183,8 @@ class AssistantWorker:
             future.add_done_callback(self._on_future_done)
         except Exception as exc:
             with self._lock:
+                if self._active_turn_id == turn_id:
+                    self._active_turn_id = None
                 transitioned = self._state == "running"
                 if transitioned:
                     self._state = "idle"
@@ -186,22 +195,27 @@ class AssistantWorker:
         return True
 
     async def _run_turn_coro(
-        self, text: str, context: TurnContext | None
+        self, text: str, context: TurnContext | None, turn_id: int
     ) -> None:
         session: AssistantSession | None = None
         try:
             with self._lock:
                 session = self._session
+                pending = self._pending_writes_enabled
+                active_turn_id = self._active_turn_id
             if session is None:
                 session = self._session_factory()
                 with self._lock:
                     self._session = session
-                    pending = self._pending_writes_enabled
-                if pending is not None:
-                    session.rebuild_for_write_mode(pending)
-                    with self._lock:
-                        if self._pending_writes_enabled == pending:
-                            self._pending_writes_enabled = None
+            # Apply any pending write-mode change unconditionally before the
+            # turn runs, whether the session was fresh or reused, so a
+            # set_writes_enabled() followed by an immediate send() can never
+            # execute the new turn under the old mode.
+            if pending is not None and active_turn_id == turn_id:
+                session.rebuild_for_write_mode(pending)
+                with self._lock:
+                    if self._pending_writes_enabled == pending:
+                        self._pending_writes_enabled = None
             await session.run_turn(
                 text,
                 context=context,
@@ -222,7 +236,7 @@ class AssistantWorker:
                 )
             )
         finally:
-            self._finish_turn()
+            self._finish_turn(turn_id)
 
     def _handle_event(self, event: AssistantEvent) -> None:
         callback = self._on_event
@@ -234,9 +248,10 @@ class AssistantWorker:
         if isinstance(event, RunFailedEvent) and self._on_error is not None:
             self._notify_error(event.message, event.retryable)
 
-    def _finish_turn(self) -> None:
+    def _finish_turn(self, turn_id: int) -> None:
         with self._lock:
-            self._active_future = None
+            if self._active_turn_id != turn_id or self._state != "running":
+                return
             pending = self._pending_writes_enabled
             session = self._session
         if pending is not None and session is not None:
@@ -254,20 +269,15 @@ class AssistantWorker:
                 with self._lock:
                     if self._pending_writes_enabled == pending:
                         self._pending_writes_enabled = None
-        with self._lock:
-            self._active_future = None
-            transitioned = self._state == "running"
-            if transitioned:
-                self._state = "idle"
-        if transitioned:
-            self._notify_state("idle")
 
     def _on_future_done(
         self, future: concurrent.futures.Future[Any]
     ) -> None:
         with self._lock:
-            if self._active_future is future:
-                self._active_future = None
+            if self._active_future is not future:
+                return
+            self._active_future = None
+            self._active_turn_id = None
             transitioned = self._state == "running"
             if transitioned:
                 self._state = "idle"
@@ -308,6 +318,12 @@ class AssistantWorker:
             session = self._session
             loop = self._loop
             thread = self._thread
+        if session is not None and not enabled:
+            # Immediate second-line defense: the auth flag is a plain boolean
+            # assignment, so write_auth refuses at once even before the worker
+            # loop processes the cancellation/rebuild below.
+            with contextlib.suppress(Exception):
+                session.set_writes_allowed(False)
         if (
             session is None
             or loop is None
@@ -387,6 +403,7 @@ class AssistantWorker:
             if self._loop is loop:
                 self._loop = None
             self._active_future = None
+            self._active_turn_id = None
             self._session = None
             self._pending_writes_enabled = None
             self._state = "idle"

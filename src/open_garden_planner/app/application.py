@@ -105,6 +105,7 @@ if TYPE_CHECKING:
     import datetime
 
     from open_garden_planner.agent_api import AgentApiServer
+    from open_garden_planner.app.assistant_host import AssistantHost
     from open_garden_planner.core.sim_clock import SimChange
     from open_garden_planner.services.update_checker import ReleaseInfo
     from open_garden_planner.ui.view3d.workspace_capture import WorkspaceCaptureCoordinator
@@ -349,7 +350,7 @@ class GardenPlannerApp(QMainWindow):
         QTimer.singleShot(1500, self._maybe_start_agent_api)
 
     @property
-    def assistant_host(self) -> Any:
+    def assistant_host(self) -> "AssistantHost":
         """The lazy Garden Assistant host facade (ADR-092, #1283)."""
         return self._assistant_host
 
@@ -2883,6 +2884,8 @@ class GardenPlannerApp(QMainWindow):
         Args:
             recovery_path: Path to the recovery file
         """
+        if getattr(self, "_assistant_host", None) is not None:
+            self._assistant_host.on_plan_changed()
         try:
             self._document_loading = True
             try:

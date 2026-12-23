@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -513,5 +514,160 @@ def test_close_during_active_turn_shuts_worker_down_promptly(
     assert window.assistant_host is host
     assert not _worker_threads()
     assert not any(isinstance(event, RunFailedEvent) for event in events)
+    host.shutdown()
+    assert not _worker_threads()
+
+
+def test_send_with_stale_context_is_refused(
+    qtbot: Any, window: GardenPlannerApp
+) -> None:
+    model, model_state = _scripted_model(["must not run"])
+    host = AssistantHost(window, model=model, writes_enabled=False)
+    window._assistant_host = host
+    context = host.sample_context()
+
+    window._new_project_document(width_cm=1000, height_cm=1000)
+    assert host.plan_generation == context.plan_generation + 1
+
+    assert host.send("stale", context=context) is False
+    assert host.state == "idle"
+    assert host.is_busy is False
+    assert model_state["index"] == 0
+    assert host._active_turn_generation is None
+
+    host.shutdown()
+    assert not _worker_threads()
+
+
+def test_losing_send_does_not_clear_winning_turn_generation(
+    qtbot: Any, window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bed = _add_bed(window)
+    original_dispatch = window._agent_host.dispatch
+    entered = threading.Event()
+    release = threading.Event()
+    captured: list[BaseException] = []
+
+    def blocking_dispatch(operation: str, params: Any, **kwargs: Any) -> Any:
+        entered.set()
+        assert release.wait(10.0)
+        try:
+            return original_dispatch(operation, params, **kwargs)
+        except BaseException as exc:
+            captured.append(exc)
+            raise
+
+    monkeypatch.setattr(window._agent_host, "dispatch", blocking_dispatch)
+    model, _model_state = _scripted_model(
+        [
+            _tool_step(
+                "move_object",
+                {"item_id": str(bed.item_id), "dx": 40.0, "dy": 0.0},
+                "stale-write",
+            ),
+            "never reached",
+        ]
+    )
+    host = AssistantHost(window, model=model, writes_enabled=True)
+    window._assistant_host = host
+    events: list[Any] = []
+    host.event_received.connect(events.append)
+
+    assert host.send("Move the bed.") is True
+    qtbot.waitUntil(entered.is_set, timeout=5000)
+
+    # A losing send while the winning turn is active must not clear the
+    # winning turn's generation guard.
+    assert host.send("racing turn") is False
+    host.on_plan_changed()
+    assert host.plan_generation == 1
+    release.set()
+    qtbot.waitUntil(lambda: bool(captured), timeout=5000)
+    _wait_turn_done(qtbot, host, events)
+    assert captured and isinstance(captured[0], PlanChangedError)
+
+    host.shutdown()
+    assert not _worker_threads()
+
+
+def test_close_while_tool_waits_on_main_thread_bridge_unblocks_cleanly(
+    qtbot: Any, window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model, _model_state = _scripted_model(
+        [_tool_step("get_plan_summary", {}, "bridge-wait"), "never streamed"]
+    )
+    host = AssistantHost(window, model=model, writes_enabled=False)
+    window._assistant_host = host
+    entered = threading.Event()
+    main_thread = threading.main_thread()
+    original_run_on_main = host._bridge.run_on_main
+
+    def recording_run_on_main(fn: Any, *, timeout: float = 5.0) -> Any:
+        if threading.current_thread() is not main_thread:
+            entered.set()
+        return original_run_on_main(fn, timeout=timeout)
+
+    monkeypatch.setattr(host._bridge, "run_on_main", recording_run_on_main)
+    events: list[Any] = []
+    host.event_received.connect(events.append)
+    failures: list[tuple[str, bool]] = []
+    host.turn_failed.connect(lambda message, retryable: failures.append((message, retryable)))
+
+    assert host.send("wait on main") is True
+    # The main thread deliberately does not process Qt events yet, so the
+    # worker is parked inside MainThreadBridge.run_on_main waiting on it.
+    assert entered.wait(5.0)
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        with host._bridge._lock:
+            if host._bridge._pending:
+                break
+        time.sleep(0.005)
+    with host._bridge._lock:
+        assert host._bridge._pending
+
+    window.close()
+
+    assert host.state == "idle"
+    assert window.assistant_host is host
+    assert not _worker_threads()
+    assert not any(isinstance(event, RunFailedEvent) for event in events)
+    host.shutdown()
+    assert not _worker_threads()
+
+
+def test_recovery_load_cancels_active_assistant_turn(
+    qtbot: Any,
+    window: GardenPlannerApp,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _add_bed(window)
+    window._project_manager.mark_dirty()
+    recovery = tmp_path / "recover.ogp"
+    monkeypatch.setattr(
+        window._autosave_manager, "_get_autosave_path", lambda: recovery
+    )
+    assert window._autosave_manager.perform_autosave()
+    monkeypatch.setattr(
+        QMessageBox,
+        "information",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.Ok,
+    )
+    started = threading.Event()
+    host = AssistantHost(window, model=_sleeping_model(started), writes_enabled=False)
+    window._assistant_host = host
+    events: list[Any] = []
+    host.event_received.connect(events.append)
+
+    assert host.send("take your time") is True
+    qtbot.waitUntil(started.is_set, timeout=5000)
+    before = host.plan_generation
+    window._load_recovery_file(recovery)
+    assert host.plan_generation == before + 1
+    _wait_turn_done(qtbot, host, events)
+    final = _finished_events(events)[-1]
+    assert final.stop_reason == "cancelled"
+
     host.shutdown()
     assert not _worker_threads()

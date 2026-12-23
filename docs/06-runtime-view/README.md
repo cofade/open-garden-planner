@@ -1456,7 +1456,6 @@ sequenceDiagram
     participant Session as AssistantSession
     participant Toolset as InProcessToolset / AgentMCP
     participant Dispatch as AgentHost.dispatch
-    participant Main as MainThreadBridge
     participant Op as Operation
     participant Signals as Queued Qt signals
 
@@ -1469,10 +1468,10 @@ sequenceDiagram
     Session->>Toolset: tool call
     Note over Toolset: in-process, no socket
     Toolset->>Dispatch: operation call
-    Dispatch->>Main: bridge hop with before_run generation check
-    Main->>Op: run on the Qt main thread
-    Op-->>Main: result or PlanChangedError
-    Main-->>Dispatch: result
+    Dispatch->>Bridge: bridge hop with before_run generation check
+    Bridge->>Op: run on the Qt main thread
+    Op-->>Bridge: result or PlanChangedError
+    Bridge-->>Dispatch: result
     Dispatch-->>Toolset: plain result
     Toolset-->>Session: tool result
     Session-->>Worker: streamed events and final result

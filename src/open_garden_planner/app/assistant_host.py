@@ -71,8 +71,10 @@ class AssistantHost(QObject):
         # Independent of the external Agent API's bridge on purpose.
         self._bridge = MainThreadBridge(self)
         self._gen_lock = threading.Lock()
+        self._send_lock = threading.Lock()
         self._plan_generation = 0
         self._active_turn_generation: int | None = None
+        self._shutting_down = False
         self._worker: AssistantWorker | None = None
         self._relay_event.connect(
             self._deliver_event, Qt.ConnectionType.QueuedConnection
@@ -109,6 +111,9 @@ class AssistantHost(QObject):
 
     def sample_context(self) -> TurnContext:
         """Sample the open plan as plain turn context on the Qt main thread."""
+        with self._gen_lock:
+            if self._shutting_down:
+                raise PlanChangedError("The Garden Assistant is shutting down.")
         return self._bridge.run_on_main(self._sample_context_on_main)
 
     def _sample_context_on_main(self) -> TurnContext:
@@ -119,6 +124,8 @@ class AssistantHost(QObject):
         pm = host._project_manager
         scene = host.canvas_scene
         with self._gen_lock:
+            if self._shutting_down:
+                raise PlanChangedError("The Garden Assistant is shutting down.")
             generation = self._plan_generation
 
         current_file = getattr(pm, "current_file", None)
@@ -163,8 +170,13 @@ class AssistantHost(QObject):
     def _check_active_generation(self) -> None:
         """Refuse a tool call when the plan moved on since the turn began."""
         with self._gen_lock:
+            shutting_down = self._shutting_down
             active = self._active_turn_generation
             current = self._plan_generation
+        if shutting_down:
+            raise PlanChangedError(
+                "The Garden Assistant is shutting down; this tool call was cancelled."
+            )
         if active is not None and active != current:
             raise PlanChangedError(
                 "The open plan changed; this tool call was cancelled."
@@ -190,33 +202,40 @@ class AssistantHost(QObject):
 
     def send(self, text: str, *, context: TurnContext | None = None) -> bool:
         """Start one assistant turn if the worker is idle; return whether accepted."""
-        worker = self._worker
-        if worker is None:
-            worker = AssistantWorker(
-                self._build_session,
-                on_event=self._on_worker_event,
-                on_state_changed=self._on_worker_state,
-                on_error=self._on_worker_error,
-            )
-            self._worker = worker
-        if worker.is_busy or worker.state == "stopping":
-            return False
-        with self._gen_lock:
-            generation = self._plan_generation
-            self._active_turn_generation = generation
-        try:
-            turn_context = self.sample_context() if context is None else context
-        except Exception:
+        turn_context = context
+        if turn_context is None:
+            try:
+                turn_context = self.sample_context()
+            except PlanChangedError:
+                return False
+        with self._send_lock:
             with self._gen_lock:
-                if self._active_turn_generation == generation:
-                    self._active_turn_generation = None
-            raise
-        started = worker.send(text, context=turn_context)
-        if not started:
+                if self._shutting_down:
+                    return False
+                generation = self._plan_generation
+            # Refuse a context sampled for a different plan (explicit stale
+            # context, or a switch that happened while sampling).
+            if turn_context.plan_generation != generation:
+                return False
+            worker = self._worker
+            if worker is None:
+                worker = AssistantWorker(
+                    self._build_session,
+                    on_event=self._on_worker_event,
+                    on_state_changed=self._on_worker_state,
+                    on_error=self._on_worker_error,
+                )
+                self._worker = worker
+            if worker.is_busy or worker.state == "stopping":
+                return False
             with self._gen_lock:
-                if self._active_turn_generation == generation:
-                    self._active_turn_generation = None
-        return started
+                self._active_turn_generation = generation
+            started = worker.send(text, context=turn_context)
+            if not started:
+                with self._gen_lock:
+                    if self._active_turn_generation == generation:
+                        self._active_turn_generation = None
+            return started
 
     def cancel(self) -> bool:
         """Request cancellation of the active turn without blocking."""
@@ -240,13 +259,21 @@ class AssistantHost(QObject):
 
     def shutdown(self, timeout: float = 5.0) -> None:
         """Abort queued bridge hops, stop the worker thread and reset state."""
-        with contextlib.suppress(Exception):
-            self._bridge.abort_pending()
-        worker = self._worker
-        if worker is not None:
-            worker.shutdown(timeout=timeout)
-        with self._gen_lock:
-            self._active_turn_generation = None
+        # Serialize with send(): mark shutdown and advance the generation so no
+        # new turn can be accepted and any pending tool call refuses before
+        # hopping to the main thread.
+        with self._send_lock:
+            with self._gen_lock:
+                self._shutting_down = True
+                self._plan_generation += 1
+            with contextlib.suppress(Exception):
+                self._bridge.abort_pending()
+            worker = self._worker
+            if worker is not None:
+                worker.cancel()
+                worker.shutdown(timeout=timeout)
+            with self._gen_lock:
+                self._active_turn_generation = None
 
     # -- worker callbacks (worker thread) ---------------------------------
 

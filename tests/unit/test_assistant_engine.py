@@ -24,7 +24,6 @@ from open_garden_planner.agent_api.providers import OperationDispatcher, stub_di
 from open_garden_planner.assistant.config import AssistantConfig, SecretKey, TurnContext
 from open_garden_planner.assistant.engine import (
     AssistantSession,
-    _decode_json_container,
     _is_retryable_error,
     _stringify_content,
     _usage_from_run_usage,
@@ -36,6 +35,7 @@ from open_garden_planner.assistant.events import (
     ToolCallFinishedEvent,
     ToolCallStartedEvent,
     TurnFinishedEvent,
+    decode_json_container,
 )
 from open_garden_planner.assistant.toolset import READ_ONLY_ERROR_MESSAGE
 
@@ -514,6 +514,60 @@ def test_cancellation_during_in_flight_slow_tool_preserves_history() -> None:
     )
 
 
+def test_cancelling_outer_task_stops_inner_turn_and_preserves_history() -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow_types() -> list[dict[str, Any]]:
+        started.set()
+        release.wait(10)
+        return [{"type": "bed"}]
+
+    providers = stub_dispatcher(list_creatable_types=slow_types)
+    model, state = _scripted_model(
+        [
+            "first turn",
+            _tool_step("list_creatable_types", {}, "slow-1"),
+            "never streamed",
+        ]
+    )
+    session = AssistantSession(
+        providers,
+        config=AssistantConfig(model="test-model"),
+        model=model,
+    )
+
+    async def scenario() -> list[Any]:
+        first = await session.run_turn("hello")
+        assert isinstance(first[-1], TurnFinishedEvent)
+        assert first[-1].stop_reason == "completed"
+        history_before = session.export_history_json()
+
+        outer = asyncio.create_task(session.run_turn("second"))
+        await asyncio.to_thread(started.wait, 5)
+        assert started.is_set()
+        outer.cancel()
+        release.set()
+        events = await outer
+        assert session._active_task is None
+        assert [
+            task
+            for task in asyncio.all_tasks()
+            if task is not asyncio.current_task()
+        ] == []
+        assert session.export_history_json() == history_before
+        assert session.cancel() is False
+        return events
+
+    events = asyncio.run(scenario())
+    final = events[-1]
+    assert isinstance(final, TurnFinishedEvent)
+    assert final.stop_reason == "cancelled"
+    assert sum(isinstance(event, TurnFinishedEvent) for event in events) == 1
+    assert _texts(events) == ""
+    assert state["index"] == 2
+
+
 def test_cancel_when_idle_returns_false() -> None:
     model, _state = _scripted_model(["ok"])
     session = AssistantSession(
@@ -796,11 +850,11 @@ def test_session_without_config_defaults_to_read_only() -> None:
 
 
 def test_engine_helper_edge_cases() -> None:
-    assert _decode_json_container('{"item_id": "a"}') == {"item_id": "a"}
-    assert _decode_json_container('[{"item_id": "a"}]') == [{"item_id": "a"}]
-    assert _decode_json_container("[not json") == "[not json"
-    assert _decode_json_container("plain") == "plain"
-    assert _decode_json_container(None) is None
+    assert decode_json_container('{"item_id": "a"}') == {"item_id": "a"}
+    assert decode_json_container('[{"item_id": "a"}]') == [{"item_id": "a"}]
+    assert decode_json_container("[not json") == "[not json"
+    assert decode_json_container("plain") == "plain"
+    assert decode_json_container(None) is None
 
     assert _stringify_content("text") == "text"
     assert _stringify_content(None) == ""

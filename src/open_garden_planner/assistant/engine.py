@@ -7,6 +7,7 @@ PydanticAI and provider imports happen lazily on first initialisation.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -22,6 +23,7 @@ from open_garden_planner.assistant.events import (
     ToolCallFinishedEvent,
     ToolCallStartedEvent,
     TurnFinishedEvent,
+    decode_json_container,
     extract_affected_item_ids,
     scrub_secret,
     summarize_tool_result,
@@ -62,19 +64,6 @@ def _usage_from_run_usage(raw: Any) -> AssistantUsage:
         output_tokens=output_tokens,
         total_tokens=total_tokens,
     )
-
-
-def _decode_json_container(content: Any) -> Any:
-    if isinstance(content, str):
-        stripped = content.strip()
-        if stripped and stripped[0] in "[{":
-            try:
-                loaded = json.loads(stripped)
-            except (TypeError, ValueError):
-                return content
-            if isinstance(loaded, (dict, list)):
-                return loaded
-    return content
 
 
 def _stringify_content(content: Any) -> str:
@@ -283,6 +272,13 @@ class AssistantSession:
             try:
                 await inner
             except asyncio.CancelledError:
+                # Cancelling the caller that awaits run_turn() must also stop
+                # the inner turn task and wait for it, so no orphan keeps
+                # running against the session after this call returns.
+                if not inner.done():
+                    inner.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await inner
                 if not any(
                     isinstance(e, TurnFinishedEvent | RunFailedEvent)
                     for e in collected
@@ -414,7 +410,7 @@ class AssistantSession:
                             )
                             ok = outcome == "success"
                             raw_content = getattr(result_part, "content", None)
-                            decoded = _decode_json_container(raw_content)
+                            decoded = decode_json_container(raw_content)
                             if ok:
                                 error = None
                                 summary_arg = decoded

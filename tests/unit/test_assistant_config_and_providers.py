@@ -228,7 +228,10 @@ class TestProviders:
         )
         assert model.model_name == "gpt-5"
 
-    def test_build_model_empty_key_falls_back_to_none_or_local(self) -> None:
+    def test_build_model_empty_key_falls_back_to_none_or_local(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         from pydantic_ai.models.openai import OpenAIChatModel
 
         local = build_model(
@@ -296,6 +299,31 @@ class TestProviders:
         assert isinstance(model, OpenAIChatModel)
         assert model.model_name == model_name
         assert str(model.provider.base_url).rstrip("/") == LOCAL_PRESETS[preset]
+
+    def test_build_model_openai_does_not_load_other_providers(self) -> None:
+        code = (
+            "import json, sys\n"
+            "from open_garden_planner.assistant.config import (\n"
+            "    AssistantConfig, SecretKey,\n"
+            ")\n"
+            "from open_garden_planner.assistant.providers import build_model\n"
+            "build_model(AssistantConfig(\n"
+            "    provider='openai', model='gpt-5', api_key=SecretKey('sk-test'),\n"
+            "))\n"
+            "banned = ['anthropic', 'google.genai']\n"
+            "found = sorted(m for m in sys.modules if any(\n"
+            "    m == b or m.startswith(b + '.') for b in banned))\n"
+            "print(json.dumps(found))\n"
+        )
+        env = {**os.environ, "PYTHONPATH": "src"}
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            check=True,
+            env=env,
+        )
+        assert json.loads(result.stdout) == []
 
     def test_build_model_rejects_invalid_provider_from_bypassed_config(self) -> None:
         class FakeConfig:

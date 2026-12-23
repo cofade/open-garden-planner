@@ -83,6 +83,8 @@ class _FakeSession:
         run_impl: Callable[..., Any] | None = None,
     ) -> None:
         self.writes_enabled = writes_enabled
+        self.writes_allowed = writes_enabled
+        self.set_writes_allowed_calls: list[bool] = []
         self.rebuild_calls: list[bool] = []
         self.cancel_calls = 0
         self.run_threads: list[str] = []
@@ -135,9 +137,14 @@ class _FakeSession:
             return True
         return False
 
+    def set_writes_allowed(self, allowed: bool) -> None:
+        self.writes_allowed = bool(allowed)
+        self.set_writes_allowed_calls.append(bool(allowed))
+
     def rebuild_for_write_mode(self, enabled: bool) -> None:
         self.rebuild_calls.append(bool(enabled))
         self.writes_enabled = bool(enabled)
+        self.writes_allowed = bool(enabled)
         self.rebuild_event.set()
 
 
@@ -385,6 +392,163 @@ def test_set_writes_enabled_while_idle_and_during_turn_rebuilds() -> None:
         assert session.writes_enabled is False
         assert isinstance(rec.events[-1], TurnFinishedEvent)
         assert rec.events[-1].stop_reason == "cancelled"
+    finally:
+        worker.shutdown()
+    assert not _worker_threads()
+
+
+def test_set_writes_enabled_false_then_immediate_send_rebuilds_before_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    modes: list[bool] = []
+
+    async def run_impl(
+        session: _FakeSession,
+        text: str,
+        context: TurnContext | None,
+        on_event: Callable[[Any], None] | None,
+    ) -> None:
+        modes.append(session.writes_enabled)
+        if on_event is not None:
+            on_event(
+                TurnFinishedEvent(
+                    final_text=text,
+                    usage=AssistantUsage(),
+                    stop_reason="completed",
+                )
+            )
+
+    session = _FakeSession(writes_enabled=True, run_impl=run_impl)
+    rec = _Recorder()
+
+    def factory() -> Any:
+        return session
+
+    worker = AssistantWorker(
+        factory,
+        on_event=rec.on_event,
+        on_state_changed=rec.on_state,
+    )
+    try:
+        assert worker.send("first") is True
+        rec.wait_idle(1)
+        assert modes == [True]
+        assert session.rebuild_calls == []
+
+        # Simulate the loop not having processed the scheduled write-mode
+        # callback yet when the next turn is sent.
+        monkeypatch.setattr(worker, "_apply_writes_mode_on_loop", lambda _enabled: None)
+        worker.set_writes_enabled(False)
+        assert session.writes_allowed is False
+        assert worker.send("second") is True
+        rec.wait_idle(2)
+        assert session.rebuild_calls == [False]
+        assert modes == [True, False]
+        assert session.writes_enabled is False
+    finally:
+        worker.shutdown()
+    assert not _worker_threads()
+
+
+def test_set_writes_enabled_false_during_turn_blocks_writes_immediately() -> None:
+    started = threading.Event()
+
+    async def run_impl(
+        session: _FakeSession,
+        text: str,
+        context: TurnContext | None,
+        on_event: Callable[[Any], None] | None,
+    ) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    session = _FakeSession(writes_enabled=True, run_impl=run_impl)
+    rec = _Recorder()
+
+    def factory() -> Any:
+        return session
+
+    worker = AssistantWorker(
+        factory,
+        on_event=rec.on_event,
+        on_state_changed=rec.on_state,
+    )
+    try:
+        assert worker.send("write-turn") is True
+        assert started.wait(5.0)
+        assert session.writes_allowed is True
+        worker.set_writes_enabled(False)
+        # Refuses writes synchronously, before the cancellation/rebuild runs.
+        assert session.writes_allowed is False
+        assert session.set_writes_allowed_calls == [False]
+        rec.wait_idle(1)
+        assert session.rebuild_calls == [False]
+        assert session.writes_enabled is False
+        assert session.cancel_calls >= 1
+        final = rec.events[-1]
+        assert isinstance(final, TurnFinishedEvent)
+        assert final.stop_reason == "cancelled"
+    finally:
+        worker.shutdown()
+    assert not _worker_threads()
+
+
+def test_idle_callback_send_starts_next_turn_without_clobbering_state() -> None:
+    turn2_started = threading.Event()
+
+    async def run_impl(
+        session: _FakeSession,
+        text: str,
+        context: TurnContext | None,
+        on_event: Callable[[Any], None] | None,
+    ) -> None:
+        if text == "turn 2":
+            turn2_started.set()
+            await asyncio.Event().wait()
+            return
+        if on_event is not None:
+            on_event(
+                TurnFinishedEvent(
+                    final_text=text,
+                    usage=AssistantUsage(),
+                    stop_reason="completed",
+                )
+            )
+
+    session = _FakeSession(run_impl=run_impl)
+    rec = _Recorder()
+    holder: list[AssistantWorker] = []
+    idle_count = {"n": 0}
+    resent: list[bool] = []
+
+    def on_state(state: WorkerState) -> None:
+        rec.on_state(state)
+        if state == "idle":
+            idle_count["n"] += 1
+            if idle_count["n"] == 1:
+                resent.append(holder[0].send("turn 2"))
+
+    def factory() -> Any:
+        return session
+
+    worker = AssistantWorker(
+        factory,
+        on_event=rec.on_event,
+        on_state_changed=on_state,
+    )
+    holder.append(worker)
+    try:
+        assert worker.send("turn 1") is True
+        assert turn2_started.wait(5.0)
+        assert resent == [True]
+        assert worker.state == "running"
+        assert worker.is_busy is True
+        assert worker.send("turn 3") is False
+        assert worker.cancel() is True
+        rec.wait_idle(2)
+        assert worker.state == "idle"
+        assert session.texts == ["turn 1", "turn 2"]
+        assert rec.states == ["running", "idle", "running", "idle"]
     finally:
         worker.shutdown()
     assert not _worker_threads()

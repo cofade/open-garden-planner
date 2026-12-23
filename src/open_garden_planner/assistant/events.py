@@ -151,8 +151,14 @@ AssistantEvent = (
 )
 
 
-def _decode_json_container(value: str) -> Any:
-    """Decode a JSON object/array string, returning the original on failure."""
+def decode_json_container(value: Any) -> Any:
+    """Decode a JSON object/array string, returning the original on failure.
+
+    Non-string values pass through unchanged so callers can apply it uniformly
+    to tool-result content.
+    """
+    if not isinstance(value, str):
+        return value
     stripped = value.strip()
     if not stripped or stripped[0] not in "[{":
         return value
@@ -168,7 +174,7 @@ def _decode_json_container(value: str) -> Any:
 def _collect_direct_ids(value: Any, out: list[str], seen: set[str]) -> None:
     """Collect ids from the value of an id-bearing key."""
     if isinstance(value, str):
-        decoded = _decode_json_container(value)
+        decoded = decode_json_container(value)
         if decoded is not value:
             _collect_direct_ids(decoded, out, seen)
         elif value.strip() and value not in seen:
@@ -194,7 +200,7 @@ def extract_affected_item_ids(result: Any) -> tuple[str, ...]:
 
     def scan(value: Any) -> None:
         if isinstance(value, str):
-            decoded = _decode_json_container(value)
+            decoded = decode_json_container(value)
             if decoded is not value:
                 scan(decoded)
             return
