@@ -1057,7 +1057,7 @@ independent 3D review round 10.
 
 ## ADR-064 addendum 14: shoot-attached crowns, forged wood, habits, leaf templates and baked open-sky shading (#1233, #1234, #1235, #1236, #1237)
 
-**Status**: Implemented on `feature/1233-1237-3d-crown-form` for the next patch release after v1.55.12; awaiting owner manual testing.
+**Status**: Shipped in v1.55.13 (2026-12-23; [PR #1300](https://github.com/cofade/open-garden-planner/pull/1300)) after owner acceptance.
 
 This package keeps the shared #1229 contract: 25,000 / 6,000 / 800 triangle caps,
 protected seasonal budgets (#1232), existing public tools and file format, the
