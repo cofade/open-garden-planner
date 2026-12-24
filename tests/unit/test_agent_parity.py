@@ -2701,6 +2701,11 @@ def test_a_flat_plan_write_is_counted(source: str, key: str) -> None:
     "self._project_manager._location['latitude'] = 1", "plant.name = 'x'",
     "self._scene.layers[0] = x", "item.metadata.clear()", "scene.fields.update(x=1)",
     "item.name = 'x'", "item.metadata['x'] = True",
+    "item.metadata['plant_species']['family'] = 'Lamiaceae'",
+    "item.metadata['plant_instance'].update(current_spread_cm=30)",
+    "item.metadata['plant_species']['edible_parts'].append('fruit')",
+    "del item.metadata['x']['y']", "scene.layers[0].visible = False",
+    "self._scene.layers[0].setVisible(False)", "scene.layers[0].items.clear()",
 ])
 def test_a_dialog_apply_method_cannot_bypass_g2(statement: str) -> None:
     sections, errors = _flat_counts(

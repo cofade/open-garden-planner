@@ -473,6 +473,20 @@ def receiver_key(node: ast.expr) -> str:
     return "<expr>"
 
 
+def _indexed_plan_owner(node: ast.expr) -> str | None:
+    """Trace nested writes through indexing, stopping at calls and local aliases."""
+    indexed = False
+    while isinstance(node, ast.Attribute | ast.Subscript):
+        if isinstance(node, ast.Subscript):
+            indexed = True
+        elif indexed:
+            owner = receiver_key(node.value)
+            if node.attr == "metadata" or owner in SCENE_AND_MANAGER_RECEIVERS:
+                return f"{owner}.{node.attr}[]"
+        node = node.value
+    return None
+
+
 def _resolved(raw: dict[str, str]) -> dict[str, str]:
     """Follow ``B -> A`` alias chains to their end (cycles stop where they close)."""
     resolved: dict[str, str] = {}
@@ -813,6 +827,11 @@ class _Walker:
                 # GUI handlers must not edit a canvas item directly. The canvas
                 # itself also calls these for previews and geometry restoration.
                 self.flat.append(Site(node.lineno, f"{name}()", receiver, nargs, classes, function))
+            elif (
+                (name in COLLECTION_MUTATORS or name in MAPPING_MUTATORS or name in GEOMETRY_MUTATORS)
+                and (indexed := _indexed_plan_owner(func.value))
+            ):
+                self.flat.append(Site(node.lineno, f"{name}()", indexed, nargs, classes, function))
             elif isinstance(func.value, ast.Attribute):
                 owner = receiver_key(func.value.value)
                 field = func.value.attr
@@ -835,6 +854,8 @@ class _Walker:
                 self.flat.append(
                     Site(target.lineno, field, receiver, 1, classes, function)
                 )
+            elif indexed := _indexed_plan_owner(target.value):
+                self.flat.append(Site(target.lineno, f"{field}[]", indexed, 1, classes, function))
             elif (
                 receiver == "self"
                 and classes
@@ -852,7 +873,9 @@ class _Walker:
                 self.self_attrs.setdefault(classes, set()).add(target.attr)
         elif isinstance(target, ast.Subscript):
             owner = target.value
-            if isinstance(owner, ast.Attribute) and owner.attr == "metadata":
+            if indexed := _indexed_plan_owner(owner):
+                self.flat.append(Site(target.lineno, "value[]", indexed, 1, classes, function))
+            elif isinstance(owner, ast.Attribute) and owner.attr == "metadata":
                 self.flat.append(
                     Site(
                         target.lineno, "metadata[]", receiver_key(owner.value), 1, classes, function

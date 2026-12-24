@@ -12566,7 +12566,9 @@ previews are counted separately. The polygon resize preview corresponds to
 G1 recognizes command subclasses stored in a named dictionary and refuses opaque
 `getattr` calls on recognized command managers. G2 checks in-place writes including
 `metadata.update`, `set_metadata` and location edits, even in a dialog's `_apply`
-handler. G7 compares the inherited `g7_v2` keys with `g7_v3` before accepting the
+handler. It follows indexed writes such as `scene.layers[0].visible = False` and
+`item.metadata["plant_instance"].update(...)` until a call or local alias breaks
+the chain. G7 compares the inherited `g7_v2` keys with `g7_v3` before accepting the
 new categories. Do not copy a larger count into the baseline.
 
 **Check actual client behaviour.** Give an independent agent the tool list and
