@@ -12,7 +12,7 @@ refs: ["#1280", "#1281", "#1182", "#810"]
 **Context**: Today an AI assistant reaches Open Garden Planner only through an
 external MCP client: the user installs and keeps a harness, enables the Agent API,
 copies the URL with the write token and chats in another window. The hard part
-already exists. The embedded server exposes **67 read tools and 239 tools with
+already exists. The embedded server exposes **67 read tools and 241 tools with
 writes** (7 resources, 6 prompts; `tests/data/agent_api_surface.json`, generated
 with mcp 1.30.0, pydantic 2.14.4, Python 3.11), every tool calls the same
 operations layer as the GUI, and every plan write is one undo step (ADR-084,
@@ -23,7 +23,7 @@ with the user's own cloud API key or a local model.
 The full writes-on tool surface is far past a comfortable request budget: the
 surface snapshot measures 1,030,623 characters (~257,655 estimated tokens at 4
 characters per token, output schemas included) and #1182 recorded the context
-cost of listing every tool. The assistant therefore cannot simply list all 239
+cost of listing every tool. The assistant therefore cannot simply list all 241
 tools on every request, yet the owner's full-access decision means no tool may be
 hidden permanently.
 
@@ -129,8 +129,9 @@ production code or dependency lands in this issue.
    `tool_error_behavior="failed"` a tool refusal or error comes back to the model
    as a failed tool result (measured: `Error executing tool move_object: Plan
    changes are switched off for the assistant.`) instead of aborting the run.
-   The server lists every registered tool for the current write mode: 239 with
-   writes, 67 read-only (measured; equals the golden snapshot). One call still
+   The server lists every registered tool for the current write mode. The spike
+   measured 239 tools with writes and 67 read-only. The #826 snapshot adds
+   `weather_forecast` and `set_3d_walk_pitch` for 241 with writes. One call still
    goes through one operation: the spike's stub dispatcher received exactly one
    call for one scripted tool call.
 
@@ -145,13 +146,13 @@ production code or dependency lands in this issue.
    body and any thread offload). The assistant passes a callback that raises
    `WriteAuthError` with read-only wording ("Plan changes are switched off for
    the assistant.") while its global switch is off. In read-only mode the
-   assistant builds the server with `writes_enabled=False`, so the 172
+   assistant builds the server with `writes_enabled=False`, so the 174
    write-gated tools are not listed at all; the callback is the second line of
    defence if the switch changes during a session and is checked before the
    dispatcher is called. Changing the switch cancels the active run and rebuilds
    the server, `MCPToolset` and the `ToolSearch(tools=deferred_names, ...)`
    capability for the new write mode (the deferred names are mode-specific: 54
-   read-only vs 220 with writes, and the non-core tools carry
+   read-only vs 222 with writes, and the non-core tools carry
    `defer_loading=True` directly) while the conversation history stays (tool
    registration is fixed at `build_server` time; issue 02 provides the rebuild
    path, issue 06 wires the switch). The network `AgentApiServer`
@@ -172,7 +173,7 @@ production code or dependency lands in this issue.
    worked in the spike but makes the assistant depend on a private variable and
    carry the network write token.
 
-6. **Tool exposure: 19 core tools always visible, 220 deferred through
+6. **Tool exposure: 19 core tools always visible, 222 deferred through
    `ToolSearch`.** The core set is 13 read tools and 6 write tools, all names from
    the surface snapshot:
 
@@ -185,7 +186,7 @@ production code or dependency lands in this issue.
 
    Read-only mode exposes only the 13 read core tools (the six core writes and
    all other write-gated tools do not exist on that server). With writes on, the
-   remaining 220 tools (54 read + 166 write-gated) are withheld with
+   remaining 222 tools (54 open + 168 write-gated) are withheld with
    `defer_loading=True` and indexed by
    `ToolSearch(tools=deferred_names, strategy=custom_search)` from
    `pydantic_ai.capabilities` (default `max_results=10`). The custom strategy
@@ -373,7 +374,7 @@ production code or dependency lands in this issue.
     changed; `tests/data/agent_api_surface.json` and `scripts/check_agent_parity.py`
     pass with no baseline raised. Issue 02 adds a conformance test that the
     assistant's in-process tool list equals the external server's list for the
-    same write mode (239 writes-on / 67 read-only today). The external Agent API's
+    same write mode (241 writes-on / 67 read-only today). The external Agent API's
     settings, port, token model and lifecycle are unchanged. #1182 (on-demand
     toolbox for external MCP clients) remains the owner-gated external-client
     question and is not decided here. (Superseded by the ADR-084 addendum, 2026-12-21:
