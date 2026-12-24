@@ -445,7 +445,7 @@ An agent on loopback without the token may read; a file name of the owner's mach
 ### PF-API-30
 
 - **Rule:** Check locked layers on all actual geometry changes, including carried plants, follower vertices and EQUAL partners. Restore the full preview on refusal and undo the whole accepted gesture in one step.
-- **Pinned by:** `tests/integration/test_locked_layer_protection.py::test_gesture_refuses_locked_solver_follower`, `tests/integration/test_constrained_agent_tools.py::test_equal_resize_protects_a_partner_on_a_locked_layer`, `tests/integration/test_agent_constraints.py::test_constraints_cannot_carry_a_plant_on_a_locked_layer`
+- **Pinned by:** `tests/integration/test_locked_layer_protection.py::test_gesture_refuses_locked_solver_follower`; `tests/integration/test_constrained_agent_tools.py::test_equal_resize_protects_a_partner_on_a_locked_layer`; `tests/integration/test_agent_constraints.py::test_constraints_cannot_carry_a_plant_on_a_locked_layer`
 - **Source:** #826, #1174, ADR-084
 - **Status:** standing
 - **Legacy:** none (new entry)

@@ -542,7 +542,9 @@ class DragConstraints:
             require_solver_moves_unlocked(host.operation_context, moves, vertex_moves)
         except OperationRefused as refused:
             host._drag_locked_refusal = True
-            host._report_move_refusal(refused)
+            from open_garden_planner.core.tools.refusal_messages import message_for
+
+            host.set_status_message(message_for(host.nudge_refusal_messages(), refused))
             return False
         return True
 

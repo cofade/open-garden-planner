@@ -17,3 +17,17 @@ previews and record accepted vertex moves with the drag. See PF-API-30.
 **Lesson.** Compare complete serialized states and both history depths. At the
 protocol boundary test bad JSON types too. A walk pitch of `true` reached the
 operation as 1° until `StrictFloat` rejected it before conversion.
+
+## Case study: a local soil edit requested the weather (#826)
+
+**Symptom.** Recording and editing a laboratory result could send the plan's
+coordinates to Open-Meteo even while the calendar was hidden.
+
+**Wrong theory.** Rebuilding the calendar after a soil change only updated local
+tasks. A spy on the forecast holder recorded `[True, True]` for those two edits.
+The call stack ran through `refresh_after_soil_write` and `refresh`'s
+weather request.
+
+**Fix and lesson.** Use `refresh_plan_data` after a soil write and for deferred
+history updates. Test with coordinates set and count requests at the holder,
+where a warm cache cannot mask an unintended fetch.

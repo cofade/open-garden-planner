@@ -2230,7 +2230,9 @@ class CanvasView(QGraphicsView):
 
     def _report_constraint_refusal(self, refused: OperationRefused) -> OperationRefused | None:
         if refused.code in ("carries_locked", "locked_layer"):
-            self._report_move_refusal(refused)
+            from open_garden_planner.core.tools.refusal_messages import message_for
+
+            self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
             return None
         if refused.code == "group_member":
             self.set_status_message(
@@ -4403,11 +4405,6 @@ class CanvasView(QGraphicsView):
             "constraints_unsatisfiable": unkept,
             "constraint_broken": unkept,
         }
-
-    def _report_move_refusal(self, refused: OperationRefused) -> None:
-        from open_garden_planner.core.tools.refusal_messages import message_for
-
-        self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
 
     def _finalize_drag_move(self) -> None:
         """Create undo command for mouse drag movement if items moved.
@@ -6721,7 +6718,9 @@ class CanvasView(QGraphicsView):
         try:
             command = align_selection(self.operation_context, list(selected), mode)
         except OperationRefused as refused:
-            self._report_move_refusal(refused)
+            from open_garden_planner.core.tools.refusal_messages import message_for
+
+            self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
             return
         if command is not None:
             self.set_status_message(command.description)
@@ -6767,7 +6766,9 @@ class CanvasView(QGraphicsView):
         try:
             command = distribute_selection(self.operation_context, list(selected), mode)
         except OperationRefused as refused:
-            self._report_move_refusal(refused)
+            from open_garden_planner.core.tools.refusal_messages import message_for
+
+            self.set_status_message(message_for(self.nudge_refusal_messages(), refused))
             return
         if command is not None:
             self.set_status_message(command.description)

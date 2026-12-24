@@ -655,7 +655,9 @@ flowchart LR
     F["ForecastHolder worker and cache (Open-Meteo) — another place<br/>cancels and disconnects the old fetch"]
     R["forecast_days_ready(place, days) — days EMPTY without a<br/>location or after a failed fetch"]
     L["Workspace.set_weather_forecast →<br/>WorkspaceLivingCoordinator (another place's: dropped)<br/>→ LookController.set_todays_weather<br/>(the plan date's code, only while the plan date is today)"]
-    C --> W --> P --> F --> R --> L
+    C --> W --> F --> R --> L
+    P --> F
+    E["Soil edit or history change"] --> D["refresh_plan_data (local chart and dashboard)"]
 ```
 
 A replaced document only FORGETS the forecast (`CanvasScene.document_replaced` comes while the

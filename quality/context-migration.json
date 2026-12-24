@@ -1058,7 +1058,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "708360de1f014b243636122149eb86a6de3eeb34e41f4ff81b49808ec16f5399"
+          "current_sha256": "0d0825f7ba88db62abf3c52af5b9cc9dadfe3b92093b48b47148345f020d688d"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -2458,7 +2458,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "708360de1f014b243636122149eb86a6de3eeb34e41f4ff81b49808ec16f5399"
+          "current_sha256": "0d0825f7ba88db62abf3c52af5b9cc9dadfe3b92093b48b47148345f020d688d"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
