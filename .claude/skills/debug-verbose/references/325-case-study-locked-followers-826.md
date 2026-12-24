@@ -31,3 +31,16 @@ weather request.
 **Fix and lesson.** Use `refresh_plan_data` after a soil write and for deferred
 history updates. Test with coordinates set and count requests at the holder,
 where a warm cache cannot mask an unintended fetch.
+
+## Case study: dragging an EQUAL polygon edge raised AttributeError (#826)
+
+**Symptom.** Dragging a polygon handle crashed with either a locked or an
+unlocked rectangle as its EQUAL partner.
+
+**Wrong theory and trace.** Every resizable follower has a rect, so the
+snapshot assumed the leader had one too. `[EQUAL] capture PolygonItem 1`
+preceded the failing `item.rect()` call before propagation even began.
+
+**Fix and lesson.** Capture polygon vertices and position for rollback and
+include follower sizes in the same undo step. Exercise both outcomes on a
+real handle, including one undo and redo of the accepted frame.

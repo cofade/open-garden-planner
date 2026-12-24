@@ -104,6 +104,17 @@ def _project_to_polygon_boundary(polygon: QPolygonF, point: QPointF) -> QPointF:
             best_dist_sq = d2
             best_pt = proj
     return best_pt
+
+
+def polygon_resize_geometry(poly: QPolygonF, pos: QPointF) -> dict[str, Any]:
+    """Capture exact vertices and position for rollback and command replay."""
+    return {
+        "vertices": [{"x": point.x(), "y": point.y()} for point in poly],
+        "pos_x": pos.x(),
+        "pos_y": pos.y(),
+    }
+
+
 def polygon_resize_apply(item: QGraphicsItem, geom: dict[str, Any]) -> None:
     """Apply a resize geometry dict to a ``PolygonItem`` - the ONE apply path.
 
@@ -601,31 +612,12 @@ class PolygonItem(VertexEditMixin, RotationHandleMixin, ResizeHandlesMixin, Gard
 
         from open_garden_planner.core.commands import ResizeItemCommand
 
-        # The module-level apply path, shared with the tests so they drive the
-        # production function rather than a copy of it.
-        apply_geometry = polygon_resize_apply
-
-        # Convert polygon vertices to serializable format
-        def polygon_to_vertices(poly: QPolygonF) -> list[dict[str, float]]:
-            return [{'x': poly.at(i).x(), 'y': poly.at(i).y()} for i in range(poly.count())]
-
-        old_geometry = {
-            'vertices': polygon_to_vertices(self._resize_initial_polygon),
-            'pos_x': initial_pos.x(),
-            'pos_y': initial_pos.y(),
-        }
-
-        new_geometry = {
-            'vertices': polygon_to_vertices(current_poly),
-            'pos_x': current_pos.x(),
-            'pos_y': current_pos.y(),
-        }
-
         command = ResizeItemCommand(
             self,
-            old_geometry,
-            new_geometry,
-            apply_geometry,
+            polygon_resize_geometry(self._resize_initial_polygon, initial_pos),
+            polygon_resize_geometry(current_poly, current_pos),
+            polygon_resize_apply,
+            partner_resizes=self._equal_partner_resizes(),
         )
 
         # Add to undo stack without executing (geometry already applied). A bed

@@ -4414,6 +4414,7 @@ class CanvasView(QGraphicsView):
         """
         if not self._drag_start_positions:
             self._constraint_propagated_starts.clear()
+            self._drag_vertex_starts.clear()
             return
 
         # If a resize or rotate command was just pushed to the undo stack, the
@@ -4436,6 +4437,7 @@ class CanvasView(QGraphicsView):
             if command_is(last_cmd, (ResizeItemCommand, RotateItemCommand)):
                 self._drag_start_positions.clear()
                 self._constraint_propagated_starts.clear()
+                self._drag_vertex_starts.clear()
                 self._drag_carried_points.clear()
                 self._drag_carried_points_built = False
                 self._thaw_fixed_drag_items()

@@ -565,6 +565,51 @@ def _square(ctx: OpContext) -> Any:
     return poly
 
 
+@pytest.mark.parametrize("locked", [False, True])
+def test_equal_polygon_handle_restores_or_records_both_items(ctx: OpContext, locked: bool) -> None:
+    from open_garden_planner.models.layer import Layer
+    from open_garden_planner.ui.canvas.items.resize_handle import HandlePosition, ResizeHandle
+    from open_garden_planner.ui.operations.constraints import add_constraint, list_anchors
+    from tests.integration.constrained_cases import rect
+
+    poly = _square(ctx)
+    partner = rect(ctx, 2000, 1000, 300, 100)
+    anchors = list_anchors(ctx, item_id=str(poly.item_id))["anchors"]
+    edge = next(a for a in anchors if a["anchor_type"].startswith("EDGE")
+                and a["anchor_index"] == 0)
+    add_constraint(
+        ctx, constraint_type="EQUAL",
+        a_item_id=str(poly.item_id), a_anchor_type=edge["anchor_type"], a_anchor_index=0,
+        b_item_id=str(partner.item_id), b_anchor_type="EDGE_TOP", b_anchor_index=0,
+    )
+    if locked:
+        layer = Layer(name="Protected")
+        ctx.scene.add_layer(layer)
+        partner.layer_id = layer.id
+        ctx.scene.update_layer_lock(layer.id, True)
+
+    poly.setSelected(True)
+    handle = next(h for h in poly.childItems() if isinstance(h, ResizeHandle)
+                  and h.handle_position == HandlePosition.MIDDLE_RIGHT)
+    before = plan_state(ctx)
+    start = handle.scenePos()
+    assert handle.begin_drag(start)
+    handle.apply_drag(start + QPointF(60, 0))
+    if locked:
+        assert plan_state(ctx) == before
+    handle.end_drag()
+    if locked:
+        assert plan_state(ctx) == before
+        return
+    assert partner.rect().width() > 300
+    assert partner.rect().width() == pytest.approx(poly.polygon().boundingRect().width())
+    after = plan_state(ctx)
+    ctx.command_manager.undo()
+    assert plan_state(ctx)[:2] == before[:2]
+    ctx.command_manager.redo()
+    assert plan_state(ctx) == after
+
+
 def _holds_or_refused(ctx: OpContext, call: Any, *, expect: str) -> None:
     """``expect`` "ok": one step, every constraint holds, one undo restores the plan;
     one redo gives back the post-call plan; otherwise the refusal code, with the plan

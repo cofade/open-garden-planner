@@ -737,6 +737,8 @@ class _Walker:
                     if alias.asname:
                         self.imports.append((alias.asname, f"{package}.{alias.name}"))
                 else:
+                    # G6 matches receiver_key (the final attribute of a dotted
+                    # receiver), so a.b.c.ask() needs c here, not the binding a.
                     self.imports.append((alias.asname or alias.name.split(".")[-1], alias.name))
                 if isinstance(node, ast.ImportFrom) and alias.asname and alias.asname != alias.name:
                     self.raw_aliases[alias.asname] = alias.name

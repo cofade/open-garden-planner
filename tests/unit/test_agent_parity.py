@@ -1015,6 +1015,7 @@ def test_a_dialog_from_a_helper_shown_in_an_operation(copy: Path) -> None:
 
 @pytest.mark.parametrize("route", [
     "from open_garden_planner.ui.prompts import ask as prompt\nprompt()",
+    "import open_garden_planner.ui.prompts\nopen_garden_planner.ui.prompts.ask()",
     "from .. import prompts as prompts_ui\nprompts_ui.ask()",
 ])
 def test_g6_follows_dialog_helpers_across_modules(copy: Path, route: str) -> None:

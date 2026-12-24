@@ -282,8 +282,8 @@ powershell -File smoke.ps1
 - The issue tracker is the only work list; also read the roadmap's "Current work" section,
   `git status` and `git log --oneline -20`.
 - Current release: **v1.55.14** (2026-12-23); no roadmap phase active.
-- Next: Garden Assistant (#1280, ADR-092).
-- Also open: #375.
+- Next: Agent parity (#810, #826) awaits owner verification and closure.
+- Also open: #375 and Garden Assistant (#1280, ADR-092).
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
     and unseen-engine takeover/owner state (#1271 items 1-3 and WARP pacer measurement,

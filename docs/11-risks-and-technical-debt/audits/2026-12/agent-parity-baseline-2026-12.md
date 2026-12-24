@@ -767,7 +767,7 @@ maps all 11 GUI-only entries to their G7 declarations/raw sites/non-G7 anchors, 
 
 ## Final #826 scan (2026-12-23)
 
-The comparison against `cd594609` preserves every existing key and count. G1 has 27
+The comparison against `b8425610` preserves every existing key and count. G1 has 27
 constructions, 11 stack calls and three unreachable helper sites. G2 has 33 writes,
 zero unreachable helper writes and 172 flat writes. G3 is zero. The six live-preview
 exceptions are unchanged. The two security exemptions (PR #1197) cover user consent

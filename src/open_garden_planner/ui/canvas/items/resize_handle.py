@@ -517,9 +517,20 @@ class ResizeHandle(EditDecorationMixin, QGraphicsRectItem):
         partners = getattr(self._parent_item, "_equal_partner_pre_states", ())
         if partners:
             from open_garden_planner.ui.canvas.geometry_apply import capture_rect_like_geometry
+            from open_garden_planner.ui.canvas.items.polygon_item import (
+                PolygonItem,
+                polygon_resize_apply,
+                polygon_resize_geometry,
+            )
 
-            previous = [(obj, capture_rect_like_geometry(obj))
-                        for obj in [self._parent_item, *(p[0] for p in partners)]]
+            # Only rects and circles can follow, but a polygon can lead.
+            source = self._parent_item
+            previous = []
+            if isinstance(source, PolygonItem):
+                polygon_before = polygon_resize_geometry(source.polygon(), source.pos())
+            else:
+                previous.append((source, capture_rect_like_geometry(source)))
+            previous.extend((partner, capture_rect_like_geometry(partner)) for partner, *_ in partners)
         self._apply_resize(delta)
 
         # Propagate to EQUAL-constrained partners in real time
@@ -534,7 +545,12 @@ class ResizeHandle(EditDecorationMixin, QGraphicsRectItem):
                 for obj, geometry in reversed(previous):
                     if capture_rect_like_geometry(obj) != geometry:
                         apply_rect_like_geometry(obj, geometry)
-                for view in self._parent_item.scene().views():
+                if isinstance(source, PolygonItem):
+                    polygon_resize_apply(source, polygon_before)
+                scene = source.scene()
+                if scene is None:
+                    return
+                for view in scene.views():
                     if hasattr(view, "set_status_message"):
                         view.set_status_message(message_for(common_messages(), refused))
                 return
@@ -1215,6 +1231,17 @@ class ResizeHandlesMixin:
             self._equal_partner_pre_states: list = _capture_equal_partner_pre_states(self, scene)
         else:
             self._equal_partner_pre_states = []
+
+    def _equal_partner_resizes(self) -> list[tuple]:
+        """Bundle live changes since handle press into the source's undo step."""
+        from open_garden_planner.ui.constraint_solving import build_equal_resize_fn
+
+        changes = []
+        for partner, old_size, apply_fn, anchor in getattr(self, "_equal_partner_pre_states", ()):
+            new_size, _ = build_equal_resize_fn(partner, anchor)
+            if new_size is not None and old_size != new_size:
+                changes.append((partner, old_size, new_size, apply_fn))
+        return changes
 
     def _propagate_equal_resize_live(self) -> None:
         """Apply EQUAL-constraint propagation to partners during resize drag.

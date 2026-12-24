@@ -62,7 +62,7 @@ def _make_forecast(days_count: int = 7) -> WeatherForecast:
         DayForecast((today + datetime.timedelta(days=i)).isoformat(), 20.0, 10.0, 0.0, 0)
         for i in range(days_count)
     ]
-    return WeatherForecast(days, datetime.datetime.now().isoformat())
+    return WeatherForecast(days, datetime.datetime.now(datetime.UTC).isoformat())
 
 
 def test_holder_initial_state(qtbot):
@@ -83,6 +83,16 @@ def test_holder_set_location_and_invalidate(qtbot):
     holder.invalidate()
     assert holder.place() is None
     assert holder.forecast() is None
+
+
+def test_reloading_old_forecast_does_not_restart_freshness_window(qtbot):
+    holder = ForecastHolder()
+    holder.set_location(52.5, 13.4)
+    fetched = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=4)
+    forecast = WeatherForecast(_make_forecast(3).days, fetched.isoformat())
+    holder._on_worker_success(forecast, holder._generation, 52.5, 13.4)
+    assert holder.forecast() is forecast
+    assert not holder.is_fresh()
 
 
 def test_holder_fresh_forecast_reemits_without_worker(qtbot, monkeypatch):
