@@ -2224,7 +2224,9 @@ def _apply_equal_propagation_live(source_item, scene) -> None:
             old_size, apply_fn = _build_equal_resize_fn(partner, partner_type)
             if apply_fn is None:
                 continue
-            if old_size != new_size:
+            # Rotated polygon edge lengths pass through scene coordinates.
+            # Ignore roundoff before deciding that a locked partner must move.
+            if old_size is None or not math.isclose(old_size, new_size, rel_tol=0.0, abs_tol=1e-9):
                 if scene.is_layer_locked(partner.layer_id):
                     from open_garden_planner.core.operations import OperationRefused
 

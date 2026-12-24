@@ -73,3 +73,11 @@ a circle override that saved only the source rect and position.
 mixin to capture partners and record their changes for rectangles, circles
 and polygons. Exercise real handles with unlocked and locked partners, then
 compare the sizes and history with the corresponding geometry operation.
+
+### Rejected preview state
+
+The geometry could be correct while the floating size still reported a refused
+resize. The test read `isVisible() == True` after rollback, before release.
+The preview had already drawn the proposed size. Hide it on refusal. A drag
+back to the origin also left a vertex at 1303 instead of 1300 cm without a
+command. Restore the first vertex sample before forgetting the gesture.

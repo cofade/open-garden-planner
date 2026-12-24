@@ -550,12 +550,16 @@ class ResizeHandle(EditDecorationMixin, QGraphicsRectItem):
                         apply_rect_like_geometry(obj, geometry)
                 if isinstance(source, PolygonItem):
                     polygon_resize_apply(source, polygon_before)
+                display = getattr(source, "_dimension_display", None)
+                if display is not None:
+                    display.hide_display()
                 scene = source.scene()
                 if scene is None:
                     return
                 for view in scene.views():
                     if hasattr(view, "set_status_message"):
-                        view.set_status_message(message_for(common_messages(), refused))
+                        messages = getattr(view, "nudge_refusal_messages", common_messages)
+                        view.set_status_message(message_for(messages(), refused))
                 return
 
         _announce_live_edit(self._parent_item)

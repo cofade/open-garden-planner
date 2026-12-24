@@ -601,10 +601,19 @@ def test_equal_polygon_handle_restores_or_records_both_items(ctx: OpContext, loc
     handle.apply_drag(start + QPointF(60, 0))
     if locked:
         assert plan_state(ctx) == before
+        assert not poly._dimension_display.isVisible()
     handle.end_drag()
     if locked:
         assert plan_state(ctx) == before
         refuses(ctx, "locked_layer", scale)
+        # A rotation changes the mapped edge length only by roundoff. No
+        # partner resize is required, so the layer lock must not reject it.
+        from open_garden_planner.core.tools.constraint_tool import _apply_equal_propagation_live
+
+        for angle in (17.0, 37.0, 53.0):
+            poly.setRotation(angle)
+            _apply_equal_propagation_live(poly, ctx.scene)
+            assert partner.rect().width() == 300
         return
     assert partner.rect().width() == 360
     assert partner.rect().width() == pytest.approx(poly.polygon().boundingRect().width())
