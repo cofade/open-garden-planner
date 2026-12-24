@@ -91,7 +91,9 @@ def test_the_qt_pair_moves_as_one_and_mcp_stays_on_v1() -> None:
     webengine = _requirement("PyQt6-WebEngine")
     assert ">=6.140.0" in str(webengine.specifier) and "<6.141" in str(webengine.specifier)
     mcp = _requirement("mcp")
-    assert "<2.0" in str(mcp.specifier) and ">=1.23" in str(mcp.specifier)
+    # Floor raised to 1.24 for fastmcp-slim 3.4.x (Garden Assistant, ADR-092);
+    # stays <2.0 because mcp v2 renames FastMCP -> MCPServer.
+    assert "<2.0" in str(mcp.specifier) and ">=1.24" in str(mcp.specifier)
 
 
 def test_release_publishes_and_attests_the_inventory() -> None:

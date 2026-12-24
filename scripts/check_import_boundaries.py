@@ -26,7 +26,8 @@ LAYERS = {
     "core": {"core", "models", "config"},
     "services": {"services", "core", "models", "config"},
     "agent_api": {"agent_api", "services", "core", "models", "config"},
-    "ui": {"ui", "services", "core", "models", "config"},
+    "assistant": {"assistant", "agent_api", "services", "core", "models", "config"},
+    "ui": {"ui", "assistant", "services", "core", "models", "config"},
 }
 # Compatibility paths are part of the same leaf, not an app dependency.
 COMPATIBILITY = {"app.settings": "config.settings", "app.paths": "config.paths"}
@@ -44,6 +45,8 @@ QT_CORE_ONLY = (
     "services/task_generator.py",
 )
 WIDGET_MODULES = ("PyQt6.QtWidgets", "PyQt6.QtGui")
+#: Packages that must not import PyQt6 at all, at any guard or nesting level.
+QT_FREE_PACKAGES: frozenset[str] = frozenset({"assistant"})
 
 
 def _type_checking(test: ast.expr) -> bool:
@@ -146,12 +149,40 @@ def check_qt_core_only(root: Path, modules: tuple[str, ...] = QT_CORE_ONLY) -> l
     return sorted(set(errors))
 
 
+def check_qt_free_packages(
+    root: Path, packages: frozenset[str] = QT_FREE_PACKAGES
+) -> list[str]:
+    """Every PyQt6 import inside a Qt-free package, in any import form."""
+    errors: list[str] = []
+    for pkg in sorted(packages):
+        directory = root / pkg
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.rglob("*.py")):
+            relative = path.relative_to(root).as_posix()
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                targets: list[str] = []
+                if isinstance(node, ast.Import):
+                    targets = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    targets = [node.module]
+                for target in targets:
+                    if target == "PyQt6" or target.startswith("PyQt6."):
+                        errors.append(
+                            f"{relative}:{node.lineno}: {pkg} is Qt-free, must not "
+                            f"import {target}"
+                        )
+    return sorted(errors)
+
+
 def check_repo(root: Path) -> list[str]:
     errors = []
     for path in sorted(root.rglob("*.py")):
         relative = path.relative_to(root).as_posix()
         errors.extend(check_source(path.read_text(encoding="utf-8"), relative))
     errors.extend(check_qt_core_only(root))
+    errors.extend(check_qt_free_packages(root))
     return errors
 
 
