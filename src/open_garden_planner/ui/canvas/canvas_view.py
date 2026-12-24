@@ -4620,6 +4620,10 @@ class CanvasView(QGraphicsView):
                 vertex_moves=self._rotation_partner_vertex_moves(),
             )
             self._command_manager.execute(command)
+        elif self._drag_vertex_starts:
+            # Returning to the origin creates no command. Discard any remaining
+            # solver preview so the gesture cannot leave an unrecorded edit.
+            self._revert_drag_to_starts()
         # A click (not a drag) used to re-evaluate the selection's links here.
         # Since #443 every command that moves/reshapes an item reconciles its own
         # links, so doing it on a bare click would overrule an explicit Link

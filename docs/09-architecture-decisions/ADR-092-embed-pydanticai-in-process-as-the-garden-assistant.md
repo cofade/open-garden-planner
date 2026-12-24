@@ -21,7 +21,7 @@ right, an embedded agent loop over those tools, and a provider setting that work
 with the user's own cloud API key or a local model.
 
 The full writes-on tool surface is far past a comfortable request budget: the
-surface snapshot measures 1,030,623 characters (~257,655 estimated tokens at 4
+239-tool spike snapshot measured 1,030,623 characters (~257,655 estimated tokens at 4
 characters per token, output schemas included) and #1182 recorded the context
 cost of listing every tool. The assistant therefore cannot simply list all 241
 tools on every request, yet the owner's full-access decision means no tool may be

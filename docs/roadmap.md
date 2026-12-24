@@ -35,7 +35,7 @@ No roadmap phase is active. Open work is tracked in GitHub issues; the current t
 | Store/MSIX readiness | #375 | Distribution and user-data safety on the second channel. |
 | 3D rendering quality and performance | #744 | The 3D view's trust and frame budget. #744's Ultra SSR/photo-blur crash has a workaround (TD-041). |
 | Documentation before advertising | #939 | The user-facing documents describe today's product before it is shared. |
-| Agent parity | #810, #826 | Shared operations, 241 MCP tools, parity gates and real-client scenarios await owner verification (ADR-084, §8.38). |
+| Agent parity | #810, #826 | Shared operations, 241 MCP tools, parity gates and real-client scenarios. Closure requires the Part 4 follow-up report on #810 and owner verification (ADR-084, §8.38). |
 | Garden Assistant (epic #1280) | #1284–#1291 | In-app assistant: a native Qt chat dock on the right that reads and changes the open plan through the existing Agent API tools, with PydanticAI embedded in-process (BYOK cloud or local models, full access with a global read-only switch, undo cards). ADR-092 accepted (#1281); engine, worker and app wiring shipped in v1.55.14 (#1282, #1283); #1284 adds the dock UI. |
 
 This table is a pointer, not a tracker. Each issue owns its scope and acceptance criteria.
