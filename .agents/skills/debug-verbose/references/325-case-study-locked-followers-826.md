@@ -44,3 +44,18 @@ preceded the failing `item.rect()` call before propagation even began.
 **Fix and lesson.** Capture polygon vertices and position for rollback and
 include follower sizes in the same undo step. Exercise both outcomes on a
 real handle, including one undo and redo of the accepted frame.
+
+## Case study: scale_polygon refused an EQUAL edge the handle resized (#826)
+
+**Symptom.** Scaling a 300 cm edge to 360 cm failed as unsatisfiable, even
+when the partner was editable. A locked partner got the same refusal.
+
+**Wrong theory and trace.** Sharing the resize command alone gave no guarantee
+of equal results. `[POLY] partners []` showed the missing follower. The
+`[POLY] handle` trace showed a 368 cm edge after a 60 cm drag because the
+handle started with the painted margin of 4 cm on each side.
+
+**Fix and lesson.** Start the handle at the vertex bounds. Trial the same
+EQUAL propagation with the polygon apply function, pin changed partners for
+the solve and return them with the result. Compare both paths on the same
+plan through undo and redo, including the refusal code for a locked partner.

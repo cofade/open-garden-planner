@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
     QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsPathItem,
+    QGraphicsPolygonItem,
     QGraphicsRectItem,
     QGraphicsSceneHoverEvent,
     QGraphicsSceneMouseEvent,
@@ -487,6 +488,8 @@ class ResizeHandle(EditDecorationMixin, QGraphicsRectItem):
         if self._parent_item is not None:
             if hasattr(self._parent_item, 'rect') and callable(self._parent_item.rect):
                 self._initial_rect = self._parent_item.rect()
+            elif isinstance(self._parent_item, QGraphicsPolygonItem):
+                self._initial_rect = self._parent_item.polygon().boundingRect()
             else:
                 self._initial_rect = self._parent_item.boundingRect()
             self._initial_parent_pos = self._parent_item.pos()

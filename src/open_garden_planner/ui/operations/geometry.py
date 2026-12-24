@@ -26,6 +26,8 @@ from open_garden_planner.ui.operations.resolve import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from open_garden_planner.core.commands import Command
     from open_garden_planner.ui.operations.context import OpContext
 
@@ -287,7 +289,8 @@ def resize_object(
         )
 
     partner_resizes = (
-        equal_partner_resizes(ctx, item, old_geometry, new_geometry) if constrained else []
+        equal_partner_resizes(ctx, item, old_geometry, new_geometry, apply_rect_like_geometry)
+        if constrained else []
     )
     cmd: Command = ResizeItemCommand(
         item, old_geometry, new_geometry, apply_rect_like_geometry,
@@ -352,6 +355,7 @@ def scale_polygon(
     from open_garden_planner.ui.canvas.items.polygon_item import (
         PolygonItem,
         polygon_resize_apply,
+        polygon_resize_geometry,
     )
     from open_garden_planner.ui.canvas.items.resize_handle import MINIMUM_SIZE_CM
     from open_garden_planner.ui.operations.constrained import (
@@ -437,10 +441,6 @@ def scale_polygon(
     scale_x = w / init_rect.width() if init_rect.width() > 0 else 1.0
     scale_y = h / init_rect.height() if init_rect.height() > 0 else 1.0
 
-    old_vertices = [
-        {"x": init_poly.at(i).x(), "y": init_poly.at(i).y()}
-        for i in range(init_poly.count())
-    ]
     new_vertices = [
         {
             "x": init_rect.x() + (init_poly.at(i).x() - init_rect.x()) * scale_x,
@@ -448,24 +448,28 @@ def scale_polygon(
         }
         for i in range(init_poly.count())
     ]
-    old_geometry = {
-        "vertices": old_vertices,
-        "pos_x": init_pos.x(),
-        "pos_y": init_pos.y(),
-    }
+    old_geometry = polygon_resize_geometry(init_poly, init_pos)
     new_geometry = {
         "vertices": new_vertices,
         "pos_x": init_pos.x() + scene_pos_dx,
         "pos_y": init_pos.y() + scene_pos_dy,
     }
 
-    resize_cmd = ResizeItemCommand(item, old_geometry, new_geometry, polygon_resize_apply)
+    partner_resizes = (
+        equal_partner_resizes(ctx, item, old_geometry, new_geometry, polygon_resize_apply)
+        if constrained else []
+    )
+    resize_cmd = ResizeItemCommand(
+        item, old_geometry, new_geometry, polygon_resize_apply,
+        partner_resizes=partner_resizes or None,
+    )
+    changed = [item, *(partner for partner, *_rest in partner_resizes)]
     reconcile = ReconcileBedMembershipCommand(ctx.scene, focus_parents={item.item_id})
     final_cmd: Any = CompoundCommand([resize_cmd, reconcile])
     followers: list[Any] = []
     if constrained:
-        final_cmd, followers = solve_constrained_edit(ctx, final_cmd, [item], "scale_polygon")
-    before = centres(ctx, unique([item, *followers]))
+        final_cmd, followers = solve_constrained_edit(ctx, final_cmd, changed, "scale_polygon")
+    before = centres(ctx, unique([*changed, *followers]))
     ctx.command_manager.execute(final_cmd)
 
     cx, cy = item_center(ctx, item)
@@ -526,7 +530,8 @@ def require_resizable(item: Any, item_id: str) -> None:
 
 
 def equal_partner_resizes(
-    ctx: OpContext, item: Any, old_geometry: dict[str, Any], new_geometry: dict[str, Any]
+    ctx: OpContext, item: Any, old_geometry: dict[str, Any], new_geometry: dict[str, Any],
+    apply_source: Callable[[Any, dict[str, Any]], None],
 ) -> list[tuple[Any, Any, Any, Any]]:
     """The EQUAL partners a resize carries, as ``ResizeItemCommand.partner_resizes``.
 
@@ -551,9 +556,9 @@ def equal_partner_resizes(
         return []
     saved = [(partner, capture_rect_like_geometry(partner), partner.pos())
              for partner, *_rest in pre_states]
-    apply_rect_like_geometry(item, new_geometry)
     resizes = []
     try:
+        apply_source(item, new_geometry)
         _apply_equal_propagation_live(item, scene)
         for partner, old_size, apply_fn, anchor_type in pre_states:
             new_size, _fn = build_equal_resize_fn(partner, anchor_type)
@@ -564,7 +569,7 @@ def equal_partner_resizes(
             apply_rect_like_geometry(partner, geometry)
             if partner.pos() != position:
                 partner.setPos(position)
-        apply_rect_like_geometry(item, old_geometry)
+        apply_source(item, old_geometry)
     return resizes
 
 

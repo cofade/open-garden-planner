@@ -570,6 +570,7 @@ def test_equal_polygon_handle_restores_or_records_both_items(ctx: OpContext, loc
     from open_garden_planner.models.layer import Layer
     from open_garden_planner.ui.canvas.items.resize_handle import HandlePosition, ResizeHandle
     from open_garden_planner.ui.operations.constraints import add_constraint, list_anchors
+    from open_garden_planner.ui.operations.geometry import scale_polygon
     from tests.integration.constrained_cases import rect
 
     poly = _square(ctx)
@@ -588,6 +589,9 @@ def test_equal_polygon_handle_restores_or_records_both_items(ctx: OpContext, loc
         partner.layer_id = layer.id
         ctx.scene.update_layer_lock(layer.id, True)
 
+    def scale() -> dict[str, Any]:
+        return scale_polygon(ctx, item_id=str(poly.item_id), new_width_cm=360.0, anchor="middle_left")
+
     poly.setSelected(True)
     handle = next(h for h in poly.childItems() if isinstance(h, ResizeHandle)
                   and h.handle_position == HandlePosition.MIDDLE_RIGHT)
@@ -600,10 +604,21 @@ def test_equal_polygon_handle_restores_or_records_both_items(ctx: OpContext, loc
     handle.end_drag()
     if locked:
         assert plan_state(ctx) == before
+        refuses(ctx, "locked_layer", scale)
         return
-    assert partner.rect().width() > 300
+    assert partner.rect().width() == 360
     assert partner.rect().width() == pytest.approx(poly.polygon().boundingRect().width())
     after = plan_state(ctx)
+    ctx.command_manager.undo()
+    assert plan_state(ctx)[:2] == before[:2]
+    ctx.command_manager.redo()
+    assert plan_state(ctx) == after
+    ctx.command_manager.undo()
+    result = scale()
+    assert {obj["item_id"] for obj in result["moved_objects"]} == {
+        str(poly.item_id), str(partner.item_id),
+    }
+    assert plan_state(ctx) == after
     ctx.command_manager.undo()
     assert plan_state(ctx)[:2] == before[:2]
     ctx.command_manager.redo()
