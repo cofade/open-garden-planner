@@ -59,3 +59,17 @@ handle started with the painted margin of 4 cm on each side.
 EQUAL propagation with the polygon apply function, pin changed partners for
 the solve and return them with the result. Compare both paths on the same
 plan through undo and redo, including the refusal code for a locked partner.
+
+## Case study: a circle handle skipped its EQUAL partner (#826)
+
+**Symptom.** A 60 cm drag changed one circle's diameter from 200 to 260 cm.
+Its partner stayed at 200 cm. Locking the partner still allowed the drag.
+
+**Wrong theory and trace.** The shared handle appeared to capture every
+partner. `[EQUAL] circle start None` traced the call from `begin_drag` into
+a circle override that saved only the source rect and position.
+
+**Fix and lesson.** Let the handle own the starting geometry. Use the same
+mixin to capture partners and record their changes for rectangles, circles
+and polygons. Exercise real handles with unlocked and locked partners, then
+compare the sizes and history with the corresponding geometry operation.

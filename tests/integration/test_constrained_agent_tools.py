@@ -709,31 +709,76 @@ def test_deleting_an_anchored_corner_drops_its_constraint(ctx: OpContext) -> Non
     assert plan_state(ctx)[:3] == before[:3]
 
 
-def test_the_agent_resize_sizes_an_equal_pair_as_the_handle_does(ctx: OpContext) -> None:
+@pytest.mark.parametrize("shape", ["circle", "rectangle"])
+@pytest.mark.parametrize("locked", [False, True])
+def test_the_agent_resize_sizes_an_equal_pair_as_the_handle_does(
+    ctx: OpContext, shape: str, locked: bool,
+) -> None:
     """Equivalence: the right-edge resize handle dragged 60 cm and resize_object to the
     same width end with the same sizes for A and its EQUAL partner, and one undo each.
     (The handle holds the opposite edge and the tool the centre, so positions differ by
     design; the sizes the constraint is about agree.)"""
+    from open_garden_planner.models.layer import Layer
+    from open_garden_planner.ui.canvas.items import CircleItem
     from open_garden_planner.ui.canvas.items.resize_handle import HandlePosition, ResizeHandle
     from open_garden_planner.ui.operations import geometry as geometry_ops
+    from open_garden_planner.ui.operations.constraints import add_constraint
 
-    items = build_case(ctx, "EQUAL")
-    a, b = items["A"], items["B"]
+    if shape == "circle":
+        a = CircleItem(1000, 1000, 100, layer_id=ctx.scene.active_layer.id)
+        b = CircleItem(2000, 1000, 100, layer_id=ctx.scene.active_layer.id)
+        ctx.scene.addItem(a)
+        ctx.scene.addItem(b)
+        add_constraint(
+            ctx, constraint_type="EQUAL",
+            a_item_id=str(a.item_id), a_anchor_type="EDGE_TOP", a_anchor_index=0,
+            b_item_id=str(b.item_id), b_anchor_type="EDGE_TOP", b_anchor_index=0,
+        )
+    else:
+        items = build_case(ctx, "EQUAL")
+        a, b = items["A"], items["B"]
+    if locked:
+        layer = Layer(name="Protected")
+        ctx.scene.add_layer(layer)
+        b.layer_id = layer.id
+        ctx.scene.update_layer_lock(layer.id, True)
+
+    def resize() -> dict[str, Any]:
+        return geometry_ops.resize_object(
+            ctx, item_id=str(a.item_id), width=260 if shape == "rectangle" else None,
+            height=None, radius=130 if shape == "circle" else None,
+        )
+
     a.setSelected(True)
     handle = next(child for child in a.childItems() if isinstance(child, ResizeHandle)
                   and child.handle_position == HandlePosition.MIDDLE_RIGHT)
     start = handle.scenePos()
-    depth = ctx.command_manager.undo_depth
+    before = plan_state(ctx)
     assert handle.begin_drag(start)
     handle.apply_drag(start + QPointF(60.0, 0.0))
+    if locked:
+        assert plan_state(ctx) == before
     handle.end_drag()
-    gui = (a.rect().width(), b.rect().width())
-    assert ctx.command_manager.undo_depth == depth + 1
-    ctx.command_manager.undo()
-    geometry_ops.resize_object(ctx, item_id=str(a.item_id), width=gui[0], height=None,
-                               radius=None)
-    assert (a.rect().width(), b.rect().width()) == pytest.approx(gui)
-    assert all_satisfied(ctx)
+    if locked:
+        assert plan_state(ctx) == before
+        refuses(ctx, "locked_layer", resize)
+        return
+
+    for path in ("handle", "operation"):
+        if path == "operation":
+            result = resize()
+            assert {obj["item_id"] for obj in result["moved_objects"]} == {
+                str(a.item_id), str(b.item_id),
+            }
+        assert (a.rect().width(), b.rect().width()) == (260, 260)
+        assert all_satisfied(ctx)
+        after = plan_state(ctx)
+        assert after[2] == before[2] + 1
+        ctx.command_manager.undo()
+        assert plan_state(ctx)[:3] == before[:3]
+        ctx.command_manager.redo()
+        assert plan_state(ctx) == after
+        ctx.command_manager.undo()
 
 
 def test_the_agent_rotation_ends_where_the_handle_ends(ctx: OpContext, qtbot: Any) -> None:

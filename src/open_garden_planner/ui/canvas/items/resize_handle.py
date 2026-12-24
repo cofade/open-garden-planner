@@ -1109,15 +1109,11 @@ class ResizeHandlesMixin:
     """
 
     _resize_handles: list[ResizeHandle]
-    _resize_initial_rect: QRectF | None
-    _resize_initial_pos: QPointF | None
     _dimension_display: DimensionDisplay | None
 
     def init_resize_handles(self) -> None:
         """Initialize resize handles (call in subclass __init__)."""
         self._resize_handles = []
-        self._resize_initial_rect = None
-        self._resize_initial_pos = None
         self._dimension_display = None
 
     def create_resize_handles(self) -> None:
@@ -1219,13 +1215,7 @@ class ResizeHandlesMixin:
             handle.hide()
 
     def _on_resize_start(self) -> None:
-        """Called when a resize operation starts."""
-        # Store initial state for undo
-        if hasattr(self, 'boundingRect'):
-            self._resize_initial_rect = self.boundingRect()
-        if hasattr(self, 'pos'):
-            self._resize_initial_pos = self.pos()
-        # Capture EQUAL-constrained partner sizes before any propagation (for undo)
+        """Snapshot EQUAL partners. The handle already saved the source rect and position."""
         scene = self.scene() if hasattr(self, 'scene') else None
         if scene is not None and hasattr(self, 'item_id'):
             from open_garden_planner.core.tools.constraint_tool import (
