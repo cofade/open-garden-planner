@@ -115,6 +115,7 @@ def _refused(code: str, fn: Any, ctx: OpContext, **kwargs: Any) -> OperationRefu
     ("prepare_online_species", "network", "write_token", "not_undoable"),
     ("apply_species_record", "plan_write", "write_token", "one_step"),
     ("prepare_companion_fetch", "network", "write_token", "not_undoable"),
+    ("weather_forecast", "network", "write_token", "not_undoable"),
     ("store_companion_data", "app_data", "write_token", "not_undoable"),
     ("prepare_satellite_background", "network", "write_token", "not_undoable"),
     ("apply_satellite_background", "plan_write", "write_token", "one_step"),
@@ -122,6 +123,57 @@ def _refused(code: str, fn: Any, ctx: OpContext, **kwargs: Any) -> OperationRefu
 def test_each_operation_is_declared(name: str, effect: str, gate: str, undo: str) -> None:
     spec = OPERATIONS[name]
     assert (spec.domain, spec.effect, spec.gate, spec.undo) == ("network", effect, gate, undo)
+
+
+# ------------------------------------------------------------- calendar forecast
+
+
+def test_weather_validates_before_toggling_or_refreshing(ctx: OpContext, qtbot: Any) -> None:
+    from open_garden_planner.services.forecast_holder import ForecastHolder
+    from open_garden_planner.ui.operations.network import weather_forecast
+    from open_garden_planner.ui.widgets.weather_widget import WeatherWidget
+
+    holder = ForecastHolder()
+    widget = WeatherWidget(holder=holder)
+    qtbot.addWidget(widget)
+    ctx._source.calendar_view = SimpleNamespace(_weather=widget)
+    assert weather_forecast(ctx)["status"] == "no_location"
+    _refused("no_location", weather_forecast, ctx, refresh=True, expanded=True)
+    holder.set_location(1.0, 2.0)
+    _refused("not_a_bool", weather_forecast, ctx, expanded=1, refresh=True)
+    _refused("not_a_bool", weather_forecast, ctx, expanded=True, refresh="yes")
+    assert not widget.expanded and holder.status() == "empty"
+    _refused("unchanged", weather_forecast, ctx, expanded=False)
+    holder._on_worker_failed("private error", holder._generation, 1.0, 2.0)
+    failed = weather_forecast(ctx)
+    assert failed["status"] == "failed" and failed["days"] == []
+    assert "private error" not in repr(failed)
+    holder.set_location(1.0, 3.0)
+    assert weather_forecast(ctx)["status"] == "empty"
+
+
+def test_weather_freshness_uses_original_time_even_after_cache_reload(ctx: OpContext, qtbot: Any) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from open_garden_planner.services.forecast_holder import ForecastHolder
+    from open_garden_planner.services.weather_service import DayForecast, WeatherForecast
+    from open_garden_planner.ui.operations.network import weather_forecast
+    from open_garden_planner.ui.widgets.weather_widget import WeatherWidget
+
+    holder = ForecastHolder()
+    widget = WeatherWidget(holder=holder)
+    qtbot.addWidget(widget)
+    ctx._source.calendar_view = SimpleNamespace(_weather=widget)
+    holder.set_location(1.0, 2.0)
+    old = (datetime.now(UTC) - timedelta(hours=4)).isoformat()
+    forecast = WeatherForecast([DayForecast("2026-03-31", 20, 2, 0, 0)], old)
+    holder._on_worker_success(forecast, holder._generation, 1.0, 2.0)
+    result = weather_forecast(ctx, expanded=True)
+    assert result["status"] == "ready" and not result["fresh"] and result["fetched_at"] == old
+    holder.invalidate()
+    weather_forecast(ctx, expanded=False)
+    weather_forecast(ctx, expanded=True)
+    assert widget._table.isHidden(), "expansion must not show rows from the previous plan"
 
 
 # ------------------------------------------------------------------ catalog

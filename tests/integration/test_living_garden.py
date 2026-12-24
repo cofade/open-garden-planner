@@ -26,7 +26,7 @@ are the render tier's (``test_living_garden_render.py``).
 from __future__ import annotations
 
 import threading
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import numpy as np
@@ -245,7 +245,7 @@ class FakeWeather:
                 return None
             code = 63 if lat > 0 else 3
             return WeatherForecast([DayForecast(date.today().isoformat(), 18.0, 9.0, 4.2, code)],
-                                   "2026-11-02T08:00:00+00:00")
+                                   datetime.now(UTC).isoformat())
 
         service = type("Service", (), {"fetch_forecast": staticmethod(fetch)})()
         # the worker's own lookup: whatever a test left on the service singleton, this is it
@@ -634,7 +634,7 @@ def test_stale_frost_alerts_cleared_on_new_plan_cleared_location_and_failed_fetc
         if weather_holder["fail"]:
             return None
         return WeatherForecast([DayForecast(date.today().isoformat(), 5.0, weather_holder["min_c"], 0.0, 0)],
-                               "2026-11-02T08:00:00+00:00")
+                               datetime.now(UTC).isoformat())
 
     service = type("Service", (), {"fetch_forecast": staticmethod(fetch)})()
     monkeypatch.setattr(weather_widget, "get_weather_service", lambda: service)

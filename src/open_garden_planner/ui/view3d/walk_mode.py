@@ -324,6 +324,13 @@ class WalkMode(QObject):
             self._timer.stop()
         return True
 
+    def turn(self, yaw_delta_deg: float, pitch_delta_deg: float) -> None:
+        """Turn the active walker in place, keeping the drag and MCP camera in sync."""
+        self._settle()
+        if self._state is not None:
+            self._state = turned(self._state, yaw_delta_deg, pitch_delta_deg)
+            self.changed.emit()
+
     def _look(self, event: QMouseEvent) -> bool:
         if event.buttons() == Qt.MouseButton.NoButton or self._look_from is None:
             return False  # a hover
@@ -338,11 +345,7 @@ class WalkMode(QObject):
         self._look_from = now
         state = self._state
         if state is not None and (dx != 0.0 or dy != 0.0):
-            self._settle()
-            state = self._state
-            assert state is not None
-            self._state = turned(state, dx * LOOK_DEG_PER_PX, -dy * LOOK_DEG_PER_PX)
-            self.changed.emit()
+            self.turn(dx * LOOK_DEG_PER_PX, -dy * LOOK_DEG_PER_PX)
         return True
 
     # ── time ─────────────────────────────────────────────────────────────────

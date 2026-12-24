@@ -31,7 +31,7 @@ class Refreshes:
         self.calendar = 0
         self.tasks = 0
 
-    def refresh(self) -> None:
+    def refresh_plan_data(self) -> None:
         self.calendar += 1
 
     def schedule_refresh(self) -> None:

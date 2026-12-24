@@ -564,6 +564,8 @@ def test_planted_stack_push_fails(copy: Path) -> None:
          "def push(view, cmd):\n    run = view.command_manager.execute\n    run(cmd)\n"),
         ("a getattr call with a literal name",
          "def push(view, cmd):\n    getattr(view.command_manager, 'execute')(cmd)\n"),
+        ("a getattr call handed to a callback",
+         "def push(view, cmd, later):\n    later(getattr(view.command_manager, 'execute'), cmd)\n"),
         ("a reference handed to a callback",
          "def push(view, cmd, later):\n    later(view.command_manager.execute, cmd)\n"),
     ],
@@ -617,10 +619,11 @@ def test_planted_command_class_outside_the_command_modules_fails(copy: Path) -> 
         "def make(item):\n    return SneakyCommand(item, 'name', 1, 2)\n",
     )
     errors = check(copy)
-    assert len(errors) == 1, errors
-    assert (
-        "G1: SneakyCommand is constructed 1 times outside ui/operations/, baseline 0."
-    ) in errors[0]
+    assert len(errors) == 2, errors
+    assert any("G1: SneakyCommand is constructed 1 times outside ui/operations/, baseline 0."
+               in e for e in errors)
+    assert any("G3: ChangePropertyCommand is constructed 1 times outside ui/object_property_apply.py"
+               in e for e in errors)
 
 
 # ---------------------------------------------------------------- G2 rules
@@ -849,6 +852,18 @@ def test_a_property_command_outside_the_applicator_fails(copy: Path, where: str)
     ), g3
 
 
+def test_g3_includes_a_property_command_subclass_inside_an_operation() -> None:
+    counts, _errors = _operation_counts({
+        "ui/operations/probe.py": (
+            "class Rename(ChangePropertyCommand): pass\n"
+            "@operation(domain='probe', effect='plan_write', gate='write_token')\n"
+            "def rename(ctx, *, item):\n"
+            "    return Rename(item, 'name', 'a', 'b')\n"
+        ),
+    })
+    assert counts["G3_constructions"] == {"ChangePropertyCommand": 1}
+
+
 def test_a_construction_inside_the_applicator_is_no_g3_finding(copy: Path) -> None:
     """The applicator itself may construct it (G1 still counts the site: it is outside
     ui/operations/)."""
@@ -902,11 +917,18 @@ def test_a_package_dialog_class_in_an_operation_fails(copy: Path, label: str, bo
         "from open_garden_planner.ui.dialogs.calibration_dialog import CalibrationDialog\n\n"
         f"def ask(ctx):\n{body}",
     )
-    assert check(copy) == [
+    expected = [
         f"{PKG}/ui/operations/planted.py:4: G6: an operation uses CalibrationDialog, a dialog "
         "class of this package. Fix: an operation never opens a window; ask in the GUI handler "
         "and pass the answer as a parameter"
-    ], label
+    ]
+    for action, line in (("show", 5), ("open", 4)):
+        if f".{action}()" in body:
+            expected.append(
+                f"{PKG}/ui/operations/planted.py:{line}: G6: an operation calls {action}(). "
+                "Fix: an operation never runs a dialog or event loop; do that in the GUI handler"
+            )
+    assert check(copy) == expected, label
 
 
 @pytest.mark.parametrize("name", sorted(sources.DIALOG_NAMES))
@@ -924,30 +946,46 @@ def test_every_dialog_name_is_caught_as_a_module_attribute(name: str) -> None:
 HOLE = "known hole, listed in §8.38"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
-def test_known_hole_a_command_class_held_in_a_dict(copy: Path) -> None:
+def test_g1_catches_a_command_class_held_in_a_dict(copy: Path) -> None:
     plant(
         copy, "ui/planted.py",
         "from open_garden_planner.core.commands import CreateItemCommand\n"
         "KINDS = {'create': CreateItemCommand}\n\n"
         "def make(scene, item):\n    return KINDS['create'](scene, item, 'x')\n",
     )
-    assert check(copy) != []
+    assert any("G1: CreateItemCommand" in e for e in check(copy))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
-def test_known_hole_a_setting_written_through_setattr(copy: Path) -> None:
+@pytest.mark.parametrize(("key", "n"), [("'create'", 1), ("choice", 1), ("'other'", 0)])
+def test_g1_resolves_command_factories_with_their_aliases(key: str, n: int) -> None:
+    counts, errors = stack_counts(
+        "from x import CreateItemCommand as Make\n"
+        f"def make(choice): return KINDS[{key}]()\n"
+        "KINDS: dict = {'create': Make, 'other': str}\n"
+    )
+    assert not errors
+    assert counts["G1_constructions"].get("CreateItemCommand", 0) == n
+
+
+def test_g2_catches_a_setting_written_through_setattr(copy: Path) -> None:
     plant(copy, "ui/planted.py", "def f():\n    setattr(get_settings(), 'language', 'de')\n")
-    assert check(copy) != []
+    assert any("G2" in e and "language" in e for e in check(copy))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
-def test_known_hole_a_getattr_with_a_computed_name(copy: Path) -> None:
+def test_g1_catches_a_manager_getattr_with_a_computed_name(copy: Path) -> None:
     plant(
         copy, "ui/planted.py",
         "def push(view, cmd, name='execute'):\n    getattr(view.command_manager, name)(cmd)\n",
     )
-    assert check(copy) != []
+    assert any("G1: computed getattr on command_manager" in e for e in check(copy))
+
+
+def test_g1_allows_known_manager_reads_and_unrelated_dynamic_calls() -> None:
+    counts, errors = stack_counts(
+        "def f(view, event, method):\n"
+        "    if getattr(view.command_manager, 'can_undo')(): getattr(event, method)()\n"
+    )
+    assert not errors and not counts["G1_stack_calls"]
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
@@ -967,13 +1005,23 @@ def test_known_hole_a_factory_parameter_called_as_a_class(copy: Path) -> None:
     assert check(copy) != []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
-def test_known_hole_a_dialog_from_a_helper_shown_in_an_operation(copy: Path) -> None:
+def test_a_dialog_from_a_helper_shown_in_an_operation(copy: Path) -> None:
     plant(
         copy, "ui/operations/planted.py",
         "from x import make_window\n\ndef ask(ctx):\n    make_window().show()\n",
     )
-    assert check(copy) != []
+    assert any("G6: an operation calls show()" in error for error in check(copy))
+
+
+@pytest.mark.parametrize("route", [
+    "from open_garden_planner.ui.prompts import ask as prompt\nprompt()",
+    "import open_garden_planner.ui.prompts\nopen_garden_planner.ui.prompts.ask()",
+    "from .. import prompts as prompts_ui\nprompts_ui.ask()",
+])
+def test_g6_follows_dialog_helpers_across_modules(copy: Path, route: str) -> None:
+    plant(copy, "ui/prompts.py", "def ask():\n    confirm()\ndef confirm():\n    QMessageBox.question()\n")
+    plant(copy, "ui/operations/planted.py", route)
+    assert any("G6: open_garden_planner.ui.prompts.ask reaches" in e for e in check(copy))
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
@@ -1007,18 +1055,15 @@ def test_known_hole_a_common_mutator_inside_the_stores_own_module(copy: Path) ->
     assert check(copy) != []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
-def test_known_hole_a_key_compared_by_its_text(copy: Path) -> None:
-    """G7 sees ``Qt.Key`` names, not ``event.text()``: the canvas's bare-letter tool
-    shortcuts (``CanvasView.keyPressEvent``, a tool's ``shortcut`` against the typed
-    letter) arm a tool without a counted or declared key (#826 group C)."""
+def test_g7_catches_a_key_compared_by_its_text(copy: Path) -> None:
+    """Bare letters can arm a tool without naming a Qt.Key (#826 group C)."""
     plant(
         copy, "ui/planted.py",
         "class View:\n    def keyPressEvent(self, event):\n"
         "        if event.text().upper() == 'F':\n"
         "            self.set_active_tool('fillet')\n",
     )
-    assert check(copy) != []
+    assert any("G7 raw_key" in e for e in check(copy))
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
@@ -1437,6 +1482,22 @@ def _env(labels: object) -> dict[str, str]:
     }
 
 
+def test_a_pruning_dialog_cannot_write_a_plan_without_an_operation(copy: Path) -> None:
+    """The #826 re-review's planted widget must trip both independent checks."""
+    plant(copy, "ui/panels/pruning.py", (
+        "class PruningDialog(QDialog):\n"
+        "    def __init__(self):\n"
+        "        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)\n"
+        "        buttons.accepted.connect(self.save)\n"
+        "    def save(self):\n"
+        "        item = self.item\n"
+        "        item.metadata.update({'spring_pruning': True})\n"
+    ))
+    errors = check(copy)
+    assert any("G7" in e and "accepted" in e for e in errors), errors
+    assert any("G2" in e and "metadata" in e for e in errors), errors
+
+
 def test_against_the_real_git_base_without_and_with_the_label(repo: Path) -> None:
     errors, _note = against_base(repo, _env([]))
     assert len(errors) == 1 and "'show_about' is new against origin/master" in errors[0]
@@ -1755,6 +1816,8 @@ def test_a_separate_declare_key_clears_the_key_its_handler_tests(tmp_path: Path)
 
 #: One planted, undeclared site per plain-count baseline key.
 PLANTED: dict[str, tuple[str, str]] = {
+    "raw_key": ("m.py", "def keyReleaseEvent(self, e):\n    use(e.nativeVirtualKey())\n"),
+    "set_shortcut": ("m.py", "def f(button):\n    button.setShortcut(QKeySequence('Ctrl+K'))\n"),
     "qaction": ("m.py", "def f(self):\n    QAction('x', self)\n"),
     "qshortcut": ("m.py", "def f(self):\n    QShortcut(QKeySequence('Ctrl+K'), self)\n"),
     "add_action_text": ("m.py", "def f(menu):\n    menu.addAction('Delete')\n"),
@@ -1768,6 +1831,42 @@ PLANTED: dict[str, tuple[str, str]] = {
 
 def test_every_count_key_has_a_planted_violation() -> None:
     assert set(PLANTED) == set(g7.COUNT_KEYS)
+
+
+def test_raw_keys_and_multiple_shortcuts_are_counted(tmp_path: Path) -> None:
+    counts = counts_of(tmp_path, """
+        def eventFilter(self, obj, e):
+            action.setShortcuts(["X", "Y"])
+            return e.text() == self.editor.text()
+    """)
+    assert counts["set_shortcut"] == counts["raw_key"] == 1
+
+
+def test_g7_follows_signal_and_declaration_aliases(tmp_path: Path) -> None:
+    g7_project(tmp_path, {"probe.py": """
+        from .binding import bind_signal as hook
+        from PyQt6.QtGui import QAction as Action
+        def install(self, button, grid):
+            slot: Signal = button.clicked[bool]
+            slot.connect(save)
+            self._toggle = button.toggled
+            self._toggle.connect(save)
+            attach = grid.cellChanged.connect
+            attach(save)
+            bind = hook
+            bind(grid.cellPressed, save, op="edit_cell")
+            hook(button.idToggled, save)
+            Action("open")
+        def other(slot):
+            slot.connect(callback)
+    """})
+    result = g7.scan(tmp_path)
+    counts = g7.counts(result)
+    assert counts["connect:clicked"] == counts["connect:cellChanged"] == counts["qaction"] == 1
+    assert counts["connect:toggled"] == 1
+    assert counts["connect:cellPressed"] == 0
+    assert [d.op for d in result.declarations] == ["edit_cell"]
+    assert len(result.problems) == 1 and "bind_signal" in result.problems[0]
 
 
 @pytest.mark.parametrize("key", sorted(PLANTED))
@@ -2108,6 +2207,25 @@ def test_a_baseline_without_its_g7_section_fails_until_the_bootstrap_writes_it(
     assert check(copy) == []
 
 
+def test_widening_g7_does_not_allow_earlier_counts_to_increase() -> None:
+    old = json.dumps({"g7_v2": {"connect:clicked": 1}})
+    new = json.dumps({g7.SECTION: {"connect:clicked": 2, "connect:accepted": 1}})
+    [error] = compare_with_base("[]", "[]", old, new, [], "b")
+    assert "connect:clicked is 2 here and 1 on b" in error
+
+
+@pytest.mark.parametrize(("key", "invalid"), [
+    ("connect:clicked", "2"), ("qaction", True), ("qshortcut", []),
+    ("key:V.keyPressEvent", 0), ("key:V.keyPressEvent", ["Key_A", 4]),
+])
+def test_g7_refuses_invalid_count_types_in_both_checks(key: str, invalid: object) -> None:
+    expected = [f"{BASELINE}: invalid G7 count for {key}"]
+    assert g7.compare({}, {key: invalid}, g7.Scan()) == expected
+    old = json.dumps({g7.SECTION: {}})
+    new = json.dumps({g7.SECTION: {key: invalid}})
+    assert compare_with_base("[]", "[]", old, new, [LABEL], "b") == expected
+
+
 def test_a_g7_number_raised_against_the_base_fails() -> None:
     section = g7.SECTION
     old = json.dumps({section: {"qaction": 2, "key:V.keyPressEvent": ["Key_A"]}})
@@ -2208,6 +2326,39 @@ def test_pr_mode_refuses_gui_only_kwargs_growth_without_the_label(tmp_path: Path
     ], note
     errors, _note = against_base(root, _env([LABEL]))
     assert errors == []
+
+
+def test_g4_pr_checks_gui_only_pairs_and_fixed_optional_arguments(tmp_path: Path) -> None:
+    root = tmp_path / "git"
+    ops = root / PKG / "ui/operations/layers.py"
+    tool = root / PKG / "agent_api/tools/layers.py"
+    table = root / PKG / "core/operations.py"
+    for path in (ops, tool, table):
+        path.parent.mkdir(parents=True)
+    table.write_text("GUI_ONLY_KWARGS = {'panel_edit': 'resize_object only'}", encoding="utf-8")
+    base = (
+        "@operation()\ndef resize_object(ctx, *, panel_edit=False): pass\n"
+        "@operation(name='reorder_layers')\ndef reorder(ctx, *, layer_ids, sparkle=False): pass\n"
+    )
+    ops.write_text(base, encoding="utf-8")
+    call = (
+        "@r.tool()\ndef reorder(layer_ids, sparkle):\n"
+        "    providers.call('reorder_layers', layer_ids=layer_ids, sparkle=sparkle)\n"
+    )
+    tool.write_text(call, encoding="utf-8")
+    (root / "quality").mkdir()
+    (root / EXEMPTIONS).write_text("[]\n", encoding="utf-8")
+    _git(root, "init", "-q")
+    _git(root, *GIT_ID, "add", ".")
+    _git(root, *GIT_ID, "commit", "-q", "-m", "base")
+    _git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
+    ops.write_text(base.replace("layer_ids,", "layer_ids, panel_edit=False,"), encoding="utf-8")
+    errors, _ = against_base(root, _env([]))
+    assert len(errors) == 1 and "reorder_layers.panel_edit" in errors[0], errors
+    assert against_base(root, _env([LABEL]))[0] == []
+    tool.write_text(call.replace("sparkle=sparkle", "sparkle=True"), encoding="utf-8")
+    errors, _ = against_base(root, _env([LABEL]))
+    assert len(errors) == 1 and "reorder_layers.sparkle" in errors[0], errors
 
 
 def test_shrinking_or_keeping_an_allow_list_is_fine() -> None:
@@ -2439,7 +2590,8 @@ def test_growth_of_the_real_flat_write_allow_lists_is_refused() -> None:
         "pressed", "released", "returnPressed", "textChanged", "itemClicked",
         "itemDoubleClicked", "itemChanged", "itemActivated", "idClicked",
         "checkStateChanged", "currentRowChanged", "currentItemChanged",
-        "selectionChanged", "doubleClicked",
+        "selectionChanged", "doubleClicked", "accepted", "buttonClicked", "sliderMoved",
+        "cellDoubleClicked",
     ],
 )
 def test_a_widened_input_signal_is_counted(tmp_path: Path, signal: str) -> None:
@@ -2538,6 +2690,34 @@ def test_a_flat_plan_write_is_counted(source: str, key: str) -> None:
     assert errors == []
 
 
+@pytest.mark.parametrize("statement", [
+    "bed.name = 'A'", "layer.visible = False", "self._layer.locked = True",
+    "self._bed.name = 'A'", "item.setPos(100, 100)", "self._item.setRotation(30)",
+    "bed.setRect(0, 0, 10, 10)", "plant.moveBy(10, 0)", "layer.setVisible(False)",
+    "self._selected_item.setPos(p)", "bed_item.name = 'A'", "self._plant_item.setScale(2)",
+    "selected.setPos(200, 300)", "self._selected.moveBy(1, 2)",
+    "setattr(item, 'name', 'x')", "del item.metadata['x']", "delattr(plant, 'name')",
+    "item.metadata.update(x=True)", "self.plant.set_metadata('x', 1)",
+    "self._project_manager._location['latitude'] = 1", "plant.name = 'x'",
+    "self._scene.layers[0] = x", "item.metadata.clear()", "scene.fields.update(x=1)",
+    "item.name = 'x'", "item.metadata['x'] = True",
+    "item.metadata['plant_species']['family'] = 'Lamiaceae'",
+    "item.metadata['plant_instance'].update(current_spread_cm=30)",
+    "item.metadata['plant_species']['edible_parts'].append('fruit')",
+    "del item.metadata['x']['y']", "scene.layers[0].visible = False",
+    "self._scene.layers[0].setVisible(False)", "scene.layers[0].items.clear()",
+])
+def test_a_dialog_apply_method_cannot_bypass_g2(statement: str) -> None:
+    sections, errors = _flat_counts(
+        "class PruningDialog(QDialog):\n"
+        "    def _apply(self, item, plant, bed, layer):\n"
+        f"        {statement}\n",
+        rel="ui/dialogs/pruning.py",
+    )
+    assert sum(sum(sections[k].values()) for k in ("G2_flat_writes", "G2_in_place_writes")) == 1
+    assert errors == []
+
+
 def test_an_item_writing_its_own_plan_field_is_counted() -> None:
     counts, errors = _flat_counts(
         "class GardenThingItem:\n"
@@ -2553,7 +2733,8 @@ def test_an_item_writing_its_own_plan_field_is_counted() -> None:
     "source",
     [
         # Command bodies restore state: the sanctioned path.
-        'def execute(self, item):\n    item.metadata["x"] = 1\n',
+        'class Rename(Command):\n    def execute(self, item):\n        item.metadata["x"] = 1\n',
+        'class Rename(Command):\n    def _apply(self, item):\n        item.metadata.update(x=1)\n',
         "def from_dict(self, item):\n    item.fill_color = 'red'\n",
         # Transient interaction/cache state is not plan data.
         "def hover(self, item):\n    item._cached_shadow = 1\n",
@@ -2562,7 +2743,7 @@ def test_an_item_writing_its_own_plan_field_is_counted() -> None:
 )
 def test_a_flat_write_outside_the_rule_is_not_counted(source: str) -> None:
     counts, errors = _flat_counts(source)
-    assert "G2_flat_writes" not in counts or not counts["G2_flat_writes"]
+    assert not counts["G2_flat_writes"] and not counts["G2_in_place_writes"]
     assert errors == []
 
 

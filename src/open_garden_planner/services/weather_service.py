@@ -98,6 +98,14 @@ class WeatherForecast:
     days: list[DayForecast]
     fetched_at: str  # ISO datetime with timezone
 
+    def is_fresh(self) -> bool:
+        """Check the original fetch time, even when just loaded from disk."""
+        try:
+            age = datetime.now(UTC) - datetime.fromisoformat(self.fetched_at)
+        except (ValueError, TypeError):
+            return False
+        return 0 <= age.total_seconds() <= _CACHE_STALE_SECONDS
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "days": [d.to_dict() for d in self.days],
@@ -223,12 +231,8 @@ class WeatherService:
             return None
         try:
             raw: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-            cached_at = datetime.fromisoformat(raw["fetched_at"])
-            age_seconds = (datetime.now(UTC) - cached_at).total_seconds()
-            if age_seconds > _CACHE_STALE_SECONDS:
-                logger.debug("Weather cache stale (%.0f s old)", age_seconds)
-                return None
-            return WeatherForecast.from_dict(raw)
+            forecast = WeatherForecast.from_dict(raw)
+            return forecast if forecast.is_fresh() else None
         except Exception as exc:
             logger.warning("Failed to load weather cache: %s", exc)
             return None

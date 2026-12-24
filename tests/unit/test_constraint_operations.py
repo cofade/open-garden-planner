@@ -545,6 +545,22 @@ def test_a_refusal_changes_nothing(ctx: OpContext, case: str) -> None:
 # --------------------------------------------------------------------------- the rest
 
 
+def test_edit_cannot_move_a_newly_locked_object(ctx: OpContext) -> None:
+    from open_garden_planner.models.layer import Layer
+
+    a, b = _pair(ctx)
+    held = ops.add_constraint(ctx, constraint_type="HORIZONTAL_DISTANCE", a_item_id=a,
+                              b_item_id=b, value=400)
+    layer = Layer(name="Locked")
+    ctx.scene.add_layer(layer)
+    ctx.scene.find_item_by_id(uuid.UUID(a)).layer_id = layer.id
+    ctx.scene.update_layer_lock(layer.id, True)
+    before = _state(ctx), ctx.command_manager.undo_depth
+    with pytest.raises(OperationRefused, match="locked layer"):
+        ops.edit_constraint_value(ctx, constraint_id=held["constraint_id"], value=250)
+    assert (_state(ctx), ctx.command_manager.undo_depth) == before
+
+
 def test_remove_constraints_is_one_step_and_restores_the_saved_order(ctx: OpContext) -> None:
     a, b = _pair(ctx)
     c = _rect(ctx, 600.0, 700.0)

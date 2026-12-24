@@ -37,6 +37,7 @@ def test_over_real_mcp_every_engine_tool_refuses_at_once_while_3d_was_never_open
     assert state["engine_state"] == "not_started" and state["blocker"] == "not_open"
     for tool, arguments in (
             ("reset_3d_view", {}), ("set_3d_walk", {"on": True}),
+            ("set_3d_walk_pitch", {"pitch_deg": 10}),
             ("set_3d_analysis", {"sun_path": True}), ("set_3d_years_ahead", {"years": 1}),
             ("set_3d_photo_mode", {"on": True}), ("save_3d_photo", {"file_path": str(h.files / "a.png")}),
             ("record_3d_tour", {"file_path": str(h.files / "t"), "format": "png"})):
@@ -46,6 +47,17 @@ def test_over_real_mcp_every_engine_tool_refuses_at_once_while_3d_was_never_open
         assert result.pushes == 0
     assert workspace.view3d_state is View3DState.NOT_STARTED, "no refusal started an engine"
     assert workspace.mode is WorkspaceMode.PLAN
+
+
+def test_walk_pitch_rejects_boolean_without_a_camera_change(h: Harness) -> None:
+    _quiet(h)
+    h.setup("set_workspace_mode", {"mode": "3d"})
+    _ready(h)
+    h.setup("set_3d_walk", {"on": True})
+    before = h.app._workspace.walk.camera()
+    result = h.call("set_3d_walk_pitch", {"pitch_deg": True})
+    assert result.is_error and result.pushes == 0
+    assert h.app._workspace.walk.camera() == before
 
 
 def test_a_photo_over_real_mcp_keeps_the_jpeg_after_trailing_dots_and_replaces_a_file(

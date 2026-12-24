@@ -249,9 +249,11 @@ checkout's `src/` in a worktree):
   operation/tool pairing, dialogs inside an operation, GUI entries that declare no operation.
   Every line reads `file:line: G<n>: what it found. Fix: ...`. The counts are in
   `quality/agent-parity-baseline.json` and may only fall: after removing sites run
-  `--update-baseline` (it refuses to raise a number).
+  `--update-baseline` (it refuses to raise a number). Compare against the PR base with
+  `--exemptions-vs-base` to check GUI-only uses and fixed arguments. Use
+  `scripts/agent_parity_gui_sources.py --sites <key>` to locate G7 inputs.
 - `venv/Scripts/python.exe -m pytest tests/parity -n 0` — G5: one scenario per registered tool
-  (209 with editing on), each checked for one push, one undo restoring the plan
+  (241 with editing on). For plan edits check one push, one undo restoring the plan
   (`ProjectManager.snapshot_dict`), one redo and refusals that change nothing.
   `python -m tests.parity.regenerate_observed` re-records the command classes each tool pushes.
 - `PYTHONUTF8=1 venv/Scripts/python.exe scripts/snapshot_agent_surface.py --check` — the golden

@@ -2160,7 +2160,8 @@ def _apply_equal_propagation_live(source_item, scene) -> None:
     that the correct dimension (width vs height vs radius) is propagated even
     when anchor types differ along the chain.
 
-    Guard against re-entrancy before calling this.
+    Guard against re-entrancy before calling this. The caller restores the trial
+    geometry if a downstream partner refuses the new size.
     """
     import collections
 
@@ -2220,11 +2221,21 @@ def _apply_equal_propagation_live(source_item, scene) -> None:
             if partner is None:
                 continue
 
-            _, apply_fn = _build_equal_resize_fn(partner, partner_type)
+            old_size, apply_fn = _build_equal_resize_fn(partner, partner_type)
             if apply_fn is None:
                 continue
+            # Rotated polygon edge lengths pass through scene coordinates.
+            # Ignore roundoff before deciding that a locked partner must move.
+            if old_size is None or not math.isclose(old_size, new_size, rel_tol=0.0, abs_tol=1e-9):
+                if scene.is_layer_locked(partner.layer_id):
+                    from open_garden_planner.core.operations import OperationRefused
 
-            apply_fn(partner, new_size)
+                    raise OperationRefused(
+                        "locked_layer",
+                        f"EQUAL would resize {partner_id} on a locked layer. "
+                        "Unlock the layer first (set_layer_property).",
+                    )
+                apply_fn(partner, new_size)
             visited.add(partner_id)
             queue.append(partner)
 

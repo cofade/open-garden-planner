@@ -99,6 +99,17 @@ def _open(h: Harness, bag: Bag) -> None:
     _ready(h)
 
 
+def _walking(h: Harness, bag: Bag) -> None:
+    _open(h, bag)
+    h.setup("set_3d_walk", {"on": True})
+
+
+def _check_pitch(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value()["pitch_deg"] == _workspace(h).walk.state.pitch_deg == -35.0
+    eye, target, _fov = _workspace(h).host.cameras[-1]
+    assert target[2] < eye[2]
+
+
 def _recording(h: Harness, bag: Bag) -> None:
     """3D open and a recording running, started through ``record_3d_tour``."""
     _open(h, bag)
@@ -220,6 +231,13 @@ SCENARIOS: dict[str, Scenario] = {
     "reset_3d_view": Scenario(
         call={}, setup=_open, check=_check_reset,
         refusals=(Refusal({}, _NOT_OPEN, setup=_quiet),),
+    ),
+    "set_3d_walk_pitch": Scenario(
+        call={"pitch_deg": -35.0}, setup=_walking, check=_check_pitch,
+        refusals=(
+            Refusal({"pitch_deg": 20}, "Call set_3d_walk(on=true) first", setup=_open),
+            Refusal({"pitch_deg": -81}, "Use a finite pitch_deg from -80 to 80", setup=_walking),
+        ),
     ),
     "set_3d_walk": Scenario(
         call={"on": True, "eye_height_cm": 110.0}, setup=_open, check=_check_walk,
