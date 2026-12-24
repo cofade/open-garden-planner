@@ -990,6 +990,41 @@ def test_an_error_in_the_solve_leaves_the_plan_as_it_was(
     assert plan_state(ctx) == before
 
 
+@pytest.mark.parametrize("gui", [False, True])
+def test_vertex_release_does_not_correct_a_locked_follower(ctx: OpContext, gui: bool) -> None:
+    from open_garden_planner.models.layer import Layer
+    from open_garden_planner.ui.canvas.items.vertex_handles import commit_vertex_drag
+    from open_garden_planner.ui.operations.constraints import add_constraint
+    from open_garden_planner.ui.operations.geometry import set_vertex
+    from tests.integration.constrained_cases import rect
+
+    source, follower = square_poly(ctx), square_poly(ctx)
+    follower.setPos(1300, 1000)
+    anchor = rect(ctx, 1100, 1300, 200, 100)
+    for index, other in ((0, source), (3, anchor)):
+        add_constraint(ctx, constraint_type="COINCIDENT", a_item_id=str(follower.item_id),
+                       a_anchor_type="CORNER", a_anchor_index=index, b_item_id=str(other.item_id),
+                       b_anchor_type="CORNER", b_anchor_index=1)
+    # A sub-centimetre residual left by a prior drag is inside the live tolerance.
+    follower._move_vertex_to(0, follower._get_vertex_position(0) + QPointF(0.4, 0))
+    layer = Layer(name="Protected")
+    ctx.scene.add_layer(layer)
+    follower.layer_id = layer.id
+    ctx.scene.update_layer_lock(layer.id, True)
+    before = plan_state(ctx)
+    old = QPointF(source._get_vertex_position(2))
+    new = old + QPointF(20, 0)
+    if gui:
+        source._move_vertex_to(2, new)
+        commit_vertex_drag(source, 2, old, new)
+    else:
+        point = source.mapToScene(new)
+        refuses(ctx, "locked_layer", lambda: set_vertex(
+            ctx, item_id=str(source.item_id), index=2, x=point.x(), y=point.y(),
+        ))
+    assert plan_state(ctx) == before
+
+
 def test_a_release_correction_error_leaves_no_vertex_corrected(
     ctx: OpContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:

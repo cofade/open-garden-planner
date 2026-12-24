@@ -487,7 +487,7 @@ patched server copy is not committed; issue 02 implements the seam in
    to a private variable and to carrying a network token; the explicit
    `write_auth` callback is smaller and leaves the network token gate untouched.
    Rejected.
-10. **Alternative tool exposure.** Listing all 239 tools costs about 104,598
+10. **Alternative tool exposure.** In the original spike, listing all 239 tools cost about 104,598
     estimated tokens per request in PydanticAI's function-tool payload (257,655 on
     the snapshot script); a fixed core set without discovery hides 220 tools
     from a full-access assistant; the built-in keyword search alone misses 8 of

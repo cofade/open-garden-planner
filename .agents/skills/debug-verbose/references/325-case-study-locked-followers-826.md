@@ -81,3 +81,11 @@ resize. The test read `isVisible() == True` after rollback, before release.
 The preview had already drawn the proposed size. Hide it on refusal. A drag
 back to the origin also left a vertex at 1303 instead of 1300 cm without a
 command. Restore the first vertex sample before forgetting the gesture.
+
+### Vertex release with a locked follower
+
+Moving a free corner could erase a 0.4 cm residual on another polygon's locked
+layer. The ordinary solver guard did not run. The operation test reported
+`DID NOT RAISE OperationRefused` and the GUI history depth changed from 2 to 3.
+Vertex release supplies its own follow-up, so it checks the returned corrections
+before applying them. Test both entry points with a non-zero residual.

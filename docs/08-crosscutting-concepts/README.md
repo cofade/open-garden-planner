@@ -12481,7 +12481,7 @@ keyed `file::function::name`). A count above its number fails; a count below fai
 `python scripts/check_agent_parity.py --update-baseline`, which never raises an **existing**
 number. A **new** key is different only while its section is ABSENT from the baseline: the
 bootstrap PR that first adds a widened section (or replaces a widened scan's section under a
-new name, e.g. `G2_flat_writes`, `g7_v2`) may fill it, and `--update-baseline` and the
+new name, e.g. `G2_in_place_writes`, `g7_v3`) may fill it, and `--update-baseline` and the
 pull-request rule (`--exemptions-vs-base`) allow that (#1176 owner decision, 2026-12-13).
 Once the section is present (even empty), a new key is a new site: it fails like any other
 raise (#1176).

@@ -619,6 +619,14 @@ class DragConstraints:
                 # The GUI rule (#1127): a solve that did not converge corrects nothing;
                 # the PARALLEL re-alignment below still runs, as on the release before.
                 vertex_corrections = []
+            if vertex_corrections:
+                # This release supplies its own follow-up to plan_constrained,
+                # bypassing that function's default solver and its lock guard.
+                from open_garden_planner.ui.operations.constrained import (
+                    require_solver_moves_unlocked,
+                )
+
+                require_solver_moves_unlocked(host.operation_context, (), vertex_corrections)
             for gitem, idx, _old_local, new_local in vertex_corrections:
                 if hasattr(gitem, '_move_vertex_to'):
                     gitem._move_vertex_to(idx, new_local)
