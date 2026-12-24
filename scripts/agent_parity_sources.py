@@ -16,12 +16,11 @@ tables below name every receiver spelling the gates accept. What fails closed, a
 only this: a one-argument ``execute``/``register_applied`` (or a reference to one) on
 a receiver no table names; a distinctive store mutator on a receiver no binding
 explains; and a common store mutator (``add``, ``save``) on such a receiver in a
-module that names the store. Everything else the scan cannot see passes: a module
-that never names the store, a command class held in a dict, ``setattr``, a computed
-``getattr`` name, a write helper of another name imported from elsewhere, and a
-push moved from one site to another (counts are per name, not per site). §8.38 lists
-these holes; each is pinned by an ``xfail(strict=True)`` test. The gates catch
-mistakes, not deliberate evasion. See ``scripts/check_agent_parity.py`` for the gates.
+module that names the store. The scan recognizes command classes in named
+dictionaries, literal attribute writes and computed lookups on known command
+managers. Unknown receiver names, opaque helpers and a push moved between sites
+under the same count key can escape detection. See §8.38 for limits and
+``scripts/check_agent_parity.py`` for the gates.
 """
 
 from __future__ import annotations
@@ -90,6 +89,7 @@ DOMAIN_RECEIVERS = frozenset({
     "plant", "_plant", "bed", "_bed", "layer", "_layer",
     "plant_item", "_plant_item", "bed_item", "_bed_item", "layer_item", "_layer_item",
     "current_item", "_current_item", "selected_item", "_selected_item",
+    "selected", "_selected",
 })
 GEOMETRY_MUTATORS = frozenset({
     "setPos", "setX", "setY", "moveBy", "setRotation", "setScale", "setTransform",

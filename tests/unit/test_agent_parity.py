@@ -2694,6 +2694,7 @@ def test_a_flat_plan_write_is_counted(source: str, key: str) -> None:
     "self._bed.name = 'A'", "item.setPos(100, 100)", "self._item.setRotation(30)",
     "bed.setRect(0, 0, 10, 10)", "plant.moveBy(10, 0)", "layer.setVisible(False)",
     "self._selected_item.setPos(p)", "bed_item.name = 'A'", "self._plant_item.setScale(2)",
+    "selected.setPos(200, 300)", "self._selected.moveBy(1, 2)",
     "setattr(item, 'name', 'x')", "del item.metadata['x']", "delattr(plant, 'name')",
     "item.metadata.update(x=True)", "self.plant.set_metadata('x', 1)",
     "self._project_manager._location['latitude'] = 1", "plant.name = 'x'",

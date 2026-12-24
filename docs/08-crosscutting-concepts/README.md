@@ -12515,7 +12515,8 @@ file holds one list:
   gestures stay outside G7 (they are not menu, connection, key or widget-event entry
   points); widget event overrides are counted per §8.9.23.
 
-There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
+`GUI_ONLY_KWARGS` lists approved GUI-only inputs. Adding a name or using one on
+another operation requires the owner's `agent-parity-exemption` label (#1176).
 
 Since #822 the G2 counts of the plant-list store, the seed inventory and the guild library are
 zero, and the custom plant library's are zero except `PlantLibrary.import_from_dict`: the sync of
@@ -12730,7 +12731,7 @@ strict expected failures. Turn each into a passing regression test when it is ca
 - Removal and addition of a site under the same count key in one change.
 
 Static checks cannot establish the intent of a custom signal, an indirect callback,
-a computed attribute on an unknown receiver or the truth of a `view_only` reason.
+a geometry or attribute write on an unknown receiver or the truth of a `view_only` reason.
 Review those paths with an independent agent and a real client. Check dynamic
 dispatch, direct stack manipulation and indirect store paths in particular.
 
