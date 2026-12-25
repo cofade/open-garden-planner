@@ -4,7 +4,7 @@ globalThis.DOWNLOAD_DATA = {
   "timezone": "UTC",
   "repo": "cofade/open-garden-planner",
   "baseline_at": "2026-10-28T17:19:46Z",
-  "updated_at": "2026-12-24T06:07:36Z",
+  "updated_at": "2026-12-25T06:01:50Z",
   "days": [
     {
       "date": "2026-02-14",
@@ -2759,6 +2759,20 @@ globalThis.DOWNLOAD_DATA = {
           "from": "2026-12-23T23:31:53Z",
           "to": "2026-12-24T06:07:36Z",
           "kind": "new"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-24",
+      "historical": 0.0,
+      "observed": 2.0,
+      "gap": 0.0,
+      "partial": false,
+      "windows": [
+        {
+          "from": "2026-12-24T06:07:36Z",
+          "to": "2026-12-25T06:01:50Z",
+          "kind": "normal"
         }
       ]
     }
