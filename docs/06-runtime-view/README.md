@@ -695,6 +695,7 @@ sequenceDiagram
     opt Surroundings changed (ADR-093)
         S->>S: invalidate paint and plan revisions, repaint exterior
         S-->>K: plan_changed (new ground and plinth)
+        S-->>PropertiesPanel: surroundings_changed → refresh the unselected plan summary
     end
     C-->>K: stack_changed → mark_dirty()
     Note over K: posts ONE pass event (normal priority)

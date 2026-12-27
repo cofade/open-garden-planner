@@ -31,6 +31,7 @@ from open_garden_planner.core.scene3d.pick_oracle import (
     camera_axes,
     cast,
     cast_all,
+    ground_focus,
     perspective_ray,
     pick_scene,
     project,
@@ -45,6 +46,16 @@ from tests.integration.quick3d_render_driver import (
 )
 
 DOWN = (0.0, 0.0, -1.0)
+
+
+@pytest.mark.parametrize(("x", "z", "hit"), [
+    (50, -20, (50, 50, -20)),   # inside the solid, t = 0
+    (150, -20, (150, 50, -90)),  # outside, down to the street
+    (50, -91, None),
+    (150, -91, None),
+])
+def test_focus_below_the_deck_never_hits_behind_the_origin(x, z, hit) -> None:
+    assert ground_focus(Ray((x, 50, z), DOWN), 100, 100, 90) == hit
 
 
 def rect(width: float, depth: float) -> tuple[tuple[float, float], ...]:

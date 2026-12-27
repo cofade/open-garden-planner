@@ -1,10 +1,20 @@
 """Edit the plan's surroundings together, in either view."""
 
+from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QWidget
 
 from open_garden_planner.core.surroundings import MAX_ELEVATION_CM, Surroundings
 from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
+
+
+def surface_names() -> dict[str, str]:
+    """The same localized names in Properties and in the editor."""
+    return {
+        "meadow": QCoreApplication.translate("SurroundingsDialog", "Meadow"),
+        "paved": QCoreApplication.translate("SurroundingsDialog", "Paved / urban"),
+        "gravel": QCoreApplication.translate("SurroundingsDialog", "Gravel / soil"),
+    }
 
 
 class SurroundingsDialog(QDialog):
@@ -13,9 +23,8 @@ class SurroundingsDialog(QDialog):
         self.setWindowTitle(self.tr("Surroundings"))
         form = QFormLayout(self)
         self.surface = QComboBox()
-        self.surface.addItem(self.tr("Meadow"), "meadow")
-        self.surface.addItem(self.tr("Paved / urban"), "paved")
-        self.surface.addItem(self.tr("Gravel / soil"), "gravel")
+        for kind, name in surface_names().items():
+            self.surface.addItem(name, kind)
         self.surface.setCurrentIndex(self.surface.findData(value.kind))
         form.addRow(self.tr("Outside the plot"), self.surface)
 

@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
 from PyQt6.QtGui import QContextMenuEvent, QMouseEvent
-from PyQt6.QtWidgets import QDialog, QInputDialog, QMenu, QMessageBox, QPushButton
+from PyQt6.QtWidgets import QDialog, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton
 
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
@@ -670,6 +670,7 @@ def test_editor_routes_are_one_command(
     def choose(menu: QMenu, position: QPoint) -> Any:
         action = next(a for a in menu.actions() if a.text() == win._surroundings_action.text())
         if entry == "3d":
+            assert menu.parent() is win
             action.trigger()
         return action
 
@@ -692,6 +693,38 @@ def test_editor_routes_are_one_command(
         assert win.canvas_scene.surroundings == Surroundings("paved", 900)
         stack.undo()
     assert win.canvas_scene.surroundings == Surroundings()
+
+
+@pytest.mark.parametrize("kind", ["meadow", "paved", "gravel"])
+def test_empty_properties_follows_surroundings_and_units(
+    window: GardenPlannerApp, qtbot: Any, kind: str,
+) -> None:
+    from open_garden_planner.core.measurement_display import length_text
+    from open_garden_planner.core.unit_preference import Quantity, get_unit_preference
+    from open_garden_planner.core.units import LengthStyle, UnitSystem
+
+    scene = window.canvas_scene
+    panel = window.properties_panel
+    dialog = SurroundingsDialog(Surroundings(), window)
+    preference = get_unit_preference()
+    profile = preference.profile
+
+    def summary_matches(surface: str, height: float) -> bool:
+        title = dialog.surface.itemText(dialog.surface.findData(surface))
+        value = length_text(height, style=LengthStyle.METRES)
+        return any(title in label.text() and value in label.text() for label in panel.findChildren(QLabel))
+
+    try:
+        preference.set_quantity_system(Quantity.LENGTH, UnitSystem.METRIC)
+        qtbot.waitUntil(lambda: summary_matches("meadow", 0))
+        scene.set_surroundings(Surroundings(kind, 900))
+        assert summary_matches(kind, 900)
+        preference.set_quantity_system(Quantity.LENGTH, UnitSystem.IMPERIAL)
+        qtbot.waitUntil(lambda: summary_matches(kind, 900))
+        scene.clear()
+        assert summary_matches("meadow", 0)
+    finally:
+        preference.set_profile(profile)
 
 
 def test_surroundings_precision(window: GardenPlannerApp) -> None:

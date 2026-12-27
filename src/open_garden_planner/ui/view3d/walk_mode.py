@@ -14,9 +14,9 @@ along, why the path does not depend on the frame rate — is Qt-free in
   W / Up, S / Down            walk ahead / back
   A / Left, D / Right         step to the left / right
   Shift                       twice the pace
-  a drag (any button)         look around: right is right, down is down — a left
-                              drag only once it leaves the click's slop, and a
-                              drag that turned the view is no click (``turned``)
+  a drag (any button)         look around: left and right drags start beyond
+                              click slop. Turning cancels selection and context
+                              clicks even on a return to the start (``turned``).
   Escape                      leave walk mode (``left``)
   wheel, Page Up/Down, Home,  nothing (they would move the orbit camera)
   an arrow with a modifier
@@ -64,7 +64,7 @@ from open_garden_planner.core.scene3d.walk import (
 )
 from open_garden_planner.ui.operations.binding import declare_key
 
-from .orbit_input import CLICK_SLOP_PX
+from .orbit_input import CLICK_SLOP_PX, starts_click
 
 #: The walker is stepped at this interval while a walking key is held.
 WALK_STEP_MS: Final = 16
@@ -109,7 +109,6 @@ _SWALLOWED: Final = frozenset({
     declare_key("_SWALLOWED", Qt.Key.Key_Left, view_only="Kept from the orbit camera while walking; it does nothing."),
     declare_key("_SWALLOWED", Qt.Key.Key_Right, view_only="Kept from the orbit camera while walking; it does nothing."),
 })
-_LEFT_BUTTON: Final = Qt.MouseButton.LeftButton
 
 
 def claims(event: QKeyEvent) -> bool:
@@ -138,7 +137,7 @@ class WalkMode(QObject):
         self._held: set[int] = set()
         self._run = False
         self._look_from: QPointF | None = None
-        self._click_from: QPointF | None = None  # a left press that may still be a click
+        self._click_from: QPointF | None = None  # a press that may still be a click
         self._stepped_at = 0.0
         self._paused = False
         #: The clock a step's length is measured on (the tests hold it).
@@ -275,8 +274,7 @@ class WalkMode(QObject):
         if isinstance(event, QMouseEvent):
             if kind == QEvent.Type.MouseButtonPress:
                 self._look_from = event.position()
-                alone = event.button() == _LEFT_BUTTON and event.buttons() == _LEFT_BUTTON
-                self._click_from = event.position() if alone else None
+                self._click_from = event.position() if starts_click(event) else None
                 return False  # on to the orbit filter: a click still picks
             if kind == QEvent.Type.MouseButtonRelease:
                 if event.buttons() == Qt.MouseButton.NoButton:

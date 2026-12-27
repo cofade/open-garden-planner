@@ -2623,7 +2623,8 @@ class CanvasScene(QGraphicsScene):
         self._annotation_covers = None
         self._edit_decoration_covers = None
         self._ground_overlays.clear()
-        self.set_surroundings(Surroundings())
+        old_surroundings = self._surroundings
+        self._surroundings = Surroundings()
         if self._clipped_spacing_ring_items is not None:
             self._clipped_spacing_ring_items.clear()
         if self._live_spacing_ring_items is not None:
@@ -2635,6 +2636,8 @@ class CanvasScene(QGraphicsScene):
         # what it painted must not stay until the next plan pushes it out.
         clear_sprite_cache()
         super().clear()
+        if old_surroundings != self._surroundings:
+            self.surroundings_changed.emit()
         self.timeline_changed.emit()  # readers must see the empty, completed document
 
         # Qt destroys the items without an ``itemChange`` for any of them: the

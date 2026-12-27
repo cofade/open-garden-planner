@@ -151,7 +151,7 @@ This pattern was systematically applied across all item classes in issues #148/#
 
 ### 8.4.1 Color tokens & the no-hex rule
 
-Base/surface/text/border/accent/status tokens include the tinted banner/card surfaces, the urgency yellow and the dynamic-input overlay colors. The plan surface and its drawing colors stay bright in both themes. The surround outside the plan follows the chrome theme (#861).
+Base/surface/text/border/accent/status tokens include the tinted banner/card surfaces, the urgency yellow and the dynamic-input overlay colors. The plan surface and its drawing colors stay bright in both themes. Outside the plan, the canvas paints the theme’s exterior colour (#861) and overlays the chosen surroundings tint, including the default meadow (#962).
 
 In System mode, a queued `QStyleHints.colorSchemeChanged` callback reapplies the
 published theme after Qt processes its own palette change. The callback checks
@@ -1172,10 +1172,13 @@ change says so explicitly, including inline document `contentsChanged`. The nati
 against a 12-times-size reference; restoring full hinting must fail the bound.
 The offscreen font-setting test remains supplementary. See ADR-076 addendum.
 
-The no-selection Properties panel and Edit menu expose Surroundings (#962).
+With no selection, Properties shows the current surface and elevation in the active
+length units. Properties and Edit both open the Surroundings editor (#962).
 A right click in empty space in either view opens a menu with the same editor.
 The 3D input filter applies the existing click threshold and picks once on release.
-Only a miss opens the menu. Right drag retains the full orbit displacement.
+Only a miss opens the menu. Orbit and walk defer both left and right drags until
+they leave click slop, then apply the full displacement. A look that returns to the
+press point cannot select an object or open the menu.
 `CanvasScene.drawBackground` draws a tinted exterior and the precomputed lower
 shadow before covering the plot with its normal sheet colour (ADR-093).
 

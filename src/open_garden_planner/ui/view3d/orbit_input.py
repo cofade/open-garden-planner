@@ -87,6 +87,11 @@ _ARROWS: Final = {
 }
 
 
+def starts_click(event: QMouseEvent) -> bool:
+    """Orbit and walk must defer the same gestures until they leave click slop."""
+    return event.button() in (_LEFT, _RIGHT) and event.buttons() == event.button()
+
+
 class OrbitInput(QObject):
     """The event filter (module docstring). ``viewport_height`` answers the view's
     height in logical pixels when a drag needs it."""
@@ -129,8 +134,7 @@ class OrbitInput(QObject):
         if isinstance(event, QMouseEvent):
             if kind == QEvent.Type.MouseButtonPress:
                 self._last = event.position()
-                alone = event.button() in (_LEFT, _RIGHT) and event.buttons() == event.button()
-                self._press = (event.position(), self.clock(), event.button()) if alone else None
+                self._press = (event.position(), self.clock(), event.button()) if starts_click(event) else None
                 return True
             if kind == QEvent.Type.MouseButtonRelease:
                 self._last = event.position() if event.buttons() != Qt.MouseButton.NoButton else None

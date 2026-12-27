@@ -22,7 +22,8 @@ Store one immutable `core.surroundings.Surroundings` on the canvas scene, alongs
 its dimensions. Its optional top-level file key is
 `"surroundings": {"kind": "paved", "elevation_cm": 900}`. The three kinds are
 `meadow`, `paved` (urban) and `gravel` (soil). Heights are finite numbers from
-0 to 10,000 cm inclusive. A 100 m limit covers thirty or so storeys while bounding
+0 to 10,000 cm inclusive. Serialize heights as floats, normalizing negative zero
+to 0.0. A 100 m limit covers thirty or so storeys while bounding
 mesh size and shadow travel. This is a relative height independent of site altitude.
 
 Omit the default (level meadow). A missing or malformed pair falls back to this
@@ -54,7 +55,9 @@ shadows across the deck.
 ## Consequences
 
 The no-selection Properties panel, Edit menu and both empty-area menus open one
-dialog. Right drag still orbits in 3D. A right click never selects or probes.
+dialog. With no selection, Properties shows both values in the active units.
+A right drag orbits or turns the walker. Once a drag turns the view, returning to
+the press position cannot open the menu. A right click never selects or probes.
 The GUI and the token-gated agent operation execute one `SetSurroundingsCommand`
 and reject an invalid or unchanged pair before touching history. The open read
 returns both values. Plan revision changes make live and captured views resync.

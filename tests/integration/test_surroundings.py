@@ -54,6 +54,27 @@ def test_malformed_optional_setting_degrades_as_a_pair(raw: object) -> None:
     assert ProjectData.from_dict({"surroundings": raw}).surroundings == Surroundings()
 
 
+@pytest.mark.parametrize("value", [Surroundings(), Surroundings("paved", 900), Surroundings("gravel")])
+def test_clear_announces_only_a_completed_empty_document(qtbot: Any, value: Surroundings) -> None:
+    scene = CanvasScene()
+    scene.addRect(1, 2, 3, 4)
+    scene.set_surroundings(value)
+    events = []
+    scene.plan_changed.connect(lambda _: events.append(("plan", len(scene.items()), scene.surroundings)))
+    scene.surroundings_changed.connect(
+        lambda: events.append(("outside", len(scene.items()), scene.surroundings))
+    )
+    scene.clear()
+    assert events.count(("plan", 0, Surroundings())) == 1
+    assert events.count(("outside", 0, Surroundings())) == int(value != Surroundings())
+    assert len(events) == 1 + int(value != Surroundings())
+
+
+@pytest.mark.parametrize(("cm", "encoded"), [(0, "0.0"), (-0.0, "0.0"), (900, "900.0"), (2.5, "2.5")])
+def test_canonical_elevation(cm: float, encoded: str) -> None:
+    assert json.dumps(Surroundings("paved", cm).to_dict()["elevation_cm"]) == encoded
+
+
 def test_only_the_exterior_changes_colour(qtbot: Any) -> None:
     scene = CanvasScene(500, 300)
     outside = set()

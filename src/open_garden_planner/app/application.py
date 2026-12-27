@@ -2436,7 +2436,7 @@ class GardenPlannerApp(QMainWindow):
         # Properties Panel (collapsible) - first in the sidebar since the
         # Object Gallery moved into the top toolbar (category dropdowns).
         self.properties_panel = PropertiesPanel(
-            command_manager=self.canvas_view.command_manager
+            command_manager=self.canvas_view.command_manager, scene=self.canvas_scene
         )
         bind_signal(self.properties_panel.surroundings_requested, self._on_surroundings,
                     op="set_surroundings")
@@ -3187,9 +3187,10 @@ class GardenPlannerApp(QMainWindow):
         self._apply_plan_weather(reset_session=False)
 
     def _on_ground_context(self, position: QPoint) -> None:
-        menu = QMenu()
+        menu = QMenu(self)
         menu.addAction(self._surroundings_action)
         menu.exec(position)
+        menu.deleteLater()
 
     def _on_surroundings(self) -> None:
         from open_garden_planner.ui.dialogs.surroundings_dialog import SurroundingsDialog

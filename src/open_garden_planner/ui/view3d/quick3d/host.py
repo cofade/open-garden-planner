@@ -1049,15 +1049,18 @@ class Quick3DHost:
         if ground is None or not height:
             return
         size = (ground.width_cm, ground.depth_cm, height)
-        if self._plinth_size == size:
-            return
-        buffers = engine_buffers(plinth_mesh(*size))
-        if self._plinth is None:
-            self._plinth = ReloadableGeometry(self._call("plinthModel"))
-            self._plinth.load(buffers)
-            self._call("setPlinthGeometry", self._plinth)
-        else:
-            self._plinth.load(buffers)
+        geometry = self._plinth
+        if geometry is None or sip.isdeleted(geometry):
+            model = self._call("plinthModel")
+            try:
+                geometry = ReloadableGeometry(model)
+            except TypeError as error:
+                raise EngineError(f"the scene's plinth is no 3D object ({error})") from error
+            geometry.load(engine_buffers(plinth_mesh(*size)))
+            self._call("setPlinthGeometry", geometry)
+            self._plinth = geometry
+        elif self._plinth_size != size:
+            geometry.load(engine_buffers(plinth_mesh(*size)))
         self._plinth_size = size
 
     #: The ONE geometry of the meadow, a child of the scene's meadow Model, and the plan

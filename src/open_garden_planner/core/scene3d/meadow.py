@@ -221,4 +221,5 @@ def grass_detail_rgba16f(rgba8: np.ndarray) -> bytes:
 __all__ = ["GRASS_HIGH_PASS_CM", "GRASS_RELIEF", "GRASS_REPEAT_CM", "GRASS_VARIATION",
            "MEADOW_CELL_CM",
            "MEADOW_HALF_CM", "MEADOW_OVERLAP_CM", "engine_linear", "grass_detail",
-           "grass_detail_rgba16f", "grass_mean_linear", "high_pass_wrapped", "meadow_frame"]
+           "grass_detail_rgba16f", "grass_mean_linear", "high_pass_wrapped", "meadow_frame",
+           "plinth_mesh"]

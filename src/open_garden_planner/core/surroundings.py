@@ -23,6 +23,8 @@ class Surroundings:
         if (isinstance(cm, bool) or not isinstance(cm, int | float)
                 or not 0 <= cm <= MAX_ELEVATION_CM):
             raise ValueError(f"elevation_cm must be a number from 0 to {MAX_ELEVATION_CM} cm.")
+        # One JSON representation for integral heights and either sign of zero.
+        object.__setattr__(self, "elevation_cm", float(cm) if cm else 0.0)
 
     @property
     def color_hex(self) -> str:

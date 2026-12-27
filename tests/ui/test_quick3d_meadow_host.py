@@ -74,6 +74,38 @@ def test_surroundings_are_relative_to_the_deck_and_clear_with_the_plan(host, kin
     assert host.scene_property("surroundingKind") == 0
 
 
+@pytest.mark.parametrize("next_height", [900, 1200])
+def test_deleted_plinth_is_recreated_even_at_the_same_size(host, next_height: int) -> None:
+    from dataclasses import replace
+
+    from PyQt6 import sip
+
+    from open_garden_planner.core.surroundings import Surroundings
+
+    ground = replace(plan(500, 300), surroundings=Surroundings("paved", 900))
+    host.set_ground(ground)
+    geometry = host._plinth
+    host.set_ground(ground)
+    assert host._plinth is geometry
+    sip.delete(geometry)
+    host.set_ground(replace(ground, surroundings=Surroundings("paved", next_height)))
+    assert not sip.isdeleted(host._plinth)
+    assert host._call("plinthModel").property("geometry") is host._plinth
+
+
+def test_invalid_plinth_model_raises_engine_error(host, monkeypatch) -> None:
+    from dataclasses import replace
+
+    from open_garden_planner.core.surroundings import Surroundings
+    from open_garden_planner.ui.view3d.quick3d.host import EngineError
+
+    call = host._call
+    monkeypatch.setattr(host, "_call", lambda name, *args: QObject() if name == "plinthModel"
+                        else call(name, *args))
+    with pytest.raises(EngineError, match="plinth"):
+        host.set_ground(replace(plan(500, 300), surroundings=Surroundings("paved", 900)))
+
+
 def test_a_new_host_lays_the_whole_meadow(host) -> None:
     model = meadow_model(host)
     geometry = host._meadow  # noqa: SLF001
