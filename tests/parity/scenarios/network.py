@@ -181,6 +181,24 @@ def _georeferenced(h: Harness, bag: Bag) -> None:
     _remember(h, bag)
 
 
+def _forecast(h: Harness, bag: Bag) -> None:
+    from tests.integration.test_weather_widget import _make_forecast
+
+    h.setup("set_garden_location", {"latitude": 52.5, "longitude": 13.4})
+    holder = h.app._forecast_holder
+    forecast = _make_forecast(16)
+    holder._on_worker_success(forecast, holder._generation, 52.5, 13.4)
+    bag["days"] = forecast.to_dict()["days"]
+    h.app.calendar_view._weather.set_expanded(False)
+
+
+def _check_forecast(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["status"] == "ready" and value["fresh"]
+    assert value["expanded"] and not h.app.calendar_view._weather._table.isHidden()
+    assert value["days"] == bag["days"]
+
+
 SCENARIOS: dict[str, Scenario] = {
     "search_plant_catalog": Scenario(
         call={"text": "tomato", "limit": 5},
@@ -273,6 +291,16 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(
             Refusal({"latitude": 95.0, "longitude": 13.4}, "latitude must be a finite number"),
             Refusal({"latitude": 52.5, "longitude": 200.0}, "longitude must be a finite number"),
+        ),
+    ),
+    "weather_forecast": Scenario(
+        setup=_forecast,
+        call={"expanded": True},
+        check=_check_forecast,
+        refusals=(
+            Refusal({"refresh": True}, "Use set_garden_location before refreshing",
+                    setup=lambda h, _bag: h.app._forecast_holder.invalidate()),
+            Refusal({"expanded": False}, "table is already in that state"),
         ),
     ),
 }

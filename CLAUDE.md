@@ -282,8 +282,8 @@ powershell -File smoke.ps1
 - The issue tracker is the only work list; also read the roadmap's "Current work" section,
   `git status` and `git log --oneline -20`.
 - Current release: **v1.55.14** (2026-12-23); no roadmap phase active.
-- Next: Fable review decides epic #810.
-- Open: #375, #826, Garden Assistant #1280 (ADR-092 accepted).
+- Next: Agent parity (#810, #826) requires the Part 4 follow-up report on #810 before owner verification and closure.
+- Also open: #375 and Garden Assistant (#1280, ADR-092).
 - Live decisions that constrain the next change:
   - Library in Documents + `.ogplib` tools (#767, ADR-073 add.); capture GPU/commit split
     and unseen-engine takeover/owner state (#1271 items 1-3 and WARP pacer measurement,
@@ -294,11 +294,10 @@ powershell -File smoke.ps1
     ADR-064 add. 10-13), #1176 P1-10 (G4, PR-mode `GUI_ONLY_KWARGS` gate, ADR-084 add.);
     pine: flat 1-tri needles; conical tuft over 0.84 h trunk (add. 13); #1233-#1237
     (ADR-064 add. 14): shoot roots, wood, habits, templates, vertex-only bake.
-  - Agent parity (epic #810, ADR-084): P1-P4 and #826 parts 1-2 shipped; groups A, B, C
-    burnt down (#1160, #1163); remaining owner decisions (TD-043), Fable review.
-    Rules: ADR-084/036 addenda, 8.19, 8.11.8. Every new user-facing action ships its MCP
-    tool in the same PR; never change an existing tool's name/params/description unless
-    the issue names it.
+  - Agent parity (#810, ADR-084, §8.38). Every new action needs its operation, tool and
+    real-client scenario together. Test refusals and undo, including solver followers.
+    Review new GUI paths against the published tools with an independent agent. Existing
+    counts only shrink (TD-043). Protect address lookup and its consent (ADR-088).
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.

@@ -40,6 +40,7 @@ from open_garden_planner.core.measure_snapper import (
     is_vertex_deformable,
 )
 from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.ui.operations.constrained import require_solver_moves_unlocked
 from open_garden_planner.ui.operations.resolve import item_is_locked, item_uuid
 
 if TYPE_CHECKING:
@@ -983,11 +984,14 @@ def commit_plan(
                     moves, vertex_moves = compute_constraint_solve_moves(
                         view, extra_pinned=extra_pinned, scope_ids=component
                     )
+                require_solver_moves_unlocked(ctx, moves, vertex_moves, plan.item_rotations)
             finally:
                 trial_command.undo()
         finally:
             for removal in reversed(removals):
                 removal.undo()
+    else:
+        require_solver_moves_unlocked(ctx, moves, vertex_moves, plan.item_rotations)
 
     command = AddConstraintCommand(
         graph=graph,
@@ -1392,6 +1396,7 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
         )
     finally:
         constraint.target_distance = old_value  # the command sets it
+    require_solver_moves_unlocked(ctx, item_moves, vertex_moves)
     command = EditConstraintDistanceCommand(
         graph=graph,
         constraint_id=cid,

@@ -13,6 +13,26 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
+class ForecastDay(BaseModel):
+    """One day in the planting calendar's forecast table."""
+
+    date: str = Field(description="Local date at the garden, YYYY-MM-DD.")
+    max_c: float
+    min_c: float
+    precipitation_mm: float
+    weathercode: int = Field(description="WMO weather interpretation code.")
+
+
+class ForecastResult(BaseModel):
+    """The live weather forecast, independent of the simulated plan date."""
+
+    status: Literal["no_location", "empty", "loading", "failed", "ready"]
+    expanded: bool = Field(description="Show the full table when the forecast is available.")
+    fresh: bool = Field(description="The returned data was fetched within the last three hours.")
+    fetched_at: str | None = Field(description="Original ISO fetch time, including time zone, when ready.")
+    days: list[ForecastDay]
+
+
 class PlantMatch(BaseModel):
     """One plant a search found."""
 

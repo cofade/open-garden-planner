@@ -9971,6 +9971,7 @@
         "create_food_forest_layers",
         "set_permaculture_auto_assign",
         "search_plant_catalog",
+        "weather_forecast",
         "search_plants_online",
         "apply_online_species",
         "fetch_companion_data",
@@ -9990,6 +9991,7 @@
         "set_workspace_mode",
         "reset_3d_view",
         "set_3d_camera",
+        "set_3d_walk_pitch",
         "set_3d_walk",
         "set_3d_analysis",
         "set_3d_years_ahead",
@@ -40536,6 +40538,50 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Look up or down while walking, as with a vertical drag in the 3D view.\n\n            Call set_3d_walk(on=true) first. Keeps the heading and eye position and\n            returns the resulting pitch. Changes only the view, with no undo step.\n            Refused when the view is unavailable, during recording, outside walk mode,\n            or if the angle is unchanged, non-finite or out of range.\n\n            Args:\n                pitch_deg: Absolute degrees from -80 (down) to 80 (up). Zero is level.\n            ",
+          "inputSchema": {
+            "properties": {
+              "pitch_deg": {
+                "title": "Pitch Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "pitch_deg"
+            ],
+            "title": "set_3d_walk_pitchArguments",
+            "type": "object"
+          },
+          "name": "set_3d_walk_pitch",
+          "outputSchema": {
+            "description": "The live walk camera's vertical angle.",
+            "properties": {
+              "action": {
+                "const": "set_3d_walk_pitch",
+                "title": "Action",
+                "type": "string"
+              },
+              "pitch_deg": {
+                "description": "Degrees above the horizon. Negative looks down.",
+                "title": "Pitch Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "pitch_deg"
+            ],
+            "title": "WalkPitchChanged",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Choose the 3D view's weather and whether wildlife shows, as the Weather menu.\n\n            'today' follows the forecast while the plan date is today and is a clear sky\n            on any other date. A concrete weather is also kept with the plan (as the menu\n            always did: the plan counts as changed and the weather is saved with it); it is\n            not an undo step. wildlife switches butterflies, fireflies and falling leaves.\n            It needs no running 3D view: the choice is stored and applied when it runs.\n\n            Fails if neither is given, if weather is unknown, if both are already as asked,\n            or while a camera tour is recorded.\n\n            Args:\n                weather: 'clear', 'partly_cloudy', 'overcast', 'rain', 'snow' or 'today'.\n                wildlife: True to show wildlife and falling leaves, False to hide them.\n            ",
           "inputSchema": {
             "properties": {
@@ -48608,6 +48654,131 @@
               "action"
             ],
             "title": "LibraryWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Read the planting calendar's weather forecast or operate its two controls.\n\n            With no arguments this reads the held forecast without making a request.\n            When ready, returns all table rows (up to 16 days) in Celsius and mm.\n            Check fresh and fetched_at before relying on them. Other states return no\n            rows. For no_location set the garden location first. For empty or failed\n            request a refresh. While loading, poll this tool with no arguments.\n            Requires the write token even to poll. No plan change or undo step.\n\n            Args:\n                refresh: Start or join the calendar's background fetch and return\n                    immediately. May send the garden coordinates to Open-Meteo or\n                    use the three-hour disk cache. Fails without a garden location.\n                expanded: Show or hide the full table when available, without\n                    switching tabs. Omit to keep the current setting. An unchanged\n                    setting without a refresh is refused.\n            ",
+          "inputSchema": {
+            "properties": {
+              "expanded": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Expanded"
+              },
+              "refresh": {
+                "default": false,
+                "title": "Refresh",
+                "type": "boolean"
+              }
+            },
+            "title": "weather_forecastArguments",
+            "type": "object"
+          },
+          "name": "weather_forecast",
+          "outputSchema": {
+            "$defs": {
+              "ForecastDay": {
+                "description": "One day in the planting calendar's forecast table.",
+                "properties": {
+                  "date": {
+                    "description": "Local date at the garden, YYYY-MM-DD.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "max_c": {
+                    "title": "Max C",
+                    "type": "number"
+                  },
+                  "min_c": {
+                    "title": "Min C",
+                    "type": "number"
+                  },
+                  "precipitation_mm": {
+                    "title": "Precipitation Mm",
+                    "type": "number"
+                  },
+                  "weathercode": {
+                    "description": "WMO weather interpretation code.",
+                    "title": "Weathercode",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "date",
+                  "max_c",
+                  "min_c",
+                  "precipitation_mm",
+                  "weathercode"
+                ],
+                "title": "ForecastDay",
+                "type": "object"
+              }
+            },
+            "description": "The live weather forecast, independent of the simulated plan date.",
+            "properties": {
+              "days": {
+                "items": {
+                  "$ref": "#/$defs/ForecastDay"
+                },
+                "title": "Days",
+                "type": "array"
+              },
+              "expanded": {
+                "description": "Show the full table when the forecast is available.",
+                "title": "Expanded",
+                "type": "boolean"
+              },
+              "fetched_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Original ISO fetch time, including time zone, when ready.",
+                "title": "Fetched At"
+              },
+              "fresh": {
+                "description": "The returned data was fetched within the last three hours.",
+                "title": "Fresh",
+                "type": "boolean"
+              },
+              "status": {
+                "enum": [
+                  "no_location",
+                  "empty",
+                  "loading",
+                  "failed",
+                  "ready"
+                ],
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "expanded",
+              "fresh",
+              "fetched_at",
+              "days"
+            ],
+            "title": "ForecastResult",
             "type": "object"
           }
         }

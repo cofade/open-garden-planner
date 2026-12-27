@@ -1585,7 +1585,7 @@ the operation it triggers, or why it changes no data. Build it through
   `bind_action(..., op=...)` declarations on the vertex context menus stay. Since #1176
   P1-11 the five widget event overrides are G7 entry points (the nine view-only ones are
   declared with `declare_event`, the handle clicks and other data-changing overrides are
-  counted in `g7_v2`). Refusals map the
+  counted in `g7_v3`). Refusals map the
   operations' codes to translated status text (`vertex_menu_refusal_messages`,
   `curve_handle_refusal_messages`; declared as `geometry.VERTEX_MENU_CODES` and
   `geometry.CURVE_GEOMETRY_CODES`): a refused handle edit reverts the live preview, pushes
@@ -1616,7 +1616,7 @@ the operation it triggers, or why it changes no data. Build it through
   G1/G7 deltas and the honest remaining call sites are recorded once in the
   [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md)'s
   "Final package baseline against master".
-- **Old sites are counted, not migrated.** The `g7_v2` section of
+- **Old sites are counted, not migrated.** The `g7_v3` section of
   `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
   name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
   `key:<Class.function>`, `qml_input`). A new raw site fails the "Test" check; converting one
@@ -4981,30 +4981,33 @@ the `garden://plant-lists` resource reads the library store itself) and `plan_da
 `plan-my-week` prompt's default date; else today). The app has both capabilities; a stub has
 one only when it answers that operation.
 
-The registered surface with editing on is **239 tools, 7 resources and 6 prompts** (67 tools
-with the write gate off, all of them `open`; `tests/data/agent_api_surface.json` is the exact
-record):
+The server publishes **241 tools, 7 resources and 6 prompts** with editing enabled.
+With editing disabled it publishes the 67 open tools. The other 174 require the write
+token, including seven reads. `tests/data/agent_api_surface.json` records both surfaces.
 
-| Toolset | Tools | Open (read) | Behind the write token |
-|---------|-------|-------------|------------------------|
-| `core` | 62 | 24: `find_objects`, `get_diagnostics`, `get_georeference`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, the seven `measure_*`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 38: object create/move/position/delete (single and several), arrange, layers (create, rename, delete, reorder, active, property, object layer, several objects' layer), group/ungroup, copy/cut/paste/duplicate, properties, type, height, canvas size, background images (import, list, set, move, calibrate, remove, satellite), georeference (get is read; set, clear, calibrate), `undo`, `redo` |
-| `cad` | 37 | 4: `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 33: resize, rotate, vertices, curves, arcs, text, construction lines and circles, reference points, trim/extend/split/offset/fillet/chamfer, mirror, boolean, align, distribute, the four arrays, constraints and the position lock, guides |
-| `garden` | 70 | 26: companions and compatible sets, placement, succession, tasks and calendar, soil status/mismatches/amendments, shopping list, location, north orientation, plant details, guilds, the record lists, `get_propagation_dates`, `get_permaculture_auto_assign`, `list_plant_archetypes` | 44: species and bed links, a custom species, plant grids, succession plans, manual tasks and task status, soil tests (kit, lab-to-kit conversion and laboratory), harvest, pest and journal records, propagation dates, planting records, amendment preferences, shopping items, location, north orientation, seasons, guilds, food-forest layers, online species, plant 3D recipes |
-| `library` | 22 | 5: `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 17: plant lists and favourites, custom plants, seed packets, guild templates, `search_plants_online`, `fetch_companion_data`, `export_library`, `import_library` |
-| `files` | 17 | 0 | 17: new/open/save, templates, recent plans, PDF/DXF/CSV/PNG/SVG export, DXF import, printing |
-| `view` | 24 | 7: `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `list_camera_tours`, `render_3d_view`, `render_canvas_image` | 17: workspace mode, 3D camera/analysis/walk/weather/years/photo mode, photos and tours, the plan's saved tours (save, rename, delete), active tool, selection, view state, sun clock |
-| `settings` | 2 | 1: `get_app_settings` | 1: `set_app_setting` |
+| Toolset | Tools | Open | Behind the write token |
+|---|---:|---|---|
+| `core` | 63 | 24 `find_objects`, `get_diagnostics`, `get_georeference`, `get_history`, `get_object`, `get_object_height`, `get_plan_summary`, `list_creatable_types`, `list_layers`, `list_object_heights`, `list_object_properties`, `list_objects`, `measure_area`, `measure_clearance`, `measure_distance`, `measure_length`, `measure_path`, `measure_points`, `measure_to_object`, `nearest_objects`, `objects_in`, `objects_in_region`, `plants_in_bed`, `site_extents` | 39 `arrange_object`, `arrange_objects`, `calibrate_background_image`, `calibrate_georeference`, `change_object_type`, `clear_georeference`, `copy_objects`, `create_layer`, `create_object`, `cut_objects`, `delete_layer`, `delete_object`, `delete_objects`, `duplicate_objects`, `group_objects`, `import_background_image`, `list_background_images`, `load_satellite_background`, `move_background_image`, `move_object`, `move_objects`, `paste_objects`, `place_plant`, `redo`, `remove_background_image`, `rename_layer`, `reorder_layers`, `set_active_layer`, `set_background_image`, `set_canvas_size`, `set_georeference`, `set_layer_property`, `set_object_height`, `set_object_layer`, `set_object_position`, `set_object_properties`, `set_objects_layer`, `undo`, `ungroup_objects` |
+| `cad` | 38 | 4 `get_geometry`, `list_anchors`, `list_constraints`, `list_guides` | 34 `add_constraint`, `add_vertex`, `align_objects`, `boolean_objects`, `chamfer_corner`, `create_arc`, `create_array_along_path`, `create_bezier`, `create_circular_array`, `create_construction_circle`, `create_construction_line`, `create_grid_array`, `create_linear_array`, `create_reference_point`, `create_text`, `delete_vertex`, `distribute_objects`, `edit_constraint_value`, `edit_reference_point`, `extend_object`, `fillet_corner`, `lock_object_position`, `mirror_objects`, `offset_object`, `remove_constraints`, `resize_object`, `rotate_object`, `scale_polygon`, `set_curve_geometry`, `set_guides`, `set_vertex`, `split_objects`, `trim_object`, `unlock_object_position` |
+| `garden` | 72 | 26 `check_placement`, `find_compatible_sets`, `find_sets_for_bed`, `find_succession_gaps`, `get_amendment_preferences`, `get_garden_location`, `get_north_orientation`, `get_permaculture_auto_assign`, `get_plant_details`, `get_propagation_dates`, `get_shopping_list`, `get_soil_mismatches`, `get_soil_status`, `get_succession_plan`, `get_task_calendar`, `get_tasks`, `list_guilds`, `list_harvest_records`, `list_journal_notes`, `list_pest_logs`, `list_plant_archetypes`, `list_planting_records`, `list_soil_tests`, `recommend_amendments`, `suggest_companions`, `suggest_succession` | 46 `add_harvest_record`, `add_journal_note`, `add_manual_task`, `add_pest_log`, `add_to_guild`, `apply_custom_species`, `apply_online_species`, `clear_garden_location`, `convert_lab_soil_test_to_kit`, `create_food_forest_layers`, `create_plant_grid`, `create_season`, `delete_harvest_record`, `delete_journal_note`, `delete_manual_task`, `delete_pest_log`, `delete_soil_test`, `edit_harvest_record`, `edit_journal_note`, `edit_lab_soil_test`, `edit_manual_task`, `edit_pest_log`, `edit_soil_test`, `insert_guild`, `list_guild_templates`, `list_seasons`, `lookup_location_climate`, `record_lab_soil_test`, `record_soil_test`, `remove_from_guild`, `replace_species`, `reset_propagation_dates`, `set_amendment_preferences`, `set_garden_location`, `set_north_orientation`, `set_parent_bed`, `set_permaculture_auto_assign`, `set_plant_details`, `set_plant_recipe`, `set_planting_records`, `set_propagation_dates`, `set_shopping_item`, `set_species`, `set_succession_plan`, `set_task_status`, `weather_forecast` |
+| `library` | 22 | 5 `export_plant_list`, `list_custom_plants`, `list_plant_lists`, `list_seed_packets`, `search_plant_catalog` | 17 `add_plant_list_entry`, `create_plant_list`, `delete_custom_plant`, `delete_plant_list`, `delete_seed_packet`, `export_library`, `fetch_companion_data`, `import_library`, `import_plant_list`, `remove_plant_list_entry`, `rename_plant_list`, `save_custom_plant`, `save_guild_template`, `save_seed_packet`, `search_plants_online`, `set_favorite`, `update_plant_list_entry` |
+| `files` | 18 | 0 | 18 `clear_recent_plans`, `export_csv`, `export_dxf`, `export_pdf`, `export_png`, `export_shopping_list_pdf`, `export_svg`, `import_dxf`, `list_dxf_layers`, `list_plan_templates`, `list_printers`, `list_recent_plans`, `new_plan`, `new_plan_from_template`, `open_plan`, `print_plan`, `save_plan`, `save_plan_as_template` |
+| `view` | 26 | 7 `get_3d_state`, `get_selection`, `get_sun_clock`, `get_view_state`, `list_camera_tours`, `render_3d_view`, `render_canvas_image` | 19 `cancel_3d_recording`, `delete_camera_tour`, `record_3d_tour`, `rename_camera_tour`, `reset_3d_view`, `save_3d_photo`, `save_camera_tour`, `set_3d_analysis`, `set_3d_camera`, `set_3d_photo_mode`, `set_3d_walk`, `set_3d_walk_pitch`, `set_3d_weather`, `set_3d_years_ahead`, `set_active_tool`, `set_selection`, `set_sun_clock`, `set_view_state`, `set_workspace_mode` |
+| `settings` | 2 | 1 `get_app_settings` | 1 `set_app_setting` |
 
 **Never exposed.** No tool, resource, prompt, refusal text or log line reads, lists or changes
 `core/app_settings.NEVER_EXPOSED`: `agent_api_enabled`, `agent_api_port`,
 `agent_api_writes_enabled`, `agent_api_token`, `google_maps_api_key`, `trefle_api_token`,
-`perenual_api_key`, `permapeople_key_id`, `permapeople_key_secret`, nor calls
+`geocoding_enabled`, `perenual_api_key`, `permapeople_key_id`, `permapeople_key_secret`, nor calls
 `NEVER_EXPOSED_METHODS` (`regenerate_agent_api_token`); a refusal says only that the key "is not
 an adjustable setting". Group C (`NOT_A_CHOICE`) is stored state no tool changes, each with its
 reason; among them `unit_system` and `unit_profile`, the profile object, which Group A reads and
 writes one value at a time as `unit_preset` and the six `unit_*` settings (#826, ADR-078/081).
-The `quality/agent-parity-exemptions.json` list is empty: no GUI action is exempted. That does
-NOT mean every GUI action has a tool: the gates still count unmigrated GUI sites (§8.38, TD-043).
+The two security exemptions in `quality/agent-parity-exemptions.json` are
+`set_address_lookup_allowed` and `prepare_address_lookup` (PR #1197, ADR-088). Only the
+user can consent to address lookup and click to send an address to Google. A client
+can still work with supplied coordinates. Section 8.38 distinguishes these exemptions
+from legacy GUI wiring and the GUI-only-by-design list.
 
 **Copy, repeat, mirror, boolean, find and replace (#832, ADR-084 addendum).** `ui/operations/editing.py` holds each action as a shared body that takes live items (the window's selection, the array dialogs, the Mirror tool, the Boolean preview) and an operation that takes ids; the in-app clipboard is the view's, shared by Ctrl+C/V and the tools. The array arithmetic is `core/array_layout.py` (directions in compass words, ranges pinned to the dialogs), a boolean is `plan_boolean` then `apply_boolean` with a sentence per refusal, and `find_objects` is a query over the snapshot with the matching rules of `core/item_search.py`.
 
@@ -5049,7 +5052,7 @@ one step) and `plant_details_command` (instance fields, lifetime dates and trait
 one plant as one step; species fields are not edited by it, see the libraries below).
 
 **The libraries outside the plan (#822, ADR-084).** The plant lists and favourites, the seed
-inventory, the custom plants and the guild templates live in the app's data folder, are shared by
+inventory, the custom plants and the guild templates live in the user's Documents library, are shared by
 every plan and are not on the undo stack. Each action on them is one operation in
 `ui/operations/libraries.py` (`guilds.py` for the templates), declared `effect="app_data"`,
 `undo="not_undoable"` with one shared reason; the panel, tab or dialog and the tool call the same
@@ -5124,8 +5127,12 @@ operation's GUI-only leniency is a keyword the tool does not expose (`set_guides
 itself drawn at a scale (a calibrated image) is measured in scene units, so the calibration divides
 by the current scale (`calibrated_scale_factor`).
 
-**Actions that use the network (#834, ADR-084 addendum, FR-AGENT-79 to 82).** A tool that
-fetches from the internet works in three phases: a `prepare_*` operation on the main thread
+**Actions that use the network (#834, ADR-084 addendum, FR-AGENT-79 to 82).**
+`weather_forecast` uses the calendar's `ForecastHolder`. With no arguments it reports
+`no_location`, `empty`, `loading`, `failed` or `ready` without sending a request. A refresh
+joins or starts the calendar's background worker (coordinates to Open-Meteo or cached
+data). The separate `lookup_location_climate` tool looks up frost dates, hardiness and
+time zone. Neither changes the plan. For a tool that fetches and applies data, use three phases. Start with a `prepare_*` operation on the main thread
 (it validates and reads the keys from the settings, returning a request object of
 `services/network_fetch.py` that carries them), the fetch OFF the main thread under one
 deadline (`agent_api/network.fetch_off_main`: a DAEMON thread awaited under
@@ -12452,12 +12459,12 @@ mistakes, not deliberate evasion** (Known holes below).
 | Gate | Checks | Where |
 |---|---|---|
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method; **and**, inside it, every construction or push in a helper no `@operation` reaches, keyed `file::function::name` (P1-9, #1176) | `scripts/check_agent_parity.py` |
-| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed; **and**, inside it, writes in a helper no `@operation` reaches, keyed `file::function::name` (`G2_operation_sites`, P1-9); **and** flat plan writes (`.metadata[...]`, an attribute store on a plan receiver, a collection mutator on a scene/manager attribute, an item writing its own plan field) keyed by receiver and name (`G2_flat_writes`, P1-12, #1176) | same |
-| G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
-| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (a constant such as `add_manual_task`'s `task_id=None` passes: G4 proves the name, not that the agent controls the value); **every parameter of every non-exempt `@operation` is passed by at least one registered tool or listed in `GUI_ONLY_KWARGS` with a non-empty reason** (P1-10, #1176); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
-| G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
-| G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
-| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23); counts the 27 input signals (`clicked`, `triggered`, `toggled`, `activated`, `currentIndexChanged`, `valueChanged`, `editingFinished`, `stateChanged`, `textEdited`, `currentTextChanged`, `dateChanged`, `timeChanged`, `sliderReleased`, `pressed`, `released`, `returnPressed`, `textChanged`, `itemClicked`, `itemDoubleClicked`, `itemChanged`, `itemActivated`, `idClicked`, `checkStateChanged`, `currentRowChanged`, `currentItemChanged`, `selectionChanged`, `doubleClicked`) and the `mousePressEvent`, `mouseReleaseEvent`, `mouseDoubleClickEvent`, `dropEvent` and `wheelEvent` overrides (`declare_event`, P1-11, #1176) | `scripts/agent_parity_gui_sources.py` |
+| G2 | Counts writes to project state, settings and stores, including unreachable helpers, direct field writes, metadata mutations and literal `setattr` and `delattr` calls. New stores need classification. | same |
+| G3 | Only `ui/object_property_apply.py` constructs `ChangePropertyCommand` or its subclasses. | same |
+| G4 | Each tool names an operation. Each non-exempt operation and parameter must be reachable, subject to the GUI-only keyword rules below. Checks argument binding, spreads and fixed literals. Resources and prompts may only read. Dead exemptions fail. | `scripts/agent_parity_tools.py` |
+| G5 | Every registered tool has a scenario that exercises it over real MCP. | `tests/parity/` |
+| G6 | Operations cannot use dialog classes or call `exec`, `show`, `open` or `showModal` on a receiver. The scanner follows named function calls to imported dialog helpers. | `scripts/check_agent_parity.py` |
+| G7 | GUI entry points declare `op=` or `view_only=` (§8.9.23). Covers Qt actions, input signals, shortcut setters, raw keys, widget event overrides including `contextMenuEvent`, and QML input. See `INPUT_SIGNALS` and `EVENT_METHODS` for exact lists. | `scripts/agent_parity_gui_sources.py` |
 
 **The idempotent convention, once.** A changing tool is declared `idempotent=True` when the
 same call repeated right after the first changes nothing more, and the usual way a write
@@ -12474,7 +12481,7 @@ keyed `file::function::name`). A count above its number fails; a count below fai
 `python scripts/check_agent_parity.py --update-baseline`, which never raises an **existing**
 number. A **new** key is different only while its section is ABSENT from the baseline: the
 bootstrap PR that first adds a widened section (or replaces a widened scan's section under a
-new name, e.g. `G2_flat_writes`, `g7_v2`) may fill it, and `--update-baseline` and the
+new name, e.g. `G2_in_place_writes`, `g7_v3`) may fill it, and `--update-baseline` and the
 pull-request rule (`--exemptions-vs-base`) allow that (#1176 owner decision, 2026-12-13).
 Once the section is present (even empty), a new key is a new site: it fails like any other
 raise (#1176).
@@ -12508,7 +12515,8 @@ file holds one list:
   gestures stay outside G7 (they are not menu, connection, key or widget-event entry
   points); widget event overrides are counted per §8.9.23.
 
-There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
+`GUI_ONLY_KWARGS` lists approved GUI-only inputs. Adding a name or using one on
+another operation requires the owner's `agent-parity-exemption` label (#1176).
 
 Since #822 the G2 counts of the plant-list store, the seed inventory and the guild library are
 zero, and the custom plant library's are zero except `PlantLibrary.import_from_dict`: the sync of
@@ -12549,84 +12557,26 @@ tests, the harness self-tests and the guards) took 53 s under `-n 0` on 2026-11-
 package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests (64 tools) took
 10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
-**The state during the close-out (#826 in progress, measured 2026-12-02).** `check_agent_parity.py` passes;
-`tests/parity` has one scenario per registered tool (219 at the time; 223 since
-#1169, pinned by `test_every_registered_tool_has_exactly_one_scenario`); the exemption list is empty; G3's
-baseline is zero. The other baselines are NOT zero; #826's acceptance row asks for zero (apart
-from the live-preview entries), so that row is unmet (TD-043) and burns down in follow-up pull
-requests: G1 counts 34 constructions of 21 command classes and 26 pushes, G2 34 writes of 27
-kinds, after groups A and B below (it started from 60 and 36, 66, 48 and 38); G7 after groups C
-and B counts 42 actions and connections and 11 key tables, in the [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md) (it started from 378 actions and connections and
-57 key tables). After #1257 (measured 2026-12-14): G1 counts 31 constructions of 19 command
-classes and 16 pushes (`execute` 8, `register_applied` 8), G1 operation sites 8, G2 33
-writes of 27 kinds, and G7 is unchanged; the six live-preview exceptions are still the
-resize and rotate handles. What they are, by kind:
+**Close-out (#826).** The [site audit](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md)
+records the accepted legacy sites and the newly visible inputs and writes. The owner
+accepted the shrink-only routing backlog (TD-043, ADR-084, P1-1). The six live
+previews are counted separately. The polygon resize preview corresponds to
+`scale_polygon`. G3 and G2's unreachable helper count are zero.
 
-- *A data-changing GUI action with NO operation* (16 of the 174 G1/G2 sites; none left): Set
-  North Orientation, the saved camera tours (save, rename, delete), the Plant Grid tool's
-  commit, placing and editing a reference point, and the unit profile in Preferences. Each now
-  has its operation and tool (`set_north_orientation`, `save_camera_tour`,
-  `rename_camera_tour`, `delete_camera_tour`, `create_plant_grid`, `create_reference_point`,
-  `edit_reference_point`; the units as `set_app_setting` rows), and the GUI calls it
-  (FR-AGENT-94 to FR-AGENT-98, ADR-084 group-A addendum).
-- *A GUI handler older than its operation that builds the same command* (85 sites, group B,
-  burnt down: 63 routed, 21 moved to the kinds below as owner decision items, one left). The
-  Layers panel, the Tasks view, the File menu, Preferences, the Properties and Plant Details
-  panels, the item menus, the nudge, the CSV exports and Attach Photo run their operations;
-  where the GUI reached further than the tool (a locked target layer, a drilled-down member,
-  a live slider's old value), an internal keyword no tool passes keeps the GUI's behaviour,
-  and where the two refused differently the coordinator decided (a locked layer is not deleted
-  from the GUI either). What moved out (the drawing tools' handover, the plant drop, the
-  Position fields, the species fields, the document path's manager calls) and the policy calls
-  are in the snapshot's "Owner decisions (group B)" and the ADR-084 group B addendum.
-- *Command factories that operations call* (`core/commands.py`, `core/guild_commands.py`,
-  `ui/canvas/geometry_apply.py`, `ui/object_property_apply.py`): the construction is counted
-  where it is written, though the push happens in the operation.
-- *Live drags*: the item has already changed at release. Since #1257 the vertex and curve
-  handles restore the pre-drag state and run `set_vertex` / `add_vertex` / `delete_vertex` /
-  `set_curve_geometry` (the constrained vertex drag calls `commit_vertex_drag`); the six
-  resize and rotate handles remain the listed `live_preview_exceptions`.
-- *G2 writes that are not plan actions*: the Preferences dialog's API keys and Agent API
-  switches (never exposed to an agent, §8.19), a tool's memory of its last value, the window
-  geometry, the project lifecycle inside load/save/new and autosave recovery, and the plant
-  library sync on load.
-- *G7 entry points* (group C, burnt down; the counts are in the snapshot): `view_only=` for
-  camera keys, dialog drafts, list filters, tool drafts' Esc and Backspace, windows that only
-  open and tools that do not prompt on activation; `op=` where the handler runs the operation
-  or the body it shares (Delete reaches `delete_objects`, Edit > Undo and Redo now call `undo`
-  and `redo`); group B declared the entries it routed `op=`. What stays counted changes data,
-  or is not yet proven not to: a handler that builds its own write (the Properties panel's
-  live edits, Plant Details' species fields, the Camera Tour dialog's recording), a write with
-  no operation (the shopping list as PDF, the AI client's config, the renderer flag, the
-  update download, the Fillet and Chamfer prompts), a key that finishes or commits (Return in
-  the drawing tools, Esc in the text editors), and Exit. The list with a reason per site is in
-  the group C section of the
-  [baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
+G1 recognizes command subclasses stored in a named dictionary and refuses opaque
+`getattr` calls on recognized command managers. G2 checks in-place writes including
+`metadata.update`, `set_metadata` and location edits, even in a dialog's `_apply`
+handler. It follows indexed writes such as `scene.layers[0].visible = False` and
+`item.metadata["plant_instance"].update(...)` until a call or local alias breaks
+the chain. G7 compares the inherited `g7_v2` keys with `g7_v3` before accepting the
+new categories. Do not copy a larger count into the baseline.
 
-**Widened scans (#1176 P1-11, P1-12; 2026-12-15).** G7 now counts the common Qt input
-signals (27 in total, including the 14 the first list missed) and the five widget event
-overrides (`declare_event` declares one view-only or by its operation; the nine obviously
-view-only handlers are declared, the rest — including the `selectionChanged` and item/row
-connections and the handles' mouse overrides — stay counted in `g7_v2`). G2 now counts
-flat plan writes in its own section `G2_flat_writes`: a `.metadata[...]` store, an attribute
-store on a plan receiver, a collection mutator on a scene/manager attribute, and a canvas
-item writing its own plan fields. The transient/cache prefix exclusion applies only to
-canvas-item receivers (`ITEM_ATTRIBUTE_RECEIVERS` or `self`), never to a scene or
-project-manager write; the command lifecycle/construction methods (`COMMAND_LIFECYCLE`, a
-tuple so the allow-list reader enumerates it) are excluded by the same documented filter
-(`scripts/check_agent_parity.py::_flat_write_key`). Both `TRANSIENT_ATTR_PREFIXES` and
-`COMMAND_LIFECYCLE` are in `ALLOW_LISTS`; a test parses every real allow-list and proves
-that adding a name to either flat-write list fails the unlabelled comparison. Both sections
-are new names absent from the base, bootstrapped by the mechanism above; every key is
-listed in the
-[baseline snapshot](../11-risks-and-technical-debt/audits/2026-12/agent-parity-baseline-2026-12.md).
-The remaining holes are the ones listed below: an aliased import, a signal kept in a
-variable, a custom signal that re-emits a click, a key read by `event.text()` or
-`nativeVirtualKey()`, a dialog one call away (G6 is lexical), and a write no chokepoint
-names (a direct `setattr`, a computed attribute name). This package added
-operation-only optional parameters `snap_contexts` (existing), `panel_edit`,
-`plant_category`, `item_type` and `clamp_to_canvas`; the separate P1-10 PR (B) that
-followed lists them in `GUI_ONLY_KWARGS` (next paragraph).
+**Check actual client behaviour.** Give an independent agent the tool list and
+published schemas, then replay its calls on an isolated plan. Check the returned state,
+the matching GUI action, refusals and both history depths. For a solver edit, compare
+the whole plan including carried plants and follower vertices before and after undo.
+A view change such as `set_3d_walk_pitch` must leave the plan and history unchanged.
+Add a regression scenario for a discrepancy. Keep the token out of prompts and logs.
 
 **Every operation parameter is accounted for (#1176 P1-10; 2026-12-18).** G4 now also
 requires that every parameter of every non-exempt `@operation` is either passed by at
@@ -12647,6 +12597,12 @@ GUI-only keyword. Growing `GUI_ONLY_KWARGS` still needs the owner's
 `reorder_layers` and prove that an unlisted parameter fails, a listed one with a reason
 passes, a tool passing it passes, and an empty reason fails. The unit tests live in
 `tests/unit/test_agent_parity_tools.py`.
+
+G4 rejects argument spreads and required parameters supplied as just one fixed
+literal. The PR comparison rejects new fixed optional choices and new uses of an
+existing GUI-only name on a different operation. The two existing fixed defaults
+are `add_manual_task.task_id=None` and `set_object_position.frame="center"`.
+A forwarded variable can still contain a constant. Exercise distinct values in G5.
 
 **GUI-only by design (#1177 P2 #1).** These change no plan data and have no tool on purpose:
 Exit, About, Keyboard Shortcuts, Connect AI Assistant, the update bar's Download & Install,
@@ -12766,39 +12722,20 @@ lone-object drag).
 maintenance. It is the one plan-data change a save makes, it pushes no undo step, and the
 operation's reason says so (ADR-084 addendum, owner decision 2026-12-02).
 
-**Known holes.** The original list is planted as an `xfail(strict=True)` test in
-`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated.
-The entries marked *(documented only)* were found by later reviews and have no planted test
-yet (they are candidates for the next gate PR). The list is the only copy; the ADR-084 #814
-addendum links here.
+**Known holes.** `tests/unit/test_agent_parity.py` plants the following cases as
+strict expected failures. Turn each into a passing regression test when it is caught.
 
-- a command class held in a dict and called through it (`KINDS["move"](...)`);
-- `setattr(...)` writes, `setattr(get_settings(), "language", ...)` among them;
-- `getattr(x, name)` with a computed name (a literal name is read as `x.<name>`);
-- a push or write moved from one site to another: counts are per name, so one removed and
-  one added cancel out;
-- a common store mutator (`add`, `save`) in a module that never names the store (in a module
-  that names the store's class or accessor it fails closed), or on a receiver the scan reads as
-  something else: annotated with a Protocol or alias, built by a CamelCase wrapper, sharing its
-  name with a set or list elsewhere in the module (bindings are per module, by name), or named
-  `image` (`FOREIGN_RECEIVERS` applies everywhere);
-- a common store mutator inside the store's own module (the rule is for the modules using it);
-- a `providers.call(...)` that spreads `**kwargs` (G4 cannot read its names);
-- a store written through a helper of another name imported from another module (the detector
-  knows `write`, `atomic_write`, `_atomic_write` and the standard write calls);
-- a factory parameter called as a class (`def f(cls): cls(...)`);
-- a dialog returned by a helper and opened with `show()`/`open()` inside an operation (G6
-  refuses the package's dialog classes by construction or static call, and `exec()`).
-- a key compared by its typed text (`event.text()`) instead of a `Qt.Key` name, or read
-  through `nativeVirtualKey()`: G7 sees neither a counted nor a declared key. The canvas's
-  bare-letter tool shortcuts (`CanvasView.keyPressEvent`, each tool's `shortcut` against the
-  typed letter) are such keys;
-- *(documented only)* an aliased import (`from ... import binding as b; b.bind_signal(...)`) or a signal kept in a
-  variable before `.connect`: G7 reads the name written at the call;
-- *(documented only)* a custom signal that re-emits a click: G7 counts the connection, not the intent;
-- *(documented only)* a command executed and never pushed (G1-e), `_undo_stack.append` (G1-f),
-  `get_settings()._settings.setValue` (G2-b3), a store whose path comes from another module
-  (G2-e), and a dialog opened one call away from an operation (G6-c/G6-d/G6-g);
+- A common store method in a module that never names the store, inside the store
+  itself, or on an ambiguous receiver (a protocol, wrapper, shadowed binding or
+  unrelated receiver name).
+- A persistence helper with an unknown name in another module.
+- A factory that calls its class parameter.
+- Removal and addition of a site under the same count key in one change.
+
+Static checks cannot establish the intent of a custom signal, an indirect callback,
+a geometry or attribute write on an unknown receiver or the truth of a `view_only` reason.
+Review those paths with an independent agent and a real client. Check dynamic
+dispatch, direct stack manipulation and indirect store paths in particular.
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30, after #816): the two parity unit
 files take about 66 s (216 tests and 14 strict xfails; 322 s before G7 cached its per-file scan

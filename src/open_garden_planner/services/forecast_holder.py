@@ -20,7 +20,6 @@ ForecastHolder decouples forecast data ownership:
 from __future__ import annotations
 
 import contextlib
-import datetime
 import logging
 import sys
 
@@ -111,7 +110,7 @@ class ForecastHolder(QObject):
         self._lat: float | None = None
         self._lon: float | None = None
         self._forecast: WeatherForecast | None = None
-        self._fetched_at: datetime.datetime | None = None
+        self._failed = False
         self._generation: int = 0
         self._worker: WeatherFetchWorker | None = None
 
@@ -130,15 +129,19 @@ class ForecastHolder(QObject):
         """The currently held forecast, or None."""
         return self._forecast
 
+    def status(self) -> str:
+        """Report pending work until Qt delivers its result, without leaking worker errors."""
+        if self.place() is None:
+            return "no_location"
+        if self._coalesce_timer.isActive() or self._worker is not None:
+            return "loading"
+        if self._failed:
+            return "failed"
+        return "ready" if self._forecast is not None else "empty"
+
     def is_fresh(self) -> bool:
-        """Whether a forecast is held for the current coordinates."""
-        if self._lat is None or self._lon is None or self._forecast is None:
-            return False
-        if self._fetched_at is not None:
-            now = datetime.datetime.now()
-            if (now - self._fetched_at).total_seconds() > 3 * 3600:
-                return False
-        return True
+        """Use the original fetch time even when a worker reloaded the disk cache."""
+        return self.place() is not None and self._forecast is not None and self._forecast.is_fresh()
 
     def set_location(self, lat: float | None, lon: float | None) -> None:
         """Update coordinates. If changed, cancel any in-flight worker, clear old forecast,
@@ -149,8 +152,8 @@ class ForecastHolder(QObject):
         self._coalesce_timer.stop()
         self.shutdown(0)
         self._generation += 1
+        self._failed = False
         self._forecast = None
-        self._fetched_at = None
         self._lat = lat
         self._lon = lon
 
@@ -163,8 +166,8 @@ class ForecastHolder(QObject):
         self._coalesce_timer.stop()
         self.shutdown(0)
         self._generation += 1
+        self._failed = False
         self._forecast = None
-        self._fetched_at = None
         self._lat = None
         self._lon = None
 
@@ -272,7 +275,7 @@ class ForecastHolder(QObject):
                 return
 
             self._forecast = forecast
-            self._fetched_at = datetime.datetime.now()
+            self._failed = False
             days = tuple((day.date, int(day.weathercode)) for day in forecast.days)
             self.forecast_ready.emit(forecast)
             self.forecast_days_ready.emit(self.place(), days)
@@ -285,7 +288,7 @@ class ForecastHolder(QObject):
                 return
 
             self._forecast = None
-            self._fetched_at = None
+            self._failed = True
             self.forecast_failed.emit(message)
             self.forecast_days_ready.emit(self.place(), ())
 

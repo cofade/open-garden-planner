@@ -1,13 +1,13 @@
 ---
 id: ADR-084
 title: "Agent parity: every user action is one operation, reachable as an MCP tool"
-status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200)."
+status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out follows the accepted routing backlog decision (see the final addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200)."
 refs: ["#810", "#811"]
 ---
 
 # ADR-084: Agent parity: every user action is one operation, reachable as an MCP tool
 
-**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out is in progress: the scaffolding is removed, the G1/G2/G7 baselines are not yet zero (see the close-out addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200).
+**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out follows the accepted routing backlog decision (see the final addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200).
 
 **Context**: The Agent API (ADR-033, ADR-034, ADR-036) is a local MCP server through which an
 AI assistant ("agent") reads and edits the plan open in the app. On 2026-11-09 it had 58 tools
@@ -1584,8 +1584,8 @@ operations layer:
 ## ADR-084 addendum: the close-out (#826)
 
 Issue #826 removes the scaffolding #813 kept, records the measured state and proposes an
-amendment to the tool budget, which the owner accepted on 2026-12-02 (TD-046 closed). The close-out is in progress: its acceptance row "every G1, G2 and G7 count is
-zero" is not met (G1 60 constructions and 66 pushes, G2 48 writes, G7 378 connections and 57
+amendment to the tool budget, which the owner accepted on 2026-12-02 (TD-046 closed). At the first measurement the original acceptance row "every G1, G2 and G7 count is
+zero" was unmet (G1 60 constructions and 66 pushes, G2 48 writes, G7 378 connections and 57
 key tables; TD-043). It supersedes the statements of the #813 addendum that describe the adapter
 (`AgentProviders`, `STATIC_READS`, "#826 removes the adapter") and the shims; those
 addenda stay as the record of what was built then.
@@ -2451,3 +2451,30 @@ issue with that measurement. Options 2, 3 and 5 are not pursued now.
 keep the surface measurement repeatable. ADR-092 point 14 keeps the Garden Assistant's
 surface boundary; its two external-client status sentences (point 14 and Consequences)
 carry inline supersession pointers to this decision.
+
+## Addendum for #826 (2026-12-23) — final parity checks
+
+The P1-1 closing evidence above and the owner's decision on #1177 supersede the
+original all-zero target. Preserve each accepted count as a ceiling. Inventory
+newly detected classes of sites separately and keep the comparison against the
+previous scanner for existing keys. TD-043 tracks routing work. A site count does
+not measure how many actions lack a tool. PR #1197 carries the two security exemptions
+for address lookup (ADR-088). PR #1277 covers the GUI-only keyword table.
+
+- The calendar and `weather_forecast` share one forecast holder, worker and cache.
+  A refresh can send coordinates, so the whole tool including polling requires the token.
+  A walk's pitch is independent of its heading. `set_3d_walk_pitch` uses the walk
+  controller, which also handles vertical drags. Separate tools preserve existing
+  signatures and descriptions. Both are non-undoable. See FR-AGENT-115 and FR-AGENT-116.
+- Check every actual mover before committing a solve, including vertex changes,
+  EQUAL size partners and carried plants. Refusal restores the preview. A successful
+  drag includes follower vertices in the same undo entry (PF-API-30).
+- G2 covers in-place changes. G3 counts property-command subclasses. G4 checks
+  argument spreads, fixed literals and reuse of a GUI-only name on a different
+  operation. G6 follows named dialog helpers. G7 covers more input paths.
+  Section 8.38 gives the exact limits. Independent agents test the published
+  interface and compare outcomes with the GUI. A reproducible mismatch needs a
+  regression test and a fix.
+- For a polygon preview the matching tool is `scale_polygon`. This corrects the
+  historical `resize_object` example in the preview rationale without changing
+  any preview exception.

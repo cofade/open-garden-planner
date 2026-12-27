@@ -505,6 +505,22 @@ def _bed_with_locked_plant(ctx: OpContext) -> tuple[Any, Any, Layer]:
     return bed, plant, locked
 
 
+@pytest.mark.parametrize("mode", ["LEFT", "HORIZONTAL", "VERTICAL"])
+def test_layout_refuses_to_carry_a_locked_plant(ctx: OpContext, mode: str) -> None:
+    bed, _plant, _locked = _bed_with_locked_plant(ctx)
+    ids = [sid(bed), sid(rect(ctx, 0, 0)), sid(rect(ctx, 900, 900))]
+    operation = align_objects if mode == "LEFT" else distribute_objects
+    refuses(ctx, "carries_locked", lambda: operation(ctx, item_ids=ids, mode=mode))
+
+
+def test_align_can_leave_the_carrier_stationary(ctx: OpContext) -> None:
+    bed, plant, _locked = _bed_with_locked_plant(ctx)
+    other = rect(ctx, 900, 900)
+    before = QPointF(plant.pos())
+    align_objects(ctx, item_ids=[sid(bed), sid(other)], mode="LEFT")
+    assert plant.pos() == before
+
+
 def test_move_objects_refuses_a_bed_carrying_a_locked_plant(ctx: OpContext) -> None:
     bed, plant, _locked = _bed_with_locked_plant(ctx)
     bed_before, plant_before = QPointF(bed.pos()), QPointF(plant.pos())

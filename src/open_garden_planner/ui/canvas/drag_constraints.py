@@ -278,7 +278,7 @@ class DragConstraints:
         """
         host = self._host
         if getattr(host, "_drag_locked_refusal", False):
-            # A previous frame's solution carried a locked plant: the gesture is
+            # A previous frame's solution touched a locked item: the gesture is
             # refused and the release reverts it, so the solver must not move more.
             return
         rotating = getattr(host, "_rotating_item", None)
@@ -460,26 +460,41 @@ class DragConstraints:
             deformable_vertices=deformable_vertices,
         )
 
-        # Apply deltas (skip construction items — always pinned)
-        moved_parents: list[QGraphicsItem] = []
+        # Check the proposed frame before writing any follower. A constrained
+        # polygon can have a vertex correction without any item delta (#826).
+        targets: dict[QGraphicsItem, QPointF] = {}
         for uid, (dx, dy) in result.item_deltas.items():
-            if uid in construction_ids:
-                continue
             gitem = item_map.get(uid)
-            if gitem is not None:
-                gitem.moveBy(dx, dy)
-                moved_parents.append(gitem)
+            if uid not in construction_ids and gitem is not None:
+                targets[gitem] = gitem.pos() + QPointF(dx, dy)
+
+        vertex_moves = []
+        for (uid, vi), (vdx, vdy) in result.vertex_deltas.items():
+            gitem = item_map.get(uid)
+            if gitem is None or uid in construction_ids or not hasattr(gitem, "_move_vertex_to"):
+                continue
+            old_local = host._get_vertex_local(gitem, vi)
+            if old_local is None:
+                continue
+            new_local = gitem.mapFromScene(gitem.mapToScene(old_local) + QPointF(vdx, vdy))
+            if new_local != old_local:
+                vertex_moves.append((gitem, vi, old_local, new_local))
+
+        if not self._check_solver_preview(targets, vertex_moves):
+            return
+        for item, target in targets.items():
+            item.setPos(target)
 
         # A plant-parent the solver moved takes its plants along (#443 (vi)).
         # Positions are recomputed from each tracked start so a reverted parent
         # cannot make a child drift by the accumulated frame deltas.
-        if moved_parents:
+        if targets:
             from open_garden_planner.core.commands import bed_child_has_constraints
             from open_garden_planner.core.object_types import (
                 is_plant_parent_type,
             )
 
-            for parent in moved_parents:
+            for parent in targets:
                 if not isinstance(parent, GardenItemMixin):
                     continue
                 if not is_plant_parent_type(parent.object_type):
@@ -500,56 +515,38 @@ class DragConstraints:
                         host._constraint_propagated_starts[child] = child.pos()
                     child.setPos(host._constraint_propagated_starts[child] + delta)
 
-        # The solver may have moved a DIFFERENT bed than the selection, and its
-        # child loop above then moved that bed's plants. Validate the ACTUAL moved
-        # set with the shared preflight before the release commits (#1174 review).
-        moved = [
-            item
-            for item, start in {
-                **host._drag_start_positions,
-                **host._constraint_propagated_starts,
-            }.items()
-            if item.pos() != start
-        ]
-        if moved and rotating is None:
-            from open_garden_planner.core.operations import OperationRefused
-            from open_garden_planner.core.tools.refusal_messages import message_for
-            from open_garden_planner.ui.operations.objects import (
-                require_carried_children_unlocked,
+        for gitem, vi, old_local, new_local in vertex_moves:
+            # Keep the first frame's origin for rollback and rotation undo (#485).
+            host._drag_vertex_starts.setdefault(
+                (id(gitem), vi), (gitem, vi, QPointF(old_local))
             )
-
-            try:
-                require_carried_children_unlocked(
-                    host.operation_context, moved, moved=set(moved)
-                )
-            except OperationRefused as refused:
-                host._drag_locked_refusal = True
-                host.set_status_message(
-                    message_for(host.nudge_refusal_messages(), refused)
-                )
-                return
-
-        # Apply vertex deltas for deformable items
-        for (uid, vi), (vdx, vdy) in result.vertex_deltas.items():
-            if uid in construction_ids:
-                continue
-            gitem = item_map.get(uid)
-            if gitem is None or not hasattr(gitem, "_move_vertex_to"):
-                continue
-            old_local = host._get_vertex_local(gitem, vi)
-            if old_local is None:
-                continue
-            # A vertex correction during a ROTATION must be part of the rotation's
-            # one undo entry: record the pre-gesture local position once (#485).
-            if rotating is not None:
-                host._rotation_vertex_starts.setdefault(
-                    (id(gitem), vi), (gitem, vi, QPointF(old_local))
-                )
-            old_scene = gitem.mapToScene(old_local)
-            new_scene = QPointF(old_scene.x() + vdx, old_scene.y() + vdy)
-            new_local = gitem.mapFromScene(new_scene)
             gitem._move_vertex_to(vi, new_local)
 
+    def _check_solver_preview(
+        self,
+        targets: dict[QGraphicsItem, QPointF],
+        vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+    ) -> bool:
+        """Check only changed objects, including beds carrying locked plants (#1174)."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.constrained import require_solver_moves_unlocked
+
+        host = self._host
+        starts = {**host._drag_start_positions, **host._constraint_propagated_starts}
+        moves = [
+            (item, start, end)
+            for item, start in starts.items()
+            if (end := targets.get(item, item.pos())) != start
+        ]
+        try:
+            require_solver_moves_unlocked(host.operation_context, moves, vertex_moves)
+        except OperationRefused as refused:
+            host._drag_locked_refusal = True
+            from open_garden_planner.core.tools.refusal_messages import message_for
+
+            host.set_status_message(message_for(host.nudge_refusal_messages(), refused))
+            return False
+        return True
 
     def _enforce_after_vertex_drag(self) -> None:
         """Commit a finished vertex drag through the ``set_vertex`` operation (#1257).
@@ -622,6 +619,14 @@ class DragConstraints:
                 # The GUI rule (#1127): a solve that did not converge corrects nothing;
                 # the PARALLEL re-alignment below still runs, as on the release before.
                 vertex_corrections = []
+            if vertex_corrections:
+                # This release supplies its own follow-up to plan_constrained,
+                # bypassing that function's default solver and its lock guard.
+                from open_garden_planner.ui.operations.constrained import (
+                    require_solver_moves_unlocked,
+                )
+
+                require_solver_moves_unlocked(host.operation_context, (), vertex_corrections)
             for gitem, idx, _old_local, new_local in vertex_corrections:
                 if hasattr(gitem, '_move_vertex_to'):
                     gitem._move_vertex_to(idx, new_local)

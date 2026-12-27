@@ -2,13 +2,14 @@
 
 The online plant search and the species it applies, the Permapeople companion data and
 the satellite background, plus the offline catalog search the same Search Plant
-Database dialog starts with. Each network tool works in three phases: a ``prepare_*``
+Database dialog starts with. The calendar's forecast uses its existing background
+worker and returns immediately. The other network tools work in three phases: a ``prepare_*``
 operation on the main thread (validation and the keys, which stay inside the request
 object), the fetch in a worker thread under one deadline (``agent_api/network.py``),
 then an apply operation on the main thread that checks the plan again.
 
-Every network tool is a write-token tool, the two searches included: each call spends
-the user's API quota (and a satellite fetch can be billed), so only a client the user
+Every network tool is a write-token tool, the searches included: a call may send
+coordinates or spend API quota (a satellite fetch can be billed), so only a client the user
 has allowed to edit may make one (ADR-084 #834 addendum). No result and no error text
 contains a key.
 """
@@ -23,6 +24,7 @@ from pydantic import StrictBool
 from open_garden_planner.agent_api import network as _network
 from open_garden_planner.core.agent.network_schema import (
     CompanionDataResult,
+    ForecastResult,
     LocationClimateResult,
     OnlinePlantSearchResult,
     OnlineSpeciesResult,
@@ -81,6 +83,33 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
         return PlantCatalogResult(**result)
 
     if r.writes_active:
+
+        @r.tool(effect="network", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def weather_forecast(
+            refresh: StrictBool = False, expanded: StrictBool | None = None,
+        ) -> ForecastResult:
+            """Read the planting calendar's weather forecast or operate its two controls.
+
+            With no arguments this reads the held forecast without making a request.
+            When ready, returns all table rows (up to 16 days) in Celsius and mm.
+            Check fresh and fetched_at before relying on them. Other states return no
+            rows. For no_location set the garden location first. For empty or failed
+            request a refresh. While loading, poll this tool with no arguments.
+            Requires the write token even to poll. No plan change or undo step.
+
+            Args:
+                refresh: Start or join the calendar's background fetch and return
+                    immediately. May send the garden coordinates to Open-Meteo or
+                    use the three-hour disk cache. Fails without a garden location.
+                expanded: Show or hide the full table when available, without
+                    switching tabs. Omit to keep the current setting. An unchanged
+                    setting without a refresh is refused.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("weather_forecast", refresh=refresh, expanded=expanded)
+            )
+            return ForecastResult(**result)
 
         @r.tool(effect="network", gate="write_token", toolset="library",
                 additive=True, idempotent=False)

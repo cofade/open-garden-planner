@@ -249,19 +249,21 @@ def test_a_bed_carrying_a_locked_plant_is_refused_over_mcp(
     window.canvas_scene.add_layer(locked)
     plant.layer_id = locked.id
     window.canvas_scene.update_layer_lock(locked.id, True)
+    other = rect(window, 900, 900)
     manager = window.canvas_view.command_manager
     start, before = manager.undo_depth, centres(window)
 
-    moved, moved_one, deleted, copied = call_tools(window, qtbot, [
+    moved, moved_one, aligned, deleted, copied = call_tools(window, qtbot, [
         ("move_objects", {"item_ids": ids(bed), "dx": 50, "dy": 0}),
         ("move_object", {"item_id": str(bed.item_id), "dx": 50, "dy": 0}),
+        ("align_objects", {"item_ids": ids(bed, other), "mode": "RIGHT"}),
         ("delete_objects", {"item_ids": ids(bed), "contained_plants": "delete"}),
         ("copy_objects", {"item_ids": ids(bed)}),
     ])
-    assert all(r.isError for r in (moved, moved_one, deleted)), [
-        text(r) for r in (moved, moved_one, deleted)
+    assert all(r.isError for r in (moved, moved_one, aligned, deleted)), [
+        text(r) for r in (moved, moved_one, aligned, deleted)
     ]
-    assert all("locked" in text(r).lower() for r in (moved, moved_one, deleted))
+    assert all("locked" in text(r).lower() for r in (moved, moved_one, aligned, deleted))
     assert not copied.isError, text(copied)
 
     # The copied bed's own layer is now locked too: paste must refuse it.

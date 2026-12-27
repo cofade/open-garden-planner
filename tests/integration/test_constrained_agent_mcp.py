@@ -143,6 +143,25 @@ def test_the_owners_manual_tests_through_mcp(window: Any, qtbot: Any) -> None:
     assert manager.can_undo
 
 
+def test_drag_back_to_origin_discards_solver_vertex_preview(window: Any) -> None:
+    from PyQt6.QtCore import QPointF
+
+    from tests.integration.constrained_cases import all_satisfied, deformable_partner
+
+    view = window.canvas_view
+    moving, poly = deformable_partner(view.operation_context)
+    depth = len(view.command_manager._undo_stack)
+    start = QPointF(poly._get_vertex_position(0))
+    view._drag_start_positions = {moving: QPointF(moving.pos())}
+    view._drag_vertex_starts = {(id(poly), 0): (poly, 0, start)}
+    poly._move_vertex_to(0, start + QPointF(3, 0))
+    view._finalize_drag_move()
+    assert poly._get_vertex_position(0) == start
+    assert all_satisfied(view.operation_context)
+    assert not view._drag_vertex_starts
+    assert len(view.command_manager._undo_stack) == depth
+
+
 @pytest.mark.parametrize("gesture", ["panel", "drag"])
 def test_constrained_gui_moves_have_english_mcp_history(
     window: Any, qtbot: Any, gesture: str

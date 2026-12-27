@@ -54,6 +54,16 @@ def _changed(row: dict[str, Any]) -> bool:
     return bool((row["old_x"], row["old_y"]) != (row["new_x"], row["new_y"]))
 
 
+def _equal_polygon(h: Harness, bag: Bag) -> None:
+    polygon(h, bag)
+    rectangle(h, bag, "b", x=700.0)
+    h.setup("add_constraint", {
+        "constraint_type": "EQUAL", "a_item_id": bag["poly"],
+        "a_anchor_type": "EDGE_BOTTOM", "a_anchor_index": 0,
+        "b_item_id": bag["b"], "b_anchor_type": "EDGE_TOP",
+    })
+
+
 def _check_equal_followed(h: Harness, bag: Bag, result: Result) -> None:
     """#825: the EQUAL partner was resized along and is listed."""
     assert bag["b"] in _moved(result), _moved(result)
@@ -458,6 +468,11 @@ SCENARIOS: dict[str, Scenario] = {
         call=lambda bag: {"item_id": bag["poly"], "new_width_cm": 300.0,
                           "new_height_cm": 225.0, "anchor": "center"},
         check=lambda _h, _bag, result: _check_scaled_polygon(result),
+        variants=(
+            Variant(lambda bag: {"item_id": bag["poly"], "new_width_cm": 260.0,
+                                 "anchor": "middle_left"}, setup=_equal_polygon,
+                    check=_check_equal_followed),
+        ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["rect"], "new_width_cm": 300.0},
                     "not a polygon", setup=_rect),

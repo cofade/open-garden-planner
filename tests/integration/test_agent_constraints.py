@@ -136,6 +136,84 @@ def test_the_agent_constrains_edits_locks_and_removes(window: GardenPlannerApp, 
     assert b.is_position_locked()
 
 
+def _constrained_bed_with_locked_crop(window: GardenPlannerApp) -> tuple[Any, RectangleItem, str]:
+    from open_garden_planner.models.layer import Layer
+    from tests.integration.test_agent_selection_editing import planted_bed
+
+    bed, plant = planted_bed(window)
+    target = _rect(window, 600, 100)
+    layer = Layer(name="Locked crop")
+    window.canvas_scene.add_layer(layer)
+    plant.layer_id = layer.id
+    window.canvas_scene.update_layer_lock(layer.id, True)
+    held = ops.add_constraint(window.canvas_view.operation_context, constraint_type="HORIZONTAL_DISTANCE",
+                              a_item_id=str(bed.item_id), b_item_id=str(target.item_id), value=500)
+    return bed, target, held["constraint_id"]
+
+
+def test_size_field_rolls_back_when_the_solver_would_carry_a_locked_plant(
+    window: GardenPlannerApp, qtbot: Any,
+) -> None:
+    from PyQt6.QtWidgets import QDoubleSpinBox
+
+    from open_garden_planner.ui.panels.properties_panel import PropertiesPanel
+    from tests.integration.test_agent_selection_editing import centres
+
+    _bed, target, _cid = _constrained_bed_with_locked_crop(window)
+    view = window.canvas_view
+    panel = PropertiesPanel(command_manager=view.command_manager)
+    qtbot.addWidget(panel)
+    panel.set_selected_items([target])
+    width = next(s for s in panel.findChildren(QDoubleSpinBox) if s.prefix() == "W: ")
+    said: list[str] = []
+    view.status_message.connect(said.append)
+    before = centres(window), target.rect(), view.command_manager.undo_depth
+    width.setValue(350.0)
+    assert (centres(window), target.rect(), view.command_manager.undo_depth) == before
+    assert width.value() == 200.0
+    assert said == [view.nudge_refusal_messages()["carries_locked"]]
+
+
+@pytest.mark.parametrize("route", ["mcp", "gui"])
+def test_constraints_cannot_carry_a_plant_on_a_locked_layer(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch, route: str,
+) -> None:
+    """A bed can be constrained in place, but neither a new relation nor a dimension
+    edit may carry a locked plant. Both the graph and both stacks must survive refusal.
+    """
+    from open_garden_planner.core.tools.constraint_tool import DistanceInputDialog
+    from tests.integration.test_agent_selection_editing import call_tools, centres, text
+
+    bed, _target, cid = _constrained_bed_with_locked_crop(window)
+    other = _rect(window, 900, 600)
+    view = window.canvas_view
+    manager = view.command_manager
+
+    def state() -> tuple[Any, ...]:
+        return (_saved(window), centres(window), tuple(bed.child_item_ids),
+                manager.undo_depth, manager.redo_depth)
+
+    before = state()
+    if route == "mcp":
+        results = call_tools(window, qtbot, [
+            ("add_constraint", {"constraint_type": "HORIZONTAL", "a_item_id": str(bed.item_id),
+                                "b_item_id": str(other.item_id)}),
+            ("edit_constraint_value", {"constraint_id": cid, "value": 400}),
+        ])
+        assert all(r.isError and "Locked crop" in text(r) for r in results)
+    else:
+        said: list[str] = []
+        view.status_message.connect(said.append)
+        view.apply_constraint(ConstraintType.HORIZONTAL, anchor(bed, AnchorType.CENTER),
+                              anchor(other, AnchorType.CENTER))
+        assert state() == before
+        monkeypatch.setattr(DistanceInputDialog, "exec", lambda _self: True)
+        monkeypatch.setattr(DistanceInputDialog, "distance_cm", lambda _self: 400.0)
+        view._edit_constraint_distance(UUID(cid))
+        assert said == [view.nudge_refusal_messages()["carries_locked"]] * 2
+    assert state() == before
+
+
 def test_the_agent_reads_a_curves_anchors_and_gets_a_reason_for_its_constraint(
     window: GardenPlannerApp, qtbot: Any
 ) -> None:

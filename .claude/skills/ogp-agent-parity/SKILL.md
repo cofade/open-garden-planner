@@ -35,9 +35,15 @@ that a read leaves the libraries and settings unchanged. **G4 now requires every
 of every non-exempt `@operation` to be either passed by at least one registered tool or
 listed in `core/operations.GUI_ONLY_KWARGS` with its reason (#1176 P1-10);** a new GUI-only
 parameter means listing it there (label-gated) or passing it from the tool, and a keyword
-a tool passes must not be listed. #1176's widened G7/G2 scans are in the tree (`g7_v2`,
-`G2_flat_writes`): new keys in a present baseline section need the label. The full rules:
-section 8.38 and the ADR-084 addenda.
+a tool passes must not be listed. G4 checks reuse of a GUI-only name on another operation.
+Use named arguments and let the client choose values. G4 rejects spreads and new
+fixed choices. G2 catches in-place changes such as `item.metadata.update`. G7 counts
+shortcut setters, context menus and raw key reads. The current widened sections are
+`g7_v3`, `G2_flat_writes` and `G2_in_place_writes`. Existing counts may only shrink.
+
+Ask an independent agent to use the published schema on a scratch plan. Compare
+its results with the GUI including lock refusals, effects on followers, undo and
+redo. Turn each reproducible discrepancy into a regression test (§8.38).
 
 **How a call travels.** Tool handler -> `providers.call("name", param=value, ...)` (named
 arguments only; a positional value is a `TypeError`; `providers` is the app's
@@ -201,7 +207,7 @@ Wire the GUI through `ui/operations/binding.py`: build menu entries with
 signals with `bind_signal(..., op=...)`, and declare new handler keys with
 `declare_key("Class.method", Qt.Key.Key_X, op=...)`. Use `view_only="<reason>"` only when the
 entry changes no data. Then run `python scripts/check_agent_parity.py --update-baseline`,
-which may only lower the counts (gate G7, the `g7` section of
+which may only lower the counts (gate G7, the `g7_v3` section of
 `quality/agent-parity-baseline.json`; section 8.9.23).
 
 ### Step 4. Write the tool

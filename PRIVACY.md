@@ -46,8 +46,8 @@ every internet connection, each one shows the provider your IP address.
 
 | Feature | Provider | What is sent | When |
 | --- | --- | --- | --- |
-| Weather forecast and frost alerts | [Open-Meteo](https://open-meteo.com/en/terms) | Latitude and longitude of the plan's location | When a plan has a location set |
-| Frost dates and hardiness zone | [Open-Meteo](https://open-meteo.com/en/terms) (historical archive) | Latitude and longitude of the location you look up | When you click *Lookup from Coordinates* in the location dialog |
+| Weather forecast and frost alerts | [Open-Meteo](https://open-meteo.com/en/terms) | Latitude and longitude of the plan's location | When the calendar requests a forecast for the plan or an assistant with editing enabled requests a refresh. Reading a held forecast sends nothing |
+| Frost dates and hardiness zone | [Open-Meteo](https://open-meteo.com/en/terms) (historical archive) | Latitude and longitude of the location you look up | When you click *Lookup from Coordinates* in the location dialog or an assistant with editing enabled looks up the climate at supplied coordinates |
 | Satellite background | [Google Maps Platform](https://policies.google.com/privacy) | The address or place you type into the map's search box (sent while you type), your Windows language and region, the map area you view or import, and your own Google Maps API key | Only when you open the satellite import with your own API key, or when an AI assistant you allowed to edit the plan loads one (the map area only, no search box) |
 | Address lookup for the plan's georeference | [Google Maps Platform](https://policies.google.com/privacy) (Geocoding) | The address you type in *Set Georeference* and your own Google Maps API key | Only when you have turned on *Allow address lookup* in the preferences (off by default) and click *Look up*; no AI assistant can start it |
 | Online plant search | [Trefle](https://trefle.io), [Perenual](https://perenual.com), [Permapeople](https://permapeople.org) | Your search term and, where needed, your own API key | Only when you search the online plant database, or when an AI assistant you allowed to edit the plan searches it or applies a result |
@@ -65,9 +65,10 @@ cannot reach it. An AI assistant **you connect** to it (*Help > Connect AI Assis
 by hand) can read your whole plan - including its location, plants, tasks and notes. It
 can change the plan, save it and export it to files on your computer only if you turn on
 *Allow AI assistants to edit the plan* in the preferences; only then can it also start the
-online plant search, a companion fetch or a satellite import listed above, with your keys
+forecast and climate requests above, or use your keys for an online plant search,
+a companion fetch or a satellite import
 (each request counts against that key's quota, and a satellite import can be billed by
-Google). It never sees the keys themselves, nor the Agent API's own settings. What
+Google). It never sees the keys themselves, the Agent API settings or address lookup consent. Only you can submit an address for geocoding. What
 the assistant then sends to its own provider is decided by that assistant, under its
 provider's privacy terms, not by Open Garden Planner.
 

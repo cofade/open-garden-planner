@@ -641,8 +641,7 @@ flowchart TD
     L --> W
 ```
 
-**The forecast fan-out (L5.3).** The Planting Calendar's weather widget is the app's one
-weather fetch. Its days reach the 3D view's Today's Weather as `(ISO date, WMO code)`, with
+**The forecast fan-out (L5.3).** The calendar and MCP share one `ForecastHolder`. Its days reach the 3D view's Today's Weather as `(ISO date, WMO code)`, with
 the `(lat, lon)` they were fetched for:
 
 ```mermaid
@@ -650,10 +649,15 @@ flowchart LR
     C(["Weather → Today's Weather; while it is chosen,<br/>a new location — also the one a new or<br/>opened document brings (the same coordinates: nothing)"])
     W["Workspace.forecast_wanted"]
     P["PlantingCalendarView.request_forecast<br/>(the weather part of refresh; tab may be hidden)"]
-    F["WeatherWidget fetch (Open-Meteo) — another place<br/>cancels and disconnects the old fetch"]
+    M["weather_forecast (token required)"]
+    M -->|refresh| F
+    M -->|poll| S["Read held state without I/O"]
+    F["ForecastHolder worker and cache (Open-Meteo) — another place<br/>cancels and disconnects the old fetch"]
     R["forecast_days_ready(place, days) — days EMPTY without a<br/>location or after a failed fetch"]
     L["Workspace.set_weather_forecast →<br/>WorkspaceLivingCoordinator (another place's: dropped)<br/>→ LookController.set_todays_weather<br/>(the plan date's code, only while the plan date is today)"]
-    C --> W --> P --> F --> R --> L
+    C --> W --> F --> R --> L
+    P --> F
+    E["Soil edit or history change"] --> D["refresh_plan_data (local chart and dashboard)"]
 ```
 
 A replaced document only FORGETS the forecast (`CanvasScene.document_replaced` comes while the

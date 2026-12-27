@@ -395,6 +395,7 @@
   "set_3d_camera": [],
   "set_3d_photo_mode": [],
   "set_3d_walk": [],
+  "set_3d_walk_pitch": [],
   "set_3d_weather": [],
   "set_3d_years_ahead": [],
   "set_active_layer": [],
@@ -507,5 +508,6 @@
   "unlock_object_position": [
     "RemoveConstraintCommand"
   ],
-  "update_plant_list_entry": []
+  "update_plant_list_entry": [],
+  "weather_forecast": []
 }

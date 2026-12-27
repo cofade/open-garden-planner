@@ -421,6 +421,8 @@ def _move_by_deltas(
     non_zero = [(item, d) for item, d in clamped if abs(d.x()) > eps or abs(d.y()) > eps]
     if not non_zero:
         return None
+    movers = [item for item, _ in non_zero]
+    require_carried_children_unlocked(ctx, movers, moved=set(movers))
     command = AlignItemsCommand(
         non_zero,
         description,

@@ -37,6 +37,8 @@ from open_garden_planner.services.weather_service import (
 )
 from open_garden_planner.ui.icons import get_icon, get_pixmap
 from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.context import app_operation_context
+from open_garden_planner.ui.operations.network import weather_forecast
 from open_garden_planner.ui.theme import set_compact, set_text_role
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -154,10 +156,7 @@ class WeatherWidget(QFrame):
         bind_signal(
             self._refresh_btn.clicked,
             self._on_refresh_clicked,
-            view_only=(
-                "Fetches the forecast again for display; it writes only the weather service's "
-                "on-disk lookup cache, not user data."
-            ),
+            op="weather_forecast",
         )
         header_layout.addWidget(self._refresh_btn)
 
@@ -169,7 +168,7 @@ class WeatherWidget(QFrame):
         bind_signal(
             self._expand_btn.clicked,
             self._on_expand_clicked,
-            view_only="Shows or hides the forecast table.",
+            op="weather_forecast",
         )
         header_layout.addWidget(self._expand_btn)
         self._last_forecast: WeatherForecast | None = None
@@ -309,6 +308,21 @@ class WeatherWidget(QFrame):
             return self._holder.forecast()
         return self._forecast
 
+    @property
+    def holder(self) -> ForecastHolder | None:
+        """The application's forecast source, absent on a standalone widget."""
+        return self._holder
+
+    @property
+    def expanded(self) -> bool:
+        return self._expanded
+
+    def set_expanded(self, expanded: bool) -> None:
+        """Keep the request while loading, without showing rows from an old location."""
+        self._expanded = expanded
+        self._set_expand_icon()
+        self._table.setVisible(expanded and self._last_forecast is not None)
+
     def apply_frost_thresholds(self, orange_c: float, red_c: float) -> None:
         """Tint the 7-day strip cells that breach a frost threshold."""
         if self._forecast is None:
@@ -341,13 +355,20 @@ class WeatherWidget(QFrame):
             self._worker = None
 
     def _on_refresh_clicked(self) -> None:
-        if self._lat is not None and self._lon is not None:
+        if self.place() is None:
+            return
+        ctx = app_operation_context(self)
+        if ctx is None or self._holder is None:
             self.refresh()
+        else:
+            weather_forecast(ctx, refresh=True)
 
     def _on_expand_clicked(self) -> None:
-        self._expanded = not self._expanded
-        self._set_expand_icon()
-        self._table.setVisible(self._expanded)
+        ctx = app_operation_context(self)
+        if ctx is None or self._holder is None:
+            self.set_expanded(not self._expanded)
+        else:
+            weather_forecast(ctx, expanded=not self._expanded)
 
     def _set_expand_icon(self) -> None:
         icon = get_icon("chevron_up" if self._expanded else "chevron_down")

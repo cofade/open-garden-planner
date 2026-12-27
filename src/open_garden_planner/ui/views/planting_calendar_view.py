@@ -1393,7 +1393,7 @@ class PlantingCalendarView(QWidget):
         (``_on_tab_changed`` refreshes the view when it next becomes visible)."""
         if not self.isVisible():
             return
-        self.refresh()
+        self.refresh_plan_data()
 
     # ── construction ───────────────────────────────────────────────────────────
 
@@ -1666,7 +1666,10 @@ class PlantingCalendarView(QWidget):
     def refresh(self) -> None:
         """Rebuild the chart and dashboard from current canvas + project state."""
         self.request_forecast(force=True)   # the weather fetch, if the plan has a location (US-12.1)
+        self.refresh_plan_data()
 
+    def refresh_plan_data(self) -> None:
+        """Rebuild after local edits without sending coordinates to the weather service."""
         rows, last_frost, first_fall, seed_links = self._collect_data()
         self._rows = rows
 

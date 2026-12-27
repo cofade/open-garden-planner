@@ -677,7 +677,7 @@ def test_rebuild_for_write_mode_switches_modes_and_keeps_history() -> None:
     assert session.writes_enabled is True
     assert session.writes_allowed is True
     assert len(session.catalog.visible) == 19
-    assert len(session.catalog.deferred) == 220
+    assert len(session.catalog.deferred) == 222
     assert session.export_history_json() == history_after_read
 
     second = asyncio.run(session.run_turn("write"))

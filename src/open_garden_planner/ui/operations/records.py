@@ -545,7 +545,7 @@ def refresh_after_soil_write(ctx: OpContext) -> None:
         viewport.update()
     view.refresh_soil_mismatches()
     view.refresh_soil_badges()
-    ctx.calendar_view.refresh()
+    ctx.calendar_view.refresh_plan_data()
     ctx.tasks_view.schedule_refresh()
 
 

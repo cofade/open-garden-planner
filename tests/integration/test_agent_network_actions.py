@@ -117,6 +117,48 @@ def _call(win: GardenPlannerApp, qtbot: Any, *calls: tuple[str, dict[str, Any]])
     return _finish(_start(win, list(calls)), qtbot)
 
 
+@pytest.mark.real_weather_worker
+def test_calendar_forecast_over_mcp_and_from_the_buttons(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from open_garden_planner.ui.widgets import weather_widget
+    from tests.integration.test_weather_widget import _make_forecast
+
+    forecast = _make_forecast(16)
+    workers: list[threading.Thread] = []
+
+    class Service:
+        def fetch_forecast(self, lat: float, lon: float) -> Any:
+            assert (lat, lon) == (52.5, 13.4)
+            workers.append(threading.current_thread())
+            return forecast
+
+    monkeypatch.setattr(weather_widget, "get_weather_service", Service)
+    window._project_manager.set_location({"latitude": 52.5, "longitude": 13.4})
+    widget = window.calendar_view._weather
+    depth = window.canvas_view.command_manager.undo_depth
+    tool = "weather_forecast"
+    [requested] = _call(window, qtbot, (tool, {"refresh": True, "expanded": True}))
+    assert not requested[0] and requested[1]["status"] == "loading"
+    qtbot.waitUntil(lambda: window._forecast_holder.status() == "ready")
+    assert len(workers) == 1 and workers[0] is not threading.current_thread()
+    assert widget._table.rowCount() == 16 and not widget._table.isHidden()
+    widget._expand_btn.click()
+    [read] = _call(window, qtbot, (tool, {}))
+    assert not read[0] and read[1]["expanded"] is False
+    assert read[1]["days"] == forecast.to_dict()["days"]
+    assert read[1]["fresh"] and len(workers) == 1
+    widget._refresh_btn.click()
+    qtbot.waitUntil(lambda: window._forecast_holder.status() == "ready")
+    assert len(workers) == 2
+    window._project_manager.set_location(None)
+    [empty, refused] = _call(window, qtbot, (tool, {}), (tool, {"refresh": True, "expanded": True}))
+    assert empty[1]["status"] == "no_location" and empty[1]["days"] == []
+    assert refused[0] and "set_garden_location" in refused[2]
+    assert widget._table.isHidden() and not widget.expanded
+    assert window.canvas_view.command_manager.undo_depth == depth
+
+
 # ------------------------------------------------------------------ plant search
 
 

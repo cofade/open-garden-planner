@@ -181,6 +181,13 @@ class TourStarted(BaseModel):
     size: str = Field(description="Picture size in pixels, like '1920x1080'.")
 
 
+class WalkPitchChanged(BaseModel):
+    """The live walk camera's vertical angle."""
+
+    action: Literal["set_3d_walk_pitch"]
+    pitch_deg: float = Field(description="Degrees above the horizon. Negative looks down.")
+
+
 class CameraPoseChanged(BaseModel):
     """Result of ``set_3d_camera`` (#1173): the clamped pose now shown."""
 

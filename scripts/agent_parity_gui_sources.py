@@ -10,7 +10,7 @@ impossible; it cannot prove a declaration true.
 
 Old sites that do not go through the helper are counted per name across the whole
 source tree (never per file or per line: a per-site key would collide on lambdas and
-shift with every edit). The counts live in the ``g7_v2`` section of
+shift with every edit). The counts live in the ``g7_v3`` section of
 ``quality/agent-parity-baseline.json``, beside gates G1-G3, and may only go down:
 
 * a count above its baseline fails (a new undeclared site);
@@ -29,6 +29,12 @@ What is counted (``src/open_garden_planner`` only, the helper module excluded):
 ``qshortcut``
     ``QShortcut(`` constructions (a shortcut with its slot passed in the constructor
     makes no ``.connect(`` call to count).
+``set_shortcut``
+    Direct ``.setShortcut(...)`` and ``.setShortcuts(...)`` calls. Use the shortcut
+    argument of ``bind_action``.
+``raw_key``
+    A ``nativeVirtualKey()`` call or a key event's ``text()`` in a key handler.
+    Compare to a declared ``Qt.Key`` instead.
 ``add_action_text``
     ``addAction(`` calls given a text: a string, a translated string, or a local name
     assigned one in the same function (``addAction(icon, text)`` too). The form that
@@ -44,16 +50,16 @@ What is counted (``src/open_garden_planner`` only, the helper module excluded):
     key, ...)`` is not counted for that handler.
 ``event:<Class.method>``
     one entry per override of :data:`EVENT_METHODS` (``mousePressEvent``,
-    ``mouseReleaseEvent``, ``mouseDoubleClickEvent``, ``dropEvent``, ``wheelEvent``),
+    ``mouseReleaseEvent``, ``mouseDoubleClickEvent``, ``dropEvent``, ``wheelEvent``,
+    ``contextMenuEvent``),
     unless ``declare_event("Class.method", ...)`` declares it (#1176 P1-11).
 ``qml_input``
     input handlers in ``.qml`` files (``MouseArea``, ``TapHandler``, ``Keys.on...``,
     ``onClicked:`` and similar), by text search with comments stripped.
 
-The remaining holes are documented in section 8.38: an aliased import, a signal kept in a
-variable, a custom signal that re-emits a click, a key read by ``event.text()`` or
-``nativeVirtualKey()``, a dialog one call away (G6 is lexical), and a write that no
-chokepoint names (a direct ``setattr``, a computed attribute name).
+The remaining holes are documented in section 8.38: a signal passed through a helper,
+a custom signal that re-emits a click, a raw key read in an unrelated
+helper, and a write through a computed attribute name.
 
 Standard library only: the scanner runs in CI's stdlib-only "Agent context parity"
 job as well as in the "Test" job.
@@ -74,6 +80,17 @@ from typing import Any
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+#: Newly visible signals in the #826 scan. Used for the v2 to v3 transition only.
+V3_SIGNALS = (
+    "accepted", "buttonClicked", "buttonPressed", "buttonReleased", "buttonToggled",
+    "idPressed", "idReleased", "idToggled", "sliderPressed", "sliderMoved",
+    "cellActivated", "cellChanged", "cellClicked", "cellDoubleClicked", "cellPressed",
+    "currentCellChanged", "itemPressed", "itemSelectionChanged", "currentChanged",
+    "dateTimeChanged", "textActivated", "customContextMenuRequested",
+    "sectionClicked", "sectionDoubleClicked", "sectionPressed",
+    "tabBarClicked", "tabBarDoubleClicked", "tabCloseRequested", "tabMoved",
+)
 
 #: The user-input signals G7 counts connections of (#815). ``timeout``,
 #: ``finished`` and ``changed`` are left out on purpose: non-input objects share them.
@@ -108,6 +125,7 @@ INPUT_SIGNALS: tuple[str, ...] = (
     "currentItemChanged",
     "selectionChanged",
     "doubleClicked",
+    *V3_SIGNALS,
 )
 
 #: Widget event overrides that are a user input path: they can change plan data without a
@@ -119,6 +137,7 @@ EVENT_METHODS: tuple[str, ...] = (
     "mouseDoubleClickEvent",
     "dropEvent",
     "wheelEvent",
+    "contextMenuEvent",
 )
 
 #: The package G7 scans, relative to the repository root.
@@ -127,10 +146,11 @@ PACKAGE = Path("src/open_garden_planner")
 #: ``.connect(`` are the declared path, so they are not counted.
 HELPER_MODULE = "ui/operations/binding.py"
 #: The committed baseline shared with gates G1-G3, relative to the repository root;
-#: G7's counts are its ``g7_v2`` section (the widened scan of #1176 P1-11).
+#: G7's counts are its ``g7_v3`` section (the widened scan of #826).
 BASELINE = Path("quality/agent-parity-baseline.json")
 #: The section of :data:`BASELINE` that holds G7's counts.
-SECTION = "g7_v2"
+SECTION = "g7_v3"
+PREVIOUS_SECTION = "g7_v2"
 #: The operation registry and the bodies' package (#813), relative to the root.
 REGISTRY_MODULE = PACKAGE / "core/operations.py"
 OPERATIONS_PACKAGE = PACKAGE / "ui/operations"
@@ -303,6 +323,7 @@ class _Visitor(ast.NodeVisitor):
         self.helper_module = helper_module
         self.names: list[str] = []
         self.scopes: list[_FunctionScope] = []
+        self.aliases: list[dict[str, str]] = [{}]
         #: Key nodes inside a ``declare_key(...)`` call: declared, not counted.
         self.declared_keys: set[int] = set()
 
@@ -322,17 +343,58 @@ class _Visitor(ast.NodeVisitor):
             # #1176 P1-11: an event override is a user input path even without a signal.
             self._site(f"event:{self._qualname()}", node, node.name)
         self.scopes.append(_FunctionScope(node))
+        self.aliases.append({})
         self.generic_visit(node)
+        self.aliases.pop()
         self.scopes.pop()
         self.names.pop()
 
     visit_FunctionDef = _visit_function
     visit_AsyncFunctionDef = _visit_function
 
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        for alias in node.names:
+            if alias.asname:
+                self.aliases[-1][alias.asname] = alias.name
+
+    @staticmethod
+    def _alias_key(node: ast.expr) -> str | None:
+        if isinstance(node, ast.Name):
+            return node.id
+        if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                and node.value.id == "self"):
+            return f"self.{node.attr}"
+        return None
+
+    def _resolve(self, node: ast.expr) -> str | None:
+        """Resolve local aliases of an input signal, binding helper or action."""
+        if isinstance(node, ast.Subscript):  # button.clicked[bool]
+            node = node.value
+        key = self._alias_key(node)
+        if key is not None:
+            for scope in reversed(self.aliases):
+                if key in scope:
+                    return scope[key]
+        if isinstance(node, ast.Attribute) and node.attr == "connect":
+            signal = self._resolve(node.value)
+            if signal in INPUT_SIGNALS:
+                return f"connect:{signal}"
+        return _last_name(node)
+
     def _visit_assignment(self, node: ast.Assign | ast.AnnAssign) -> None:
         """A key table outside a function counts under its own name (``_AHEAD``)."""
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         named = [t.id for t in targets if isinstance(t, ast.Name)]
+        if node.value is not None:
+            source = self._resolve(node.value)
+            for target in targets:
+                name = self._alias_key(target)
+                if name is None:
+                    continue
+                if source is not None:
+                    self.aliases[-1][name] = source
+                else:
+                    self.aliases[-1].pop(name, None)
         if self.scopes or len(named) != 1:
             self.generic_visit(node)
             return
@@ -353,26 +415,39 @@ class _Visitor(ast.NodeVisitor):
 
     # what is counted
     def visit_Call(self, node: ast.Call) -> None:
-        name = _last_name(node.func)
+        name = self._resolve(node.func)
         if name in HELPERS and not self.helper_module:
             self._declaration(name, node)
         elif name in {"QAction", "QShortcut"}:
             self._site(name.lower(), node)
+        elif name in {"setShortcut", "setShortcuts"} and isinstance(node.func, ast.Attribute):
+            self._site("set_shortcut", node)
+        elif isinstance(node.func, ast.Attribute) and (
+            name == "nativeVirtualKey"
+            or (name == "text" and self._key_event_argument(node.func.value))
+        ):
+            self._site("raw_key", node)
         elif name == "addAction" and isinstance(node.func, ast.Attribute):
             if node.args and not _is_action_object(node.args[0], self._action_names()):
                 self._site("add_action_text", node)
-        elif name == "connect" and isinstance(node.func, ast.Attribute):
-            signal = node.func.value
-            if isinstance(signal, ast.Subscript):  # ``button.clicked[bool].connect``
-                signal = signal.value
-            if isinstance(signal, ast.Attribute) and signal.attr in INPUT_SIGNALS:
-                self._site(f"connect:{signal.attr}", node)
+        elif name and name.startswith("connect:"):
+            self._site(name, node)
         if name not in HELPERS:
             # ``QPushButton(text, clicked=slot)`` connects without a ``.connect(``.
             for keyword in node.keywords:
                 if keyword.arg in INPUT_SIGNALS:
                     self._site(f"connect:{keyword.arg}", keyword.value)
         self.generic_visit(node)
+
+    def _key_event_argument(self, receiver: ast.expr) -> bool:
+        if not self.scopes or not isinstance(receiver, ast.Name):
+            return False
+        fn = self.scopes[-1].node
+        return (
+            isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef)
+            and fn.name in {"keyPressEvent", "keyReleaseEvent", "eventFilter", "event"}
+            and bool(fn.args.args) and receiver.id == fn.args.args[-1].arg
+        )
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
         key = _is_key_reference(node)
@@ -506,10 +581,26 @@ def scan(root: Path) -> Scan:
 COUNT_KEYS: tuple[str, ...] = (
     "qaction",
     "qshortcut",
+    "set_shortcut",
+    "raw_key",
     "add_action_text",
     *(f"connect:{signal}" for signal in INPUT_SIGNALS),
     "qml_input",
 )
+
+
+def widen_v2(previous: Mapping[str, Any], current: Mapping[str, Any]) -> dict[str, Any]:
+    """Bootstrap only the newly scanned #826 routes. All v2 counts remain binding."""
+    added = {"set_shortcut", "raw_key", *(f"connect:{signal}" for signal in V3_SIGNALS)}
+    return {
+        **previous,
+        **{
+            key: value for key, value in current.items()
+            if key not in previous and (
+                key in added or (key.startswith("event:") and key.endswith(".contextMenuEvent"))
+            )
+        },
+    }
 
 
 def counts(result: Scan) -> dict[str, Any]:
@@ -542,13 +633,20 @@ def g7_counts(root: Path) -> dict[str, Any]:
 
 
 def load_baseline(root: Path) -> dict[str, Any]:
-    """The ``g7_v2`` section of the committed baseline."""
+    """The ``g7_v3`` section of the committed baseline."""
     path = root / BASELINE
     data = json.loads(path.read_text(encoding="utf-8"))
     section = data.get(SECTION) if isinstance(data, dict) else None
     if not isinstance(section, dict):
         raise ValueError(f"{BASELINE.as_posix()}: expected a {SECTION!r} mapping of counts")
     return section
+
+
+def valid_count(key: str, value: Any) -> bool:
+    """Keep local and PR comparisons on the same JSON types. Never coerce "2" to 2."""
+    if key.startswith("key:"):
+        return isinstance(value, list) and all(isinstance(name, str) for name in value)
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 def compare(current: Mapping[str, Any], baseline: Mapping[str, Any], result: Scan) -> list[str]:
@@ -560,6 +658,9 @@ def compare(current: Mapping[str, Any], baseline: Mapping[str, Any], result: Sca
     for key in sorted(set(current) | set(baseline)):
         now = current.get(key)
         then = baseline.get(key)
+        if key in baseline and not valid_count(key, then):
+            errors.append(f"{BASELINE.as_posix()}: invalid G7 count for {key}")
+            continue
         if key.startswith("key:"):
             now_set, then_set = set(now or ()), set(then or ())
             for name in sorted(now_set - then_set):
@@ -629,7 +730,7 @@ def unknown_operations(result: Scan, known: set[str]) -> list[str]:
 def check_g7(root: Path, baseline: Mapping[str, Any] | None = None) -> list[str]:
     """Every G7 finding for the tree at ``root``; empty when the gate passes.
 
-    ``baseline`` is the counts section; by default it is the ``g7_v2`` section of
+    ``baseline`` is the counts section; by default it is the ``g7_v3`` section of
     ``quality/agent-parity-baseline.json``.
     """
     result = scan(root)

@@ -26,7 +26,7 @@ that the GUI and the MCP tool both call. These gates make the build enforce it:
 - **G7** (#815, ``scripts/agent_parity_gui_sources.py``) counts the GUI entry points
   that do not declare their operation through ``ui/operations/binding.py``.
 
-The counts live in ``quality/agent-parity-baseline.json`` (G7's in its ``g7``
+The counts live in ``quality/agent-parity-baseline.json`` (G7's in its ``g7_v3``
 section), keyed by class and method name (never by file, so moving code does not
 trip a gate). A count above
 its number fails; a count below it fails too, until the file is lowered with
@@ -56,7 +56,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,8 +65,10 @@ from typing import Any
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.agent_parity_gui_sources import PREVIOUS_SECTION as G7_PREVIOUS
 from scripts.agent_parity_gui_sources import SECTION as G7_SECTION
-from scripts.agent_parity_gui_sources import check_g7, g7_counts, lower_g7
+from scripts.agent_parity_gui_sources import check_g7, g7_counts, lower_g7, widen_v2
+from scripts.agent_parity_gui_sources import valid_count as valid_g7_count
 from scripts.agent_parity_sources import (
     COLLECTION_MUTATORS,
     COMMAND_LIFECYCLE,
@@ -74,6 +76,8 @@ from scripts.agent_parity_sources import (
     COMMAND_ROOT,
     DIALOG_BASES,
     DIALOG_NAMES,
+    DOMAIN_RECEIVERS,
+    DYNAMIC_MANAGER_METHOD,
     EXEC_NAMES,
     FOREIGN_RECEIVERS,
     ITEM_ATTRIBUTE_RECEIVERS,
@@ -96,7 +100,15 @@ from scripts.agent_parity_sources import (
     module_facts,
     scan,
 )
-from scripts.agent_parity_tools import check_g4, scan_surface
+from scripts.agent_parity_tools import (
+    GUI_ONLY_MODULE,
+    GUI_ONLY_NAME,
+    TOOLS_DIR,
+    check_g4,
+    fixed_arguments,
+    scan_surface,
+    surface_from_sources,
+)
 
 BASELINE = "quality/agent-parity-baseline.json"
 EXEMPTIONS = "quality/agent-parity-exemptions.json"
@@ -121,6 +133,7 @@ SECTIONS = (
     # #1176 P1-12: direct attribute/subscript writes and collection mutators on plan
     # objects (a widened scan, under its own section name).
     "G2_flat_writes",
+    "G2_in_place_writes",  # #826: mapping writes, domain attributes and non-command slots
 )
 SECTION_TEXT = {
     "G1_constructions": "is constructed {n} times outside ui/operations/",
@@ -132,6 +145,7 @@ SECTION_TEXT = {
     "G2_operation_sites": "is written {n} times by a helper under ui/operations/ "
     "that no @operation reaches",
     "G2_flat_writes": "is written directly {n} times on a plan object",
+    "G2_in_place_writes": "is changed in place {n} times outside an operation",
 }
 SECTION_FIX = {
     "G1_constructions": "build the command inside an operation in "
@@ -148,9 +162,11 @@ SECTION_FIX = {
     "action, or record it in the audit and open a follow-up issue (ADR-084, #1176)",
     "G2_flat_writes": "make the change through an operation in "
     f"{PACKAGE}/{OPERATIONS_DIR}/ (ADR-084, #1176)",
+    "G2_in_place_writes": "make the change through an operation in "
+    f"{PACKAGE}/{OPERATIONS_DIR}/ (ADR-084, #826)",
 }
 BASELINE_COMMENT = (
-    "Shrink-only counts of the agent parity gates G1-G3 (#814) and G7 (#815, the g7_v2 "
+    "Shrink-only counts of the agent parity gates G1-G3 (#814) and G7 (#815, the g7_v3 "
     "section), ADR-084. Generated with `python scripts/check_agent_parity.py "
     "--update-baseline`, which only ever lowers a number. Never raise one: build the "
     "change inside an operation, or declare a GUI entry through "
@@ -532,16 +548,24 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
     counts = Counts()
     errors: list[str] = []
     commands = tree.command_classes()
+    property_commands = tree.subclasses_of(PROPERTY_COMMAND)
     managers = tree.subclasses_of("CommandManager")
     reached = _reached_operation_functions(tree)
     for module in tree.modules.values():
         rel = module.rel
         outside = not in_operations(rel)
         for site in module.calls:
-            if site.name == PROPERTY_COMMAND and rel != PROPERTY_MODULE:
+            if site.name in property_commands and rel != PROPERTY_MODULE:
                 counts.add("G3_constructions", PROPERTY_COMMAND, rel, site.line)
             if not outside and site.function in reached:
                 continue  # an @operation (or something it calls) does this work
+            if site.name == DYNAMIC_MANAGER_METHOD:
+                errors.append(
+                    f"{PACKAGE}/{rel}:{site.line}: G1: computed getattr on {site.receiver} "
+                    "may expose a stack push. Fix: use a literal method name and push "
+                    "from an operation"
+                )
+                continue
             if not outside:
                 # #1176 P1-9: a plain helper under ui/operations/ is not an operation
                 # just because of where the file is. Its command work is counted by
@@ -619,10 +643,10 @@ def _flat_write_key(site: Site) -> str | None:
     their reasons live in ``scripts/agent_parity_sources.py``'s docstring and constants;
     this function is the one filter, so the count and the self-tests cannot disagree.
     """
-    function = site.function.rsplit(".", 1)[-1]
-    if function in COMMAND_LIFECYCLE:
-        return None
-    is_item_receiver = site.receiver == "self" or site.receiver in ITEM_ATTRIBUTE_RECEIVERS
+    is_item_receiver = (
+        site.receiver == "self" or site.receiver in ITEM_ATTRIBUTE_RECEIVERS
+        or site.receiver in DOMAIN_RECEIVERS
+    )
     if (
         is_item_receiver
         and site.name != "metadata[]"
@@ -630,6 +654,8 @@ def _flat_write_key(site: Site) -> str | None:
         and any(site.name.startswith(prefix) for prefix in TRANSIENT_ATTR_PREFIXES)
     ):
         return None
+    if site.name.endswith("()"):
+        return f"mutate:{site.receiver}.{site.name}"
     if site.receiver == "self":
         owner = site.classes[-1] if site.classes else "self"
         return f"{owner}.{site.name}="
@@ -641,7 +667,8 @@ def _flat_write_key(site: Site) -> str | None:
 
 
 def _count_flat_writes(
-    module: ModuleFacts, counts: Counts, reached: set[str], in_ops: bool
+    module: ModuleFacts, counts: Counts, reached: set[str], in_ops: bool,
+    commands: Mapping[str, object],
 ) -> None:
     """Count the flat plan writes of ``module`` (G2's #1176 P1-12 sub-scan)."""
     if module.rel in COMMAND_MODULES:
@@ -652,7 +679,21 @@ def _count_flat_writes(
         key = _flat_write_key(site)
         if key is None:
             continue
-        counts.add("G2_flat_writes", key, module.rel, site.line)
+        lifecycle = site.function.rsplit(".", 1)[-1]
+        if lifecycle in COMMAND_LIFECYCLE and (
+            lifecycle in ("__init__", "__new__", "from_dict") or _in_command_body(site, commands)
+        ):
+            continue
+        # Preserve the original section even for a plant's metadata subscript:
+        # that spelling was already visible regardless of its receiver.
+        widened = (
+            lifecycle in COMMAND_LIFECYCLE or site.name.endswith("()")
+            or (site.name != "metadata[]" and (
+                site.name.endswith("[]") or site.receiver in DOMAIN_RECEIVERS
+            ))
+        )
+        section = "G2_in_place_writes" if widened else "G2_flat_writes"
+        counts.add(section, key, module.rel, site.line)
 
 
 def _count_writes(
@@ -694,7 +735,7 @@ def _count_writes(
         in_ops = in_operations(module.rel)
         bound = _bindings(module)
         foreign = _foreign_names(module, surface_classes)
-        _count_flat_writes(module, counts, reached, in_ops)
+        _count_flat_writes(module, counts, reached, in_ops, commands)
         candidates = [
             (site, site.name, False)
             for site in module.calls
@@ -832,6 +873,49 @@ def _partition(tree: Tree) -> list[str]:
     return errors
 
 
+def _dialog_helpers(tree: Tree, dialogs: set[str]) -> list[str]:
+    """Follow named functions from operations to dialog calls, including import aliases.
+
+    Walk backwards once from dialog users. Keep module identities so unrelated helpers
+    with the same name do not taint each other. Dynamic method dispatch is outside G6.
+    """
+    callers: dict[str, set[str]] = defaultdict(set)
+    unsafe: set[str] = set()
+    roots: list[tuple[str, int, str]] = []
+    for module in tree.modules.values():
+        name = "open_garden_planner." + module.rel[:-3].replace("/", ".").removesuffix(".__init__")
+        imports = dict(module.imports)
+        local = set(module.function_names)
+        for site in module.calls:
+            caller = f"{name}.{site.function}"
+            if site.name in dialogs or site.receiver in dialogs or site.name in EXEC_NAMES:
+                unsafe.add(caller)
+            if site.receiver is None:
+                callee = f"{name}.{site.name}" if site.name in local else imports.get(site.name)
+            elif site.receiver in imports:
+                callee = f"{imports[site.receiver]}.{site.name}"
+            else:
+                continue
+            if not callee or not callee.startswith("open_garden_planner."):
+                continue
+            if in_operations(module.rel):
+                if not callee.startswith("open_garden_planner.ui.operations."):
+                    roots.append((module.rel, site.line, callee))
+            else:
+                callers[callee].add(caller)
+    pending = list(unsafe)
+    while pending:
+        for parent in callers.get(pending.pop(), ()):
+            if parent not in unsafe:
+                unsafe.add(parent)
+                pending.append(parent)
+    return [
+        f"{PACKAGE}/{rel}:{line}: G6: {callee} reaches a dialog or event loop. "
+        "Fix: ask in the GUI handler and pass the answer as a parameter"
+        for rel, line, callee in roots if callee in unsafe
+    ]
+
+
 def _g6(tree: Tree) -> list[str]:
     errors: list[str] = []
     # The package's own dialog classes, found by AST (any depth of subclassing).
@@ -858,11 +942,12 @@ def _g6(tree: Tree) -> list[str]:
                 "opens a window; ask in the GUI handler and pass the answer as a parameter"
             )
         for site in module.calls:
-            if site.name in EXEC_NAMES:
+            if site.name in EXEC_NAMES or (site.receiver and site.name in {"show", "open", "showModal"}):
                 errors.append(
                     f"{where}:{site.line}: G6: an operation calls {site.name}(). Fix: an "
                     "operation never runs a dialog or event loop; do that in the GUI handler"
                 )
+    errors.extend(_dialog_helpers(tree, dialogs | set(DIALOG_NAMES)))
     return errors
 
 
@@ -918,6 +1003,8 @@ def _validate_baseline(
         return {}, [f"{BASELINE}: must be a JSON object"]
     errors: list[str] = []
     allowed = {"_comment", "schema_version", "live_preview_exceptions", *SECTIONS, G7_SECTION}
+    if allow_new_sections and G7_SECTION not in data:
+        allowed.add(G7_PREVIOUS)
     for key in sorted(set(data) - allowed):
         errors.append(f"{BASELINE}: unknown key {key!r}")
     if data.get("schema_version") != 1:
@@ -973,7 +1060,7 @@ def _known_key(
     section: str, key: str, commands: Mapping[str, object], surfaces: Mapping[str, Surface],
     tree: Tree, flat_keys: set[str] | None = None,
 ) -> bool:
-    if section == "G2_flat_writes":
+    if section in ("G2_flat_writes", "G2_in_place_writes"):
         return key in (flat_keys if flat_keys is not None else _flat_write_keys(tree))
     if section == "G1_constructions":
         return key in commands
@@ -1202,6 +1289,8 @@ def update_baseline(root: Path) -> tuple[list[str], bool]:
         out[section] = dict(sorted(report.counts.sections[section].items()))
     current_g7 = g7_counts(root)
     old_g7 = data.get(G7_SECTION)
+    if G7_SECTION not in data and isinstance(data.get(G7_PREVIOUS), dict):
+        old_g7 = widen_v2(data[G7_PREVIOUS], current_g7)
     # run() above already refused a raised G7 number (its finding is blocking); a file
     # written afresh starts from the current counts.
     g7, refusals = lower_g7(current_g7, old_g7 if isinstance(old_g7, dict) else current_g7)
@@ -1281,7 +1370,11 @@ def compare_with_base(
                     f"{BASELINE}: {section}.{key} is {after} here and {before} on {base}. A "
                     "baseline number is never raised; build the change inside an operation"
                 )
-    errors += _g7_raised(old_data.get(G7_SECTION), new_data.get(G7_SECTION), base)
+    old_g7, new_g7 = old_data.get(G7_SECTION), new_data.get(G7_SECTION)
+    if (G7_SECTION not in old_data and isinstance(old_data.get(G7_PREVIOUS), dict)
+            and isinstance(new_g7, dict)):
+        old_g7 = widen_v2(old_data[G7_PREVIOUS], new_g7)
+    errors += _g7_raised(old_g7, new_g7, base)
     old_live = {
         json.dumps(e, sort_keys=True) for e in old_data.get("live_preview_exceptions") or []
     }
@@ -1327,6 +1420,9 @@ def _g7_raised(then: Any, now: Any, base: str) -> list[str]:
     errors: list[str] = []
     for key in sorted(now):
         before, after = then.get(key), now[key]
+        if not valid_g7_count(key, after):
+            errors.append(f"{BASELINE}: invalid G7 count for {key}")
+            continue
         if isinstance(after, list):
             gained = sorted(set(after) - set(before if isinstance(before, list) else ()))
             if gained:
@@ -1368,7 +1464,7 @@ def _at(root: Path, ref: str, rel: str) -> str | None:
 #: approve its own entries.
 ALLOW_LISTS: tuple[tuple[str, str], ...] = (
     ("src/open_garden_planner/core/app_settings.py", "NOT_A_CHOICE"),
-    ("src/open_garden_planner/core/operations.py", "GUI_ONLY_KWARGS"),
+    (f"{PACKAGE}/{GUI_ONLY_MODULE}", GUI_ONLY_NAME),
     ("scripts/agent_parity_sources.py", "NOT_MANAGER_RECEIVERS"),
     ("scripts/agent_parity_sources.py", "FOREIGN_RECEIVERS"),
     ("scripts/agent_parity_sources.py", "NOT_STORE_MODULES"),
@@ -1505,6 +1601,50 @@ def compare_allow_lists(
     return errors
 
 
+def _compare_parameters(
+    root: Path, ref: str, table: str | None, *, labelled: bool,
+) -> list[str]:
+    """Keep the scope of GUI-only names and fixed optional arguments from growing."""
+    names = _literal_names(table, GUI_ONLY_NAME)
+    if names is None:
+        return []  # pre-G4 base
+    files = _git(root, "ls-tree", "-r", "--name-only", ref, "--",
+                 f"{PACKAGE}/{OPERATIONS_DIR}", f"{PACKAGE}/{TOOLS_DIR}")
+    if files.returncode:
+        raise RuntimeError(f"Cannot list G4 sources on {ref}: {files.stderr.strip()}")
+    sources: dict[str, str] = {}
+    for path in files.stdout.splitlines():
+        if not path.endswith(".py") or path.endswith("/__init__.py"):
+            continue
+        shown = _git(root, "show", f"{ref}:{path}")
+        if shown.returncode:
+            raise RuntimeError(f"Cannot read {path} on {ref}: {shown.stderr.strip()}")
+        sources[path.removeprefix(PACKAGE + "/")] = shown.stdout
+    before = surface_from_sources(sources, frozenset(names), True, [])
+    after = scan_surface(root)
+    errors = list(before.errors)
+    if not labelled:
+        for operation, spec in sorted(after.operations.items()):
+            old = before.operations.get(operation)
+            known = {p.name for p in old.params} if old else set()
+            for param in spec.params:
+                # The table comparison already catches newly added bare names.
+                if param.name in names & after.gui_only and param.name not in known:
+                    errors.append(
+                        f"{PACKAGE}/{spec.rel}:{spec.line}: G4: {GUI_ONLY_NAME} now covers "
+                        f"{operation}.{param.name} against {ref}. A new GUI-only parameter "
+                        f"needs the owner's {LABEL} label; agents never apply it"
+                    )
+    for operation, name in sorted(fixed_arguments(after) - fixed_arguments(before)):
+        spec = after.operations.get(operation)
+        if spec and any(p.name == name and p.has_default for p in spec.params):
+            errors.append(
+                f"{PACKAGE}/{spec.rel}:{spec.line}: G4: {operation}.{name} now receives only "
+                f"one fixed literal against {ref}. Fix: expose the choice to the agent"
+            )
+    return errors
+
+
 def against_base(root: Path, environ: Mapping[str, str]) -> tuple[list[str], str]:
     """Read the pull request's context from the environment and compare.
 
@@ -1548,6 +1688,10 @@ def against_base(root: Path, environ: Mapping[str, str]) -> tuple[list[str], str
             where, _name = identity
             base_texts[identity] = _at(root, ref, where)
             head_texts[identity] = _text(root / where)
+        errors += _compare_parameters(
+            root, ref, base_texts[(f"{PACKAGE}/{GUI_ONLY_MODULE}", GUI_ONLY_NAME)],
+            labelled=LABEL in labels,
+        )
     except RuntimeError as exc:
         return [str(exc)], ""
     errors += compare_allow_lists(base_texts, head_texts, labelled=LABEL in labels)

@@ -34,6 +34,7 @@ from tests.integration.test_directors_cut import Rig
 from tests.integration.test_view3d_analysis import BERLIN
 
 TOOLS_OF_THE_ENGINE = (
+    ("set_3d_walk_pitch", {"pitch_deg": 20}),
     ("reset_3d_view", {}),
     ("set_3d_walk", {"on": True}),
     ("set_3d_analysis", {"sun_path": True}),
@@ -44,6 +45,7 @@ TOOLS_OF_THE_ENGINE = (
 )
 #: Every operation a recording refuses (the read and the cancel stay open).
 REFUSED_WHILE_RECORDING = (
+    ("set_3d_walk_pitch", {"pitch_deg": 20}),
     ("set_workspace_mode", {"mode": "plan"}),
     ("reset_3d_view", {}),
     ("set_3d_walk", {"on": True}),
@@ -216,6 +218,25 @@ def test_reset_3d_view_frames_the_plan_again_and_leaves_walk_mode(rig: ThreeDRig
     assert workspace.set_walking(True)
     assert rig.run("reset_3d_view") == {"action": "reset_3d_view", "mode": "3d", "walking": False}
     assert workspace.camera.goal == framed and not workspace.walking
+
+
+def test_walk_pitch_reaches_the_host_without_moving_the_eye(rig: ThreeDRig) -> None:
+    rig.open_by_tool()
+    tool = "set_3d_walk_pitch"
+    assert rig.refusal(tool, pitch_deg=30).code == "not_walking"
+    rig.run("set_3d_walk", on=True)
+    walk = rig.workspace.walk
+    before = walk.state
+    eye = walk.camera()[0]
+    for angle in (-80, 0, 80):
+        assert rig.run(tool, pitch_deg=angle) == {"action": tool, "pitch_deg": angle}
+        assert walk.state.pitch_deg == angle and walk.state.yaw_deg == before.yaw_deg
+        assert rig.host.cameras[-1] == walk.camera()
+        assert walk.camera()[0] == eye
+        assert rig.refusal(tool, pitch_deg=angle).code == "unchanged"
+    for bad in (-81, 81, True, float("nan"), float("inf")):
+        assert rig.refusal(tool, pitch_deg=bad).code == "invalid_value"
+        assert walk.state.pitch_deg == 80
 
 
 def test_walking_has_three_eye_heights_and_a_refusal_changes_nothing(

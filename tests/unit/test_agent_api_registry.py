@@ -461,6 +461,7 @@ IDEMPOTENT_WRITES = frozenset(
         "scale_polygon",
         "export_shopping_list_pdf",
         "set_3d_camera",
+        "set_3d_walk_pitch",
         # #767: exporting twice writes the same deterministic archive; importing twice
         # skips every existing entry and changes nothing
         "export_library",
@@ -476,7 +477,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 239  # +5 backlog package tools (#1171 scale_polygon, #1172 export_shopping_list_pdf & lookup_location_climate, #1173 set_3d_camera, #1179 place_plant), +2 #767 library export/import
+    assert len(tools) == 241  # #826 adds walk pitch and the calendar forecast
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

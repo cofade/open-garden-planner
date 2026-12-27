@@ -43,7 +43,13 @@ def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 LAB = {"n_ppm": 40.0, "p_ppm": 12.5, "s_ppm": 8.0}
 
 
-def test_lab_record_edit_and_undo_over_mcp(window: GardenPlannerApp, qtbot: Any) -> None:
+def test_lab_record_edit_and_undo_over_mcp(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    window._project_manager.set_location({"latitude": 52.5, "longitude": 13.4})
+    requests: list[bool] = []
+    monkeypatch.setattr(window._forecast_holder, "request_forecast",
+                        lambda force=False: requests.append(force))
     bed = _add_bed(window)
     start, depth = _snapshot(window), _depth(window)
 
@@ -59,6 +65,10 @@ def test_lab_record_edit_and_undo_over_mcp(window: GardenPlannerApp, qtbot: Any)
         ("undo", {}),
         ("undo", {}),
     ])
+    # Undo/redo also schedule a refresh when the calendar is visible.
+    monkeypatch.setattr(window.calendar_view, "isVisible", lambda: True)
+    window.calendar_view._on_refresh_timer()
+    assert requests == [], "A local soil edit must not send garden coordinates"
     recorded, listed, edited, relisted, *undone = results
     assert not any(r.isError for r in results), [_text(r) for r in results]
     assert recorded.structuredContent["action"] == "record_lab_soil_test"
