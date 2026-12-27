@@ -300,7 +300,8 @@ opens at dusk; places outside Central European Time; a separate plan for the orc
 
 **Consequences.** The examples folder grows from 6.6 MB to about 12 MB. A new example needs a
 module, a table row and a provenance row, and is then checked by every generic rule. The
-season in the 2D picture is still missing (#839): the spring garden flowers only in 3D.
+2D picture and the example thumbnail now show the showcase day's seasonal layers
+(#839, ADR-040 addendum).
 
 **Evidence.** `tests/example_specs.py`, `tests/unit/test_example_specs.py`,
 `tests/integration/test_example_plans.py`, `tests/integration/test_example_generation.py`,

@@ -1,4 +1,4 @@
-"""Seasonal phenology evaluator for 3D plants (Phase 17 L3.5, #387).
+"""Seasonal phenology evaluator for the 2D plan and 3D plants (#387, #839).
 
 Computes shader/material values (`leaf_density`, `autumn_color`, `bloom`,
 `ripeness`, `snow`, plus linear/sRGB foliage and accent tints) for any plant on
@@ -25,6 +25,7 @@ from __future__ import annotations
 import calendar
 import datetime
 import math
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -46,10 +47,10 @@ from .plant_art import (
     recipe_for,
     traits_for,
 )
-from .plant_art.traits3d import traits_with_override_json
+from .plant_art.traits3d import layered_recipe_json, traits_with_override_json
 from .scene3d import Record, srgb_to_linear
 from .scene3d.builders.plants import plant_sprite
-from .scene3d.record import PARAM_CALENDAR_ANCHOR, PARAM_TRAITS3D_OVERRIDE
+from .scene3d.record import PARAM_CALENDAR_ANCHOR, PARAM_TRAITS3D_OVERRIDE, ParamValue
 from .solar import plan_place
 
 #: Default temperate Northern-Hemisphere latitude when a plan has no coordinates set.
@@ -403,17 +404,40 @@ def _frost_window(frost_dates: Mapping[str, object] | None) -> tuple[str | None,
     return (spring if isinstance(spring, str) else None, fall if isinstance(fall, str) else None)
 
 
-def _record_harvest(record: Record) -> tuple[float, float] | None:
-    values = [record.params.get(key) for key in ("harvest_start", "harvest_end")]
+def season_params(metadata: Mapping[str, object], *, plant: bool = True) -> dict[str, ParamValue]:
+    """Transient snapshot inputs shared by a canvas sprite and the 3D record."""
+    params: dict[str, ParamValue] = {}
+    species = metadata.get("plant_species")
+    if isinstance(species, dict):
+        for field in ("harvest_start", "harvest_end"):
+            value = species.get(field)
+            if (isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and -sys.float_info.max <= value <= sys.float_info.max):
+                params[field] = value
+        if species.get("anchor") == FROST_ANCHOR_FIRST:
+            params[PARAM_CALENDAR_ANCHOR] = FROST_ANCHOR_FIRST
+    if plant:
+        instance = metadata.get("plant_instance")
+        species_raw = species.get("traits3d_override") if isinstance(species, dict) else None
+        instance_raw = instance.get("traits3d_override") if isinstance(instance, dict) else None
+        if species_raw is not None or instance_raw is not None:
+            recipe = layered_recipe_json(species_raw, instance_raw)
+            if recipe:
+                params[PARAM_TRAITS3D_OVERRIDE] = recipe
+    return params
+
+
+def _record_harvest(params: Mapping[str, object]) -> tuple[float, float] | None:
+    values = [params.get(key) for key in ("harvest_start", "harvest_end")]
     if all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
            for v in values):
         return float(values[0]), float(values[1])  # type: ignore[arg-type]
     return None
 
 
-def _record_harvest_anchor(record: Record) -> str:
+def _record_harvest_anchor(params: Mapping[str, object]) -> str:
     """The record's frost anchor from its transient snapshot param (default last_frost)."""
-    raw = record.params.get(PARAM_CALENDAR_ANCHOR)
+    raw = params.get(PARAM_CALENDAR_ANCHOR)
     try:
         return parse_frost_anchor(raw)
     except ValueError:
@@ -464,7 +488,7 @@ def _harvest_ripeness(day: datetime.date, weeks: tuple[float, float], frost_mmdd
     # Derive every possible anchor year from the offsets, including multi-year
     # establishment windows and those that cross New Year (task generator #414).
     lo, hi = weeks
-    if not (math.isfinite(lo) and math.isfinite(hi)) or lo > hi:
+    if not (math.isfinite(lo * 7) and math.isfinite(hi * 7)) or lo > hi:
         return 0.0
     # Recorded week offsets can be arbitrarily large. Outside datetime's range
     # no representable frost anchor can produce a window for this date.
@@ -714,17 +738,28 @@ def evaluate_phenology(
     else:
         raise TypeError(f"Expected Traits3D, SpriteRef, or Record, got {type(plant).__name__}")
 
+    return evaluate_sprite_phenology(
+        sprite, plant.params if isinstance(plant, Record) else {}, plan_date,
+        latitude_deg=latitude_deg, last_frost=last_frost, snow_override=snow_override,
+        frost_dates=frost_dates,
+    )
+
+
+def evaluate_sprite_phenology(
+    sprite: SpriteRef, params: Mapping[str, object], plan_date: datetime.date, *,
+    latitude_deg: float = DEFAULT_LATITUDE_DEG,
+    last_frost: datetime.date | None = None,
+    snow_override: float | None = None,
+    frost_dates: Mapping[str, object] | None = None,
+) -> PhenologyState:
+    """Evaluate the same sprite with or without a full geometry record."""
     lat_q = round(float(latitude_deg), 2) if math.isfinite(latitude_deg) else DEFAULT_LATITUDE_DEG
     snow_q = round(float(snow_override), 3) if snow_override is not None else None
     frost_window = _frost_window(frost_dates)
-    override = _record_harvest(plant) if isinstance(plant, Record) else None
-    harvest_anchor = (
-        _record_harvest_anchor(plant) if isinstance(plant, Record) else DEFAULT_FROST_ANCHOR
-    )
-    recipe_json = ""
-    if isinstance(plant, Record):
-        raw = plant.params.get(PARAM_TRAITS3D_OVERRIDE)
-        recipe_json = raw if isinstance(raw, str) else ""
+    override = _record_harvest(params)
+    harvest_anchor = _record_harvest_anchor(params)
+    raw = params.get(PARAM_TRAITS3D_OVERRIDE)
+    recipe_json = raw if isinstance(raw, str) else ""
     return _evaluate_cached(
         sprite, plan_date, lat_q, last_frost, snow_q, frost_window, override, recipe_json,
         harvest_anchor,
@@ -777,6 +812,8 @@ __all__ = [
     "SNOW_LINEAR_RGB",
     "PhenologyState",
     "evaluate_phenology",
+    "evaluate_sprite_phenology",
+    "season_params",
     "evaluate_phenology_batch",
     "evaluate_phenology_for_records",
     "seasonal_day_of_year",

@@ -18,3 +18,33 @@ legacy_anchor: adr-040-plant-sprite-redesign--procedural-lush-sprite-generator-a
 **Alternatives rejected.** *Image-model generation* (no vector output, no determinism, no provenance, license risk — asset-forge forbids it for repo assets); *hand-redrawing 123 SVGs* (weeks of work, style drift guaranteed, unrepeatable); *runtime procedural painting in QPainter* (would bypass the existing SVG pipeline, cache, and DXF/PDF export paths for zero benefit — the renderer consumes SVGs today and keeps doing so unchanged).
 
 **Consequences.** Zero code changes in `core/plant_renderer.py` — same filenames, same lookup, same caching; the change is pure assets + tooling. Restyling the whole set (or one species) is now a parameter edit + regeneration; new species need one recipe line + a `_SPECIES_FILES` alias. Gates: per-file contract test (coverage vs the generator tables AND the renderer maps, well-formed XML, QtSvg-subset element/attribute/color allowlist walk, viewBox, QSvgRenderer-accepts) plus the §8.10 integration test rendering every sprite to visible pixels through `render_plant_pixmap` (incl. tint, rotation, 16 px growth-model size). File sizes grew from ~1-3 KB to 10–80 KB per sprite (up to ~990 elements after the dome-foreshortening manual-test refinement; total set 5.8 MB vs 0.19 MB legacy — the dominant installer-payload growth of this package), and a cache-miss render costs measurably more — ~4–7× per parse+paint (e.g. zinnia at 128 px: 0.22 → ~1.1 ms paint, measured offscreen on the dev machine — the small-leaf simplification of the dome round made dense sprites slightly cheaper again; ~60 ms for 100 cold 64 px pixmaps) — but pixmaps stay cached per (file, size, rotation, tint) as before, so the cost appears only on first paint after a cache flush and interactive pan/zoom is untouched. The §8.10 gate doubles as the issue's **visual-weight metric**: per-sprite ink-coverage bounds + a species-wide spread cap + a 16 px legibility floor (measured basis in `resources/plants/README.md` rule 8). A second manual-test round reworked the star-form archetypes (conifer branch-whorl layers, clumped grass/fern tufts, dense allium fountains) and regenerated the on-canvas hedge texture (`hedge.png`, tileable by construction) in the same leaf language — the hedge POLYGON fills with that texture, not with `hedge_section.svg`. See §8.22 for the how-to; FR-PLANT-ART for the user-facing requirements.
+
+## Addendum for #839 — seasonal layers on the plan
+
+The 2D plan showed ripe fruit on bare-tree days. Recolouring the whole illustration
+would leave the fruit silhouette in place. Separate files for each combination
+would duplicate the leaf art and multiply the number of recipes.
+
+Keep one illustration per sprite. The generator groups its leaves, fruit (including
+pods) and flowers separately wherever it has accents. A shared `seasonal.svg`
+supplies winter wood, sparse leaves, resting shoots and blossom colours for
+illustrations without flower art. Branches and blossoms use the same seeded forks.
+The full illustration still identifies a species in lists, Plant Details and
+placement previews. A thumbnail of an example shows the example's showcase day.
+
+Use `core.phenology` for both views, including the specimen's recipe over the
+species, the harvest anchor, frost dates and hemisphere. At zero leaf density
+show bare wood or, for a plant with a leaf window, resting shoots. Deciduous
+crowns below half density retain a few leaves once the first leaves appear.
+Positive bloom and fruit opacity independently enable their layers, including
+blossom before leaf-out and the cactus crown flower. As in `Garden.qml`, fruit
+opacity starts above `RIPENESS_PROGRESS_FROM`. Heads and root shoulders remain identification marks.
+A plant without a leaf window or deciduous habit keeps its foliage. The plan
+shows discrete states and omits the continuous colour and ripening ramps of 3D.
+
+Only the picture changes. The timeline still owns presence and growth, and
+the edit footprint, undo history, file format and Agent API stay unchanged.
+The raster key includes the visible state so repeated dates share a picture.
+The plan, PNG, SVG, report and print use the same item painter.
+`tests/integration/test_seasonal_sprites.py` compares every example with the
+forge on 21 April, June, September and December and checks rendered pixels.

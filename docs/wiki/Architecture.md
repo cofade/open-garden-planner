@@ -89,6 +89,11 @@ FR-SUN-14 and the ADR-037 addendum.
 
 ## Plant Forge
 
+The plan and its exports select plant illustration layers from the same
+phenology as 3D. The date, hemisphere, local frost dates and specimen settings
+determine when leaves, blossom and fruit appear. Example previews use the
+showcase date while species icons keep their full illustration.
+
 Plant Forge adds shared sprite traits, procedural species meshes, camera LOD and
 background upgrades. Its seasonal material state uses the same recorded frost-relative
 harvest calendar as tasks; flower and fruit parts are independent. A spring bulb's leaves

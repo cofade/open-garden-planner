@@ -61,9 +61,12 @@ from open_garden_planner.core.building_lights import windows_lit
 from open_garden_planner.core.container_model import container_material
 from open_garden_planner.core.object_height import effective_height_cm
 from open_garden_planner.core.object_types import PathFenceStyle, is_container_type
-from open_garden_planner.core.phenology import DEFAULT_LATITUDE_DEG, seasonal_ground_tint
+from open_garden_planner.core.phenology import (
+    DEFAULT_LATITUDE_DEG,
+    season_params,
+    seasonal_ground_tint,
+)
 from open_garden_planner.core.plant_art import PLANT_KINDS
-from open_garden_planner.core.plant_art.traits3d import layered_recipe_json
 from open_garden_planner.core.plant_height_estimate import (
     ESTIMATED_HEIGHT_PARAM,
     estimated_height_cm,
@@ -76,7 +79,6 @@ from open_garden_planner.core.roof_style import (
     roof_style,
 )
 from open_garden_planner.core.scene3d import (
-    PARAM_CALENDAR_ANCHOR,
     PARAM_CONTAINER_MATERIAL,
     PARAM_PATH_STYLE,
     PARAM_PLANT_CATEGORY,
@@ -86,7 +88,6 @@ from open_garden_planner.core.scene3d import (
     PARAM_SPECIES_KEY,
     PARAM_SPECIES_NAME,
     PARAM_SPRITE_SPECIES,
-    PARAM_TRAITS3D_OVERRIDE,
     LocalFrame,
     Material,
     Paint,
@@ -140,7 +141,7 @@ from open_garden_planner.core.shadow_geometry import (
     polyline_bevel_footprint,
     polyline_footprint,
 )
-from open_garden_planner.models.plant_data import FROST_ANCHOR_FIRST, species_key
+from open_garden_planner.models.plant_data import species_key
 from open_garden_planner.ui.canvas.footprints import (
     OUTLINE_CIRCLE,
     OUTLINE_POLYGON,
@@ -1086,17 +1087,7 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
     if isinstance(species, dict):
         params[PARAM_SPECIES_KEY] = species_key(species)
         species_name = str(species.get("common_name") or "")
-        # Transient calendar inputs, read from this instance's species snapshot.
-        # Rendering must respect edited harvest windows, as the Tasks tab does.
-        for field in ("harvest_start", "harvest_end"):
-            value = species.get(field)
-            if (isinstance(value, (int, float)) and not isinstance(value, bool)
-                    and math.isfinite(value)):
-                params[field] = value
-        # A first-frost-anchored harvest window must carry its anchor into phenology;
-        # the default last_frost writes nothing, so existing record digests stay put.
-        if species.get("anchor") == FROST_ANCHOR_FIRST:
-            params[PARAM_CALENDAR_ANCHOR] = FROST_ANCHOR_FIRST
+    params.update(season_params(metadata, plant=kind in PLANT_KINDS))
     species_name = (species_name or str(getattr(item, "plant_species", "") or "")).strip()
     if species_name:
         params[PARAM_SPECIES_NAME] = species_name
@@ -1106,15 +1097,6 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
     category = getattr(item, "plant_category", None)
     if category is not None:
         params[PARAM_PLANT_CATEGORY] = category.name
-    if kind in ("TREE", "SHRUB", "PERENNIAL") and isinstance(metadata, dict):
-        # A custom 3D recipe (specimen over species): geometry, so a recipe edit re-forges.
-        instance = metadata.get("plant_instance")
-        recipe = layered_recipe_json(
-            species.get("traits3d_override") if isinstance(species, dict) else None,
-            instance.get("traits3d_override") if isinstance(instance, dict) else None,
-        )
-        if recipe:
-            params[PARAM_TRAITS3D_OVERRIDE] = recipe
     if is_container_type(object_type):
         params[PARAM_CONTAINER_MATERIAL] = container_material(metadata)
     if kind in BUILDING_KINDS:  # the roof the user chose (L4.1, core/roof_style)

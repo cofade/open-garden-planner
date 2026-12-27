@@ -181,6 +181,7 @@ def main(argv=None):
         clock = SimClock()
         clock.set_utc_time_on(*showcase_moment(METADATA[slug]))
         scene.bind_plan_clock(clock)
+        scene.set_plant_location(manager.location)
         for layer in scene.layers:
             if layer.id == hint_layer_id(slug):
                 scene.update_layer_visibility(layer.id, False)

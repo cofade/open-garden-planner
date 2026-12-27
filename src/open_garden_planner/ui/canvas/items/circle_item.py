@@ -23,8 +23,10 @@ from open_garden_planner.core.measurement_display import length_text as _format_
 from open_garden_planner.core.object_types import ObjectType, StrokeStyle, get_style, is_bed_type
 from open_garden_planner.core.plant_renderer import (
     PlantCategory,
+    SpriteSeason,
     is_plant_type,
     paint_plant,
+    sprite_season,
 )
 from open_garden_planner.core.plant_sizing import sizing_for_item, spacing_conflict_arcs
 from open_garden_planner.ui.operations.binding import bind_action
@@ -131,6 +133,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         ] | None = None
         #: (stamp, tint) of ``_plant_tint`` - see its docstring.
         self._tint_cache: tuple[tuple[Any, ...], QColor | None] | None = None
+        self._cached_plant_season: tuple[tuple[Any, ...], SpriteSeason | None] | None = None
 
         # Initialize resize and rotation handles
         self.init_resize_handles()
@@ -555,6 +558,26 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         self._cached_visual_diameter_key = key
         return result
 
+    def _plant_season(self) -> SpriteSeason | None:
+        scene = self.scene()
+        day = getattr(scene, "drawn_plan_date", None)
+        if day is None or self.object_type is None:
+            return None
+        location = getattr(scene, "plant_location", None)
+        species = self.metadata.get("plant_species")
+        species = species if isinstance(species, dict) else {}
+        instance = self.metadata.get("plant_instance")
+        # As for the tint, recipe edits replace the override dict. Keep its
+        # reference so a repeated paint never has to validate the recipe.
+        key = (day, self.object_type, self._plant_species, self._plant_category,
+               getattr(scene, "plant_location_revision", 0), species.get("harvest_start"),
+               species.get("harvest_end"), species.get("anchor"), species.get("traits3d_override"),
+               instance.get("traits3d_override") if isinstance(instance, dict) else None)
+        if self._cached_plant_season is None or self._cached_plant_season[0] != key:
+            self._cached_plant_season = key, sprite_season(
+                self.object_type, self._plant_species, self._plant_category, self.metadata, day, location)
+        return self._cached_plant_season[1]
+
     def _plant_tint(self) -> QColor | None:
         """The wash over the plant sprite: the canopy colour of an overridden 3D-recipe
         palette (FR-RECIPE-07) while the fill is still the type's default; else the fill.
@@ -654,9 +677,10 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         # no growth data, so this is a no-op for every non-growth plant and
         # every non-plant circle.
         diameter = self._visual_plant_diameter_cm(rect.width()) if is_plant else rect.width()
+        season = self._plant_season() if is_plant else None
 
         # Draw painted shadow before the item itself
-        if self._shadows_enabled:
+        if self._shadows_enabled and (season is None or (season.foliage and not season.sparse)):
             painter.save()
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(self.SHADOW_COLOR)
@@ -697,6 +721,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
                 species=self._plant_species,
                 category=self._plant_category,
                 tint_color=self._plant_tint(),
+                season=season,
             ):
 
                 # Draw selection highlight

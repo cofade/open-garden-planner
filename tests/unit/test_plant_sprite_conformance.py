@@ -19,7 +19,9 @@ PLANTS = REPO / "src" / "open_garden_planner" / "resources" / "plants"
 SPECIES_DIR = PLANTS / "species"
 CATEGORIES_DIR = PLANTS / "categories"
 
-ALL_SVGS = sorted(SPECIES_DIR.glob("*.svg")) + sorted(CATEGORIES_DIR.glob("*.svg"))
+ALL_SVGS = sorted(SPECIES_DIR.glob("*.svg")) + sorted(CATEGORIES_DIR.glob("*.svg")) + [
+    PLANTS / "seasonal.svg"
+]
 
 # QtSvg-subset ALLOWLIST (§8.22.2): everything the generator emits, nothing more.
 # A new element/attribute must be added here consciously — after verifying
@@ -115,6 +117,20 @@ class TestPerFileContract:
 
     def test_qtsvg_accepts(self, svg_path: Path, qtbot: object) -> None:
         assert QSvgRenderer(str(svg_path)).isValid(), f"QtSvg rejects {svg_path.name}"
+
+    def test_calendar_can_switch_every_accent_independently(self, svg_path: Path, qtbot: object) -> None:
+        renderer = QSvgRenderer(str(svg_path))
+        if svg_path.parent == PLANTS:
+            for name in ("wood", "sparse", "dormant", "pink", "white", "yellow", "cream"):
+                assert renderer.elementExists(name) and not renderer.boundsOnElement(name).isEmpty()
+            return
+        tables = _GEN.SPECIES if svg_path.parent == SPECIES_DIR else _GEN.CATEGORIES
+        recipe = tables[svg_path.stem]
+        fruit = bool({"pods", "fruit", "fruit2"} & recipe.keys())
+        bloom = bool({"flowers", "puffs", "clusters", "umbels", "barrel"} & recipe.keys())
+        assert renderer.elementExists("fruit") == fruit
+        assert renderer.elementExists("bloom") == bloom
+        assert renderer.elementExists("foliage") == (fruit or bloom)
 
 
 class TestDeterminism:

@@ -1037,7 +1037,9 @@ sequenceDiagram
     Timeline->>SimClock: set_date(preferred day in month / Today)
     SimClock->>App: date_changed(local day)
     App->>Scene: refresh_timeline()
-    Scene->>Scene: layer AND plant presence, invalidate sprite caches
+    Scene->>Scene: apply layer and plant presence, invalidate plant paint even at constant spread
+    Scene->>Phenology: resolve sprite, local date, location and specimen parameters on next paint
+    Phenology-->>Scene: leaf density, bloom and ripeness select SVG layers
     Scene-->>Timeline: timeline_changed (read clock, update hidden count)
     App->>App: date-present data diagnostics, request latest map if enabled
     SimClock->>App: instant_changed (mirror exact date/time, 3D relights itself)

@@ -340,7 +340,8 @@ powershell -File smoke.ps1
     references 013-026 before touching `ground.frag`, a built part's surface
     (`core/scene3d/materials.SURFACES`), the twilight fill, wind or the tour video. One
     shader draws all ground; a still or resting view fits its own shadow map.
-  - Plant season truth (#948-#973, #995-#996): read the ADR-064 addendum, PF-L3D-37/38,
+  - Plant seasons in 2D and 3D (#839, #948-#973, #995-#996) share `core.phenology`.
+    Read the ADR-040 and ADR-064 addenda, PF-L3D-37/38,
     8.29.11 and `ogp-lush-cinematic` reference 022 before touching the forge cache,
     `ForgeWorker.prepare_for_sync`, `Traits3D.leaf_months`, `accents.build_far_accents`,
     the foliage fit, or playback quality/RHI/2D guards.

@@ -774,7 +774,7 @@ centimetres**.
   move the picture (`TestCachedAndExposedAgree`, `TestOversizedSprite`).
 - **A plant's decorative turn is applied when its bitmap is laid down, not baked
   into it (#845).** `paint_plant` passes `rotate_degrees` and an unrotated
-  `draw`; the cache key is the species file and the level, so six plants of one
+  `draw`; the cache key includes the species file, seasonal layers, tint and level, so six matching plants of one
   species at six stable angles share one pixmap. Only the oversized route, which
   never caches, gets the turn baked in (`oversized_draw`).
 - **The canvas prefetches the next zoom level in idle time (#845).** A view
@@ -1921,6 +1921,11 @@ OGP_RENDER3D=1 QSG_RHI_BACKEND=opengl QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=
 ```
 
 On Linux the tier forces `xcb` + OpenGL and is skipped without `DISPLAY` (Mesa llvmpipe in a container needs `libegl1` and `libxcb-cursor0`, and video needs `libpulse0`, PF-CI-18); on Windows it renders with Direct3D 11 — on the GPU, or on WARP with `QSG_RHI_PREFER_SOFTWARE_RENDERER=1`. CI's `render3d` job (§7.4, since L1.2) runs the engine package's render files on both. The render files are `tests/integration/test_quick3d_*.py`, `test_view3d_*_render.py` and `tests/unit/test_render_beauty_board.py`; until L1.10 the L0 spike's `test_spike_q3d_render.py` was the tier's only file. The assertions are about **meaning, never pixel-exact goldens**: shadow-map footprint vs the analytic shadow (IoU ≥ 0.85), north-up ground, the sky's sun at the solar azimuth, picks against a CPU oracle (`core/scene3d/pick_oracle.py`), a clean exit while animating. Headless render tooling writes its own timestamped log and per-phase metrics and arms a watchdog, because a frozen GUI exe has no stdout (PF-E3D-04).
+
+For seasonal sprite checks (#839), compare the visible item IDs and layer flags
+with the 3D records on fixed dates. Check the pixels as well. Sample the plan
+area of the report because its green footer would count as foliage. Measure
+colours after the default fill wash. See `tests/integration/test_seasonal_sprites.py`.
 
 ### 8.10.1 Gating our own documentation's shell commands
 
@@ -6453,7 +6458,7 @@ ratio and theme; the deferral needs no key. PF-UI-44 holds the refresh rule.
 
 ## 8.22 Plant Sprite Pipeline (#281, ADR-040)
 
-### 8.22.1 One generator, 123 artifacts
+### 8.22.1 One generator, 130 illustrations and a seasonal overlay
 
 Every SVG under `resources/plants/{species,categories}/` is produced by
 `scripts/generate_plant_sprites.py` — a seeded, deterministic generator whose
@@ -6485,6 +6490,16 @@ rectangles. Independent of archetype, SMALL leaves everywhere (length < 12 units
 drop their frilly occlusion underlay and vein lines — a byte-budget
 optimization that is visually invisible at canvas scale but does slightly
 simplify e.g. rosette outer rings (visible on the sign-off contact sheet).
+
+**Seasonal layers (#839).** The dated plan reads `scene.drawn_plan_date` and
+the location supplied by `ProjectManager.location_changed`. The item caches
+its layer selection by day, location revision, sprite and calendar inputs.
+`phenology.season_params` reads the same harvest and recipe fields for a 3D
+snapshot and a 2D item. Both call `evaluate_sprite_phenology`. The complete
+illustration remains available for undated identification icons. When drawing
+a single SVG group, map `boundsOnElement` through the original viewBox to
+preserve its position on the plant. Keep the stable turn and fill wash on the
+composite. The decorative shadow disc only belongs under a full canopy.
 
 ### 8.22.2 The two invariants
 
@@ -11757,7 +11772,7 @@ An example opens as it is meant to be seen, however late it is on the wall clock
 | The moment | sidecar `showcase_date` + `showcase_utc_time`; `core/templates.example_showcase_moment`; `core/showcase_moment.ShowcaseMoment` | `_load_project_file` hands the moment of an example opened as a template to `ShowcaseMoment`, which writes the one `SimClock` (`set_utc_time_on`) as the LAST step of the document change (the clock re-raises a listener's error). The showcase ends, and the clock returns to the reading the user had before the first example, with the next document (New, Open, a recovery) and with a successful Save or Save As of the copy (`_end_showcase_after_save`, also the agent's `save_plan`); the status bar says so. An autosave and "Save as template" leave it running. The moment is never persisted: no setting and no plan key. A plant added to the still unsaved copy is planted on the example's date (the plan-date rule) and keeps it; one added after the save gets the user's date. A camera tour's clock hold is the inner holder: the showcase reads and re-bases it (`InnerClockHold`). |
 | Harvest history | generator `_harvest`; `core/templates.EXAMPLE_DEMO_FIELDS` | A few fictional records on ONE plant per species, between that plant's planting date and the reference date, with the canonical `species_key` and the common name the Log Harvest dialog caches. Every record's note says it is fictional. No journal note is linked: an example copy carries no journal. An example copy keeps `location`, `soil_tests` and `harvest_logs`; any other template keeps none of them. |
 | Seed inventory | none | The user's own store outside every plan. An example never fills it; the empty Seed Inventory tab says what it is and how to start. |
-| Plant picture | `PlantDatabasePanel._show_drawn_thumbnail` | The bundled species have no photo. Plant Details show the plant as the plan draws it (`render_plant_pixmap`: species, then category, then the type's default), also while a provider's photo is still loading. No third-party image ships. |
+| Plant picture | `PlantDatabasePanel._show_drawn_thumbnail` | The bundled species have no photo. Plant Details show the complete identification illustration (`render_plant_pixmap`: species, then category, then the type's default), also while a provider's photo is still loading. No third-party image ships. |
 
 The showcase stores a UTC time of day on the plan's local reference date. The clock
 displays that instant in the plan's zone, with the computer's zone as fallback
@@ -12114,7 +12129,7 @@ and colour, not per plan, and stay.
 **The next zoom level is made between frames, and a species' turn is not part of
 its key (#845).** `paint_plant` lays a cached bitmap down turned
 (`rotate_degrees`) instead of baking the turn into the pixmap, so the key is the
-species file and the level: six plants of one species at six stable angles share
+species file, seasonal layers, tint and level. Six matching plants at six stable angles share
 one entry. The canvas brackets its paint with `sprite_raster.begin_sprite_prefetch`
 / `end_sprite_prefetch`; the bracket queues the same sprites one level finer, and
 `CanvasView`'s single-shot timer drains about twelve a tick without forcing a
