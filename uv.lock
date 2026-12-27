@@ -2009,7 +2009,7 @@ wheels = [
 
 [[package]]
 name = "open-garden-planner"
-version = "1.55.14"
+version = "1.55.15"
 source = { editable = "." }
 dependencies = [
     { name = "ezdxf" },
