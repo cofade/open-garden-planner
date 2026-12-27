@@ -133,20 +133,20 @@ The app runs a small MCP server on your own computer (127.0.0.1 only; on by defa
 can be switched off in Preferences). Any MCP client, such as Claude Code, Cursor or Codex,
 can then work with the plan that is open on screen.
 
-- **Without editing** (the default), an assistant gets 67 tools that read: the plan,
+- **Without editing** (the default), an assistant gets 68 tools that read: the plan,
   objects, geometry, measurements, diagnostics, garden data and pictures of the 2D and 3D
   views. Reads that reveal local paths require the editing token.
-- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 241 tools
+- **With "Allow AI assistants to edit the plan"** switched on in Preferences, 243 tools
   are registered, and every non-read call must carry the secret token. A plan edit is one undo
   step on the same history as your own, so Ctrl+Z takes it back.
 - Tools come in toolsets (`core`, `cad`, `garden`, `library`, `files`, `view`,
   `settings`); a client can list only some of them with `?toolsets=` in the connect URL.
 - **Keep the context small.** Every tool definition a client lists is context it pays for in
   every session, used or not. Measured from the published surface
-  (`python scripts/measure_agent_tool_context.py`, 2026-12-23): the write-enabled surface is
-  241 tools, 1,034,585 characters (about 258,600 tokens at 4 characters per token); read-only
-  is 67 tools, 220,471 characters (about 55,100 tokens); the names alone are 976 and 270
-  tokens. A real session with the server configured (writes on, 237 tools at the time) was
+  (`python scripts/measure_agent_tool_context.py`, 2026-12-27), the write-enabled surface is
+  243 tools, 1,037,377 characters (about 259,300 tokens at 4 characters per token).
+  With editing disabled, read-only is 68 tools, 221,282 characters (about 55,300 tokens).
+  For comparison, the names alone are 984 and 274 tokens. A real session with the server configured (writes on, 237 tools at the time) was
   measured on 2026-12-13: one fresh session, one trivial prompt and no tool call, first-turn
   input tokens with and without the server:
 

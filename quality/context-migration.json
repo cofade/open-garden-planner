@@ -228,7 +228,7 @@
         {
           "path": ".agents/skills/debug-verbose/references/044-case-study-same-zvalue-items-reverse-stacking-after-ogp-save-load-us-12-10-f2-7-fixed.md",
           "sha256": "fffa21f98a69873aa60e1d06ae01d337bec38c9b9662ee81055a0685102c2835",
-          "current_sha256": "9d5b1bd44f74893465060c00e2d6fe2b5e45c166d97e6c3c2e85fbedfb871653"
+          "current_sha256": "8f4d40c1d52f831e7188d4b91f84113e2e28316ee61c20d2fc11709beac7e4b4"
         },
         {
           "path": ".agents/skills/debug-verbose/references/045-case-study-model-has-display-name-lang-but-call-sites-use-name-us-12-10-f4-fixed-2026.md",
@@ -973,7 +973,7 @@
         {
           "path": ".agents/skills/ogp-3d-sunshade-campaign/references/001-0-verified-foundation-inventory-exists-all-verified-2026-07-04.md",
           "sha256": "bccdfc1c8fa9cb4a64fceb81aac824e43b603ee48ec64919b4a13e0c201b5896",
-          "current_sha256": "917d993cdc421067ed9e7fa17a78c63d8730b49f6a846f5a1f69f8f31d9d5a76"
+          "current_sha256": "64890c97b4ac9dec5151e09063b2355064cd9f4c67f7c0badd19eb4283741cc4"
         },
         {
           "path": ".agents/skills/ogp-3d-sunshade-campaign/references/002-1-campaign-map-scope-slices-and-the-solution-menu.md",
@@ -1628,7 +1628,7 @@
         {
           "path": ".claude/skills/debug-verbose/references/044-case-study-same-zvalue-items-reverse-stacking-after-ogp-save-load-us-12-10-f2-7-fixed.md",
           "sha256": "fffa21f98a69873aa60e1d06ae01d337bec38c9b9662ee81055a0685102c2835",
-          "current_sha256": "9d5b1bd44f74893465060c00e2d6fe2b5e45c166d97e6c3c2e85fbedfb871653"
+          "current_sha256": "8f4d40c1d52f831e7188d4b91f84113e2e28316ee61c20d2fc11709beac7e4b4"
         },
         {
           "path": ".claude/skills/debug-verbose/references/045-case-study-model-has-display-name-lang-but-call-sites-use-name-us-12-10-f4-fixed-2026.md",
@@ -2373,7 +2373,7 @@
         {
           "path": ".claude/skills/ogp-3d-sunshade-campaign/references/001-0-verified-foundation-inventory-exists-all-verified-2026-07-04.md",
           "sha256": "bccdfc1c8fa9cb4a64fceb81aac824e43b603ee48ec64919b4a13e0c201b5896",
-          "current_sha256": "917d993cdc421067ed9e7fa17a78c63d8730b49f6a846f5a1f69f8f31d9d5a76"
+          "current_sha256": "64890c97b4ac9dec5151e09063b2355064cd9f4c67f7c0badd19eb4283741cc4"
         },
         {
           "path": ".claude/skills/ogp-3d-sunshade-campaign/references/002-1-campaign-map-scope-slices-and-the-solution-menu.md",
@@ -3211,6 +3211,16 @@
         ".claude/skills/debug-verbose/references/322-case-study-pine-folded-lod0-blades-and-lod2-area-floor-1242.md",
         ".agents/skills/debug-verbose/references/323-case-study-pine-apex-bare-pole-flat-spokes-and-lod2-slabs-1242.md",
         ".claude/skills/debug-verbose/references/323-case-study-pine-apex-bare-pole-flat-spokes-and-lod2-slabs-1242.md"
+      ]
+    },
+    {
+      "issue": 962,
+      "reason": "Refresh the CanvasScene line references after adding the surroundings property and exterior tint. Only citation positions changed.",
+      "fragments": [
+        ".agents/skills/debug-verbose/references/044-case-study-same-zvalue-items-reverse-stacking-after-ogp-save-load-us-12-10-f2-7-fixed.md",
+        ".agents/skills/ogp-3d-sunshade-campaign/references/001-0-verified-foundation-inventory-exists-all-verified-2026-07-04.md",
+        ".claude/skills/debug-verbose/references/044-case-study-same-zvalue-items-reverse-stacking-after-ogp-save-load-us-12-10-f2-7-fixed.md",
+        ".claude/skills/ogp-3d-sunshade-campaign/references/001-0-verified-foundation-inventory-exists-all-verified-2026-07-04.md"
       ]
     }
   ]

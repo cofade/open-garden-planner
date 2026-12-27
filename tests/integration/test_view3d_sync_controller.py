@@ -164,6 +164,22 @@ def rig(canvas: CanvasView, qtbot) -> Rig:
     return Rig(canvas, qtbot)
 
 
+def test_surroundings_switches_receivers_without_moving_the_plan_or_framing(rig: Rig) -> None:
+    from open_garden_planner.core.surroundings import Surroundings
+
+    rig.bed()
+    rig.controller.set_active(True)
+    rig.settle()
+    before = rig.controller.plan_bounds()
+    for outside in (Surroundings("paved", 900), Surroundings("gravel", 900), Surroundings()):
+        rig.scene.set_surroundings(outside)
+        assert rig.controller.dirty
+        assert rig.settle() == [("begin", None), GROUND, ("commit", None)]
+        assert rig.sink.ground.surroundings == outside
+        assert rig.controller.plan_bounds() == before
+        rig.assert_equals_a_from_scratch_apply()
+
+
 
 # ── #452: a whole-plan read in slices, between turns of the event loop ───────
 

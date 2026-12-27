@@ -117,6 +117,25 @@ def test_a_plan_that_is_no_rectangle_of_numbers_is_refused(bad: tuple[float, ...
         meadow_frame(bad)
 
 
+@pytest.mark.parametrize("elevation", [0.0, 0.01, 30, 900, 1500, 10000])
+def test_plinth_has_only_outward_walls_exactly_between_street_and_deck(elevation: float) -> None:
+    from open_garden_planner.core.scene3d.meadow import plinth_mesh
+
+    mesh = plinth_mesh(500, 300, elevation)
+    mesh.validate()
+    assert mesh == plinth_mesh(500, 300, elevation)
+    if not elevation:
+        assert mesh.triangle_count == 0
+        return
+    assert mesh.triangle_count <= 33 * 32
+    assert mesh.positions.min(axis=0) == pytest.approx([-250, -150, -elevation])
+    assert mesh.positions.max(axis=0) == pytest.approx([250, 150, 0])
+    assert np.all(mesh.normals[:, 2] == 0)  # a cap would fight the deck tiles
+    assert np.all((mesh.positions * mesh.normals).sum(axis=1) > 0)
+    a, b, c = mesh.positions[mesh.indices].transpose(1, 0, 2)
+    assert np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2 == pytest.approx(1600 * elevation)
+
+
 def test_its_size_is_bounded() -> None:
     """A 20 km square in 100 m cells, plus the plan's edges: bounded per host."""
     mesh = meadow_frame(PLAN)

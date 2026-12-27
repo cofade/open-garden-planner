@@ -37,7 +37,8 @@ nothing is emitted and nothing is said. While a left press may still become a
 click the camera does not move: a drag starts when the pointer leaves the slop —
 with all of the way it has come, so no drag is ever shortened by it. Walk mode,
 which turns the view on a drag and keeps the move to itself, ends a click in the
-making that way too (``cancel_click``).
+making that way too (``cancel_click``). A right click uses the same slop and
+pick but only requests a context menu on empty space, without changing selection.
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ import time
 from collections.abc import Callable
 from typing import Any, Final
 
-from PyQt6.QtCore import QEvent, QObject, QPointF, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
 
 from open_garden_planner.core.plain_text import log_text
@@ -100,6 +101,7 @@ class OrbitInput(QObject):
     #: … and when it hit no item, where it was (logical pixels of the view) — after
     #: ``picked``: the ground probe of L2.1 (#386) reads the ground there.
     ground_clicked = pyqtSignal(float, float)
+    ground_context_requested = pyqtSignal(QPoint)
 
     def __init__(self, camera: OrbitCamera, viewport_height: Callable[[], float],
                  parent: QObject | None = None) -> None:
@@ -108,7 +110,7 @@ class OrbitInput(QObject):
         self._viewport_height = viewport_height
         self._last: QPointF | None = None  # where the drag was last seen
         self._host: Any = None             # whose view is clicked into (``watch``)
-        self._press: tuple[QPointF, float] | None = None  # a left press that may be a click
+        self._press: tuple[QPointF, float, Qt.MouseButton] | None = None
         #: The clock the click's duration is measured on (the tests hold it).
         self.clock: Callable[[], float] = time.monotonic
 
@@ -127,8 +129,8 @@ class OrbitInput(QObject):
         if isinstance(event, QMouseEvent):
             if kind == QEvent.Type.MouseButtonPress:
                 self._last = event.position()
-                alone = event.button() == _LEFT and event.buttons() == _LEFT
-                self._press = (event.position(), self.clock()) if alone else None
+                alone = event.button() in (_LEFT, _RIGHT) and event.buttons() == event.button()
+                self._press = (event.position(), self.clock(), event.button()) if alone else None
                 return True
             if kind == QEvent.Type.MouseButtonRelease:
                 self._last = event.position() if event.buttons() != Qt.MouseButton.NoButton else None
@@ -150,7 +152,7 @@ class OrbitInput(QObject):
 
     def _release(self, event: QMouseEvent) -> None:
         press, self._press = self._press, None
-        if press is None or event.button() != _LEFT:
+        if press is None or event.button() != press[2]:
             return
         at = event.position()
         if (math.hypot(at.x() - press[0].x(), at.y() - press[0].y()) > CLICK_SLOP_PX
@@ -167,6 +169,10 @@ class OrbitInput(QObject):
             _LOG.error("3D view: a click could not be picked (%s: %s)",
                        log_text(type(error).__name__), log_text(error))
             return
+        if press[2] == _RIGHT:
+            if hit is None:
+                self.ground_context_requested.emit(event.globalPosition().toPoint())
+            return
         self.picked.emit(hit, event.modifiers())
         if hit is None:
             self.ground_clicked.emit(float(at.x()), float(at.y()))
@@ -180,7 +186,7 @@ class OrbitInput(QObject):
             return False  # a hover: not ours
         press = self._press
         if press is not None:
-            if (buttons == _LEFT and math.hypot(now.x() - press[0].x(), now.y() - press[0].y())
+            if (buttons == press[2] and math.hypot(now.x() - press[0].x(), now.y() - press[0].y())
                     <= CLICK_SLOP_PX):
                 return True  # still a click in the making: the camera stays where it is
             self._press = None  # it became a drag: all of the way so far is applied below

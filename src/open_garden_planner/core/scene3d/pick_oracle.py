@@ -66,6 +66,31 @@ class Ray:
     direction: Vector
 
 
+def ground_focus(ray: Ray, width_cm: float, depth_cm: float, elevation_cm: float) -> Vector | None:
+    """Photo focus after an item miss: the deck, a plinth wall or the street (#962).
+
+    The camera is above the deck. Intersect the interval between deck and street
+    with the plot's two horizontal slabs. If empty, only the street is visible.
+    """
+    x, y, z = ray.origin
+    dx, dy, dz = ray.direction
+    if dz >= -_PARALLEL:
+        return None
+    street = (-elevation_cm - z) / dz
+    near, far = -z / dz, street
+    for pos, delta, size in ((x, dx, width_cm), (y, dy, depth_cm)):
+        if abs(delta) < _PARALLEL:
+            if not 0 <= pos <= size:
+                near = math.inf
+                break
+        else:
+            a, b = -pos / delta, (size - pos) / delta
+            near = max(near, min(a, b))
+            far = min(far, max(a, b))
+    t = near if near <= far else street
+    return x + t * dx, y + t * dy, z + t * dz
+
+
 @dataclass(frozen=True, slots=True)
 class RayHit:
     """What a ray met first: the item, the index of its mesh part, the point (scene

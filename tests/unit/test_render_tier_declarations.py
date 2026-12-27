@@ -344,6 +344,7 @@ PARALLEL: dict[str, set[str]] = {
         "test_a_ground_that_arrives_over_several_passes_ends_as_the_same_ground",
         "test_a_re_textured_tile_keeps_its_picture",
         "test_a_real_plan_shows_its_baked_ground_in_the_engine",
+        "test_plinth_casts_onto_the_chosen_street_at_its_true_elevation",
         "test_bare_ground_in_tiles_is_the_bare_rectangles_colour",
         "test_clearing_the_scene_takes_the_tiles_with_it",
         "test_low_along_a_border_the_lawn_has_no_line",
@@ -638,7 +639,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 144, 154
+ALONE_COUNT, PARALLEL_COUNT = 144, 155
 
 
 # ── controls: each check fires on a planted violation ───────────────────────

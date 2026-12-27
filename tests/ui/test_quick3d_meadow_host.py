@@ -51,6 +51,29 @@ def plan(width: float, depth: float) -> GroundPlacement:
     return GroundPlacement(center=(width / 2.0, 0.0, -depth / 2.0), width_cm=width, depth_cm=depth)
 
 
+@pytest.mark.parametrize(("kind", "height"), [("meadow", 900), ("paved", 0), ("paved", 1500), ("gravel", 10000)])
+def test_surroundings_are_relative_to_the_deck_and_clear_with_the_plan(host, kind, height) -> None:
+    from dataclasses import replace
+
+    from open_garden_planner.core.surroundings import Surroundings
+
+    ground = plan(500, 300)
+    host.set_ground(ground)
+    frame = meadow_model(host)
+    loads = host.meadow_loads
+    surroundings = Surroundings(kind, height)
+    host.set_ground(replace(ground, surroundings=surroundings))
+    assert host.scene_property("groundCenter").y() == 0
+    assert frame.property("y") == -height and host.meadow_loads == loads
+    plinth = host._call("plinthModel")  # noqa: SLF001
+    assert plinth.property("visible") == bool(height)
+    assert plinth.property("castsShadows") and not plinth.property("pickable")
+    assert host.scene_property("surroundingColor").name() == surroundings.color_hex
+    host.clear()
+    assert not plinth.property("visible") and frame.property("y") == 0
+    assert host.scene_property("surroundingKind") == 0
+
+
 def test_a_new_host_lays_the_whole_meadow(host) -> None:
     model = meadow_model(host)
     geometry = host._meadow  # noqa: SLF001

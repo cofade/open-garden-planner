@@ -8,6 +8,7 @@ events — it needs no window and no GPU.
 from __future__ import annotations
 
 import math
+from unittest.mock import Mock
 
 import pytest
 from PyQt6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, Qt
@@ -75,6 +76,23 @@ class Bench:
 @pytest.fixture()
 def bench(qtbot) -> Bench:  # noqa: ARG001 - Qt init
     return Bench()
+
+
+@pytest.mark.parametrize(("hit", "dx", "menu"), [(None, 0, True), (None, 3, True),
+                                                   (object(), 0, False), (None, 6, False)])
+def test_only_empty_right_click_requests_context(bench: Bench, hit, dx, menu) -> None:
+    host = Mock()
+    host.pick.return_value = hit
+    bench.filter.watch(host)
+    positions = []
+    picked = Mock()
+    bench.filter.ground_context_requested.connect(positions.append)
+    bench.filter.picked.connect(picked)
+    bench.filter.ground_clicked.connect(picked)
+    bench.drag(RIGHT, dx, 0)
+    assert positions == ([QPoint(100 + dx, 100)] if menu else [])
+    assert host.pick.call_count == int(dx <= 4)
+    picked.assert_not_called()
 
 
 def test_a_right_drag_orbits(bench: Bench) -> None:

@@ -17,14 +17,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QMouseEvent
-from PyQt6.QtWidgets import QDialog, QInputDialog, QMessageBox
+from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt6.QtGui import QContextMenuEvent, QMouseEvent
+from PyQt6.QtWidgets import QDialog, QInputDialog, QMenu, QMessageBox, QPushButton
 
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
 from open_garden_planner.core.plant_regions import ARIZONA_LOWER_DESERT
+from open_garden_planner.core.surroundings import Surroundings
 from open_garden_planner.ui.canvas.items import BackgroundImageItem
+from open_garden_planner.ui.dialogs.surroundings_dialog import SurroundingsDialog
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN, _run
 
@@ -647,6 +649,79 @@ def _session(window: GardenPlannerApp, qtbot: Any, calls: Any) -> dict[str, Any]
     finally:
         server.stop()
     return results
+
+
+@pytest.mark.parametrize("entry", ["properties", "2d", "3d", "cancel"])
+def test_editor_routes_are_one_command(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch, entry: str,
+) -> None:
+    win = window
+    stack = win.canvas_view.command_manager
+    depth = stack.undo_depth
+    opened = []
+
+    def edit(dialog: SurroundingsDialog) -> QDialog.DialogCode:
+        opened.append(dialog.windowTitle())
+        assert dialog.surface.currentData() == "meadow"
+        dialog.surface.setCurrentIndex(dialog.surface.findData("paved"))
+        dialog.height_field.setValue(9)
+        return QDialog.DialogCode.Rejected if entry == "cancel" else QDialog.DialogCode.Accepted
+
+    def choose(menu: QMenu, position: QPoint) -> Any:
+        action = next(a for a in menu.actions() if a.text() == win._surroundings_action.text())
+        if entry == "3d":
+            action.trigger()
+        return action
+
+    monkeypatch.setattr(SurroundingsDialog, "exec", edit)
+    monkeypatch.setattr(QMenu, "exec", choose)
+    if entry == "properties":
+        next(b for b in win.properties_panel.findChildren(QPushButton)
+             if b.text() == win._surroundings_action.text()).click()
+    elif entry == "2d":
+        win.canvas_view.contextMenuEvent(QContextMenuEvent(
+            QContextMenuEvent.Reason.Mouse, QPoint(30, 30), QPoint(80, 80)
+        ))
+    elif entry == "3d":
+        win._workspace.ground_context_requested.emit(QPoint(50, 50))
+    else:
+        win._surroundings_action.trigger()
+    assert len(opened) == 1
+    assert stack.undo_depth == depth + int(entry != "cancel")
+    if entry != "cancel":
+        assert win.canvas_scene.surroundings == Surroundings("paved", 900)
+        stack.undo()
+    assert win.canvas_scene.surroundings == Surroundings()
+
+
+def test_surroundings_precision(window: GardenPlannerApp) -> None:
+    value = Surroundings("gravel", 0.00123456789)
+    dialog = SurroundingsDialog(value, window)
+    dialog.surface.setCurrentIndex(0)
+    assert dialog.elevation_cm == value.elevation_cm
+    dialog.height_field.setValue(0)
+    assert dialog.elevation_cm == 0
+    dialog.height_field.setValue(0.29)
+    assert dialog.elevation_cm == 29
+
+
+def test_surroundings_roundtrip_over_mcp(window: GardenPlannerApp, qtbot: Any) -> None:
+    pair = {"kind": "gravel", "elevation_cm": 375}
+    depth = _depth(window)
+
+    async def calls(session: Any, out: dict[str, Any]) -> None:
+        out["write"] = await session.call_tool("set_surroundings", pair)
+        out["bad"] = await session.call_tool("set_surroundings", {**pair, "elevation_cm": -1})
+        out["read"] = await session.call_tool("get_surroundings", {})
+        out["undo"] = await session.call_tool("undo", {})
+
+    out = _session(window, qtbot, calls)
+    assert out["write"].structuredContent["details"] == pair
+    assert out["bad"].isError
+    assert out["read"].structuredContent == pair
+    assert out["undo"].structuredContent["command_description"] == "Set surroundings"
+    assert window.canvas_scene.surroundings.to_dict() == {"kind": "meadow", "elevation_cm": 0}
+    assert _depth(window) == depth
 
 
 def test_set_garden_location_moves_the_sun_and_one_undo_restores_it(

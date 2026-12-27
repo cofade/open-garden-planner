@@ -42,6 +42,7 @@ from open_garden_planner.core.object_types import ObjectType, is_plant_type
 from open_garden_planner.core.plan_timeline import plant_present
 from open_garden_planner.core.sim_clock import SimClock
 from open_garden_planner.core.sprite_raster import clear_sprite_cache
+from open_garden_planner.core.surroundings import Surroundings
 from open_garden_planner.models.layer import Layer, create_default_layers
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -288,6 +289,7 @@ class CanvasScene(QGraphicsScene):
     #: Plan content changed; the argument is the new ``plan_revision``.
     plan_changed = pyqtSignal(int)
     document_replaced = pyqtSignal()
+    surroundings_changed = pyqtSignal()
 
     #: The paint revision (class docstring). A class attribute as well as an
     #: instance one: Qt emits signals while it destroys a scene (the selection
@@ -334,6 +336,7 @@ class CanvasScene(QGraphicsScene):
         self.is_animating_timeline = False
 
         self._width_cm = width_cm
+        self._surroundings = Surroundings()
         self._height_cm = height_cm
 
         # Set scene rectangle (0,0 at top-left, dimensions in cm)
@@ -460,13 +463,31 @@ class CanvasScene(QGraphicsScene):
             self._height_cm + 2 * padding_y
         ))
 
-    def drawBackground(self, painter: QPainter, rect: QRectF) -> None:
-        """Draw the scene background.
+    @property
+    def surroundings(self) -> Surroundings:
+        return self._surroundings
 
-        Fills the visible area with gray, then draws the canvas area in beige.
-        """
-        # First fill the entire visible rect with gray (outside canvas area)
+    def set_surroundings(self, value: Surroundings) -> None:
+        if value == self._surroundings:
+            return
+        self._surroundings = value
+        self.note_paint_changed()
+        self.note_plan_changed()
+        self.surroundings_changed.emit()
+        self.update()
+
+    def drawBackground(self, painter: QPainter, rect: QRectF) -> None:
+        """Tint the theme's outside colour, leaving the drawing sheet untouched."""
         painter.fillRect(rect, QBrush(self.OUTSIDE_COLOR))
+        tint = QColor(self._surroundings.color_hex)
+        tint.setAlpha(155)
+        painter.fillRect(rect, tint)
+
+        if self._surroundings.elevation_cm and not self.canvas_rect.contains(rect):
+            for overlay in self._live_ground_overlays():
+                paint = getattr(overlay, "paint_surroundings", None)
+                if paint is not None and overlay.isVisible():
+                    paint(painter, rect)
 
         # Then draw canvas area (beige rectangle) on top
         canvas_rect = QRectF(0, 0, self._width_cm, self._height_cm)
@@ -2602,6 +2623,7 @@ class CanvasScene(QGraphicsScene):
         self._annotation_covers = None
         self._edit_decoration_covers = None
         self._ground_overlays.clear()
+        self.set_surroundings(Surroundings())
         if self._clipped_spacing_ring_items is not None:
             self._clipped_spacing_ring_items.clear()
         if self._live_spacing_ring_items is not None:

@@ -78,9 +78,10 @@ def test_split_tool_catalog_matches_external_server_counts() -> None:
         ).registrations
     )
     assert len(writes_on.visible) == 19
-    assert len(writes_on.deferred) == 222
-    assert len(writes_on.registrations) == 241
-    controls = {"weather_forecast", "set_3d_walk_pitch"}
+    assert len(writes_on.deferred) == 224
+    assert len(writes_on.registrations) == 243
+    assert "get_surroundings" in writes_on.deferred
+    controls = {"weather_forecast", "set_3d_walk_pitch", "set_surroundings"}
     assert controls.issubset(writes_on.deferred)
     assert set(writes_on.visible) == CORE_TOOLS
     assert set(writes_on.visible).isdisjoint(writes_on.deferred)
@@ -94,8 +95,9 @@ def test_split_tool_catalog_matches_external_server_counts() -> None:
         ).registrations
     )
     assert len(read_only.visible) == 13
-    assert len(read_only.deferred) == 54
-    assert len(read_only.registrations) == 67
+    assert len(read_only.deferred) == 55
+    assert len(read_only.registrations) == 68
+    assert "get_surroundings" in read_only.deferred
     assert controls.isdisjoint(read_only.registrations)
     assert set(read_only.visible) == CORE_READ_TOOLS
     assert set(read_only.deferred).isdisjoint(CORE_WRITE_TOOLS)
@@ -108,7 +110,7 @@ def test_split_tool_catalog_matches_external_server_counts() -> None:
 
 def test_assistant_toolset_conforms_to_external_server_names() -> None:
     providers = _providers()
-    for writes_enabled, expected_count in ((True, 241), (False, 67)):
+    for writes_enabled, expected_count in ((True, 243), (False, 68)):
         external = build_server(
             providers,
             writes_enabled=writes_enabled,
@@ -159,7 +161,7 @@ def _deferred_tools() -> tuple[list[str], list[SimpleNamespace]]:
 
 def test_search_deferred_tools_finds_every_deferred_tool_at_rank_zero() -> None:
     deferred_names, defs = _deferred_tools()
-    assert len(deferred_names) == 222
+    assert len(deferred_names) == 224
     for name in deferred_names:
         ranked = search_deferred_tools(None, [name], defs)
         assert ranked[0] == name, (name, ranked[:3])

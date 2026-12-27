@@ -691,7 +691,11 @@ sequenceDiagram
     participant Y as SceneSync
     participant E as Quick3DSink → host
     U->>C: execute(command)
-    C->>S: the command changes items
+    C->>S: change items or set the plot surroundings
+    opt Surroundings changed (ADR-093)
+        S->>S: invalidate paint and plan revisions, repaint exterior
+        S-->>K: plan_changed (new ground and plinth)
+    end
     C-->>K: stack_changed → mark_dirty()
     Note over K: posts ONE pass event (normal priority)
     S-->>K: changed (queued by Qt) → mark_dirty(): rides with it

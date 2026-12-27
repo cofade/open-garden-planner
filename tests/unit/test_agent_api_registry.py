@@ -409,6 +409,7 @@ IDEMPOTENT_WRITES = frozenset(
         "set_garden_location",
         "clear_garden_location",
         "set_canvas_size",
+        "set_surroundings",
         "set_guides",
         "set_background_image",
         "remove_background_image",
@@ -477,7 +478,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 241  # #826 adds walk pitch and the calendar forecast
+    assert len(tools) == 243  # #962 adds get/set_surroundings
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

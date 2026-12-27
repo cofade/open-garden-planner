@@ -681,7 +681,9 @@ def test_the_environments_constants_are_the_spikes() -> None:
     # perspective camera's far plane lies past the midpoints of the meadow's edges (the spike's 800 m cut
     # it in view); the top-down camera keeps the spike's far plane
     (shadow_far,) = environment["shadowMapFar"]
-    assert f"shadowMapFar: root.topDown ? {shadow_far:g} : root.shadowFar" in code
+    # Keep the original range above the plot and reach the lower receiver (#962).
+    assert f"shadowMapFar: root.topDown ? {shadow_far:g} + root.elevationCm : root.shadowFar" in code
+    assert f"clipFar: {min(environment['clipFar']):g} + root.elevationCm" in code
     # #687: the weather scales the spike's strength and reach and adds a bias (the look's
     # ``ao*`` properties, 1 / 1 / 0 when clear); the capture's scale stays on the reach
     assert ("aoStrength: 55 * root.aoStrengthGain * (!root.topDown && root.ambientOcclusion "

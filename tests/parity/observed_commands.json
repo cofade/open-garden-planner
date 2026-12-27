@@ -229,6 +229,7 @@
   "get_soil_status": [],
   "get_succession_plan": [],
   "get_sun_clock": [],
+  "get_surroundings": [],
   "get_task_calendar": [],
   "get_tasks": [],
   "get_view_state": [],
@@ -479,6 +480,9 @@
     "SetSuccessionPlanCommand"
   ],
   "set_sun_clock": [],
+  "set_surroundings": [
+    "SetSurroundingsCommand"
+  ],
   "set_task_status": [
     "SetTaskStatusCommand"
   ],

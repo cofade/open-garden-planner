@@ -44,6 +44,33 @@ import numpy as np
 
 from .mesh import Mesh
 
+
+def plinth_mesh(width_cm: float, depth_cm: float, elevation_cm: float) -> Mesh:
+    """The four walls below a centred plan. The ground tiles already form its lid.
+
+    Deck up stays zero (ADR-093). A dark reveal under each concrete band suggests
+    storeys, about 3 m apart. There are no invented doors, windows or overhangs.
+    Build on a unit box then scale so even a tiny positive lift keeps its walls.
+    """
+    from .builders import palette
+    from .builders.primitives import flat_mesh, quad_triangles
+
+    if not elevation_cm:
+        return Mesh.empty()
+    courses = max(1, round(elevation_cm / 300.0))
+    levels = (np.arange(courses)[:, None] + np.array([0.0, 0.88, 0.91, 0.98])) / courses
+    z = np.append(levels.ravel(), 1.0) - 1.0
+    corners = np.array([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]])
+    rings = np.empty((len(z), 4, 3))
+    rings[:, :, :2] = corners
+    rings[:, :, 2] = z[:, None]
+    next_corner = np.roll(rings, -1, axis=1)
+    sides = np.stack((rings[:-1], next_corner[:-1], next_corner[1:], rings[1:]), axis=2)
+    colors = [palette.CONCRETE.linear, palette.STONE_DARK.linear,
+              palette.CONCRETE_LIGHT.linear, palette.STONE.linear]
+    return flat_mesh(quad_triangles(sides), np.tile(np.repeat(colors, 8, axis=0), (courses, 1))).scaled(
+        width_cm, depth_cm, elevation_cm)
+
 #: Half the meadow's side, cm: 10 km, so its edge lies in full fog even at low pitch.
 MEADOW_HALF_CM: Final = 1_000_000.0
 #: The largest cell, cm. A 4 km quad of two triangles drew over the plan from the

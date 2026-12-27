@@ -816,6 +816,7 @@ class Board:
         self.width, self.depth = float(self.scene.width_cm), float(self.scene.height_cm)
         self.metrics.update({
             "plan": log_text(self.args.plan.name), "plan_size_cm": [self.width, self.depth],
+            "surroundings": self.scene.surroundings.to_dict(),
             "location": ({"latitude": float(location["latitude"]),
                           "longitude": float(location["longitude"])} if location else None),
             "load_plan_ms": round((time.perf_counter() - started) * 1000.0, 1)})
@@ -940,7 +941,7 @@ class Board:
         """The plan rectangle. A shot paints the plan's flat surfaces onto it —
         ``frame(..., baked=True)``, the ground bake of L1.5 (#586); a probe whose oracle
         compares against the records' own footprints leaves it bare."""
-        return GroundSpec(self.width, self.depth)
+        return GroundSpec(self.width, self.depth, surroundings=self.scene.surroundings)
 
     # ── the shots ────────────────────────────────────────────────────────────
 

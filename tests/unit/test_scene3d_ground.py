@@ -445,6 +445,23 @@ class TestTheLeakGatesStatistic:
 
 
 class TestSyncWithAGroundBaker:
+    @pytest.mark.parametrize(("kind", "height"), [("meadow", 900), ("paved", 0), ("gravel", 1500)])
+    def test_surroundings_follow_the_ground_even_on_a_failed_bake(self, kind, height) -> None:
+        from open_garden_planner.core.surroundings import Surroundings
+
+        baker, sink = SlowBaker(), RecordingSink()
+        sync = SceneSync(sink, ground_baker=baker)
+        raised = dataclasses.replace(PLAN, surroundings=Surroundings(kind, height))
+        sync.apply({"lawn": flat("lawn")}, ground=raised)
+        while sync.continue_ground():
+            assert sink.ground.plan == raised
+        shown = sink.ground.tiles
+        baker.fail = MemoryError("no image")
+        # An exterior edit concerns neither the size nor the contents of the old tiles.
+        sync.apply({"lawn": flat("lawn")}, ground=PLAN)
+        assert sync.ground_failure is not None
+        assert sink.ground.plan == PLAN and sink.ground.tiles == shown
+
     def test_the_double_is_a_ground_baker(self) -> None:
         assert isinstance(FakeBaker(), GroundBaking)
         assert not isinstance(object(), GroundBaking)

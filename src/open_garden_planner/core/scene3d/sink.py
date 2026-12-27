@@ -36,12 +36,13 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, NamedTuple, Protocol, runtime_checkable
 
 from ..shadow_geometry import MIN_SUN_ELEVATION_DEG
 from ..solar import scene_azimuth
+from ..surroundings import Surroundings
 from .frame import sun_direction_scene
 from .ground import GroundTile
 from .mesh import MeshPart, surface_pieces
@@ -192,6 +193,8 @@ class GroundSpec:
     width_cm: float
     depth_cm: float
     tiles: tuple[GroundTile, ...] = ()
+    #: The rectangle is the plan's zero plane. Its exterior lies below it (ADR-093).
+    surroundings: Surroundings = Surroundings()
 
     def __post_init__(self) -> None:
         for name, value in (("width_cm", self.width_cm), ("depth_cm", self.depth_cm)):
@@ -206,7 +209,7 @@ class GroundSpec:
     @property
     def plan(self) -> GroundSpec:
         """The rectangle alone — this ground without its tiles."""
-        return self if not self.tiles else GroundSpec(self.width_cm, self.depth_cm)
+        return self if not self.tiles else replace(self, tiles=())
 
 
 def model_reuse_key(part: MeshPart) -> tuple[str, str, bool, bool]:

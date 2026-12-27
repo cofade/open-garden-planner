@@ -161,6 +161,7 @@
         "render_canvas_image",
         "render_3d_view",
         "find_objects",
+        "get_surroundings",
         "get_garden_location",
         "get_north_orientation",
         "list_guides",
@@ -3846,6 +3847,42 @@
               "tour_recording"
             ],
             "title": "SunClock",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the surrounding surface and height of the plot above it in cm.\n\n        A new plan has meadow at plan level (0 cm). This height is independent of\n        the site's altitude above sea level. Change both parts with set_surroundings.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_surroundingsArguments",
+            "type": "object"
+          },
+          "name": "get_surroundings",
+          "outputSchema": {
+            "description": "The surface around the plot and its drop from plan level.",
+            "properties": {
+              "elevation_cm": {
+                "description": "Height of the plot above that surface in cm.",
+                "title": "Elevation Cm",
+                "type": "number"
+              },
+              "kind": {
+                "description": "meadow, paved (urban) or gravel (soil).",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "elevation_cm"
+            ],
+            "title": "SurroundingsResult",
             "type": "object"
           }
         },
@@ -9951,6 +9988,7 @@
         "mirror_objects",
         "boolean_objects",
         "replace_species",
+        "get_surroundings",
         "get_garden_location",
         "get_north_orientation",
         "list_guides",
@@ -9960,6 +9998,7 @@
         "set_garden_location",
         "clear_garden_location",
         "set_north_orientation",
+        "set_surroundings",
         "set_canvas_size",
         "set_guides",
         "import_background_image",
@@ -24412,6 +24451,42 @@
               "tour_recording"
             ],
             "title": "SunClock",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the surrounding surface and height of the plot above it in cm.\n\n        A new plan has meadow at plan level (0 cm). This height is independent of\n        the site's altitude above sea level. Change both parts with set_surroundings.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_surroundingsArguments",
+            "type": "object"
+          },
+          "name": "get_surroundings",
+          "outputSchema": {
+            "description": "The surface around the plot and its drop from plan level.",
+            "properties": {
+              "elevation_cm": {
+                "description": "Height of the plot above that surface in cm.",
+                "title": "Elevation Cm",
+                "type": "number"
+              },
+              "kind": {
+                "description": "meadow, paved (urban) or gravel (soil).",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "elevation_cm"
+            ],
+            "title": "SurroundingsResult",
             "type": "object"
           }
         },
@@ -46150,6 +46225,69 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Set the plot's surroundings and elevation together in one undoable step.\n\n            Like Edit > Surroundings. A positive height puts the plan on a plinth.\n            Objects and cameras stay relative to the plot. Returns both values in\n            details. Refuses unknown surfaces, out-of-range heights or an unchanged pair.\n\n            Args:\n                kind: meadow, paved (urban) or gravel (soil).\n                elevation_cm: Height above the surrounding ground, 0 to 10000 cm.\n            ",
+          "inputSchema": {
+            "properties": {
+              "elevation_cm": {
+                "title": "Elevation Cm",
+                "type": "number"
+              },
+              "kind": {
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "elevation_cm"
+            ],
+            "title": "set_surroundingsArguments",
+            "type": "object"
+          },
+          "name": "set_surroundings",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in English), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Mark a task done, snoozed, dismissed, or open again (one undoable step).\n\n            status 'done' stores the plan's current day as the completion date (what\n            the Tasks tab's Done button stores); 'snoozed' hides the task until\n            snooze_until; 'dismissed' removes it from the lists; 'open' reopens a\n            done or dismissed task and un-snoozes a snoozed one. A done task stays\n            listed as done for a week, then is archived. The planting calendar and\n            the Tasks tab show the same status.\n\n            Fails, leaving the plan and the undo stack untouched, when task_id names\n            no task (use an id from get_tasks or get_task_calendar); status is not\n            one of done, snoozed, dismissed, open; status is 'snoozed' without\n            snooze_until, or snooze_until is not after the plan's current day (a\n            snooze needs a future date); snooze_until is given for another status;\n            status is 'dismissed' for a task that cannot be (calendar and propagation\n            tasks are part of the schedule, and a manual task is removed with\n            delete_manual_task instead; snooze or complete those); or the task\n            already has that status.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores the task's previous\n            status. This is a write tool and requires the Agent API token.\n\n            Args:\n                task_id: The task's id, as get_tasks returns it. A manual task's id is\n                    its own; a generated task's looks like 'species:task_type:year'.\n                status: 'done', 'snoozed', 'dismissed' or 'open'.\n                snooze_until: ISO date YYYY-MM-DD the task comes back on. Required\n                    for 'snoozed', refused for every other status.\n            ",
           "inputSchema": {
             "properties": {
@@ -48945,6 +49083,7 @@
         "render_canvas_image",
         "render_3d_view",
         "find_objects",
+        "get_surroundings",
         "get_garden_location",
         "get_north_orientation",
         "list_guides",
@@ -52630,6 +52769,42 @@
               "tour_recording"
             ],
             "title": "SunClock",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the surrounding surface and height of the plot above it in cm.\n\n        A new plan has meadow at plan level (0 cm). This height is independent of\n        the site's altitude above sea level. Change both parts with set_surroundings.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_surroundingsArguments",
+            "type": "object"
+          },
+          "name": "get_surroundings",
+          "outputSchema": {
+            "description": "The surface around the plot and its drop from plan level.",
+            "properties": {
+              "elevation_cm": {
+                "description": "Height of the plot above that surface in cm.",
+                "title": "Elevation Cm",
+                "type": "number"
+              },
+              "kind": {
+                "description": "meadow, paved (urban) or gravel (soil).",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "elevation_cm"
+            ],
+            "title": "SurroundingsResult",
             "type": "object"
           }
         },

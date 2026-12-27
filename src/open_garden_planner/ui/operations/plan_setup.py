@@ -50,7 +50,9 @@ from open_garden_planner.core.plan_setup_commands import (
     SetBackgroundImageStateCommand,
     SetGuidesCommand,
     SetLocationCommand,
+    SetSurroundingsCommand,
 )
+from open_garden_planner.core.surroundings import Surroundings
 
 if TYPE_CHECKING:
     from open_garden_planner.core.commands import Command
@@ -185,6 +187,26 @@ def set_north_orientation(ctx: OpContext, *, angle_deg: float) -> dict[str, Any]
         "north_angle_deg": float(pm.north_angle_deg),
         "previous_north_angle_deg": previous,
     }
+
+
+@operation(domain="plan_setup", effect="read", gate="open")
+def get_surroundings(ctx: OpContext) -> dict[str, Any]:
+    value: Surroundings = ctx.scene.surroundings
+    return value.to_dict()
+
+
+@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+def set_surroundings(ctx: OpContext, *, kind: str, elevation_cm: float) -> dict[str, Any]:
+    """Set both parts of the plan's surroundings in a single undo step."""
+    try:
+        value = Surroundings(kind, elevation_cm)
+    except ValueError as exc:
+        raise OperationRefused("invalid_surroundings", str(exc)) from None
+    if value == ctx.scene.surroundings:
+        raise OperationRefused("unchanged", "The surroundings are already set to those values.")
+    command = SetSurroundingsCommand(ctx.scene, value)
+    ctx.command_manager.execute(command)
+    return _done("set_surroundings", command, value.to_dict())
 
 
 # --------------------------------------------------------------------------- canvas size
@@ -720,13 +742,16 @@ GUI_CODES = frozenset({
     "invalid_size", "unsupported_image_type", "no_such_file", "not_a_file", "unreadable_image",
     "invalid_distance", "same_points", "current_file", "no_folder", "write_failed",
     "year_out_of_range", "unknown_image", "locked", "invalid_number", "year_exists",
-    "invalid_angle",
+    "invalid_angle", "invalid_surroundings",
 })
 
 
 def refusal_messages() -> dict[str, str]:
     """The translated status text for each refusal code a GUI handler of this module meets."""
     return {
+        "invalid_surroundings": QCoreApplication.translate(
+            "PlanSetup", "Choose a surface and a valid elevation."
+        ),
         "invalid_size": QCoreApplication.translate(
             "PlanSetup", "The canvas size must be between {low} and {high}"
         ).format(low=length_text(MIN_CANVAS_CM), high=length_text(MAX_CANVAS_CM)),

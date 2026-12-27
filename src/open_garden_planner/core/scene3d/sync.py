@@ -86,7 +86,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from types import MappingProxyType
 
@@ -546,15 +546,15 @@ class SceneSync:
             return self._stale_ground(plan)
         self._ground_failure = None
         self._ground_failed_for = None
-        return GroundSpec(plan.width_cm, plan.depth_cm, tiles)
+        return replace(plan, tiles=tiles)
 
     def _stale_ground(self, plan: GroundSpec) -> GroundSpec:
         """The ground to show when the bake failed: the tiles the sink has, on the
         same plan rectangle; bare on another (the old tiles lie on another grid)."""
         shown = self._ground
-        same_plan = shown is not None and shown.plan == plan.plan
-        return GroundSpec(plan.width_cm, plan.depth_cm,
-                          shown.tiles if shown is not None and same_plan else ())
+        if shown is not None and (shown.width_cm, shown.depth_cm) == (plan.width_cm, plan.depth_cm):
+            return replace(plan, tiles=shown.tiles)
+        return plan.plan
 
     def _pending_selection(self, changes: SceneDiff, new: Mapping[str, Record]) -> Selection | None:
         """The ring to send with ``new`` — or None when the sink's ring is the ring

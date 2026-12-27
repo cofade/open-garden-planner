@@ -149,6 +149,10 @@ Item {
 
     // ---- ground (Quick3DSink.set_ground) ----
     property bool groundVisible: false
+    // The deck stays at zero. Only its surroundings drop to street level.
+    property real elevationCm: 0
+    property int surroundingKind: 0     // meadow, paving, gravel
+    property color surroundingColor: meadowColor
     property vector3d groundCenter: Qt.vector3d(0, 0, 0)
     property real groundWidth: 1000         // along x (East), cm
     property real groundDepth: 1000         // along z (North), cm
@@ -710,6 +714,15 @@ Item {
         return meadow
     }
 
+    function plinthModel() {
+        return plinth
+    }
+
+    function setPlinthGeometry(geometry) {
+        plinth.geometry = geometry
+        return true
+    }
+
     function setMeadowGeometry(geometry) {
         meadow.geometry = geometry
         return true
@@ -1215,6 +1228,7 @@ Item {
                 id: tileDetail
                 property TextureInput uBaseMap: TextureInput { texture: tileTexture }
                 property real uHasTile: 1.0
+                property vector4d uExterior: Qt.vector4d(0, 0, 0, 0)
                 property real uDetail: root.detailNormals
                 // #798: the meadow's grass where the tile is open ground - and only if the
                 // plan's open ground takes it (the owner's call)
@@ -1559,7 +1573,7 @@ Item {
             horizontalMagnification: root.topDownScale
             verticalMagnification: root.topDownScale
             clipNear: 1
-            clipFar: 10000
+            clipFar: 10000 + root.elevationCm
         }
 
         // The key light: the sun - at night the look's moon. A DirectionalLight shines
@@ -1589,7 +1603,7 @@ Item {
             // as far as the fog begins (the spike's 9000 its floor): with the fog following
             // the camera, a framed plan beyond 90 m lay clear and shadowless (3D review).
             // The top-down truth view keeps the measured 9000.
-            shadowMapFar: root.topDown ? 9000 : root.shadowFar
+            shadowMapFar: root.topDown ? 9000 + root.elevationCm : root.shadowFar
             // #734: a still frame fits each cascade to what CASTS in its slice (the plan's
             // own items, ~1 cm texels) - not the slice's whole bounding sphere (8.3 cm on
             // High at the board's golden hour: long edges stepped, lit teeth under every
@@ -1630,6 +1644,7 @@ Item {
         }
         Model {
             id: meadow
+            y: -root.elevationCm
             visible: geometry !== null
             pickable: false
             receivesShadows: true
@@ -1639,6 +1654,8 @@ Item {
             materials: CustomMaterial {
                 property TextureInput uBaseMap: TextureInput { texture: null }
                 property real uHasTile: 0.0
+                property vector4d uExterior: Qt.vector4d(root.surroundingColor.r, root.surroundingColor.g,
+                                                         root.surroundingColor.b, root.surroundingKind)
                 property real uDetail: root.detailNormals
                 property TextureInput uGrass: TextureInput { texture: grassTexture }
                 property real uGrassRelief: root.grassRelief
@@ -1654,6 +1671,24 @@ Item {
                 property real uSnowCover: root.snowCover
                 shadingMode: CustomMaterial.Shaded
                 fragmentShader: "ground.frag"
+            }
+        }
+
+        // The plan surface is the lid. Both sides of the walls cast, so the far
+        // edge shades the street even when the sun is above the open mesh.
+        Model {
+            id: plinth
+            position: root.groundCenter
+            visible: root.groundVisible && root.elevationCm > 0 && geometry !== null
+            castsShadows: true
+            receivesShadows: true
+            pickable: false
+            materials: PrincipledMaterial {
+                vertexColorsEnabled: true
+                baseColor: root.groundTint
+                roughness: 0.95
+                specularAmount: 0.0
+                cullMode: Material.NoCulling
             }
         }
 
@@ -1674,6 +1709,7 @@ Item {
             materials: CustomMaterial {
                 property TextureInput uBaseMap: TextureInput { texture: null }
                 property real uHasTile: 0.0
+                property vector4d uExterior: Qt.vector4d(0, 0, 0, 0)
                 property real uDetail: root.detailNormals
                 property TextureInput uGrass: TextureInput { texture: grassTexture }
                 property real uGrassRelief: root.grassRelief

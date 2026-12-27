@@ -566,6 +566,28 @@ def scenario_ground_seams_gap(ctx: base.Context) -> dict[str, Any]:
         ground_tiles.SEAM_OVERLAP_CM = kept  # type: ignore[misc]
 
 
+PLINTH_TOP = TopDownShot(center=(800.0, 150.0), px_per_cm=0.4)
+
+
+def scenario_ground_plinth(ctx: base.Context) -> dict[str, Any]:
+    """Same deck in the same live host. The projection of its edge on the street moves."""
+    from open_garden_planner.core.surroundings import Surroundings
+
+    host = ctx.shown_host(PLAN_VIEW)
+    try:
+        host.set_shot(PLINTH_TOP)
+        rig = _Rig(host)
+        frames = {}
+        for kind, height in (("paved", 900), ("gravel", 300), ("meadow", 0)):
+            ground = GroundSpec(400.0, 300.0, surroundings=Surroundings(kind, height))
+            rig.sync.apply({}, sun=SunState(45.0, 270.0), ground=ground)
+            frames[kind] = ctx.save(f"plinth_{kind}", host.grab(f"plinth_{kind}"))
+        return frames
+    finally:
+        host.close()
+        base._pump()
+
+
 def scenario_ground_retexture(ctx: base.Context) -> dict[str, Any]:
     """Re-textured tiles keep their picture — whichever tile was re-textured after them,
     and after the replaced textures were let go. (A ``Texture`` element pointed at a
@@ -804,6 +826,7 @@ base.SCENARIOS.update({
     "ground_offscreen": scenario_ground_offscreen,
     "ground_plan": scenario_ground_plan,
     "ground_visible": scenario_ground_visible,
+    "ground_plinth": scenario_ground_plinth,
     "ground_retexture": scenario_ground_retexture,
     "ground_seams": scenario_ground_seams,
     "ground_seams_gap": scenario_ground_seams_gap,

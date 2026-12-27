@@ -228,11 +228,11 @@ def test_offline_assistant_workflow_through_real_in_process_server() -> None:
     assert fresh.writes_enabled is False
     assert fresh.writes_allowed is False
     assert len(fresh.catalog.visible) == 13
-    assert len(fresh.catalog.deferred) == 54
+    assert len(fresh.catalog.deferred) == 55
     assert "move_object" not in fresh.catalog.registrations
     assert "undo" not in fresh.catalog.registrations
     assert fresh.export_history_json() == history_before_rebuild
-    assert len(asyncio.run(fresh.toolset.server.list_tools())) == 67
+    assert len(asyncio.run(fresh.toolset.server.list_tools())) == 68
 
     # The external Agent API settings were never modified by the assistant.
     settings_after = (

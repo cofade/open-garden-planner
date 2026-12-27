@@ -14,6 +14,13 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class SurroundingsResult(BaseModel):
+    """The surface around the plot and its drop from plan level."""
+
+    kind: str = Field(description="meadow, paved (urban) or gravel (soil).")
+    elevation_cm: float = Field(description="Height of the plot above that surface in cm.")
+
+
 class GardenLocation(BaseModel):
     """The plan's garden location."""
 

@@ -3058,6 +3058,10 @@
       "hardiness_zone": "8b"
     }
   },
+  "surroundings": {
+    "kind": "paved",
+    "elevation_cm": 1500
+  },
   "soil_tests": {
     "af98b03a-f13c-542a-86d1-e42772286700": {
       "target_id": "af98b03a-f13c-542a-86d1-e42772286700",

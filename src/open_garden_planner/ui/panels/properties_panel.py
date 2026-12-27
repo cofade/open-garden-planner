@@ -278,6 +278,7 @@ class PropertiesPanel(QWidget):
 
     # Signal emitted when an object's type changes (for updating other panels)
     object_type_changed = pyqtSignal()
+    surroundings_requested = pyqtSignal()
 
     def __init__(
         self,
@@ -463,6 +464,9 @@ class PropertiesPanel(QWidget):
         label.setProperty("secondary", True)
         label.setStyleSheet("padding: 20px;")
         self._form_layout.addRow(label)
+        surroundings = QPushButton(self.tr("Surroundings..."))
+        bind_signal(surroundings.clicked, self.surroundings_requested, op="set_surroundings")
+        self._form_layout.addRow(surroundings)
 
     def _show_multi_selection(self, count: int) -> None:
         """Show message for multiple selection.

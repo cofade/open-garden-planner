@@ -929,9 +929,10 @@ def _check_listed(r: PassReport, ctx: PassContext, toolset: str, names: Iterable
 
 
 async def pass_core(a: Agent, r: PassReport, ctx: PassContext) -> None:
-    """create_object -> move_object -> set_object_properties -> read back -> undo x3."""
+    """Exercise object edits and the two-part surroundings property with undo."""
     _check_listed(r, ctx, "core", ("create_object", "get_object", "move_object",
-                                   "set_object_properties", "get_history", "undo"))
+                                   "set_object_properties", "get_history", "undo",
+                                   "get_surroundings", "set_surroundings"))
     h0 = await a.history()
     c = await a.call("create_object", {"object_type": "RAISED_BED", "x": 400, "y": 0,
                                        "width": 120, "height": 80,
@@ -979,6 +980,20 @@ async def pass_core(a: Agent, r: PassReport, ctx: PassContext) -> None:
     r.check("undo (create) accepted", not c.error, c.where())
     gone = await a.call("get_object", {"item_id": item})
     r.check("undo removes the created object", gone.data is None or gone.error, gone.where())
+    original = await a.call("get_surroundings")
+    pair = {"kind": "paved", "elevation_cm": 900}
+    if original.data == pair:
+        pair["kind"] = "gravel"
+    changed = await a.call("set_surroundings", pair)
+    r.check("set_surroundings accepted", not changed.error, changed.where())
+    _check_one_step(r, "set_surroundings", h0, await a.history())
+    refused = await a.call("set_surroundings", {**pair, "elevation_cm": -1})
+    r.check("invalid elevation refused", refused.error)
+    r.check("both surroundings values read back", (await a.call("get_surroundings")).data == pair)
+    if not changed.error:
+        await a.call("undo")
+    r.check("one undo restores the surroundings", not original.error and
+            (await a.call("get_surroundings")).data == original.data)
     r.check("history is back at its start depth", undo_delta(h0, await a.history()) == 0)
 
 

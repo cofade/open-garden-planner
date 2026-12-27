@@ -232,6 +232,7 @@ WRITE_TOOL_NAMES = frozenset(
         "set_garden_location",
         "clear_garden_location",
         "set_canvas_size",
+        "set_surroundings",
         "set_guides",
         "import_background_image",
         "set_background_image",
@@ -441,7 +442,7 @@ def test_write_tool_names_count() -> None:
     # and the 5 backlog package tools (#1171, #1172, #1173, #1179 -> 170),
     # and #767's export_library and import_library (172).
     # #826 adds walk pitch and the calendar forecast.
-    assert len(WRITE_TOOL_NAMES) == 174
+    assert len(WRITE_TOOL_NAMES) == 175  # #962 set_surroundings
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

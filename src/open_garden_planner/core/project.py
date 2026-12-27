@@ -54,6 +54,7 @@ from open_garden_planner.core.plan_north import (
 )
 from open_garden_planner.core.scene3d.weather import WEATHERS, normalise_weather
 from open_garden_planner.core.scene_index import rebuilt_scene_index
+from open_garden_planner.core.surroundings import Surroundings
 from open_garden_planner.models.layer import Layer, create_default_layers
 from open_garden_planner.models.task import TASK_BED_ID_SEGMENTS
 
@@ -191,6 +192,7 @@ class ProjectData:
     # #944: the weather this plan opens in, one of ``weather.WEATHERS``. Additive:
     # absent means clear (the session's old default), and old apps ignore the key.
     weather: str = "clear"
+    surroundings: Surroundings = Surroundings()
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
@@ -216,6 +218,8 @@ class ProjectData:
             data["location"] = self.location
         if self.north_angle_deg:
             data["north_angle_deg"] = self.north_angle_deg
+        if self.surroundings != Surroundings():
+            data["surroundings"] = self.surroundings.to_dict()
         if self.georeference:
             data["georeference"] = self.georeference
         if self.task_completions:
@@ -274,6 +278,7 @@ class ProjectData:
             guides=data.get("guides", []),
             location=data.get("location") or None,
             north_angle_deg=north_angle_from_plan(data.get("north_angle_deg")),
+            surroundings=Surroundings.from_plan(data.get("surroundings")),
             # Pass the stored value through: a falsey non-dict is malformed and must reach
             # georeference_from_plan so the load logs it, not become "none" silently.
             georeference=data.get("georeference"),
@@ -1827,6 +1832,7 @@ class ProjectManager(QObject):
         return ProjectData(
             canvas_width=scene.width_cm if hasattr(scene, "width_cm") else 5000.0,
             canvas_height=scene.height_cm if hasattr(scene, "height_cm") else 3000.0,
+            surroundings=getattr(scene, "surroundings", Surroundings()),
             layers=layers,
             objects=objects,
             constraints=constraints,
@@ -2652,6 +2658,8 @@ class ProjectManager(QObject):
         # Resize canvas if needed
         if hasattr(scene, "resize_canvas"):
             scene.resize_canvas(data.canvas_width, data.canvas_height)
+        if hasattr(scene, "set_surroundings"):
+            scene.set_surroundings(data.surroundings)
 
         # Load layers
         if hasattr(scene, "set_layers"):

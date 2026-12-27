@@ -270,6 +270,7 @@ class CanvasView(QGraphicsView):
     #: appeared to be refused visibly and delivered nothing at all.
     status_message = pyqtSignal(str)
     import_background_image_requested = pyqtSignal()  # Emitted from empty-canvas right-click
+    surroundings_requested = pyqtSignal()
     # US-12.10a: emitted when a bed's "Add soil test…" action is invoked.
     # Args: target_id (bed UUID string or "global"), display_name (informational)
     soil_test_requested = pyqtSignal(str, str)
@@ -2923,9 +2924,13 @@ class CanvasView(QGraphicsView):
             parent=menu,
         )
         menu.addAction(import_action)
+        surroundings = bind_action(self.tr("Surroundings..."), op="set_surroundings", parent=menu)
+        menu.addAction(surroundings)
         selected = menu.exec(event.globalPos())
         if selected == import_action:
             self.import_background_image_requested.emit()
+        elif selected == surroundings:
+            self.surroundings_requested.emit()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Handle mouse press for panning and tool operations."""

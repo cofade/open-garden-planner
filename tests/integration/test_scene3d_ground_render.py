@@ -71,7 +71,8 @@ pytestmark = render_tier
 DRIVER = Path(driver.__file__).resolve()
 Run = tuple[dict[str, Any], Path]
 #: Scenarios with a SHOWN window (Qt's messages are read from the driver's stderr) …
-SHOWN = ("ground_plan", "ground_visible", "ground_retexture", "ground_seams", "ground_seams_gap")
+SHOWN = ("ground_plan", "ground_visible", "ground_retexture", "ground_seams", "ground_seams_gap",
+         "ground_plinth")
 #: … and the one through ``render_records`` (a hidden view records its own messages).
 SCENARIOS = ("ground_offscreen", *SHOWN)
 #: The keep-alive scenarios sample the process's memory over twenty re-bakes: a driver of
@@ -191,6 +192,35 @@ def test_a_real_plan_shows_its_baked_ground_in_the_engine(run: Run) -> None:
     assert opened["parts"] > 50  # the solids of the plan stand on it
     print(f"\nopen: bake {opened['bake_ms']} ms, apply {opened['apply_ms']} ms, "
           f"to a finished frame {opened['to_finished_frame_ms']} ms")
+
+
+@pytest.mark.parametrize(("kind", "height"), [("paved", 900), ("gravel", 300), ("meadow", 0)])
+def test_plinth_casts_onto_the_chosen_street_at_its_true_elevation(run: Run, kind: str, height: int) -> None:
+    """At a 45° west sun the shadow east of the 4 m deck is precisely its lift (#962)."""
+    frame, dpr = _frame(run, run[0]["scenarios"]["ground_plinth"][kind])
+    rows, columns = frame.shape[:2]
+
+    def sample(east: float) -> np.ndarray:
+        x, y = top_down_pixel(east, 150, driver.PLINTH_TOP, (columns, rows), dpr)
+        return frame[int(y) - 5:int(y) + 5, int(x) - 5:int(x) + 5].mean(axis=(0, 1))
+
+    deck = sample(200)
+    assert deck[1] > deck[0]
+    lit = sample(1450)
+    if not height:
+        assert sample(600) == pytest.approx(deck, abs=2)
+        return
+    # Even grey paving reads warm in this light. Gravel is distinctly redder.
+    if kind == "paved":
+        assert lit[0] < 1.2 * lit[1]
+    else:
+        assert lit[0] > 1.3 * lit[1]
+    x0, y0 = top_down_pixel(400, 300, driver.PLINTH_TOP, (columns, rows), dpr)
+    x1, y1 = top_down_pixel(400 + height, 0, driver.PLINTH_TOP, (columns, rows), dpr)
+    y, x = np.ogrid[:rows, :columns]
+    expected = (x >= x0) & (x < x1) & (y >= y0) & (y < y1)
+    actual = (x >= x0) & (frame.mean(axis=2) < 0.7 * lit.mean())
+    assert (expected & actual).sum() / (expected | actual).sum() >= 0.85
 
 
 def test_one_small_edit_uploads_only_the_tiles_it_re_baked(run: Run) -> None:

@@ -183,10 +183,12 @@ def test_a_press_held_too_long_is_not_a_click(bench: Bench) -> None:
 
 
 @pytest.mark.parametrize("button", [RIGHT, MIDDLE])
-def test_only_the_left_button_clicks(bench: Bench, button) -> None:
+def test_only_the_left_button_selects(bench: Bench, button) -> None:
     bench.press(100.0, 100.0, button)
     bench.release(100.0, 100.0, button)
-    assert bench.picked == [] and bench.host.asked == []
+    assert bench.picked == []
+    # Right click checks for empty space. Middle click needs no pick.
+    assert bench.host.asked == ([(100.0, 100.0)] if button == RIGHT else [])
 
 
 def test_a_second_button_during_the_press_ends_the_click(bench: Bench) -> None:
@@ -200,11 +202,14 @@ def test_a_second_button_during_the_press_ends_the_click(bench: Bench) -> None:
     assert bench.picked == []
 
 
-def test_a_right_drag_still_orbits_from_its_first_pixel(bench: Bench) -> None:
-    """The dead zone is the left button's alone: nothing else can become a click."""
+def test_a_right_drag_orbits_the_full_distance_after_leaving_click_slop(bench: Bench) -> None:
     bench.press(100.0, 100.0, RIGHT)
     bench.move(102.0, 100.0, RIGHT)
-    assert bench.camera.goal.yaw_deg == pytest.approx(2.0 * DRAG_ORBIT_DEG_PER_PX)
+    assert bench.camera.goal == START
+    bench.move(107.0, 100.0, RIGHT)
+    assert bench.camera.goal.yaw_deg == pytest.approx(7.0 * DRAG_ORBIT_DEG_PER_PX)
+    bench.release(107.0, 100.0, RIGHT)
+    assert bench.host.asked == []
 
 
 def test_a_host_that_cannot_answer_means_not_now_and_nothing_else(

@@ -480,6 +480,7 @@ class Workspace(QWidget):
     """The workspace widget (module docstring). One per main window."""
 
     mode_changed = pyqtSignal(object)
+    ground_context_requested = pyqtSignal(QPoint)
     #: The 3D pane's state changed (``View3DState``).
     view3d_state_changed = pyqtSignal(object)
     #: L5.3: Today's Weather needs the forecast (the app fetches it through the
@@ -1195,6 +1196,7 @@ class Workspace(QWidget):
                 self._running_software = software
             container = None if unseen else host.container(pane)
             orbit = OrbitInput(self._camera, self._view_height, parent=self)
+            orbit.ground_context_requested.connect(self.ground_context_requested)
             host.install_event_filter(orbit)
             from .ground_bake import GroundBaker
 
@@ -3022,8 +3024,8 @@ class Workspace(QWidget):
     def _on_applied_for_analysis(self, report: TickReport) -> None:
         self._analysis_coordinator.on_applied(report)
 
-    def _ground_point(self, x: float, y: float) -> tuple[float, float] | None:
-        return self._analysis_coordinator.ground_point(x, y)
+    def _ground_point(self, x: float, y: float) -> tuple[float, float, float] | None:
+        return self._analysis_coordinator.focus_point(x, y)
 
     def _on_ground_clicked(self, x: float, y: float) -> None:
         self._analysis_coordinator.on_ground_clicked(x, y)
