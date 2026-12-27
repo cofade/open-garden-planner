@@ -1,13 +1,13 @@
 ---
 id: ADR-084
 title: "Agent parity: every user action is one operation, reachable as an MCP tool"
-status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out follows the accepted routing backlog decision (see the final addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200)."
+status: "Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out shipped in v1.55.15 (PR #1302; see the final addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200)."
 refs: ["#810", "#811"]
 ---
 
 # ADR-084: Agent parity: every user action is one operation, reachable as an MCP tool
 
-**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out follows the accepted routing backlog decision (see the final addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200).
+**Status**: Accepted and shipped in [v1.43.5](https://github.com/cofade/open-garden-planner/releases/tag/v1.43.5) after owner acceptance (2026-11-29; issue #811, epic #810, PR #1065). Issues #812 to #816 implement it and shipped in [v1.45.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.45.0) (PR #1122), and #817 to #820 and #832 in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0) (PR #1136; see their addenda), and #821 to #823, #833 and #834 in [v1.47.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.47.0) (PR #1142; see their addenda), and #824, #825 and #835 in [v1.48.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.48.0) (PR #1149; see their addenda); the #826 close-out shipped in v1.55.15 (PR #1302; see the final addendum); the mixed-selection background-image follow-up (#1188) shipped in [v1.53.1](https://github.com/cofade/open-garden-planner/releases/tag/v1.53.1) (PR #1200).
 
 **Context**: The Agent API (ADR-033, ADR-034, ADR-036) is a local MCP server through which an
 AI assistant ("agent") reads and edits the plan open in the app. On 2026-11-09 it had 58 tools
@@ -2453,6 +2453,8 @@ surface boundary; its two external-client status sentences (point 14 and Consequ
 carry inline supersession pointers to this decision.
 
 ## Addendum for #826 (2026-12-23) — final parity checks
+
+**Status:** Shipped in v1.55.15 (PR #1302), closing #810 and #826 after owner approval on 2026-12-27.
 
 The P1-1 closing evidence above and the owner's decision on #1177 supersede the
 original all-zero target. Preserve each accepted count as a ceiling. Inventory

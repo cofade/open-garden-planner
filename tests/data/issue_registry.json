@@ -174,16 +174,6 @@
     "state": "CLOSED",
     "title": "Saving into an ACL-protected folder hangs the app on Windows (tempfile TMP_MAX retry loop): plan save, tour video, plant lists"
   },
-  "1160": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "feat: agent parity burn-down group A — north, camera tours, reference points, plant grid, units (part of 826)"
-  },
-  "1163": {
-    "is_pr": true,
-    "state": "MERGED",
-    "title": "refactor: agent parity burn-down group C — GUI wiring declared (part of 826)"
-  },
   "1169": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1671,7 +1661,7 @@
   },
   "810": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity: every user action available over MCP, enforced for all future work (epic)"
   },
   "812": {
@@ -1691,7 +1681,7 @@
   },
   "826": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity 20: close-out, proof of the end state, final review by Claude Fable [tier A]"
   },
   "827": {
