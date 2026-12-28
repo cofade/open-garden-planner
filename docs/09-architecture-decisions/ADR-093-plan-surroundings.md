@@ -1,13 +1,13 @@
 ---
 id: ADR-093
 title: "Keep plan heights relative to the plot and lower the surroundings"
-status: "Accepted (2026-12-27, issue #962)"
+status: "Shipped in v1.55.16 after owner manual test (2026-12-28; issue #962, PR #1306)."
 refs: ["#962", "ADR-037", "ADR-059", "ADR-060", "ADR-084"]
 ---
 
 # ADR-093: Keep plan heights relative to the plot and lower the surroundings
 
-**Status**: Accepted (2026-12-27, issue #962)
+**Status**: Shipped in v1.55.16 after owner manual test (2026-12-28; issue #962, PR #1306).
 
 ## Context
 
