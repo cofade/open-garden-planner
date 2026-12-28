@@ -149,7 +149,12 @@ from open_garden_planner.core.scene3d import (
     scene_to_engine_vectors,
 )
 from open_garden_planner.core.scene3d.look import ATMOSPHERE, ao_distance_scale, fog_depth_cm
-from open_garden_planner.core.scene3d.meadow import GRASS_RELIEF, GRASS_VARIATION, meadow_frame
+from open_garden_planner.core.scene3d.meadow import (
+    GRASS_RELIEF,
+    GRASS_VARIATION,
+    meadow_frame,
+    plinth_mesh,
+)
 from open_garden_planner.core.scene3d.particles import (
     precipitation_buffers,
     precipitation_volume,
@@ -157,6 +162,7 @@ from open_garden_planner.core.scene3d.particles import (
 from open_garden_planner.core.scene3d.photo import NO_GRADE, NO_PHOTO, PhotoSettings, lut_strip
 from open_garden_planner.core.scene3d.selection import SELECTION_RGBA
 from open_garden_planner.core.scene3d.surface_detail import detail_texels
+from open_garden_planner.core.surroundings import Surroundings
 
 from .adapter import GroundPlacement, PartSpec
 from .cloud_volume import CloudNoiseTexture, SkyViewTexture
@@ -982,6 +988,7 @@ class Quick3DHost:
     def set_ground(self, ground: GroundPlacement | None) -> None:
         self._open("set_ground")
         try:
+            self._show_surroundings(ground)
             if ground is None:
                 self.ground.clear()
                 _set(self._root, "groundVisible", False)
@@ -1023,6 +1030,38 @@ class Quick3DHost:
         self.request_frame()
 
     # ── the endless meadow (#388) ────────────────────────────────────────────
+
+    _plinth: ReloadableGeometry | None = None
+    _plinth_size: tuple[float, float, float] | None = None
+    _elevation_cm = 0.0
+
+    def _show_surroundings(self, ground: GroundPlacement | None) -> None:
+        """Only the exterior moves. The camera, walks, picks, drapes and baked
+        tiles all stay in one frame relative to the elevated plot (ADR-093)."""
+        outside = ground.surroundings if ground is not None else Surroundings()
+        height = float(outside.elevation_cm)
+        _set(self._root, "surroundingKind", {"meadow": 0, "paved": 1, "gravel": 2}[outside.kind])
+        _set(self._root, "surroundingColor", QColor(outside.color_hex))
+        _set(self._root, "elevationCm", height)
+        if height != self._elevation_cm:
+            self._elevation_cm = height
+            self._update_shadow_reach()
+        if ground is None or not height:
+            return
+        size = (ground.width_cm, ground.depth_cm, height)
+        geometry = self._plinth
+        if geometry is None or sip.isdeleted(geometry):
+            model = self._call("plinthModel")
+            try:
+                geometry = ReloadableGeometry(model)
+            except TypeError as error:
+                raise EngineError(f"the scene's plinth is no 3D object ({error})") from error
+            geometry.load(engine_buffers(plinth_mesh(*size)))
+            self._call("setPlinthGeometry", geometry)
+            self._plinth = geometry
+        elif self._plinth_size != size:
+            geometry.load(engine_buffers(plinth_mesh(*size)))
+        self._plinth_size = size
 
     #: The ONE geometry of the meadow, a child of the scene's meadow Model, and the plan
     #: rectangle it was built around. Class defaults, so that no host starts with one.
@@ -1091,7 +1130,7 @@ class Quick3DHost:
         reach = 9000.0
         if isinstance(plan, tuple):
             x0, y0, x1, y1 = plan
-            reach = max(math.dist(shot.eye, (x, y, 0.0))
+            reach = max(math.dist(shot.eye, (x, y, -self._elevation_cm))
                         for x in (x0, x1) for y in (y0, y1)) + 1000.0
         _set(self._root, "shadowFar", max(9000.0, near, min(reach, far)))
 

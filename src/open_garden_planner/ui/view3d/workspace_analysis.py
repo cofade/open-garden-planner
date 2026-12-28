@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QMenu, QToolButton, QWidget
 
 from open_garden_planner.core.measurements import format_length
 from open_garden_planner.core.scene3d.drape import DRAPE_LIFT_CM
-from open_garden_planner.core.scene3d.pick_oracle import perspective_ray
+from open_garden_planner.core.scene3d.pick_oracle import Ray, ground_focus, perspective_ray
 from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.sun_exposure_text import sun_requirement_label
 
@@ -404,14 +404,27 @@ class WorkspaceAnalysisCoordinator:
     #: Whoever may take a click on the ground before the probe does (L6.1).
     take_ground_click: Callable[[float, float], bool] | None = None
 
-    def ground_point(self, x: float, y: float) -> tuple[float, float] | None:
+    def _view_ray(self, x: float, y: float) -> Ray | None:
         host = self._get_host()
         if host is None:
             return None
         eye, target, fov = self._get_camera_now()
         try:
-            ray = perspective_ray(eye, target, fov, host.view_size(), x, y)
+            return perspective_ray(eye, target, fov, host.view_size(), x, y)
         except (ValueError, ZeroDivisionError):
+            return None
+
+    def focus_point(self, x: float, y: float) -> tuple[float, float, float] | None:
+        ray = self._view_ray(x, y)
+        scene = self._get_scene()
+        if ray is None or scene is None:
+            return None
+        return ground_focus(ray, scene.width_cm, scene.height_cm, scene.surroundings.elevation_cm)
+
+    def ground_point(self, x: float, y: float) -> tuple[float, float] | None:
+        """Hours are measured on the deck drape. Beyond the plot the probe reports outside."""
+        ray = self._view_ray(x, y)
+        if ray is None:
             return None
         down = ray.direction[2]
         if down >= -1e-9:

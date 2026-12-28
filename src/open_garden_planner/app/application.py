@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from PyQt6.QtCore import QCoreApplication, QEvent, Qt, QTimer
+from PyQt6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QTimer
 from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence, QResizeEvent
 from PyQt6.QtWidgets import (
     QApplication,
@@ -984,6 +984,12 @@ class GardenPlannerApp(QMainWindow):
         canvas_size_action.setStatusTip(self.tr("Resize the canvas dimensions"))
         self._set_action_icon(canvas_size_action, "canvas_size")
         menu.addAction(canvas_size_action)
+        self._surroundings_action = bind_action(
+            self.tr("Surroundings..."), op="set_surroundings", parent=self,
+            triggered=self._on_surroundings,
+        )
+        self._set_action_icon(self._surroundings_action, "view3d")
+        menu.addAction(self._surroundings_action)
 
         menu.addSeparator()
 
@@ -1821,6 +1827,10 @@ class GardenPlannerApp(QMainWindow):
         from open_garden_planner.ui.view3d.workspace import Workspace
 
         self._workspace = Workspace(self.canvas_view, parent=self)
+        bind_signal(self._workspace.ground_context_requested, self._on_ground_context,
+                    op="set_surroundings")
+        bind_signal(self.canvas_view.surroundings_requested, self._on_surroundings,
+                    op="set_surroundings")
         # #944: choosing a concrete weather stores it in the plan: the set_3d_weather
         # operation the Weather menu runs does it (#826 group B); opening a plan applies
         # the stored choice without writing it back.
@@ -2426,8 +2436,10 @@ class GardenPlannerApp(QMainWindow):
         # Properties Panel (collapsible) - first in the sidebar since the
         # Object Gallery moved into the top toolbar (category dropdowns).
         self.properties_panel = PropertiesPanel(
-            command_manager=self.canvas_view.command_manager
+            command_manager=self.canvas_view.command_manager, scene=self.canvas_scene
         )
+        bind_signal(self.properties_panel.surroundings_requested, self._on_surroundings,
+                    op="set_surroundings")
         # Re-evaluate all three contextual panels when the selected item's type
         # changes (e.g. tree → house): each may need to show or hide. Companion is
         # included explicitly so its visibility does not rely on the incidental
@@ -3173,6 +3185,22 @@ class GardenPlannerApp(QMainWindow):
         # (session-only), while resetting any previous plan's concrete weather to clear
         # so the 3D view and project_manager.plan_weather never disagree (#944).
         self._apply_plan_weather(reset_session=False)
+
+    def _on_ground_context(self, position: QPoint) -> None:
+        menu = QMenu(self)
+        menu.addAction(self._surroundings_action)
+        menu.exec(position)
+        menu.deleteLater()
+
+    def _on_surroundings(self) -> None:
+        from open_garden_planner.ui.dialogs.surroundings_dialog import SurroundingsDialog
+        from open_garden_planner.ui.operations.plan_setup import set_surroundings
+
+        dialog = SurroundingsDialog(self.canvas_scene.surroundings, self)
+        if dialog.exec():
+            self._run_plan_setup(
+                set_surroundings, kind=dialog.surface.currentData(), elevation_cm=dialog.elevation_cm
+            )
 
     def _on_canvas_size(self) -> None:
         """Handle Canvas Size action — resize the current canvas."""

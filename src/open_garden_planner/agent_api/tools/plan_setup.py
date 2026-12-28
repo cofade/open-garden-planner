@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import anyio
+from pydantic import StrictFloat
 
 from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.setup_schema import (
@@ -25,6 +26,7 @@ from open_garden_planner.core.agent.setup_schema import (
     PermacultureAutoAssignState,
     SeasonList,
     SetupWriteResult,
+    SurroundingsResult,
 )
 from open_garden_planner.services.agent.paths import read_path_rule
 
@@ -35,6 +37,16 @@ if TYPE_CHECKING:
 
 def register(r: Registrar, providers: OperationDispatcher) -> None:
     """Register the plan-setup tools on ``r``."""
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def get_surroundings() -> SurroundingsResult:
+        """Read the surrounding surface and height of the plot above it in cm.
+
+        A new plan has meadow at plan level (0 cm). This height is independent of
+        the site's altitude above sea level. Change both parts with set_surroundings.
+        """
+        result = await anyio.to_thread.run_sync(lambda: providers.call("get_surroundings"))
+        return SurroundingsResult(**result)
 
     @r.tool(effect="read", gate="open", toolset="garden")
     async def get_garden_location() -> GardenLocationResult:
@@ -214,6 +226,24 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
                 lambda: providers.call("set_north_orientation", angle_deg=angle_deg)
             )
             return NorthOrientationResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
+        async def set_surroundings(kind: str, elevation_cm: StrictFloat) -> SetupWriteResult:
+            """Set the plot's surroundings and elevation together in one undoable step.
+
+            Like Edit > Surroundings. A positive height puts the plan on a plinth.
+            Objects and cameras stay relative to the plot. Returns both values in
+            details. Refuses unknown surfaces, out-of-range heights or an unchanged pair.
+
+            Args:
+                kind: meadow, paved (urban) or gravel (soil).
+                elevation_cm: Height above the surrounding ground, 0 to 10000 cm.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("set_surroundings", kind=kind, elevation_cm=elevation_cm)
+            )
+            return SetupWriteResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=True)

@@ -51,7 +51,7 @@ from open_garden_planner.core.item_look import (
     MAX_STROKE_WIDTH,
     MIN_STROKE_WIDTH,
 )
-from open_garden_planner.core.measurement_display import volume_text
+from open_garden_planner.core.measurement_display import length_text, volume_text
 from open_garden_planner.core.object_types import (
     PATH_FENCE_STYLES,
     ObjectType,
@@ -75,6 +75,7 @@ from open_garden_planner.ui.canvas.items import (
 )
 from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.canvas.items.text_item import bound_display_text
+from open_garden_planner.ui.dialogs.surroundings_dialog import surface_names
 from open_garden_planner.ui.object_property_apply import property_command
 from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.panels.property_edits import PropertyEdits
@@ -131,6 +132,7 @@ _EXTRA_SVG_FILES: dict[ObjectType, Path] = {
 FIELD_WIDTH = 120
 
 if TYPE_CHECKING:
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
     from open_garden_planner.ui.canvas.items.reference_point_item import (
         ReferencePointItem,
     )
@@ -278,21 +280,26 @@ class PropertiesPanel(QWidget):
 
     # Signal emitted when an object's type changes (for updating other panels)
     object_type_changed = pyqtSignal()
+    surroundings_requested = pyqtSignal()
 
     def __init__(
         self,
         command_manager: CommandManager | None = None,
         parent: QWidget | None = None,
+        *,
+        scene: "CanvasScene | None" = None,
     ) -> None:
         """Initialize the properties panel.
 
         Args:
             command_manager: Optional command manager for undo support
             parent: Parent widget
+            scene: Live source for the plan summary when nothing is selected.
         """
         super().__init__(parent)
         self._property_edits = PropertyEdits(self)
         self._command_manager = command_manager
+        self._scene = scene
         self._current_items: list[QGraphicsItem] = []
         self._updating = False  # Prevent feedback loops
         # True after an undo/redo (stack_changed): the next refresh is an
@@ -313,6 +320,8 @@ class PropertiesPanel(QWidget):
         # edit is not destroyed with its widget and lost from undo (#210).
         self._pending_text_commits: list[Callable[[], None]] = []
         self._setup_ui()
+        if scene is not None:
+            scene.surroundings_changed.connect(self._on_surroundings_changed)
         # ``profile_changed`` covers every quantity; the legacy length-only
         # signal would leave the volume label stale when only Volume moved
         # (#907). It fires once for a length change too, so nothing replays.
@@ -455,6 +464,10 @@ class PropertiesPanel(QWidget):
         widget.setParent(None)
         widget.deleteLater()
 
+    def _on_surroundings_changed(self) -> None:
+        if not self._current_items:
+            self._refresh_field_values()
+
     def _show_no_selection(self) -> None:
         """Show message when nothing is selected."""
         self._clear_form()
@@ -463,6 +476,23 @@ class PropertiesPanel(QWidget):
         label.setProperty("secondary", True)
         label.setStyleSheet("padding: 20px;")
         self._form_layout.addRow(label)
+        scene = self._scene
+        if scene is not None:
+            summary = QLabel()
+            summary.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            summary.setWordWrap(True)
+
+            def refresh() -> None:
+                value = scene.surroundings
+                height = length_text(value.elevation_cm, style=LengthStyle.METRES)
+                summary.setText("\n".join((surface_names()[value.kind], height)))
+
+            refresh()
+            self._field_refreshers.append(refresh)
+            self._form_layout.addRow(summary)
+        surroundings = QPushButton(self.tr("Surroundings..."))
+        bind_signal(surroundings.clicked, self.surroundings_requested, op="set_surroundings")
+        self._form_layout.addRow(surroundings)
 
     def _show_multi_selection(self, count: int) -> None:
         """Show message for multiple selection.
@@ -541,8 +571,8 @@ class PropertiesPanel(QWidget):
         # model values into them instead of rebuilding. Rebuild only on a
         # genuine selection/structure change. This removes the per-signal
         # teardown that was the root cause of the #200 focus loss.
-        # The refresh path applies only when refreshers exist (a single editable
-        # item). Multi-selection and GroupItem register none, so they harmlessly
+        # A single editable item and the plan summary have refreshers.
+        # Multi-selection and GroupItem register none, so they harmlessly
         # fall through to a (cheap, no editable fields) rebuild on every signal.
         if new_identity == self._current_identity and self._field_refreshers:
             self._current_items = items

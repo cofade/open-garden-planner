@@ -96,6 +96,7 @@ from open_garden_planner.core.scene3d import (
 from open_garden_planner.core.scene3d.mesh import surface_pieces
 from open_garden_planner.core.scene3d.selection import EMPTY_SELECTION, Selection
 from open_garden_planner.core.scene3d.wind import NO_SWAY, SWAY_KINDS, sway_frame
+from open_garden_planner.core.surroundings import Surroundings
 
 from .materials import part_tint
 
@@ -145,6 +146,7 @@ class GroundPlacement:
     width_cm: float    # along engine x (East)
     depth_cm: float    # along engine z (North)
     tiles: tuple[TilePlacement, ...] = ()
+    surroundings: Surroundings = Surroundings()
 
 
 class EngineScene(Protocol):
@@ -489,6 +491,7 @@ class Quick3DSink:
         self._scene.set_ground(GroundPlacement(
             center=(float(center[0]), float(center[1]), float(center[2])),
             width_cm=ground.width_cm, depth_cm=ground.depth_cm,
+            surroundings=ground.surroundings,
             tiles=tuple(_tile_placement(tile) for tile in ground.tiles)))
 
     def set_selection(self, selection: Selection) -> None:

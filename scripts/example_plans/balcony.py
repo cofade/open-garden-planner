@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from open_garden_planner.core.object_types import ObjectType, PathFenceStyle
 from open_garden_planner.core.project import ProjectManager
+from open_garden_planner.core.surroundings import Surroundings
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
 from open_garden_planner.ui.canvas.items import CircleItem
@@ -32,6 +33,7 @@ META = {
 
 def build():
     scene = CanvasScene(width_cm=500, height_cm=300)
+    scene.set_surroundings(Surroundings("paved", 900))
     scene.active_layer.name = text("Balcony garden", "Balkongarten", "Huerto de balcón")
     a.rect(scene, 0, 0, 500, 300, ObjectType.TERRACE_PATIO, text("Balcony 5 x 3 m", "Balkon 5 x 3 m", "Balcón 5 x 3 m"))
     # North wall; east, south and west rails. Geometry remains a balcony, not a house footprint.

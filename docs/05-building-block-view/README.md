@@ -579,8 +579,12 @@ a delta and enters the existing move helper rather than duplicating child or
 bed-reparenting behavior. Constrained edits use the shared trial solve and reject changes to locked followers.
 `get_geometry` remains the unauthenticated explanatory read.
 
+`core/surroundings.py` validates the surface and plot elevation (#962, ADR-093).
+`ui/dialogs/surroundings_dialog.py` edits the pair. The GUI and agent both use
+`ui/operations/plan_setup.py` for the one undoable change.
+
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled the server registers 241 tools, 7 resources and 6 prompts. The 67 open
+editing enabled the server registers 243 tools, 7 resources and 6 prompts. The 68 open
 reads remain available without editing. Section 8.19 lists tools by gate and toolset.
 `agent_api/tools/network.py` uses the calendar's `ForecastHolder` for `weather_forecast`.
 Refresh joins or starts the calendar worker. Polling reads its current state.

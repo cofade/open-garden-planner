@@ -97,7 +97,7 @@ def test_no_parameter_lists_every_tool(served: Any, qtbot: Any) -> None:
     server, _calls = served
     out = _run(f"{server.url}?token={_TOKEN}", _list, qtbot)
     assert out["names"] == set(_toolset_of())
-    assert len(out["names"]) == 241  # #826 adds walk pitch and the calendar forecast
+    assert len(out["names"]) == 243  # #962 adds get/set_surroundings
 
 
 def test_core_lists_only_core_tools(served: Any, qtbot: Any) -> None:

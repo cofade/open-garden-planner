@@ -181,6 +181,7 @@ from open_garden_planner.core.scene3d.record import (
 from open_garden_planner.core.scene3d.scene_diff import diff
 from open_garden_planner.core.sim_clock import SimChange, SimClock
 from open_garden_planner.core.solar import plan_place
+from open_garden_planner.core.surroundings import Surroundings
 from open_garden_planner.ui.sim_clock_subscription import connect_qobject
 
 from .snapshot import SkippedItem, snapshot_steps
@@ -1678,10 +1679,14 @@ class Scene3DController(QObject):
         if width_cm <= 0.0 or depth_cm <= 0.0:
             return None  # a scene without a plan rectangle: no ground to place
         try:
-            return self._ground_stage(previous, records, width_cm, depth_cm)
+            ground = self._ground_stage(previous, records, width_cm, depth_cm)
         except Exception as error:  # noqa: BLE001 - a broken baker must not blank the garden
             self._log_failure("the ground stage failed; the bare plan rectangle is shown", error)
-            return GroundSpec(width_cm, depth_cm)
+            ground = GroundSpec(width_cm, depth_cm)
+        # A plain QGraphicsScene has no plan properties. A CanvasScene announces
+        # changes via its normal plan revision, including through undo/redo.
+        surroundings = getattr(self._scene, "surroundings", None)
+        return replace(ground, surroundings=surroundings) if isinstance(surroundings, Surroundings) else ground
 
     def _plan_size(self) -> tuple[float, float]:
         scene = self._scene

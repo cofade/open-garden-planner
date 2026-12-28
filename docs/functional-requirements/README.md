@@ -16,7 +16,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/analyze.md](3d/analyze.md) | Analyze in 3D | FR-3D-ANALYZE | 8 |
 | [3d/built.md](3d/built.md) | Built world in 3D | FR-3D-BUILT | 16 |
 | [3d/forge.md](3d/forge.md) | Plant Forge | FR-3D-FORGE | 19 |
-| [3d/ground.md](3d/ground.md) | 3D ground | FR-3D-GROUND | 10 |
+| [3d/ground.md](3d/ground.md) | 3D ground | FR-3D-GROUND | 11 |
 | [3d/live.md](3d/live.md) | Living garden | FR-3D-LIVE | 10 |
 | [3d/look.md](3d/look.md) | 3D look, sky and motion | FR-3D-LOOK | 13 |
 | [3d/photo.md](3d/photo.md) | Photo mode | FR-3D-PHOTO | 3 |
@@ -27,7 +27,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/tour.md](3d/tour.md) | Camera tours | FR-3D-TOUR | 5 |
 | [3d/walk.md](3d/walk.md) | Walkthrough | FR-3D-WALK | 3 |
 | [3d/workspace.md](3d/workspace.md) | 3D workspace | FR-3D-WS | 14 |
-| [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 117 |
+| [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 118 |
 | [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 23 |
 | [distribution.md](distribution.md) | Distribution | FR-STATS | 4 |
 | [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 48 |
@@ -36,7 +36,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER, FR-MULCH | 47 |
 | [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 47 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS, FR-GEO | 43 |
-| [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 18 |
+| [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 19 |
 | [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 79 |
 
 ## Prefixes
@@ -46,7 +46,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-ANALYZE | [3d/analyze.md](3d/analyze.md) | 8 | FR-3D-ANALYZE-09 |
 | FR-3D-BUILT | [3d/built.md](3d/built.md) | 16 | FR-3D-BUILT-14 |
 | FR-3D-FORGE | [3d/forge.md](3d/forge.md) | 19 | FR-3D-FORGE-20 |
-| FR-3D-GROUND | [3d/ground.md](3d/ground.md) | 10 | FR-3D-GROUND-11 |
+| FR-3D-GROUND | [3d/ground.md](3d/ground.md) | 11 | FR-3D-GROUND-12 |
 | FR-3D-LIVE | [3d/live.md](3d/live.md) | 10 | FR-3D-LIVE-11 |
 | FR-3D-LOOK | [3d/look.md](3d/look.md) | 13 | FR-3D-LOOK-14 |
 | FR-3D-PHOTO | [3d/photo.md](3d/photo.md) | 3 | FR-3D-PHOTO-04 |
@@ -56,7 +56,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-TOUR | [3d/tour.md](3d/tour.md) | 5 | FR-3D-TOUR-06 |
 | FR-3D-WALK | [3d/walk.md](3d/walk.md) | 3 | FR-3D-WALK-04 |
 | FR-3D-WS | [3d/workspace.md](3d/workspace.md) | 14 | FR-3D-WS-15 |
-| FR-AGENT | [agent-api.md](agent-api.md) | 117 | FR-AGENT-117 |
+| FR-AGENT | [agent-api.md](agent-api.md) | 118 | FR-AGENT-118 |
 | FR-BED | [objects-layers.md](objects-layers.md) | 5 | FR-BED-06 |
 | FR-CANVAS | [canvas.md](canvas.md) | 5 | FR-CANVAS-06 |
 | FR-CONTAINER | [objects-layers.md](objects-layers.md) | 9 | FR-CONTAINER-10 |
@@ -95,7 +95,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-SPLIT | [editing.md](editing.md) | 3 | FR-SPLIT-04 |
 | FR-STACK | [objects-layers.md](objects-layers.md) | 10 | FR-STACK-11 |
 | FR-STATS | [distribution.md](distribution.md) | 4 | FR-STATS-05 |
-| FR-SUN | [sun-shade.md](sun-shade.md) | 18 | FR-SUN-19 |
+| FR-SUN | [sun-shade.md](sun-shade.md) | 19 | FR-SUN-20 |
 | FR-TASK | [garden-records.md](garden-records.md) | 10 | FR-TASK-11 |
 | FR-TEX | [ui-look.md](ui-look.md) | 6 | FR-TEX-07 |
 | FR-TIMELINE | [plants.md](plants.md) | 7 | FR-TIMELINE-08 |

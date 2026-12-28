@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from PyQt6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, Qt
@@ -258,11 +259,39 @@ def test_a_left_drag_turns_only_once_it_leaves_the_click_slop_and_then_ends_the_
     bench.mouse(QEvent.Type.MouseMove, 112.0, 100.0, NONE, LEFT)
     assert turned == [1], "said once per press"
     bench.mouse(QEvent.Type.MouseButtonRelease, 112.0, 100.0, LEFT, NONE)
-    # a right drag can never be a click: it turns at once
-    bench.mouse(QEvent.Type.MouseButtonPress, 100.0, 100.0, RIGHT, RIGHT)
-    bench.mouse(QEvent.Type.MouseMove, 102.0, 100.0, NONE, RIGHT)
+    # A middle drag can never be a click: it turns at once.
+    middle = Qt.MouseButton.MiddleButton
+    bench.mouse(QEvent.Type.MouseButtonPress, 100.0, 100.0, middle, middle)
+    bench.mouse(QEvent.Type.MouseMove, 102.0, 100.0, NONE, middle)
     assert bench.walk.state.yaw_deg == pytest.approx(10.0 + 14.0 * LOOK_DEG_PER_PX)  # type: ignore[union-attr]
     assert turned == [1]
+
+
+@pytest.mark.parametrize("button", [LEFT, RIGHT])
+@pytest.mark.parametrize("peak", [2.0, CLICK_SLOP_PX, 30.0])
+def test_walk_click_or_out_and_back_look(bench: Bench, button: Qt.MouseButton, peak: float) -> None:
+    """A look that returns inside click slop must never pick or open a menu (#962)."""
+    host = Mock()
+    host.pick.return_value = None
+    bench.orbit.watch(host)
+    bench.orbit.clock = lambda: bench.now
+    bench.walk.turned.connect(bench.orbit.cancel_click)
+    menus: list[QPoint] = []
+    picks: list[object] = []
+    bench.orbit.ground_context_requested.connect(menus.append)
+    bench.orbit.picked.connect(lambda hit, _modifiers: picks.append(hit))
+    bench.enter()
+    drag = peak > CLICK_SLOP_PX
+    bench.mouse(QEvent.Type.MouseButtonPress, 100, 100, button, button)
+    bench.mouse(QEvent.Type.MouseMove, 100 + peak, 100, NONE, button)
+    assert bench.walk.state is not None
+    assert bench.walk.state.yaw_deg == pytest.approx(peak * LOOK_DEG_PER_PX if drag else 0)
+    bench.mouse(QEvent.Type.MouseMove, 102, 100, NONE, button)
+    bench.mouse(QEvent.Type.MouseButtonRelease, 102, 100, button, NONE)
+    assert bench.walk.state.yaw_deg == pytest.approx(2 * LOOK_DEG_PER_PX if drag else 0)
+    assert host.pick.call_count == int(not drag)
+    assert menus == ([QPoint(102, 100)] if not drag and button == RIGHT else [])
+    assert picks == ([None] if not drag and button == LEFT else [])
 
 
 def test_walking_never_touches_the_orbit_camera(bench: Bench) -> None:

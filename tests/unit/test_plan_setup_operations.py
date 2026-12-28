@@ -91,6 +91,8 @@ def _one_undo_restores(ctx: OpContext, call: Any, **params: Any) -> dict[str, An
         ("set_garden_location", "plan_write", "write_token", "one_step"),
         ("clear_garden_location", "plan_write", "write_token", "one_step"),
         ("set_canvas_size", "plan_write", "write_token", "one_step"),
+        ("get_surroundings", "read", "open", "not_undoable"),
+        ("set_surroundings", "plan_write", "write_token", "one_step"),
         ("list_guides", "read", "open", "not_undoable"),
         ("set_guides", "plan_write", "write_token", "one_step"),
         ("list_background_images", "read", "write_token", "not_undoable"),
@@ -246,6 +248,24 @@ def test_get_location_reads_none_then_the_values(ctx: OpContext) -> None:
 
 
 # --------------------------------------------------------------------------- canvas size
+
+
+@pytest.mark.parametrize(("kind", "cm"), [("meadow", 300), ("gravel", 0), ("paved", 10000)])
+def test_surroundings_are_one_step(ctx: OpContext, kind: str, cm: int) -> None:
+    assert "surroundings" not in _plan(ctx)
+    values = {"kind": kind, "elevation_cm": cm}
+    result = _one_undo_restores(ctx, ops.set_surroundings, **values)
+    assert result["details"] == ops.get_surroundings(ctx) == _plan(ctx)["surroundings"] == values
+    assert ctx.project_manager.is_dirty
+    _refuses(ctx, "unchanged", ops.set_surroundings, **values)
+
+
+@pytest.mark.parametrize(("kind", "cm"), [
+    ("sea", 900), ("paved", -1), ("gravel", 10001), ("meadow", True),
+    ("paved", float("inf")), ("paved", float("nan")), ("gravel", "9"),
+])
+def test_invalid_surroundings_are_atomic(ctx: OpContext, kind: str, cm: object) -> None:
+    _refuses(ctx, "invalid_surroundings", ops.set_surroundings, kind=kind, elevation_cm=cm)
 
 
 def test_set_canvas_size_is_one_step_and_marks_the_plan_changed(ctx: OpContext) -> None:

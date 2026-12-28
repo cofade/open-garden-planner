@@ -19,6 +19,7 @@ from typing import Any
 from PyQt6.QtCore import QCoreApplication
 
 from open_garden_planner.core.commands import Command, wants_english_command_description
+from open_garden_planner.core.surroundings import Surroundings
 
 
 def _label(source: str) -> str:
@@ -58,6 +59,27 @@ class SetLocationCommand(_SettingsCommand):
 
     def undo(self) -> None:
         self._pm.set_location(copy.deepcopy(self._old))
+
+
+class SetSurroundingsCommand(_SettingsCommand):
+    """Keep the material and height together through undo and redo."""
+
+    def __init__(self, scene: Any, value: Surroundings) -> None:
+        self._scene = scene
+        self._old = scene.surroundings
+        self._new = value
+
+    @property
+    def description(self) -> str:
+        if wants_english_command_description():
+            return "Set surroundings"
+        return QCoreApplication.translate("Commands", "Set surroundings")
+
+    def execute(self) -> None:
+        self._scene.set_surroundings(self._new)
+
+    def undo(self) -> None:
+        self._scene.set_surroundings(self._old)
 
 
 class ResizeCanvasCommand(_SettingsCommand):

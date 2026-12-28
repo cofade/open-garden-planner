@@ -651,7 +651,7 @@ class WorkspaceCaptureCoordinator(QObject):
             if size is not None:
                 ground = self._ground_point(size[0] / 2.0, size[1] / 2.0)
                 if ground is not None:
-                    return (float(ground[0]), float(ground[1]), 0.0)
+                    return _point(ground)
         target = self._get_camera_now()[1]
         return _point(target)
 
@@ -687,7 +687,7 @@ class WorkspaceCaptureCoordinator(QObject):
             return False
         point = self._ground_point(x, y)
         if point is not None:
-            self._focus_on((float(point[0]), float(point[1]), 0.0))
+            self._focus_on(_point(point))
         return True
 
     def _focus_on(self, point: tuple[float, float, float]) -> None:

@@ -10,6 +10,7 @@ from open_garden_planner.core.camera_path import CameraKey
 from open_garden_planner.core.camera_tours import SavedTour
 from open_garden_planner.core.plan_io import read_plan
 from open_garden_planner.core.project import ProjectData, ProjectManager
+from open_garden_planner.core.surroundings import Surroundings
 from open_garden_planner.models.journal_note import JournalNote
 from open_garden_planner.services.autosave_service import AutoSaveManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -47,7 +48,9 @@ def populated_project(scene: CanvasScene) -> ProjectManager:
         "camera_tours": [tour.to_dict()],
         "weather": "snow",
     }
-    scene_fields = {"canvas_width", "canvas_height", "objects", "layers", "constraints", "guides"}
+    scene_fields = {"canvas_width", "canvas_height", "objects", "layers", "constraints", "guides",
+                    "surroundings"}
+    scene.set_surroundings(Surroundings("gravel", 450))
     assert {field.name for field in fields(ProjectData)} == scene_fields | metadata.keys()
     project = ProjectManager()
     project._restore_project_metadata(ProjectData(**metadata))
@@ -101,6 +104,7 @@ def test_recovery_preserves_every_store_and_save_identity(qtbot, tmp_path: Path,
     # georeference is one (#1041), like north_angle_deg
     assert saved_data["georeference"]["origin_lat"] == 52.52
     assert saved_data["north_angle_deg"] == 37.0
+    assert saved_data["surroundings"] == {"kind": "gravel", "elevation_cm": 450}
     assert autosaved == saved_data, "new persisted keys must not bypass recovery"
 
 

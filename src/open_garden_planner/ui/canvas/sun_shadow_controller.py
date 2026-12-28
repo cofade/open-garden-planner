@@ -111,9 +111,12 @@ from open_garden_planner.core.shadow_geometry import (
     ShadowCaster,
     Triangle3D,
     WeightedShadowRegion,
+    base_offset_cm,
     circle_footprint,
     compute_scene_shadows,
     compute_weighted_shadows,
+    shadow_direction_scene,
+    shadow_polygon,
     shadow_region,
 )
 from open_garden_planner.core.sim_clock import SimChange, SimClock
@@ -257,6 +260,7 @@ class SunShadowOverlayItem(QGraphicsPathItem):
         self._feathered = False  # there is ground beside the shade to feather
         self._weighted_regions: tuple[WeightedShadowRegion, ...] = ()
         self._region_paths: tuple[tuple[QPainterPath, QColor], ...] = ()
+        self._outside_paths: tuple[tuple[QPainterPath, QColor], ...] | None = ()
         #: Asked (by a paint that showed the scaled picture) to call ``settle()``
         #: once the zoom has stopped. The controller sets it; None = never defer.
         self.settle_requested: Callable[[], None] | None = None
@@ -350,6 +354,45 @@ class SunShadowOverlayItem(QGraphicsPathItem):
         self._region_tones = tuple(tones)
         self._generation += 1
         self.update()
+
+    def project_surroundings(
+        self, plot: QRectF | None, drop_cm: float, elevation: float, azimuth: float
+    ) -> None:
+        """Parallel sunlight translates the entire unclipped deck solve by one vector.
+
+        Include the solid plinth's sweep. Remove overlap before painting so, for
+        instance, a porous fence never darkens the plinth's full shade twice.
+        The plot itself covers this layer when the scene paints its background.
+        """
+        self._outside_paths = ()
+        if plot is None or not drop_cm:
+            return
+        outline = [(p.x(), p.y()) for p in (
+            plot.topLeft(), plot.topRight(), plot.bottomRight(), plot.bottomLeft(),
+        )]
+        plinth = QPainterPath()
+        for polygon in shadow_polygon(outline, drop_cm, elevation, azimuth):
+            plinth.addPolygon(QPolygonF([QPointF(x, y) for x, y in polygon]))
+            plinth.closeSubpath()
+        reach = base_offset_cm(drop_cm, elevation)
+        dx, dy = shadow_direction_scene(azimuth)
+        regions = self._region_paths if self._paints_regions() else ((self.path(), _SHADOW_COLOR),)
+        self._outside_paths = ((plinth, _SHADOW_COLOR),) + tuple(
+            (path.translated(dx * reach, dy * reach).subtracted(plinth), color)
+            for path, color in regions
+        )
+
+    def shade_surroundings_at_night(self) -> None:
+        self._outside_paths = None
+
+    def paint_surroundings(self, painter: QPainter, rect: QRectF) -> None:
+        """The lower receiver only, behind the plot, with no change to the 3D drape."""
+        if self._outside_paths is None:
+            painter.fillRect(rect, _SHADOW_COLOR)
+            return
+        for path, color in self._outside_paths:
+            if path.boundingRect().intersects(rect):
+                painter.fillPath(path, color)
 
     def weighted_regions(self) -> tuple[WeightedShadowRegion, ...]:
         """The weighted shadow regions currently painted on the overlay."""
@@ -1474,6 +1517,7 @@ class SunShadowController(QObject):
             position, azimuth_deg=scene_azimuth(position.azimuth_deg, north)
         )
         canvas_rect = self._canvas_rect()
+        drop = getattr(getattr(self._scene, "surroundings", None), "elevation_cm", 0.0)
         if position.elevation_deg < MIN_SUN_ELEVATION_DEG:
             # Night: the whole garden lies in shade — not "no shadow". Fill the
             # canvas rather than clearing it (US-E3 manual-test follow-up).
@@ -1542,6 +1586,7 @@ class SunShadowController(QObject):
             round(position.azimuth_deg, 4),
             round(north, 4),
             canvas_key,
+            drop,
             caster_key_part,
         )
         if paint_rev is not None:
@@ -1581,6 +1626,7 @@ class SunShadowController(QObject):
         overlay.set_cover_clip(self._cover_clip_for(path))
         overlay.set_shadow_path(path)
         overlay.set_weighted_regions(regions)
+        overlay.project_surroundings(canvas_rect, drop, position.elevation_deg, position.azimuth_deg)
         self._show(overlay)
         self._refresh_ground_overlays()
         self._last_key = key
@@ -1719,6 +1765,8 @@ class SunShadowController(QObject):
 
     def _refresh_ground_overlays(self) -> None:
         """A new shade (or one hidden): repaint the surfaces drawn above it (#1031)."""
+        if getattr(getattr(self._scene, "surroundings", None), "elevation_cm", 0.0):
+            self._scene.update()  # the exterior extends past the overlay item's bounds
         refresh = getattr(self._scene, "refresh_ground_overlays", None)
         if refresh is not None:
             refresh()
@@ -1790,6 +1838,7 @@ class SunShadowController(QObject):
         night_poly = ((left, top), (right, top), (right, bottom), (left, bottom))
         night_regions = (WeightedShadowRegion([list(night_poly)], occlusion=1.0, transmittance=0.0),)
         overlay.set_weighted_regions(night_regions)
+        overlay.shade_surroundings_at_night()
         self._show(overlay)
         raw_rev = getattr(self._scene, "paint_revision", None)
         if isinstance(raw_rev, int):

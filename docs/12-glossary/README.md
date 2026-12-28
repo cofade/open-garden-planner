@@ -4,6 +4,7 @@
 
 | Term | Definition |
 |------|-----------|
+| **Surroundings** | The ground outside the drawing sheet and the height of the plot above that ground. At a positive height the **plinth** is the building volume under the plot (ADR-093). |
 | **Guard test** | A test marked `guard` that reads the repository's files (source, tests, documents, workflows) and fails when a rule is broken, or a control that proves such a check fires; it runs no product code. The guard set runs before every push (`pytest tests/ -m "guard and not perf"`, ADR-085). |
 | **Source index** | `tests/source_index.py` — the guard tests' one cached view of the repository's files, read and parsed once per process (#1055; rules in §8.10.4, ADR-085 addendum). |
 | **Selection** | The test files `scripts/affected_tests.py` prints for the changed files: those whose import closure reaches a changed file, or `FULL` when no rule decides (ADR-085). |

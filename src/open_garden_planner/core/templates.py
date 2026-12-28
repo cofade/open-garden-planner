@@ -18,6 +18,8 @@ KEEP_PROJECT_FIELDS = frozenset({
     "camera_tours",
     # #944: the showcase weather is part of the plan's look, not personal site data.
     "weather",
+    # #962: the deck height and exterior surface travel with the drawing.
+    "surroundings",
     # #663: north is the plan's drawing frame, not personal site data.
     "north_angle_deg",
 })

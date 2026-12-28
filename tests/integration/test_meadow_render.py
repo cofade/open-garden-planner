@@ -33,6 +33,7 @@ from typing import Any
 
 import pytest
 
+from open_garden_planner.core.plan_io import read_plan, write_plan
 from tests.integration.quick3d_render_support import (
     REPO,
     keep_artifacts,
@@ -78,8 +79,16 @@ MAX_REPEAT_LUMA = 1.5
 
 def _board(out: Path, plan: str) -> dict[str, Any]:
     out.mkdir(parents=True, exist_ok=True)
+    source = EXAMPLES / f"{plan}.ogp"
+    # #962: the balcony stands over paving. This probe tracks points on a
+    # level meadow, so exercise that setting on the same small plan.
+    data = read_plan(source)
+    if "surroundings" in data:
+        del data["surroundings"]
+        source = out / "level-meadow.ogp"
+        write_plan(source, data)
     proc = subprocess.run(
-        [sys.executable, str(BOARD), "--out", str(out), "--plan", str(EXAMPLES / f"{plan}.ogp"),
+        [sys.executable, str(BOARD), "--out", str(out), "--plan", str(source),
          "--presets", "high", "--shots", "none", "--meadow", "--size", SIZE,
          "--watchdog-s", str(TIMEOUT_S - 60)],
         env=render_env(out), capture_output=True, text=True, timeout=TIMEOUT_S, cwd=REPO)

@@ -266,7 +266,7 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
     parts.append(calendar.structuredContent)
     # The plan's own settings (#833): the canvas size, the location, the guides, the images.
     for setting_read in ("get_plan_summary", "get_garden_location", "list_guides",
-                         "list_background_images"):
+                         "get_surroundings", "list_background_images"):
         setting = await session.call_tool(setting_read, {})
         assert not setting.isError, setting.content
         content = dict(setting.structuredContent)
@@ -579,6 +579,10 @@ async def _case_clear_garden_location(session: Any, _tmp: Path, _gui: Gui) -> Ca
     return "clear_garden_location", {}, [], []
 
 
+async def _case_set_surroundings(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    return "set_surroundings", {"kind": "gravel", "elevation_cm": 425}, [], []
+
+
 async def _case_set_canvas_size(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "set_canvas_size", {"width_cm": 3300.0, "height_cm": 2200.0}, [], []
 
@@ -744,6 +748,7 @@ _REST: dict[str, Setup] = {
     "set_garden_location": _case_set_garden_location,
     "clear_garden_location": _case_clear_garden_location,
     "set_canvas_size": _case_set_canvas_size,
+    "set_surroundings": _case_set_surroundings,
     "set_guides": _case_set_guides,
     "set_background_image": _case_set_background_image,
     "remove_background_image": _case_remove_background_image,
@@ -765,7 +770,7 @@ _REFUSES_REPEAT = {
     "set_task_status", "set_propagation_dates", "reset_propagation_dates",
     "set_planting_records", "set_amendment_preferences", "set_shopping_item",
     # #833: the repeat is refused ("already exactly that", "already ... that opacity")
-    "set_garden_location", "set_canvas_size", "set_guides", "set_background_image",
+    "set_garden_location", "set_canvas_size", "set_surroundings", "set_guides", "set_background_image",
     # #1041: the same georeference again is refused ("already has this georeference");
     # clear_georeference is not listed: its repeat finds nothing to clear (no "already")
     "set_georeference",

@@ -139,6 +139,25 @@ vec3 turfTone(vec3 c, float chroma)
     return max(vec3(luma) + chroma * (c - vec3(luma)), vec3(0.0));
 }
 
+// Outside only (#962). Filter the joints over a pixel and fade unresolved
+// detail, so camera motion over the street does not shimmer. World cm.
+float streetDetail(vec2 p, float footprint, float kind)
+{
+    float variation = 0.06 * meadowNoise(p / 250.0) + 0.04 * meadowNoise(p / 40.0);
+    if (kind < 1.5) {
+        vec2 slabs = p / 90.0;
+        vec2 edge = abs(fract(slabs + 0.5) - 0.5) * 90.0;
+        float joint = 1.0 - smoothstep(0.0, 1.0 + footprint, min(edge.x, edge.y));
+        float tone = meadowHash(floor(slabs)) - 0.5;
+        variation += (0.13 * tone - 0.32 * joint / (1.0 + footprint))
+                     * (1.0 - smoothstep(4.0, 20.0, footprint));
+    } else {
+        variation += 0.35 * meadowNoise(p / 4.0) * (1.0 - smoothstep(1.0, 5.0, footprint))
+                   + 0.17 * meadowNoise(p / 11.0) * (1.0 - smoothstep(3.0, 12.0, footprint));
+    }
+    return 1.0 + variation * (1.0 - smoothstep(12.0, 40.0, footprint));
+}
+
 // THE WEATHER (Phase 17 L5, ADR-070): the meadow's own values, for every piece of
 // ground at once - uGroundTint (the rain's darkening; a colour property, so through the
 // same polynomial), uRough / uSpecular (1.0 / 0.15 dry), and snow mixed over it by
@@ -167,7 +186,14 @@ void MAIN()
         float south = groundLuma(texture(uBaseMap, uv + vec2(0.0, texel.y)).rgb);
         slope = vec2(east - west, north - south) * uDetail;
     }
-    if (uSurface > 0.5) {
+    if (uExterior.w > 0.5) {
+        // Paving and gravel take weather, never the lawn's seasonal colour.
+        // The canvas tint is a display colour. In the noon rig an unscaled
+        // street reads nearly white. Keep the hue, lower its reflectance.
+        albedo = groundLinear(uExterior.rgb) * 0.55;
+        if (uSurface > 0.5)
+            albedo *= streetDetail(VAR_WORLD_POSITION.xz, max(reach.x, reach.y), uExterior.w);
+    } else if (uSurface > 0.5) {
         // what of this point is open meadow: all of the meadow, and on the plan the
         // ground no item covers - if the plan's open ground takes the grass (uGrassShare)
         float open = uncovered * uGrassShare;
@@ -177,7 +203,8 @@ void MAIN()
         albedo += open * seasonalMeadow * (grass - 1.0);
         slope += open * grassSlope;
     }
-    albedo = mix(albedo, turfTone(albedo, uTurfChroma), uncovered);
+    if (uExterior.w < 0.5)
+        albedo = mix(albedo, turfTone(albedo, uTurfChroma), uncovered);
     albedo *= groundLinear(uGroundTint);
     BASE_COLOR = vec4(mix(albedo, vec3(0.80, 0.84, 0.89), uSnowCover), 1.0);
     ROUGHNESS = uRough;

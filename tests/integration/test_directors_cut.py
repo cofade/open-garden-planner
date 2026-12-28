@@ -254,13 +254,31 @@ def test_a_click_on_the_ground_focuses_on_the_ground_and_the_sky_changes_nothing
     capture, host = rig.workspace.capture, rig.host
     capture.set_photo_mode(True)
     host.pick_answer = None
-    monkeypatch.setattr(capture, "_ground_point", lambda _x, _y: (10.0, 20.0))
+    monkeypatch.setattr(capture, "_ground_point", lambda _x, _y: (10.0, 20.0, 0.0))
     rig.click()
     assert host.photos[-1].focus_scene == (10.0, 20.0, 0.0)
     before = len(host.photos)
     monkeypatch.setattr(capture, "_ground_point", lambda _x, _y: None)
     rig.click()
     assert len(host.photos) == before
+
+
+@pytest.mark.parametrize(("north", "hit"), [
+    (100.0, (200, 100, 0)),     # deck
+    (-100.0, (200, 0, -100)),   # south wall
+    (-300.0, (200, -10300, -10000)),  # away from the plot, down to the street
+])
+def test_photo_focus_at_maximum_elevation(rig: Rig, monkeypatch: pytest.MonkeyPatch,
+                                          north: float, hit: tuple[int, int, int]) -> None:
+    from open_garden_planner.core.surroundings import Surroundings
+
+    rig.scene.set_surroundings(Surroundings("paved", 10000))
+    rig.open_3d()
+    rig.workspace.capture.set_photo_mode(True)
+    monkeypatch.setattr(rig.workspace._analysis_coordinator, "_get_camera_now",
+                        lambda: ((200, -200, 100), (200, north, 0), 40.0))
+    rig.click(rig.host.size[0] / 2, rig.host.size[1] / 2)
+    assert rig.host.photos[-1].focus_scene == pytest.approx(hit)
 
 
 def test_the_focus_goes_with_the_document_and_with_photo_mode(rig: Rig) -> None:
@@ -1490,9 +1508,9 @@ def test_a_blur_while_walking_focuses_the_ground_under_the_view_centre(
     capture = rig.workspace.capture
     asked: list[tuple[float, float]] = []
 
-    def ground(x: float, y: float) -> tuple[float, float]:
+    def ground(x: float, y: float) -> tuple[float, float, float]:
         asked.append((x, y))
-        return (123.0, 456.0)
+        return (123.0, 456.0, 0.0)
 
     monkeypatch.setattr(capture, "_is_walking", lambda: True)
     monkeypatch.setattr(capture, "_ground_point", ground)

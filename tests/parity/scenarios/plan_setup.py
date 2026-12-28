@@ -102,6 +102,13 @@ def _all_layers(h: Harness, bag: Bag) -> None:
 # --------------------------------------------------------------------------- checks
 
 
+def _check_surroundings(h: Harness, bag: Bag, result: Result) -> None:
+    pair = h.scene.surroundings.to_dict()
+    assert result.value().get("details", result.value()) == pair == {
+        "kind": "paved", "elevation_cm": 900,
+    }
+
+
 def _check_no_location(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["location"] is None
 
@@ -433,6 +440,20 @@ SCENARIOS: dict[str, Scenario] = {
                     "is locked, so it cannot be moved", setup=_calibrated_image),
             Refusal({"image_id": UNKNOWN, "dx": 10.0, "dy": 0.0},
                     "No background image with id"),
+        ),
+    ),
+    # Keep new scenarios after the separate season cases (#962).
+    "get_surroundings": Scenario(
+        setup=lambda h, _bag: h.setup("set_surroundings", {"kind": "paved", "elevation_cm": 900}),
+        call={}, check=_check_surroundings,
+    ),
+    "set_surroundings": Scenario(
+        call={"kind": "paved", "elevation_cm": 900},
+        check=_check_surroundings,
+        refusals=(
+            Refusal({"kind": "sand", "elevation_cm": 3}, "kind must be one of", redo=True),
+            Refusal({"kind": "gravel", "elevation_cm": -1}, "must be a number from"),
+            Refusal({"kind": "meadow", "elevation_cm": 0}, "surroundings are already set"),
         ),
     ),
 }

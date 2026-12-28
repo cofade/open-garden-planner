@@ -7,6 +7,8 @@ shows the container side: a plant belongs to its vessel, and a vessel has its ow
 
 from __future__ import annotations
 
+from open_garden_planner.core.surroundings import Surroundings
+
 from . import authoring as a
 from .i18n import text
 from .plan import FillPattern, ObjectType, PathFenceStyle, Plan
@@ -36,6 +38,7 @@ def build():
     T, plan = ObjectType, Plan(SLUG, 1000, 800, layer=text("Roof terrace", "Dachterrasse", "Azotea"),
                                planted="2026-04-18")
     plan.site("vienna")
+    plan.scene.set_surroundings(Surroundings("paved", 1500))
     plan.rect(0, 0, 1000, 800, T.TERRACE_PATIO, text("Roof deck", "Dachdeck", "Tarima de azotea"),
               fill=FillPattern.DECKING)
     plan.line([(8, 8), (8, 792), (992, 792), (992, 8)], T.WALL,
