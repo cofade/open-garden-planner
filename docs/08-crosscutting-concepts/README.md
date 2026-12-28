@@ -1922,8 +1922,10 @@ OGP_RENDER3D=1 QSG_RHI_BACKEND=opengl QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=
 
 On Linux the tier forces `xcb` + OpenGL and is skipped without `DISPLAY` (Mesa llvmpipe in a container needs `libegl1` and `libxcb-cursor0`, and video needs `libpulse0`, PF-CI-18); on Windows it renders with Direct3D 11 — on the GPU, or on WARP with `QSG_RHI_PREFER_SOFTWARE_RENDERER=1`. CI's `render3d` job (§7.4, since L1.2) runs the engine package's render files on both. The render files are `tests/integration/test_quick3d_*.py`, `test_view3d_*_render.py` and `tests/unit/test_render_beauty_board.py`; until L1.10 the L0 spike's `test_spike_q3d_render.py` was the tier's only file. The assertions are about **meaning, never pixel-exact goldens**: shadow-map footprint vs the analytic shadow (IoU ≥ 0.85), north-up ground, the sky's sun at the solar azimuth, picks against a CPU oracle (`core/scene3d/pick_oracle.py`), a clean exit while animating. Headless render tooling writes its own timestamped log and per-phase metrics and arms a watchdog, because a frozen GUI exe has no stdout (PF-E3D-04).
 
-For seasonal sprite checks (#839), compare the visible item IDs and layer flags
-with the 3D records on fixed dates. Check the pixels as well. Sample the plan
+For seasonal sprite checks (#839), compare the visible item IDs on fixed dates.
+Forge a full-detail specimen per recipe and check that removing a 2D accent
+changes pixels exactly when the corresponding mesh exists and its opacity
+is positive. The shared calendar alone cannot prove this. Sample the plan
 area of the report because its green footer would count as foliage. Measure
 colours after the default fill wash. See `tests/integration/test_seasonal_sprites.py`.
 
@@ -6494,6 +6496,9 @@ simplify e.g. rosette outer rings (visible on the sign-off contact sheet).
 **Seasonal layers (#839).** The dated plan reads `scene.drawn_plan_date` and
 the location supplied by `ProjectManager.location_changed`. The item caches
 its layer selection by day, location revision, sprite and calendar inputs.
+During date playback, advance the stamp for a plant of unchanged spread.
+Call `update()` only on a cold cache or a change to the visible layers.
+Compare the two recipe overrides by identity, as for the fill wash.
 `phenology.season_params` reads the same harvest and recipe fields for a 3D
 snapshot and a 2D item. Both call `evaluate_sprite_phenology`. The complete
 illustration remains available for undated identification icons. When drawing

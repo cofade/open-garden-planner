@@ -35,16 +35,24 @@ placement previews. A thumbnail of an example shows the example's showcase day.
 Use `core.phenology` for both views, including the specimen's recipe over the
 species, the harvest anchor, frost dates and hemisphere. At zero leaf density
 show bare wood or, for a plant with a leaf window, resting shoots. Deciduous
-crowns below half density retain a few leaves once the first leaves appear.
-Positive bloom and fruit opacity independently enable their layers, including
-blossom before leaf-out and the cactus crown flower. As in `Garden.qml`, fruit
-opacity starts above `RIPENESS_PROGRESS_FROM`. Heads and root shoulders remain identification marks.
+crowns below half density carry green leaves at bud break and amber leaves
+during leaf fall, using the calendar's autumn colour signal.
+
+Require both an active window and the corresponding organ. A tomato's bloom
+months alone do not create blossoms, and harvesting lettuce does not put fruit
+on its leaves. The cactus crown flower belongs to its identification picture.
+Fruit-tree blossoms can precede leaf-out. Where the requested 3D blossom hue
+has no shared 2D layer, keep the species hue. A missing blossom never selects
+white. As in `Garden.qml`, fruit opacity starts above `RIPENESS_PROGRESS_FROM`.
+Heads and root shoulders remain identification marks.
 A plant without a leaf window or deciduous habit keeps its foliage. The plan
 shows discrete states and omits the continuous colour and ripening ramps of 3D.
 
 Only the picture changes. The timeline still owns presence and growth, and
 the edit footprint, undo history, file format and Agent API stay unchanged.
 The raster key includes the visible state so repeated dates share a picture.
+During animation a mature plant keeps its Qt device cache while its spread
+and visible layers stay the same.
 The plan, PNG, SVG, report and print use the same item painter.
 `tests/integration/test_seasonal_sprites.py` compares every example with the
 forge on 21 April, June, September and December and checks rendered pixels.

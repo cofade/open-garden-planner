@@ -195,6 +195,7 @@ class SpriteSeason:
 
     foliage: bool
     sparse: bool
+    autumn: bool
     bloom: bool
     fruit: bool
     dormant: bool
@@ -212,7 +213,7 @@ def sprite_season(
         plan_latitude,
         season_params,
     )
-    from .plant_art import traits_for
+    from .plant_art import recipe_for, traits_for
     from .plant_art.traits3d import traits_with_override_json
     from .scene3d.record import PARAM_TRAITS3D_OVERRIDE
 
@@ -226,14 +227,31 @@ def sprite_season(
         sprite, params, day, latitude_deg=plan_latitude(location),
         frost_dates=frost if isinstance(frost, Mapping) else None,
     )
-    traits = traits_with_override_json(traits_for(sprite), params.get(PARAM_TRAITS3D_OVERRIDE))
+    base = traits_for(sprite)
+    traits = traits_with_override_json(base, params.get(PARAM_TRAITS3D_OVERRIDE))
+    recipe = recipe_for(sprite)
+    # A calendar can also describe a harvest of leaves, or a bloom window
+    # without any modelled flowers. Only switch layers the forge builds.
+    bloom = state.bloom > 0 and (
+        traits.flower is not None or "clusters" in recipe or "puffs" in recipe or "umbels" in recipe
+    )
+    fruit = state.ripeness > RIPENESS_PROGRESS_FROM and (
+        "fruit" in recipe or "fruit2" in recipe or "pods" in recipe
+    )
+    sparse = traits.deciduous and 0 < state.leaf_density < 0.5
+    # Native flowers retain their illustrated colours. A fruit tree with a
+    # custom 3D hue outside the four shared layers keeps its own species hue.
+    blossom = traits.blossom_spec
+    if blossom not in ("pink", "white", "yellow", "cream"):
+        blossom = base.blossom_spec
     return SpriteSeason(
         foliage=state.leaf_density > 0,
-        sparse=traits.deciduous and 0 < state.leaf_density < 0.5,
-        bloom=state.bloom > 0,
-        fruit=state.ripeness > RIPENESS_PROGRESS_FROM,  # Garden.qml seasonTargets
+        sparse=sparse,
+        autumn=sparse and state.autumn_color > 0,
+        bloom=bloom,
+        fruit=fruit,
         dormant=state.leaf_density == 0 and bool(traits.leaf_months),
-        blossom=(traits.blossom_spec or "white") if state.bloom > 0 else "",
+        blossom=blossom if bloom and blossom else "",
     )
 
 
@@ -242,6 +260,8 @@ def _draw_layer(painter: QPainter, rect: QRectF, renderer: QSvgRenderer, layer: 
     # illustration's viewBox or a single fruit would fill the crown.
     box = renderer.viewBoxF()
     bounds = renderer.boundsOnElement(layer)
+    if box.isEmpty() or bounds.isEmpty():
+        return
     sx, sy = rect.width() / box.width(), rect.height() / box.height()
     target = QRectF(rect.x() + (bounds.x() - box.x()) * sx,
                     rect.y() + (bounds.y() - box.y()) * sy,
@@ -273,17 +293,16 @@ def _draw_plant(
             if parts is not None:
                 _draw_layer(painter, rect, parts, "dormant" if season.dormant else "wood")
                 if season.sparse:
-                    _draw_layer(painter, rect, parts, "sparse")
+                    _draw_layer(painter, rect, parts, "autumn" if season.autumn else "sparse")
         if season.fruit and renderer.elementExists("fruit"):
             _draw_layer(painter, rect, renderer, "fruit")
         if season.bloom:
             if renderer.elementExists("bloom"):
                 _draw_layer(painter, rect, renderer, "bloom")
-            else:
+            elif season.blossom:
                 parts = _get_renderer(_PLANTS_DIR / "seasonal.svg")
-                if parts is not None:
-                    color = season.blossom if parts.elementExists(season.blossom) else "white"
-                    _draw_layer(painter, rect, parts, color)
+                if parts is not None and parts.elementExists(season.blossom):
+                    _draw_layer(painter, rect, parts, season.blossom)
     painter.restore()
 
 

@@ -2354,6 +2354,7 @@ class CanvasScene(QGraphicsScene):
     def refresh_timeline(self) -> None:
         """Apply the current date after edits/undo/load without changing history."""
         from open_garden_planner.ui.canvas.footprints import plant_canopy_radius_cm
+        from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 
         day = self.plan_date
         prev_day = self._painted_plan_date
@@ -2379,9 +2380,10 @@ class CanvasScene(QGraphicsScene):
             for item in unchanged_plants:
                 if getattr(item, "_cached_bounding_rect", None) is not None:
                     item._cached_bounding_rect_date = day
-                # Mature specimens also cross leaf, flower and fruit windows.
-                # No geometry changes for these, only the cached item paint.
-                item.update()
+                if isinstance(item, CircleItem):
+                    item.refresh_plant_season()
+                else:
+                    item.update()
             for item in changed_plants:
                 item.update()
         # Presence is a view of the clock, not a plan edit. In particular its

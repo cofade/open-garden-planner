@@ -1,6 +1,8 @@
 """The plan clock drives the pictures of the plan (#839)."""
 
+from dataclasses import replace
 from datetime import date
+from functools import lru_cache
 
 import pytest
 from PyQt6.QtCore import QRectF, Qt
@@ -61,6 +63,86 @@ def test_scrub_mature_tree_in_place(window, species, evergreen):
     assert tree.scene() is scene and tree.rect() == footprint
 
 
+def test_animated_mature_tree_only_updates_at_a_layer_change(window, monkeypatch):
+    tree = _tree(window, "Apple")
+    scene = window.canvas_scene
+    window._sim_clock.set_date(date(2026, 6, 15))
+    _picture(scene)
+    scene.is_animating_timeline = True
+    updates = []
+    original = tree.update
+
+    def update(*args):
+        updates.append(scene.drawn_plan_date)
+        original(*args)
+
+    monkeypatch.setattr(tree, "update", update)
+    for day in (date(2026, 6, 16), date(2026, 9, 15), date(2026, 9, 16), date(2026, 12, 21)):
+        window._sim_clock.set_date(day)
+    assert updates == [date(2026, 9, 15), date(2026, 12, 21)]
+
+
+def test_override_replacement_does_not_compare_recipe_contents(window):
+    class Recipe(dict):
+        def __eq__(self, other):
+            raise AssertionError("recipe cache keys must compare by identity")
+
+    tree = _tree(window, "Apple")
+    window._sim_clock.set_date(date(2026, 12, 21))
+    tree.metadata["plant_instance"] = {"traits3d_override": Recipe(deciduous=False)}
+    assert tree._plant_season().foliage
+    tree.metadata["plant_instance"]["traits3d_override"] = Recipe(deciduous=True)
+    assert not tree._plant_season().foliage
+
+
+def test_sparse_autumn_leaves_differ_from_bud_break(window):
+    tree = _tree(window, "Apple")
+    window._sim_clock.set_date(date(2026, 3, 18))
+    assert tree._plant_season().sparse
+    assert _pigments(_picture(window.canvas_scene))[0] > 100
+    window._sim_clock.set_date(date(2026, 11, 18))
+    assert tree._plant_season().sparse
+    autumn = _picture(window.canvas_scene)
+    assert _pigments(autumn)[0] == 0
+    window._sim_clock.set_date(date(2026, 12, 21))
+    assert _picture(window.canvas_scene) != autumn
+
+
+def test_custom_blossom_hue_outside_shared_palette_keeps_species_layer(window):
+    tree = _tree(window, "Apple")
+    tree.metadata["plant_instance"] = {"traits3d_override": {"blossom_spec": "blue"}}
+    window._sim_clock.set_date(date(2026, 4, 15))
+    assert _pigments(_picture(window.canvas_scene))[2] > 300
+
+
+@lru_cache(maxsize=256)
+def _forged_parts(ref, override):
+    from open_garden_planner.core.plant_forge import LOD0, forge_plant
+
+    # One full-detail specimen per recipe. Neither the season nor the plan
+    # item's rotation changes which organs its geometry provides.
+    parts = forge_plant(ref, 180, 90, lod=LOD0, cache=None, traits_override_json=override)
+    return {p.name for p in parts if p.mesh.triangle_count}
+
+
+@lru_cache(maxsize=512)
+def _visible_accents(ref, season):
+    from open_garden_planner.core.plant_renderer import _draw_plant, _get_renderer, _sprite_path
+
+    renderer = _get_renderer(_sprite_path(ref))
+    assert renderer is not None
+
+    def draw(layers):
+        image = QImage(96, 96, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(Qt.GlobalColor.transparent)
+        with QPainter(image) as painter:
+            _draw_plant(painter, QRectF(image.rect()), renderer, 0, layers)
+        return image
+
+    full = draw(season)
+    return full != draw(replace(season, bloom=False)), full != draw(replace(season, fruit=False))
+
+
 @pytest.mark.parametrize("slug", sorted(SPECS))
 def test_every_example_matches_forge_on_four_days(qtbot, slug):
     from open_garden_planner.core.phenology import (
@@ -68,8 +150,15 @@ def test_every_example_matches_forge_on_four_days(qtbot, slug):
         evaluate_phenology_for_records,
         plan_latitude,
     )
-    from open_garden_planner.core.plant_renderer import is_plant_type
+    from open_garden_planner.core.plant_forge import FLOWER_PART, FRUIT_PART
+    from open_garden_planner.core.plant_renderer import (
+        _resolve_svg_path,
+        _sprite_path,
+        is_plant_type,
+    )
     from open_garden_planner.core.project import ProjectManager
+    from open_garden_planner.core.scene3d.builders.plants import plant_sprite
+    from open_garden_planner.core.scene3d.record import PARAM_TRAITS3D_OVERRIDE
     from open_garden_planner.core.sim_clock import SimClock
     from open_garden_planner.services.example_library import BUNDLED_EXAMPLES
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -93,10 +182,17 @@ def test_every_example_matches_forge_on_four_days(qtbot, slug):
             list(records.values()), day, latitude_deg=latitude, frost_dates=location.get("frost_dates"))
         assert set(states) == {key for key, plant in plants.items() if plant.isVisible()}
         for key, state in states.items():
-            sprite = plants[key]._plant_season()
-            assert (sprite.foliage, sprite.bloom, sprite.fruit) == (
-                state.leaf_density > 0, state.bloom > 0, state.ripeness > RIPENESS_PROGRESS_FROM
-            ), (slug, day, plants[key].plant_species)
+            plant = plants[key]
+            sprite = plant._plant_season()
+            record = records[key]
+            ref = plant_sprite(record)
+            assert _resolve_svg_path(plant.object_type, plant.plant_species, plant.plant_category) == _sprite_path(ref)
+            parts = _forged_parts(ref, record.params.get(PARAM_TRAITS3D_OVERRIDE, ""))
+            expected = (FLOWER_PART in parts and state.bloom > 0,
+                        FRUIT_PART in parts and state.ripeness > RIPENESS_PROGRESS_FROM)
+            assert sprite.foliage == (state.leaf_density > 0)
+            assert _visible_accents(ref, sprite) == expected, (slug, day, ref, parts)
+            assert (sprite.bloom, sprite.fruit) == expected, (slug, day, ref, parts)
     scene.clear()
 
 
@@ -114,7 +210,7 @@ def test_location_and_specimen_change_on_same_day(window):
 
 
 def test_first_frost_anchor_and_independent_bloom(window):
-    plant = _tree(window, "Tomato")
+    plant = _tree(window, "Apple")
     plant.metadata["plant_species"] = {
         "anchor": "first_frost", "harvest_start": -2, "harvest_end": -1,
         "traits3d_override": {"bloom_months": [9]},
@@ -171,17 +267,47 @@ def test_apple_layers_are_visible_in_their_own_windows(window):
     assert pigments(12)[0] == 0
 
 
-def test_cactus_flower_is_separate_from_its_evergreen_body(window):
+@pytest.mark.parametrize("species", ["Tomato", "Pepper", "Eggplant", "Pumpkin", "Squash", "Bean", "Oak", "Cactus"])
+def test_bloom_months_alone_cannot_create_flowers(window, species):
+    plant = _tree(window, species)
+    plant.metadata["plant_instance"] = {"traits3d_override": {"bloom_months": [7]}}
+    window._sim_clock.set_date(date(2026, 7, 15))
+    season = plant._plant_season()
+    assert not season.bloom and not season.blossom
+
+
+def test_cactus_flower_stays_in_identification_picture(window):
+    from open_garden_planner.core.plant_renderer import render_plant_pixmap
+
+    icon = render_plant_pixmap(ObjectType.PERENNIAL, 300, species="Cactus")
+    assert icon is not None and _pigments(icon.toImage())[2] > 100
     plant = _tree(window, "Cactus")
     window._sim_clock.set_date(date(2026, 12, 21))
     green, _, pink = _pigments(_picture(window.canvas_scene))
     assert green > 1000 and pink == 0
     plant.metadata["plant_instance"] = {"traits3d_override": {"bloom_months": [7]}}
     window._sim_clock.set_date(date(2026, 7, 15))
-    assert _pigments(_picture(window.canvas_scene))[2] > 100
+    assert _pigments(_picture(window.canvas_scene))[2] == 0
 
 
-@pytest.mark.parametrize("month", [6, 12])
+@pytest.mark.parametrize("empty", ["viewbox", "layer"])
+def test_empty_svg_bounds_draw_nothing(qtbot, empty):
+    from open_garden_planner.core.plant_renderer import _draw_layer
+
+    class EmptyLayer:
+        def viewBoxF(self):
+            return QRectF() if empty == "viewbox" else QRectF(0, 0, 100, 100)
+
+        def boundsOnElement(self, name):
+            return QRectF() if empty == "layer" else QRectF(10, 10, 10, 10)
+
+        def render(self, *args):
+            pytest.fail("an empty layer must never be fitted to the whole plant")
+
+    _draw_layer(None, QRectF(0, 0, 50, 50), EmptyLayer(), "bloom")
+
+
+@pytest.mark.parametrize("month", [4, 6, 9, 12])
 def test_print_and_export_keep_canvas_foliage(window, tmp_path, month):
     from PyQt6.QtPrintSupport import QPrinter
     from PyQt6.QtSvg import QSvgRenderer
@@ -214,8 +340,12 @@ def test_print_and_export_keep_canvas_foliage(window, tmp_path, month):
         # Only the centred tree. The report footer is green in every season.
         picture = picture.copy(picture.width() // 4, picture.height() // 4,
                                picture.width() // 2, picture.height() // 2)
-        green, _, _ = _pigments(picture)
-        assert (green > 1000) == (month == 6)
+        green, red_pixels, pink = _pigments(picture)
+        assert (green > 1000) == (month != 12)
+        if month == 4:
+            assert pink > 100
+        if month == 9:
+            assert red_pixels > 100
         if month == 12:
             blue, green, red = _channels(picture).astype("int16").transpose(2, 0, 1)
             assert ((red > green + 8) & (green > blue + 20)).sum() > 300  # branches

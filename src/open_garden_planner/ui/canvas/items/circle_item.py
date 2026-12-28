@@ -558,25 +558,37 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         self._cached_visual_diameter_key = key
         return result
 
+    def refresh_plant_season(self) -> None:
+        """Advance the date stamp without discarding an unchanged device cache."""
+        previous = self._cached_plant_season
+        current = self._plant_season()
+        if previous is None or previous[1] != current:
+            self.update()
+
     def _plant_season(self) -> SpriteSeason | None:
         scene = self.scene()
         day = getattr(scene, "drawn_plan_date", None)
         if day is None or self.object_type is None:
             return None
         location = getattr(scene, "plant_location", None)
-        species = self.metadata.get("plant_species")
+        metadata = self.metadata if isinstance(self.metadata, dict) else {}
+        species = metadata.get("plant_species")
         species = species if isinstance(species, dict) else {}
-        instance = self.metadata.get("plant_instance")
+        instance = metadata.get("plant_instance")
         # As for the tint, recipe edits replace the override dict. Keep its
         # reference so a repeated paint never has to validate the recipe.
         key = (day, self.object_type, self._plant_species, self._plant_category,
                getattr(scene, "plant_location_revision", 0), species.get("harvest_start"),
                species.get("harvest_end"), species.get("anchor"), species.get("traits3d_override"),
                instance.get("traits3d_override") if isinstance(instance, dict) else None)
-        if self._cached_plant_season is None or self._cached_plant_season[0] != key:
-            self._cached_plant_season = key, sprite_season(
-                self.object_type, self._plant_species, self._plant_category, self.metadata, day, location)
-        return self._cached_plant_season[1]
+        cached = self._cached_plant_season
+        if (cached is not None and cached[0][:-2] == key[:-2]
+                and cached[0][-2] is key[-2] and cached[0][-1] is key[-1]):
+            return cached[1]
+        season = sprite_season(
+            self.object_type, self._plant_species, self._plant_category, metadata, day, location)
+        self._cached_plant_season = key, season
+        return season
 
     def _plant_tint(self) -> QColor | None:
         """The wash over the plant sprite: the canopy colour of an overridden 3D-recipe

@@ -12,3 +12,17 @@ An extreme finite harvest offset also reached paint. The traceback ended in
 `math.ceil(hi * 7)` with `OverflowError: cannot convert float infinity to integer`.
 A finite input alone cannot guarantee a finite result. Check the conversion to
 days before rounding it in the shared phenology evaluator.
+
+### Case study — calendar windows without geometry and redundant redraws
+
+A tomato in the June plan had white tree blossoms even though the calendar
+agreed with 3D. A probe over all 130 recipes logged `[ACCENT] tomato False True`
+with only foliage, fruits and wood in the mesh. The white default turned a
+missing blossom into a colour choice. Check the actual parts and the pixel
+difference when each accent is removed.
+
+The allotment also repainted mature plants on each animated tick. Over 365
+days the trace counted 78,140 updates for unchanged radii. After checking
+organ presence and comparing discrete states, `[TIMELINE] 216 78140 242 242 0`
+showed 242 updates for 242 changes and zero missed changes. This counts 2D
+item updates, a separate measurement from 3D regrowth passes.

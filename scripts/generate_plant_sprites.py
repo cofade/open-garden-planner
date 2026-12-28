@@ -1119,13 +1119,15 @@ def seasonal_parts() -> str:
                      f'<path d="M50 50 L50 {y:.1f}" stroke="#694126" stroke-width="6"/>'
                      f'<circle cx="50" cy="{y:.1f}" r="3" fill="#dfb678"/>'
                      f'<circle cx="50" cy="{y:.1f}" r="1.5" fill="#875533"/></g>')
-    parts.extend(['</g>', '<g id="sparse">'])
-    for x, y in tips:
-        angle = math.degrees(math.atan2(y - 50, x - 50)) + 115
-        parts.append(f'<g transform="rotate({angle:.1f} {x:.1f} {y:.1f})">'
-                     f'<path d="{leaf_d(y - 12, y, 7, x)}" fill="#31572c"/>'
-                     f'<path d="{leaf_d(y - 11, y - 1, 5, x)}" fill="#99c858"/></g>')
     parts.append('</g>')
+    for layer, edge, fill in (("sparse", "#31572c", "#99c858"), ("autumn", "#82401f", "#e79a36")):
+        parts.append(f'<g id="{layer}">')
+        for x, y in tips:
+            angle = math.degrees(math.atan2(y - 50, x - 50)) + 115
+            parts.append(f'<g transform="rotate({angle:.1f} {x:.1f} {y:.1f})">'
+                         f'<path d="{leaf_d(y - 12, y, 7, x)}" fill="{edge}"/>'
+                         f'<path d="{leaf_d(y - 11, y - 1, 5, x)}" fill="{fill}"/></g>')
+        parts.append('</g>')
     for name in ("pink", "white", "cream", "yellow"):
         parts.append(f'<g id="{name}">')
         for x, y in tips:

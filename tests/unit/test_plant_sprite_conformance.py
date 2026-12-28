@@ -121,7 +121,7 @@ class TestPerFileContract:
     def test_calendar_can_switch_every_accent_independently(self, svg_path: Path, qtbot: object) -> None:
         renderer = QSvgRenderer(str(svg_path))
         if svg_path.parent == PLANTS:
-            for name in ("wood", "sparse", "dormant", "pink", "white", "yellow", "cream"):
+            for name in ("wood", "sparse", "autumn", "dormant", "pink", "white", "yellow", "cream"):
                 assert renderer.elementExists(name) and not renderer.boundsOnElement(name).isEmpty()
             return
         tables = _GEN.SPECIES if svg_path.parent == SPECIES_DIR else _GEN.CATEGORIES
