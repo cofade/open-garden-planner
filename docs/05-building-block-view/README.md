@@ -133,7 +133,7 @@ src/open_garden_planner/
 │   ├── object_types.py           # ObjectType enum, default styles
 │   ├── fill_patterns.py          # Texture/pattern rendering
 │   ├── shape_split.py            # Local-frame two-point cut; segment-crossing test, polygon pieces and the axis-parallel-rectangle test that keeps a raised bed's frame (#664, #828, ADR-075)
-│   ├── plant_renderer.py         # Plant SVG loading, caching, rendering (resolves sprites through plant_art)
+│   ├── plant_renderer.py         # Plant SVG layers, rotation and raster cache (plant_art and phenology, #839)
 │   ├── plant_art/                # Stdlib-only: what a plant looks like, for 2D and 3D (Phase 17 L1.7, ADR-059 addendum) — see §5.10
 │   │   ├── recipes.py            #   PALETTES / FRUITS / FLOWERS / SPECIES / CATEGORIES — the sprite recipes (moved from the generator script)
 │   │   └── resolve.py            #   resolve_sprite(): species / category / type → sprite and recipe — the ONE rule for 2D and 3D

@@ -37,7 +37,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 47 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS, FR-GEO | 43 |
 | [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 19 |
-| [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 79 |
+| [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 80 |
 
 ## Prefixes
 
@@ -85,7 +85,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-OBJ-ART | [ui-look.md](ui-look.md) | 5 | FR-OBJ-ART-06 |
 | FR-PEST | [garden-records.md](garden-records.md) | 8 | FR-PEST-09 |
 | FR-PLANT | [plants.md](plants.md) | 27 | FR-PLANT-30 |
-| FR-PLANT-ART | [ui-look.md](ui-look.md) | 5 | FR-PLANT-ART-06 |
+| FR-PLANT-ART | [ui-look.md](ui-look.md) | 6 | FR-PLANT-ART-07 |
 | FR-RECIPE | [3d/recipes.md](3d/recipes.md) | 8 | FR-RECIPE-09 |
 | FR-REF | [precision.md](precision.md) | 6 | FR-REF-07 |
 | FR-SAFETY | [files-export.md](files-export.md) | 4 | FR-SAFETY-05 |

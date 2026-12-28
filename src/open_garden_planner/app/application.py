@@ -1971,6 +1971,8 @@ class GardenPlannerApp(QMainWindow):
         self._showcase_moment = ShowcaseMoment(
             self._sim_clock, inner_hold=self._tour_clock_hold)
         self.canvas_scene.bind_plan_clock(self._sim_clock)
+        self.canvas_scene.set_plant_location(self._project_manager.location)
+        self._project_manager.location_changed.connect(self.canvas_scene.set_plant_location)
         self._sun_controller = SunShadowController(
             self.canvas_scene,
             lambda: self._project_manager.location,

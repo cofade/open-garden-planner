@@ -35,3 +35,13 @@ The canvas clamp (`CanvasView._clamp_items_to_canvas`, the delta clamps and the 
 - **Source:** #855; ADR-070 addendum; debug-verbose case study 317
 - **Status:** standing
 - **Legacy:** none (new entry)
+
+### PF-CAN-84
+
+- **Rule:** For a seasonal SVG layer, map its `boundsOnElement` through the full viewBox before rendering it. Measure the painted plant after tint and crop away report furniture.
+- **Pinned by:** `tests/integration/test_seasonal_sprites.py::test_print_and_export_keep_canvas_foliage`; `tests/integration/test_seasonal_sprites.py::test_apple_layers_are_visible_in_their_own_windows`
+- **Source:** #839, debug-verbose case study 326
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+QtSvg fits a group to the target rectangle. Using the full crown rectangle for a blossom enlarges it. The default tree wash changes petal colours, and a green footer alone contributed 34,190 green pixels to a winter report.

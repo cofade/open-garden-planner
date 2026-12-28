@@ -167,7 +167,7 @@ class TestTables:
             assert loaded == packaged and list(loaded) == list(packaged), name
         assert generator.DEFAULT_PALETTE == recipes.DEFAULT_PALETTE == "fresh"
         assert generator.HEDGE_PALETTE == recipes.HEDGE_PALETTE == "dark"
-        assert len(generator.generate_all()) == 130
+        assert len(generator.generate_all()) == 131  # 130 illustrations and the seasonal parts
 
     @pytest.mark.guard
     def test_the_generator_defines_no_table_of_its_own(self) -> None:
@@ -209,7 +209,7 @@ class TestTables:
         result = subprocess.run([sys.executable, "-c", code, str(SCRIPT)], capture_output=True,
                                 text=True, timeout=120, check=False)
         assert result.returncode == 0, result.stderr
-        assert result.stdout.split() == ["130", "0", "0"]
+        assert result.stdout.split() == ["131", "0", "0"]
 
     def test_every_palette_has_the_six_anchors(self) -> None:
         for name, palette in recipes.PALETTES.items():

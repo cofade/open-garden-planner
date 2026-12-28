@@ -323,3 +323,4 @@
 | Case study: pine apex was a bare pole with flat spokes, then LOD2 slivers read as boards (#1242) | [Read](323-case-study-pine-apex-bare-pole-flat-spokes-and-lod2-slabs-1242.md) |
 | Case study: the Welcome dialog closed when New Project or Open Project was cancelled (#1278, 2026-12-21) | [Read](324-case-study-welcome-dialog-closed-on-cancelled-action-1278.md) |
 | Case study: locked followers moved with an unlocked selection (#826) | [Read](325-case-study-locked-followers-826.md) |
+| Case study: a bare tree in a green report (#839) | [Read](326-case-study-seasonal-sprite-pixels-839.md) |

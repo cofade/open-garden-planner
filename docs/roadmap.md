@@ -43,6 +43,7 @@ This table is a pointer, not a tracker. Each issue owns its scope and acceptance
 
 | Status | ID | Scope | Version / reference |
 |--------|----|-------|---------------------|
+| In review | Seasonal 2D plant sprites (#839) | The plan, example previews and visual exports follow the 3D plant calendar. | ADR-040 addendum, §8.22, FR-PLANT-ART-06 |
 | ✅ | #962 | Plan surroundings in 2D and 3D, raised balconies and roof terraces, exterior shadows and agent controls | v1.55.16; [PR #1306](https://github.com/cofade/open-garden-planner/pull/1306); ADR-093; FR-3D-GROUND-11, FR-SUN-19, FR-AGENT-117 |
 | ✅ | Garden Assistant engine and wiring (#1282, #1283) | Qt-free `assistant` package (config, events, lazy providers, tool catalog and `ToolSearch`, in-process Agent API toolset, prompts, history, engine, daemon worker) with a 90% coverage floor; `write_auth` seam on `build_server`; `app/assistant_host.py` facade with its own `MainThreadBridge` (`close()`), queued Qt signals, main-thread context sampling and plan-generation guard | v1.55.14; [PR #1303](https://github.com/cofade/open-garden-planner/pull/1303); ADR-092; §5, §6 |
 | ✅ | Agent parity (#810, #826) | Shared operations, MCP tools, parity gates and real-client scenarios | v1.55.15; PR #1302; ADR-084; §8.38 |

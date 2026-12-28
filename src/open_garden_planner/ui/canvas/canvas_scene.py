@@ -333,6 +333,8 @@ class CanvasScene(QGraphicsScene):
         ensure_item_cache_budget()
         self._plan_clock: SimClock | None = None
         self._painted_plan_date: date | None = None
+        self.plant_location: object = None
+        self.plant_location_revision = 0
         self.is_animating_timeline = False
 
         self._width_cm = width_cm
@@ -2329,6 +2331,14 @@ class CanvasScene(QGraphicsScene):
         self._plan_clock = clock
         self.refresh_timeline()
 
+    def set_plant_location(self, location: object) -> None:
+        """A new hemisphere or frost window can change a sprite on the same day."""
+        self.plant_location = location
+        self.plant_location_revision += 1
+        for item in self.items():
+            if is_plant_type(getattr(item, "object_type", None)):
+                item.update()
+
     def is_present(self, item: QGraphicsItem) -> bool:
         """Whether the item participates at the current time and roof style."""
         if isinstance(item, QGraphicsItemGroup):
@@ -2344,6 +2354,7 @@ class CanvasScene(QGraphicsScene):
     def refresh_timeline(self) -> None:
         """Apply the current date after edits/undo/load without changing history."""
         from open_garden_planner.ui.canvas.footprints import plant_canopy_radius_cm
+        from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 
         day = self.plan_date
         prev_day = self._painted_plan_date
@@ -2369,8 +2380,12 @@ class CanvasScene(QGraphicsScene):
             for item in unchanged_plants:
                 if getattr(item, "_cached_bounding_rect", None) is not None:
                     item._cached_bounding_rect_date = day
+                if isinstance(item, CircleItem):
+                    item.refresh_plant_season()
+                else:
+                    item.update()
             for item in changed_plants:
-                item.update()  # only plants whose date-grown spread changed invalidate their cache
+                item.update()
         # Presence is a view of the clock, not a plan edit. In particular its
         # ItemVisibleHasChanged notices must not bypass the 3D controller's
         # throttled date-regrowth path. Other item changes keep announcing edits.

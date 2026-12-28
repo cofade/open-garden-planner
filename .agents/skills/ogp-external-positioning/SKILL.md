@@ -252,7 +252,7 @@ See ADR-066 and FR-EXAMPLE-01 through 14.
 
 The README's pictures and any promo video come from these shipped plans (#564), so a
 viewer can open the same plan and get the same picture. Do not show a plan, a plant or
-a look in public material that the shipped app does not contain. Two limits to state
-when a picture could suggest otherwise: the 2D plan has no seasonal look (#839), and a
-plan's season in 3D follows one calendar for every place (the hemisphere flips it,
-the climate does not change it).
+a look in public material that the shipped app does not contain. The plan and 3D use the same
+illustrative calendar (#839). Hemisphere, recorded frost dates and plant overrides
+affect it. The plan shows discrete layers, while 3D also shows gradual transitions.
+The pictures are illustrations and cannot predict a local harvest.

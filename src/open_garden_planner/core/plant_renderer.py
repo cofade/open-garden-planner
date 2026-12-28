@@ -9,6 +9,9 @@ illustrations (8+ popular species).
 import functools
 import hashlib
 import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
 from enum import Enum, auto
 from pathlib import Path
 
@@ -186,8 +189,89 @@ def _plant_rotation(item_id: str) -> float:
     return _stable_random_for_item(item_id, seed_offset=0) * 360.0
 
 
+@dataclass(frozen=True, slots=True)
+class SpriteSeason:
+    """Discrete layers, so a year of scrubbing shares a handful of rasters."""
+
+    foliage: bool
+    sparse: bool
+    autumn: bool
+    bloom: bool
+    fruit: bool
+    dormant: bool
+    blossom: str
+
+
+def sprite_season(
+    object_type: ObjectType, species: str, category: PlantCategory | None,
+    metadata: Mapping[str, object], day: date, location: object,
+) -> SpriteSeason | None:
+    """Resolve the same plant and calendar as the forge without building a 3D scene."""
+    from .phenology import (
+        RIPENESS_PROGRESS_FROM,
+        evaluate_sprite_phenology,
+        plan_latitude,
+        season_params,
+    )
+    from .plant_art import recipe_for, traits_for
+    from .plant_art.traits3d import traits_with_override_json
+    from .scene3d.record import PARAM_TRAITS3D_OVERRIDE
+
+    path = _resolve_svg_path(object_type, species, category)
+    if path is None:
+        return None
+    sprite = SpriteRef(path.parent.name, path.stem)
+    params = season_params(metadata)
+    frost = location.get("frost_dates") if isinstance(location, Mapping) else None
+    state = evaluate_sprite_phenology(
+        sprite, params, day, latitude_deg=plan_latitude(location),
+        frost_dates=frost if isinstance(frost, Mapping) else None,
+    )
+    base = traits_for(sprite)
+    traits = traits_with_override_json(base, params.get(PARAM_TRAITS3D_OVERRIDE))
+    recipe = recipe_for(sprite)
+    # A calendar can also describe a harvest of leaves, or a bloom window
+    # without any modelled flowers. Only switch layers the forge builds.
+    bloom = state.bloom > 0 and (
+        traits.flower is not None or "clusters" in recipe or "puffs" in recipe or "umbels" in recipe
+    )
+    fruit = state.ripeness > RIPENESS_PROGRESS_FROM and (
+        "fruit" in recipe or "fruit2" in recipe or "pods" in recipe
+    )
+    sparse = traits.deciduous and 0 < state.leaf_density < 0.5
+    # Native flowers retain their illustrated colours. A fruit tree with a
+    # custom 3D hue outside the four shared layers keeps its own species hue.
+    blossom = traits.blossom_spec
+    if blossom not in ("pink", "white", "yellow", "cream"):
+        blossom = base.blossom_spec
+    return SpriteSeason(
+        foliage=state.leaf_density > 0,
+        sparse=sparse,
+        autumn=sparse and state.autumn_color > 0,
+        bloom=bloom,
+        fruit=fruit,
+        dormant=state.leaf_density == 0 and bool(traits.leaf_months),
+        blossom=blossom if bloom and blossom else "",
+    )
+
+
+def _draw_layer(painter: QPainter, rect: QRectF, renderer: QSvgRenderer, layer: str) -> None:
+    # QtSvg fits an element to its own bounds. Map them through the whole
+    # illustration's viewBox or a single fruit would fill the crown.
+    box = renderer.viewBoxF()
+    bounds = renderer.boundsOnElement(layer)
+    if box.isEmpty() or bounds.isEmpty():
+        return
+    sx, sy = rect.width() / box.width(), rect.height() / box.height()
+    target = QRectF(rect.x() + (bounds.x() - box.x()) * sx,
+                    rect.y() + (bounds.y() - box.y()) * sy,
+                    bounds.width() * sx, bounds.height() * sy)
+    renderer.render(painter, layer, target)
+
+
 def _draw_plant(
-    painter: QPainter, rect: QRectF, renderer: QSvgRenderer, rotation: float
+    painter: QPainter, rect: QRectF, renderer: QSvgRenderer, rotation: float,
+    season: SpriteSeason | None = None,
 ) -> None:
     """THE way a plant sprite is drawn: turned about the middle of ``rect``."""
     painter.save()
@@ -196,7 +280,29 @@ def _draw_plant(
         painter.translate(center)
         painter.rotate(rotation)
         painter.translate(-center)
-    renderer.render(painter, rect)
+    if season is None:
+        renderer.render(painter, rect)
+    else:
+        if season.foliage and not season.sparse:
+            if renderer.elementExists("foliage"):
+                _draw_layer(painter, rect, renderer, "foliage")
+            else:
+                renderer.render(painter, rect)
+        else:
+            parts = _get_renderer(_PLANTS_DIR / "seasonal.svg")
+            if parts is not None:
+                _draw_layer(painter, rect, parts, "dormant" if season.dormant else "wood")
+                if season.sparse:
+                    _draw_layer(painter, rect, parts, "autumn" if season.autumn else "sparse")
+        if season.fruit and renderer.elementExists("fruit"):
+            _draw_layer(painter, rect, renderer, "fruit")
+        if season.bloom:
+            if renderer.elementExists("bloom"):
+                _draw_layer(painter, rect, renderer, "bloom")
+            elif season.blossom:
+                parts = _get_renderer(_PLANTS_DIR / "seasonal.svg")
+                if parts is not None and parts.elementExists(season.blossom):
+                    _draw_layer(painter, rect, parts, season.blossom)
     painter.restore()
 
 
@@ -208,6 +314,7 @@ def paint_plant(
     species: str = "",
     category: PlantCategory | None = None,
     tint_color: QColor | None = None,
+    season: SpriteSeason | None = None,
 ) -> bool:
     """Paint a plant's sprite into ``rect`` (item units) as fine as ``painter``
     shows it — the canvas's way to draw a plant (#785).
@@ -228,14 +335,14 @@ def paint_plant(
     return paint_sprite(
         painter,
         rect,
-        ("plant", str(svg_path)),
-        lambda p, r: _draw_plant(p, r, renderer, 0.0),
+        ("plant", str(svg_path), season),
+        lambda p, r: _draw_plant(p, r, renderer, 0.0, season),
         tint=tint_color,
         # The turn is applied when the cached bitmap is laid down (#845), so a
         # species' picture is shared by every instance whatever its angle. The
         # oversized path does not cache, so it bakes the turn in there.
         rotate_degrees=rotation,
-        oversized_draw=lambda p, r: _draw_plant(p, r, renderer, rotation),
+        oversized_draw=lambda p, r: _draw_plant(p, r, renderer, rotation, season),
     )
 
 
