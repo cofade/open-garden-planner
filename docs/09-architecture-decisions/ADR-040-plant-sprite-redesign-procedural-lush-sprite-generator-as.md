@@ -21,6 +21,8 @@ legacy_anchor: adr-040-plant-sprite-redesign--procedural-lush-sprite-generator-a
 
 ## Addendum for #839 — seasonal layers on the plan
 
+**Status**: Shipped in v1.55.17 after owner manual test (2026-12-28; issue #839, PR #1307).
+
 The 2D plan showed ripe fruit on bare-tree days. Recolouring the whole illustration
 would leave the fruit silhouette in place. Separate files for each combination
 would duplicate the leaf art and multiply the number of recipes.
