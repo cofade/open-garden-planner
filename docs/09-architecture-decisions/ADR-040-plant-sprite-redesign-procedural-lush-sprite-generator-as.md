@@ -72,6 +72,6 @@ flower (`radius=3.4, n=6`) and pepper a white one (`radius=3.0, n=6`), and both 
 regenerated with a bloom group and the new pepper fruit palette (`FRUITS["pepper"]`,
 warmer orange-red than tomato; pepper's fruit kind is `pepper`). The 2D sprite therefore
 shows the same blossom stage as the forge, July flowers with fruit, and ripe fruit through
-the first fall frost (#1311 hold rule in `core.phenology`). The family-garden end-to-end
-test in `tests/integration/test_seasonal_sprites.py` pins the 2D flags and rendered layers
+its cycle's first fall frost (#1311 hold rule in `core.phenology`). The family-garden
+end-to-end test in `tests/integration/test_seasonal_sprites.py` pins the 2D flags and rendered layers
 against the shared calendar on 21 May, June, July, September, 18 and 19 November.

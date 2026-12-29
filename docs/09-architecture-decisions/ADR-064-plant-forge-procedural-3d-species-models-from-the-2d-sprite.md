@@ -1484,9 +1484,9 @@ August/early September while the first fall frost was in November.
   (`_own_fall_frost`, paired with its spring frost; southern cycles use the next calendar
   year's fall), else through the exact end date of the consecutive `fruit_months` run
   containing the window end (`_seasonal_month_run_end`), always strictly before the next
-  window opens. The scan includes one frost-anchor year before the earliest active-window
-  anchor and walks `next_start` forward from the anchor year that produced the ended
-  window. A short season whose fall frost precedes the window end has no hold, and a
+  window opens (`_cycle_hold_end` resolves and caps the hold). The scan includes one
+  frost-anchor year before the earliest active-window anchor and walks `next_start`
+  forward from the anchor year that produced the ended window. A short season whose fall frost precedes the window end has no hold, and a
   spring-only plan cannot year-alias its fruit months. Southern cycle 09-20/05-10: sweet
   pepper (12-18 weeks) and zucchini (6-10 weeks) stay 1.0 through 10 May and clear on
   11 May. Annual ripeness is also clamped to 0 outside the frost-free season when both
