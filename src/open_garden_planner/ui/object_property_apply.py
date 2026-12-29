@@ -1134,6 +1134,7 @@ def lifetime_date_command(
                 candidate_inst,
                 planting_date_changed=True,
                 previous_planting_date=planting_date_from_metadata(item.metadata),
+                previous_instance=raw_inst,
             )
     return ChangePropertyCommand(
         item, DATE_LABELS[field], old_arg, new_arg,

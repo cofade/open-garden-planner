@@ -1912,6 +1912,16 @@ class PropertiesPanel(QWidget):
         def refresh_height(s: QDoubleSpinBox = height_spin, it: QGraphicsItem = item) -> None:
             day = _plan_day_for(it)
             effective, src = oh.resolve_height(it.object_type, it.metadata, at_date=day)
+            # Keep display range wide enough for tall species/pruned targets
+            # (up to 10,000 cm) while user-entered overrides stay validated at
+            # MAX_EXPLICIT_HEIGHT_CM (5,000 cm) (#1309).
+            display_max = (
+                max(oh.MAX_EXPLICIT_HEIGHT_CM, float(effective))
+                if effective is not None and src != oh.SOURCE_CUSTOM
+                else oh.MAX_EXPLICIT_HEIGHT_CM
+            )
+            if s.maximum() != display_max:
+                s.setMaximum(display_max)
             s.setValue(effective if effective is not None else 0.0)
             s.setToolTip(source_texts.get(src, ""))
 

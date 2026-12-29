@@ -319,6 +319,11 @@
     "state": "OPEN",
     "title": "Garden Assistant: embedded PydanticAI agent with a chat dock (epic)"
   },
+  "1309": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Plant size mismatch: footprint circle and Plant Details disagree with grown 2D/3D size; current width 0 jumps wider"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",
@@ -1716,7 +1721,7 @@
   },
   "839": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "2D plan: plants look the same in every season (trees in full leaf and fruit on 21 December)"
   },
   "840": {

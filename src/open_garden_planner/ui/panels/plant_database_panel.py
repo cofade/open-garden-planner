@@ -1496,7 +1496,13 @@ class PlantDatabasePanel(QWidget):
         self.target_spread_spin.blockSignals(False)
         self.clear_target_spread_btn.setEnabled(tw is not None)
 
-        self.growth_curve_preview.set_plant_state(species_dict, meta_dict, day, type_name)
+        self.growth_curve_preview.set_plant_state(
+            species_dict,
+            meta_dict,
+            day,
+            type_name,
+            fallback_spread_cm=fallback_spread,
+        )
 
     def _edit_current_dimension(self, dimension: Dimension, value: float, spin: QAbstractSpinBox) -> None:
         """Apply a plan-date height/spread edit as a control point on the growth curve.
@@ -1546,6 +1552,12 @@ class PlantDatabasePanel(QWidget):
         if planted is not None and day == planted and not inst_dict.get("size_observations"):
             details[key] = clean_val
         else:
+            prev_dim_obs = observations_for_dimension(meta_dict, dimension)
+            prev_static = (
+                current_height_from_metadata(meta_dict)
+                if dimension == "height"
+                else current_spread_from_metadata(meta_dict)
+            )
             updated = upsert_observation(
                 inst_dict,
                 day,
@@ -1558,15 +1570,22 @@ class PlantDatabasePanel(QWidget):
                 updated,
                 explicit_observations=True,
             )
+            norm_meta = {"plant_instance": normalized}
             details["size_observations"] = normalized.get("size_observations")
             if planted is not None:
-                details["current_height_cm"] = normalized.get("current_height_cm")
-                details["current_spread_cm"] = normalized.get("current_spread_cm")
+                details["current_height_cm"] = current_height_from_metadata(norm_meta)
+                details["current_spread_cm"] = current_spread_from_metadata(norm_meta)
             else:
-                # Mirror onto legacy current_* while day is the sole observation
-                # date for this dimension on an undated plant (e.g. spin drag).
-                dim_obs = observations_for_dimension({"plant_instance": normalized}, dimension)
-                if len(dim_obs) == 1 and dim_obs[0][0] == day:
+                # Undated plant: mirror onto legacy current_* ONLY when no
+                # independent pre-existing static measurement exists (i.e.
+                # started empty or continuing a single-date spin drag), never
+                # overwriting an independent static measurement (#1309).
+                was_same_day_mirror = (
+                    len(prev_dim_obs) == 1
+                    and prev_dim_obs[0][0] == day
+                    and prev_static == prev_dim_obs[0][1]
+                )
+                if prev_static is None or was_same_day_mirror:
                     details[key] = clean_val
 
         self._update_instance_fields(details, spin_widget=spin)
@@ -1610,21 +1629,31 @@ class PlantDatabasePanel(QWidget):
         key = "current_height_cm" if dimension == "height" else "current_spread_cm"
 
         if day in obs:
+            removed_val = obs[day]
+            prev_static = (
+                current_height_from_metadata(meta_dict)
+                if dimension == "height"
+                else current_spread_from_metadata(meta_dict)
+            )
             updated = remove_observation(inst_dict, day, dimension=dimension)
             normalized = normalize_plant_instance_growth(
                 updated,
                 explicit_observations=True,
             )
+            norm_meta = {"plant_instance": normalized}
             details: dict[str, Any] = {
                 "size_observations": normalized.get("size_observations"),
             }
             if planted is not None:
-                details["current_height_cm"] = normalized.get("current_height_cm")
-                details["current_spread_cm"] = normalized.get("current_spread_cm")
-            elif not observations_for_dimension({"plant_instance": normalized}, dimension):
-                # Undated plant: clearing its last dated measurement for this
-                # dimension also clears that dimension's legacy mirror, without
-                # touching the other dimension.
+                details["current_height_cm"] = current_height_from_metadata(norm_meta)
+                details["current_spread_cm"] = current_spread_from_metadata(norm_meta)
+            elif (
+                not observations_for_dimension(norm_meta, dimension)
+                and prev_static == removed_val
+            ):
+                # Undated plant: clear the legacy mirror ONLY when it actually
+                # mirrored the removed single-date observation, preserving any
+                # independent pre-existing static measurement (#1309).
                 details[key] = None
             self._update_instance_fields(details)
         elif planted is None and not obs:
@@ -1675,12 +1704,19 @@ class PlantDatabasePanel(QWidget):
             species.get("common_name", "") if isinstance(species, dict) else ""
         )
         type_name = getattr(getattr(item, "object_type", None), "name", "TREE")
+        radius = getattr(item, "radius", None)
+        fallback_spread = (
+            float(radius) * 2.0
+            if isinstance(radius, (int, float)) and radius > 0
+            else None
+        )
         dialog = GrowthCurveDialog(
             plant_name=str(name),
             species=species if isinstance(species, dict) else {},
             instance=inst if isinstance(inst, dict) else {},
             plan_date=day,
             object_type_name=type_name,
+            fallback_spread_cm=fallback_spread,
             parent=self,
         )
         if dialog.exec() == GrowthCurveDialog.DialogCode.Accepted:

@@ -771,6 +771,8 @@ def prepare_growth_curve(
     metadata: Mapping[str, Any] | None,
     dimension: Dimension,
     object_type_name: str = "",
+    *,
+    fallback_spread_cm: float | None = None,
 ) -> PreparedGrowthCurve:
     """Prepare one dimension's growth curve once for fast repeated queries."""
     sp = species if isinstance(species, Mapping) else {}
@@ -789,11 +791,20 @@ def prepare_growth_curve(
             if dimension == "height"
             else current_spread_from_metadata(metadata)
         )
-        static_src = (
-            SAMPLE_CURRENT
-            if direct_static is not None
-            else (SAMPLE_DERIVED if static_val is not None else SAMPLE_NONE)
-        )
+        if direct_static is not None:
+            static_src = SAMPLE_CURRENT
+        elif static_val is not None:
+            static_src = SAMPLE_DERIVED
+        elif (
+            dimension == "spread"
+            and cap is None
+            and fallback_spread_cm is not None
+            and fallback_spread_cm > 0
+        ):
+            static_val = float(fallback_spread_cm)
+            static_src = SAMPLE_SPECIES if asymptote is not None else SAMPLE_NONE
+        else:
+            static_src = SAMPLE_NONE
         return PreparedGrowthCurve(
             dimension=dimension,
             asymptote=asymptote,
@@ -904,7 +915,13 @@ def resolve_plant_display_size(
     """
     sp = species if isinstance(species, Mapping) else {}
     h_curve = prepare_growth_curve(sp, metadata, "height", object_type_name)
-    w_curve = prepare_growth_curve(sp, metadata, "spread", object_type_name)
+    w_curve = prepare_growth_curve(
+        sp,
+        metadata,
+        "spread",
+        object_type_name,
+        fallback_spread_cm=fallback_spread_cm,
+    )
 
     h_sample: GrowthSample | None = h_curve.evaluate(at_date) if at_date is not None else None
     w_sample: GrowthSample | None = w_curve.evaluate(at_date) if at_date is not None else None
@@ -1006,6 +1023,7 @@ def normalize_plant_instance_growth(
     explicit_current_spread: bool = False,
     planting_date_changed: bool = False,
     previous_planting_date: date | None = None,
+    previous_instance: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Normalize ``planting_date``, ``size_observations`` and legacy ``current_*`` together.
 
@@ -1026,20 +1044,22 @@ def normalize_plant_instance_growth(
         if d is not None:
             by_date[d] = dict(entry)
 
-    # When planting_date moved on a plant that already carries observations,
-    # preserve the previous planting-date measurement in size_observations
-    # (when in supported range) before syncing current_* to the new planting date.
+    # When planting_date moved without an explicit replacement size_observations
+    # list, preserve the PREVIOUS instance's planting-date measurement (read
+    # exclusively from ``previous_instance`` so new values are never fabricated
+    # into historical dates) before syncing current_* to the new planting date.
     if (
         planting_date_changed
+        and not explicit_observations
         and previous_planting_date is not None
         and previous_planting_date != planted
         and has_obs_list
         and _date_in_plan_range(previous_planting_date)
+        and previous_instance is not None
     ):
-        prev_h = _positive(result.get("current_height_cm"))
-        prev_w = _positive(result.get("current_spread_cm")) or _positive(
-            result.get("current_diameter_cm")
-        )
+        prev_meta = {"plant_instance": previous_instance}
+        prev_h = current_height_from_metadata(prev_meta)
+        prev_w = current_spread_from_metadata(prev_meta)
         if prev_h is not None or prev_w is not None:
             prev_row = by_date.setdefault(
                 previous_planting_date, {"date": previous_planting_date.isoformat()}
@@ -1189,6 +1209,7 @@ def sample_growth_curve(
     *,
     natural_reference: bool = False,
     prepared: PreparedGrowthCurve | None = None,
+    fallback_spread_cm: float | None = None,
 ) -> list[tuple[date, float]]:
     """Sample ``(date, cm)`` pairs across ``[start_date, end_date]`` in O(N + M log N).
 
@@ -1215,7 +1236,13 @@ def sample_growth_curve(
                 key = "height_cm" if dimension == "height" else "spread_cm"
                 ref_inst["size_observations"] = [{"date": d0.isoformat(), key: v0}]
             eval_meta = {"plant_instance": ref_inst}
-        curve = prepare_growth_curve(species, eval_meta, dimension, object_type_name)
+        curve = prepare_growth_curve(
+            species,
+            eval_meta,
+            dimension,
+            object_type_name,
+            fallback_spread_cm=None if natural_reference else fallback_spread_cm,
+        )
 
     total_days = max(1, (end_date - start_date).days)
     dates_set: set[date] = {start_date, end_date}

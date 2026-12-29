@@ -2783,30 +2783,39 @@ class PlantInstanceEditCommand(Command):
         """Human-readable description."""
         return QCoreApplication.translate("Commands", "Edit plant details")
 
+    def _affects_geometry(self) -> bool:
+        old = self._old_instance or {}
+        new = self._new_instance or {}
+        watched = self._GEOMETRY_KEYS | {"planting_date", "removal_date"}
+        return any(old.get(k) != new.get(k) for k in watched)
+
     def _apply(self, instance: dict[str, Any] | None) -> None:
         metadata = self._item.metadata  # type: ignore[attr-defined]
-        prepare = getattr(self._item, "prepareGeometryChange", None)
-        if callable(prepare):
-            prepare()
+        geo_changed = self._affects_geometry()
+        if geo_changed:
+            prepare = getattr(self._item, "prepareGeometryChange", None)
+            if callable(prepare):
+                prepare()
         if instance is None and self._old_null:
             metadata["plant_instance"] = None
         elif instance is None:
             metadata.pop("plant_instance", None)
         else:
             metadata["plant_instance"] = deepcopy(instance)
-        scene_getter = getattr(self._item, "scene", None)
-        scene = scene_getter() if callable(scene_getter) else None
-        if scene is not None:
-            refresh_timeline = getattr(scene, "refresh_timeline", None)
-            if callable(refresh_timeline):
-                refresh_timeline()
-        refresh = getattr(self._item, "refresh_growth_visuals", None)
-        if callable(refresh):
-            refresh()
-        else:
-            update = getattr(self._item, "update", None)
-            if callable(update):
-                update()
+        if geo_changed:
+            scene_getter = getattr(self._item, "scene", None)
+            scene = scene_getter() if callable(scene_getter) else None
+            if scene is not None:
+                refresh_timeline = getattr(scene, "refresh_timeline", None)
+                if callable(refresh_timeline):
+                    refresh_timeline()
+            refresh = getattr(self._item, "refresh_growth_visuals", None)
+            if callable(refresh):
+                refresh()
+                return
+        update = getattr(self._item, "update", None)
+        if callable(update):
+            update()
 
     def execute(self) -> None:
         """Apply the new instance dict."""

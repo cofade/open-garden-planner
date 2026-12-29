@@ -608,3 +608,200 @@ def test_round2_regressions_date_sync_annotation_legacy_1960_and_sparse_click(qt
     dlg_height_only.resize(620, 480)
     dlg_height_only.canvas.resize(580, 280)
     assert dlg_height_only.canvas._pick_dimension_for_click(mid) == "height"
+
+
+def test_round3_regressions_legacy_alias_undated_reset_fabrication_bounds_tall_and_tour(
+    qtbot, monkeypatch
+) -> None:
+    """Pins Round 3 P0-2, P0-3, P0-4, P0-5, P0-6, P0-7 and P1-1 end-to-end."""
+    from datetime import timedelta
+
+    from open_garden_planner.core import growth_model as gm
+    from open_garden_planner.core.object_properties import PropertyRefused
+    from open_garden_planner.ui.plant_details_apply import plant_details_command, read_plant_details
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    plan_day = date(2026, 4, 18)
+
+    # P0-2: legacy current_diameter_cm on a dated plant survives untouched OK, cap edit, and 1960 height edit.
+    legacy_dia = CircleItem(
+        400.0,
+        400.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Legacy Diameter Tree",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {
+                "planting_date": "1960-05-01",
+                "current_height_cm": 170.0,
+                "current_diameter_cm": 100.0,
+            },
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(legacy_dia)
+    dlg_dia = GrowthCurveDialog(
+        plant_name="Legacy Diameter Tree",
+        species=PLUM_SPECIES,
+        instance=legacy_dia.metadata["plant_instance"],
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_dia)
+    assert dlg_dia.result_details()["current_spread_cm"] == 100.0
+    dlg_dia.cap_height_spin.setValue(350.0)
+    assert dlg_dia.result_details()["current_spread_cm"] == 100.0
+    win.canvas_scene.clearSelection()
+    legacy_dia.setSelected(True)
+    win._update_plant_database_panel()
+    win.plant_database_panel.current_height_spin.setValue(210.0)
+    assert gm.current_spread_from_metadata(legacy_dia.metadata) == 100.0
+
+    # P0-3: undated panel edit + reset preserves pre-existing independent static spread 100.
+    undated_pair = CircleItem(
+        700.0,
+        400.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Undated Static Pair",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {"current_height_cm": 170.0, "current_spread_cm": 100.0},
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(undated_pair)
+    win.canvas_scene.clearSelection()
+    undated_pair.setSelected(True)
+    win._update_plant_database_panel()
+    win.plant_database_panel.current_spread_spin.setValue(75.0)
+    assert undated_pair.metadata["plant_instance"]["current_spread_cm"] == 100.0
+    assert undated_pair.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 75.0}
+    ]
+    win.plant_database_panel.clear_current_spread_btn.click()
+    assert undated_pair.metadata["plant_instance"]["current_height_cm"] == 170.0
+    assert undated_pair.metadata["plant_instance"]["current_spread_cm"] == 100.0
+    assert "size_observations" not in undated_pair.metadata["plant_instance"]
+
+    # P0-4: combined planting_date + current_height_cm + explicit size_observations never fabricates 2020 row.
+    comb = CircleItem(
+        1000.0,
+        400.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Combined Write Tree",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {"planting_date": "2020-01-01", "current_height_cm": 170.0},
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(comb)
+    cmd_comb = plant_details_command(
+        comb,
+        {
+            "planting_date": "2026-04-18",
+            "current_height_cm": 287.0,
+            "size_observations": [{"date": "2026-04-18", "height_cm": 287.0}],
+        },
+    )
+    win.canvas_view.command_manager.execute(cmd_comb)
+    assert read_plant_details(comb)["instance"]["size_observations"] == [
+        {"date": "2026-04-18", "height_cm": 287.0}
+    ]
+    win.canvas_view.command_manager.undo()
+    assert read_plant_details(comb)["dates"]["planting_date"] == "2020-01-01"
+    assert read_plant_details(comb)["instance"]["current_height_cm"] == 170.0
+    win.canvas_view.command_manager.redo()
+    assert read_plant_details(comb)["instance"]["size_observations"] == [
+        {"date": "2026-04-18", "height_cm": 287.0}
+    ]
+
+    # P0-5: submitting a NEW out-of-range 1960 observation on a 1960 plant is refused.
+    with pytest.raises(PropertyRefused) as exc_info:
+        plant_details_command(
+            legacy_dia,
+            {"size_observations": [{"date": "1960-05-01", "height_cm": 999.0}]},
+        )
+    assert exc_info.value.code == "out_of_range"
+
+    # P0-6: Properties Object height readout displays 7,000 cm target without truncating to 5,000.
+    tall = CircleItem(
+        1300.0,
+        400.0,
+        200.0,
+        object_type=ObjectType.TREE,
+        name="Sequoia",
+        metadata={
+            "plant_species": {"common_name": "Sequoia", "max_height_cm": 8000.0, "max_spread_cm": 1500.0},
+            "plant_instance": {"target_height_cm": 7000.0},
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(tall)
+    win.canvas_scene.clearSelection()
+    tall.setSelected(True)
+    win._update_properties_panel()
+    assert _find_properties_spin(win, "Object height").value() == pytest.approx(7000.0)
+
+    # P0-7: manually shrunk 150 cm oak (3000 cm species spread) plots 150 cm active curve & 3000 cm reference.
+    oak_sp = {"common_name": "Oak", "max_height_cm": 2500.0, "max_spread_cm": 3000.0}
+    dlg_oak = GrowthCurveDialog(
+        plant_name="Shrunk Oak",
+        species=oak_sp,
+        instance={},
+        plan_date=plan_day,
+        object_type_name="TREE",
+        fallback_spread_cm=150.0,
+    )
+    qtbot.addWidget(dlg_oak)
+    assert dlg_oak.canvas.prepared_curve("spread").evaluate(plan_day).value_cm == pytest.approx(150.0)
+    ref_pts = gm.sample_growth_curve(
+        oak_sp,
+        {"plant_instance": {}},
+        date(2026, 1, 1),
+        date(2040, 1, 1),
+        "spread",
+        "TREE",
+        natural_reference=True,
+    )
+    assert ref_pts and all(v == pytest.approx(3000.0) for _, v in ref_pts)
+
+    # P1-1: growth_heights_cm prepares the height curve ONCE per plant (O(N log N), not O(N^2)).
+    start = date(2020, 1, 1)
+    many_obs = [
+        {"date": (start + timedelta(days=i * 3)).isoformat(), "height_cm": 100.0 + (i % 50) * 5.0}
+        for i in range(500)
+    ]
+    dense_tree = CircleItem(
+        1600.0,
+        400.0,
+        200.0,
+        object_type=ObjectType.TREE,
+        name="Dense Obs Tree",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {"planting_date": start.isoformat(), "size_observations": many_obs},
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.clear()
+    win.canvas_scene.addItem(dense_tree)
+    calls = 0
+    real_prepare = gm.prepare_growth_curve
+
+    def _counting_prepare(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real_prepare(*args, **kwargs)
+
+    monkeypatch.setattr(gm, "prepare_growth_curve", _counting_prepare)
+    last_obs_day = start + timedelta(days=499 * 3)
+    bounds = growth_heights_cm(win.canvas_scene, start, last_obs_day)
+    assert calls == 1
+    assert bounds[str(dense_tree.item_id)] == pytest.approx((100.0, 345.0))

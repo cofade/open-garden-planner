@@ -92,7 +92,7 @@ _STRICT_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 def _parse_strict_iso_date(
     raw: Any,
     *,
-    existing_dates: frozenset[date] = frozenset(),
+    allow_out_of_range: bool = False,
 ) -> date:
     if not isinstance(raw, str) or not _STRICT_ISO_DATE_RE.match(raw):
         raise PropertyRefused(
@@ -108,7 +108,7 @@ def _parse_strict_iso_date(
             "invalid_value",
             f"{raw!r} is not a valid calendar date ('YYYY-MM-DD').",
         )
-    if (parsed < MIN_PLAN_DATE or parsed > MAX_PLAN_DATE) and parsed not in existing_dates:
+    if (parsed < MIN_PLAN_DATE or parsed > MAX_PLAN_DATE) and not allow_out_of_range:
         raise PropertyRefused(
             "out_of_range",
             f"Observation date {raw!r} must lie between "
@@ -157,7 +157,7 @@ def _validate_size_cm(raw: Any, label: str, *, allow_zero: bool) -> float:
 def _normalise_observations(
     value: Any,
     *,
-    existing_dates: frozenset[date] = frozenset(),
+    existing_obs: Mapping[date, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]] | None:
     """Validate and sort ``size_observations``; empty list / None clears."""
     if value is None or value == []:
@@ -167,6 +167,7 @@ def _normalise_observations(
             "invalid_value",
             "size_observations must be a list of {date, height_cm?, spread_cm?} entries or null.",
         )
+    existing_map = existing_obs or {}
     seen_dates: set[date] = set()
     normalised: list[tuple[date, dict[str, Any]]] = []
     for entry in value:
@@ -181,7 +182,7 @@ def _normalise_observations(
                 "invalid_value",
                 f"Unknown size_observations keys: {', '.join(sorted(str(k) for k in unknown))}.",
             )
-        obs_date = _parse_strict_iso_date(entry.get("date"), existing_dates=existing_dates)
+        obs_date = _parse_strict_iso_date(entry.get("date"), allow_out_of_range=True)
         if obs_date in seen_dates:
             raise PropertyRefused(
                 "invalid_value",
@@ -199,31 +200,38 @@ def _normalise_observations(
                 "invalid_value",
                 f"Observation on {obs_date.isoformat()} must set height_cm and/or spread_cm.",
             )
+        # Only unchanged legacy rows already stored in size_observations may lie
+        # outside MIN_PLAN_DATE..MAX_PLAN_DATE; new or modified rows are refused.
+        if obs_date < MIN_PLAN_DATE or obs_date > MAX_PLAN_DATE:
+            prev_row = existing_map.get(obs_date)
+            if prev_row is None or dict(prev_row) != clean:
+                raise PropertyRefused(
+                    "out_of_range",
+                    f"Observation date {obs_date.isoformat()!r} must lie between "
+                    f"{MIN_PLAN_DATE.isoformat()} and {MAX_PLAN_DATE.isoformat()}.",
+                )
         normalised.append((obs_date, clean))
     normalised.sort(key=lambda pair: pair[0])
     return [row for _, row in normalised]
 
 
-def _existing_legacy_observation_dates(item: Any) -> frozenset[date]:
-    """Dates already persisted on the plant (stays editable even if pre-MIN_PLAN_DATE)."""
-    dates: set[date] = set()
+def _existing_legacy_observations(item: Any) -> dict[date, dict[str, Any]]:
+    """Rows already persisted in ``size_observations`` (never synthesizes planting_date)."""
+    rows: dict[date, dict[str, Any]] = {}
     meta = getattr(item, "metadata", None)
     for row in raw_observations_from_metadata(meta):
         raw = row.get("date")
         if isinstance(raw, str):
             with contextlib.suppress(ValueError):
-                dates.add(date.fromisoformat(raw[:10]))
-    planted = planting_date_from_metadata(meta)
-    if planted is not None:
-        dates.add(planted)
-    return frozenset(dates)
+                rows[date.fromisoformat(raw[:10])] = dict(row)
+    return rows
 
 
 def _normalise_instance_value(
     key: str,
     value: Any,
     *,
-    existing_dates: frozenset[date] = frozenset(),
+    existing_obs: Mapping[date, Mapping[str, Any]] | None = None,
 ) -> Any:
     """The value as the panel stores it; ``None`` removes the key."""
     kind = INSTANCE_FIELDS.get(key)
@@ -234,7 +242,7 @@ def _normalise_instance_value(
             f"{', '.join([*INSTANCE_FIELDS, *DATE_FIELDS, *TRAIT_FIELDS])}.",
         )
     if kind == "observations":
-        return _normalise_observations(value, existing_dates=existing_dates)
+        return _normalise_observations(value, existing_obs=existing_obs)
     if value is None or value == "":
         return None
     if kind == "text":
@@ -302,6 +310,7 @@ def _instance_with(
             explicit_current_spread=("current_spread_cm" in changes),
             planting_date_changed=planting_changed,
             previous_planting_date=prev_planted,
+            previous_instance=old,
         )
         # Restore planting_date ownership to lifetime_date_command when dates
         # are applied separately rather than inside this snapshot.
@@ -338,10 +347,10 @@ def _instance_edit(
 
 def plant_instance_command(item: Any, key: str, value: Any) -> Command | None:
     """One instance field (the panel's edit); ``None`` when nothing changes."""
-    existing_dates = _existing_legacy_observation_dates(item)
+    existing_obs = _existing_legacy_observations(item)
     command, _new = _instance_edit(
         item,
-        {key: _normalise_instance_value(key, value, existing_dates=existing_dates)},
+        {key: _normalise_instance_value(key, value, existing_obs=existing_obs)},
     )
     return command
 
@@ -392,9 +401,9 @@ def plant_details_command(item: Any, values: Mapping[str, Any]) -> Command:
             "This plant has no species data yet, so it has no traits; give it a species "
             "with set_species first.",
         )
-    existing_dates = _existing_legacy_observation_dates(item)
+    existing_obs = _existing_legacy_observations(item)
     instance_changes = {
-        key: _normalise_instance_value(key, value, existing_dates=existing_dates)
+        key: _normalise_instance_value(key, value, existing_obs=existing_obs)
         for key, value in values.items() if key not in DATE_FIELDS and key not in TRAIT_FIELDS
     }
     dates = {key: (None if values[key] == "" else values[key])

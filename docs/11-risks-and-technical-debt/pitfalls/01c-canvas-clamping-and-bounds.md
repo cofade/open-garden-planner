@@ -45,3 +45,13 @@ The canvas clamp (`CanvasView._clamp_items_to_canvas`, the delta clamps and the 
 - **Legacy:** none (new entry)
 
 QtSvg fits a group to the target rectangle. Using the full crown rectangle for a blossom enlarges it. The default tree wash changes petal colours, and a green footer alone contributed 34,190 green pixels to a winter report.
+
+### PF-CAN-85
+
+- **Rule:** Whenever `QGraphicsItem.shape()` returns a minimum hit region larger than the drawn primitive (such as a plant's 16 cm minimum click target for small seedlings), `boundingRect()` MUST unite that exact hit rectangle **after** stroke/spacing-ring padding. Otherwise Qt's scene spatial index (`scene.itemAt()` / `scene.items()`) culls the item before `shape()` is ever queried, making the outer ring of `shape()` unreachable; conversely, adding hit-margin *before* spacing-ring padding inflates small grouped circles past tight group-bounds tests.
+- **Pinned by:** `tests/unit/test_circle_item_visual_growth.py::TestVisualSelectionHitShapeAndHandles::test_seedling_16cm_hit_target_is_reachable_via_scene_queries`; `tests/integration/test_plan_label_hits.py::test_grouped_small_circle_with_long_name_keeps_tight_group_bounds`
+- **Source:** #1309
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+For a 4 cm seedling, `CircleItem.shape()` returned a 16 cm hit ellipse while `boundingRect()` remained 10.6 cm wide. Direct `item.shape().contains(pt)` passed at 6.5 cm from centre, yet real `scene.itemAt(pt, QTransform())` and `scene.items(pt)` missed the plant because Qt broad-phase checks `boundingRect()` first. Uniting the 16 cm hit rectangle onto `base` at the end of `CircleItem.boundingRect()` (after `_SPACING_RING_MAX_CM`) makes the full 16 cm target clickable without inflating grouped 10 cm perennials.

@@ -138,6 +138,8 @@ def _chart_max_y_cm(
     metadata: Mapping[str, Any] | None,
     show_height: bool,
     show_spread: bool,
+    *,
+    fallback_spread_cm: float | None = None,
 ) -> float:
     """Compute a clean ceiling (cm) for the Y axis."""
     candidates: list[float] = [50.0]
@@ -161,6 +163,8 @@ def _chart_max_y_cm(
         cw = current_spread_from_metadata(metadata)
         if cw:
             candidates.append(cw)
+        if fallback_spread_cm is not None and fallback_spread_cm > 0:
+            candidates.append(float(fallback_spread_cm))
         candidates.extend(v for _, v in observations_for_dimension(metadata, "spread"))
     peak = max(candidates) * 1.12
     # Snap nicely upward for readable grid divisions.
@@ -208,6 +212,7 @@ class GrowthCurvePreviewWidget(QWidget):
         self._metadata: dict[str, Any] = {}
         self._plan_date: date = date.today()
         self._object_type_name: str = "TREE"
+        self._fallback_spread_cm: float | None = None
         self.setMinimumHeight(74)
         self.setMaximumHeight(82)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -220,11 +225,14 @@ class GrowthCurvePreviewWidget(QWidget):
         metadata: Mapping[str, Any] | None,
         plan_date: date,
         object_type_name: str = "",
+        *,
+        fallback_spread_cm: float | None = None,
     ) -> None:
         self._species = dict(species) if isinstance(species, Mapping) else {}
         self._metadata = deepcopy(dict(metadata)) if isinstance(metadata, Mapping) else {}
         self._plan_date = plan_date
         self._object_type_name = object_type_name
+        self._fallback_spread_cm = fallback_spread_cm
         self.update()
 
     def mousePressEvent(self, event: QMouseEvent | None) -> None:
@@ -262,7 +270,13 @@ class GrowthCurvePreviewWidget(QWidget):
             self._species, self._metadata, self._plan_date, self._object_type_name
         )
         total_days = float(max(1, (end - start).days))
-        max_y = _chart_max_y_cm(self._species, self._metadata, True, True)
+        max_y = _chart_max_y_cm(
+            self._species,
+            self._metadata,
+            True,
+            True,
+            fallback_spread_cm=self._fallback_spread_cm,
+        )
 
         # Light 2×2 grid.
         grid_pen = QPen(grid, 1.0, Qt.PenStyle.DotLine)
@@ -305,6 +319,7 @@ class GrowthCurvePreviewWidget(QWidget):
                 dim,
                 self._object_type_name,
                 steps=36,
+                fallback_spread_cm=self._fallback_spread_cm if dim == "spread" else None,
             )
             if samples:
                 painter.setPen(QPen(color, 1.8))
@@ -333,6 +348,8 @@ class GrowthCurveCanvas(QWidget):
         instance: Mapping[str, Any] | None,
         plan_date: date,
         object_type_name: str,
+        *,
+        fallback_spread_cm: float | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -340,6 +357,7 @@ class GrowthCurveCanvas(QWidget):
         self._instance: dict[str, Any] = deepcopy(dict(instance or {}))
         self._plan_date = plan_date
         self._object_type_name = object_type_name
+        self._fallback_spread_cm = fallback_spread_cm
 
         self._active_channel: str = "both"  # "both" | "height" | "spread"
         self._show_height: bool = True
@@ -366,7 +384,11 @@ class GrowthCurveCanvas(QWidget):
                 self._species, meta, "height", self._object_type_name
             ),
             "spread": prepare_growth_curve(
-                self._species, meta, "spread", self._object_type_name
+                self._species,
+                meta,
+                "spread",
+                self._object_type_name,
+                fallback_spread_cm=self._fallback_spread_cm,
             ),
         }
 
@@ -524,6 +546,7 @@ class GrowthCurveCanvas(QWidget):
             meta,
             self._show_height or not self._show_spread,
             self._show_spread or not self._show_height,
+            fallback_spread_cm=self._fallback_spread_cm,
         )
         return start, end, total_days, max_y
 
@@ -946,6 +969,7 @@ class GrowthCurveDialog(QDialog):
         instance: Mapping[str, Any] | None,
         plan_date: date,
         object_type_name: str = "TREE",
+        fallback_spread_cm: float | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -1032,6 +1056,7 @@ class GrowthCurveDialog(QDialog):
             instance=self._initial_instance,
             plan_date=plan_date,
             object_type_name=object_type_name,
+            fallback_spread_cm=fallback_spread_cm,
             parent=self,
         )
         self.canvas.cursor_readout.connect(self.readout_label.setText)
@@ -1383,16 +1408,25 @@ class GrowthCurveDialog(QDialog):
     def result_details(self) -> dict[str, Any]:
         """Return the ``set_plant_details`` payload representing the edited curve."""
         inst = normalize_plant_instance_growth(self.canvas.instance_dict())
-        obs = raw_observations_from_metadata({"plant_instance": inst})
-        planted = planting_date_from_metadata({"plant_instance": inst})
+        inst_meta = {"plant_instance": inst}
+        obs = raw_observations_from_metadata(inst_meta)
+        planted = planting_date_from_metadata(inst_meta)
         if planted is not None:
             planted_entry = next((e for e in obs if e.get("date") == planted.isoformat()), None)
-            cur_h = planted_entry.get("height_cm") if planted_entry else inst.get("current_height_cm")
-            cur_w = planted_entry.get("spread_cm") if planted_entry else inst.get("current_spread_cm")
+            cur_h = (
+                planted_entry.get("height_cm")
+                if planted_entry
+                else current_height_from_metadata(inst_meta)
+            )
+            cur_w = (
+                planted_entry.get("spread_cm")
+                if planted_entry
+                else current_spread_from_metadata(inst_meta)
+            )
         else:
             # Preserve undated static legacy measurements unless Reset explicitly cleared them.
-            cur_h = inst.get("current_height_cm")
-            cur_w = inst.get("current_spread_cm") or inst.get("current_diameter_cm")
+            cur_h = current_height_from_metadata(inst_meta)
+            cur_w = current_spread_from_metadata(inst_meta)
         return {
             "size_observations": obs if obs else None,
             "current_height_cm": cur_h,

@@ -279,3 +279,48 @@ class TestVisualSelectionHitShapeAndHandles:
         item.refresh_growth_visuals()
         assert item._is_growth_driven() is False
         assert any(h.isVisible() for h in getattr(item, "_resize_handles", []))
+
+    def test_selected_plant_paints_selection_ellipse_at_grown_canopy_diameter(self, qtbot) -> None:
+        """P1-3: painted blue selection ring tracks grown canopy diameter, not stored rect()."""
+        from PyQt6.QtGui import QImage, QPainter
+        from PyQt6.QtWidgets import QStyle, QStyleOptionGraphicsItem
+
+        from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+        scene = CanvasScene(2000.0, 2000.0)
+        # Stored footprint is 600 cm diameter, while grown canopy on plan date is 120 cm.
+        item = _tree(qtbot, radius=300.0)
+        item.shadows_enabled = False
+        today_iso = date.today().isoformat()
+        item.metadata["plant_instance"] = {
+            "planting_date": today_iso,
+            "size_observations": [{"date": today_iso, "spread_cm": 120.0}],
+        }
+        scene.addItem(item)
+        item.setSelected(True)
+        visual_d = item._visual_plant_diameter_cm(600.0)
+        assert visual_d == pytest.approx(120.0)
+
+        # Hide diagnostic spacing rings so ONLY the selection ellipse contributes blue pixels.
+        scene.set_diagnostic_overlays_visible(False)
+
+        # Render the selected item onto an image and check blue selection pixels appear
+        # near radius 60 cm (grown canopy) and NOT near radius 300 cm (stored rect).
+        img = QImage(700, 700, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(0)
+        painter = QPainter(img)
+        painter.translate(350.0 - item.rect().center().x(), 350.0 - item.rect().center().y())
+        opt = QStyleOptionGraphicsItem()
+        opt.state |= QStyle.StateFlag.State_Selected
+        item.paint(painter, opt, None)
+        painter.end()
+
+        def _has_selection_blue_in_annulus(r_lo: float, r_hi: float) -> bool:
+            for dx in range(int(r_lo), int(r_hi) + 1):
+                c = img.pixelColor(350 + dx, 350)
+                if c.alpha() > 80 and c.blue() > c.red() + 60 and c.blue() > 140:
+                    return True
+            return False
+
+        assert _has_selection_blue_in_annulus(54, 66), "selection ring missing at grown radius 60 cm"
+        assert not _has_selection_blue_in_annulus(290, 310), "selection ring painted at stale 300 cm footprint"

@@ -597,6 +597,7 @@ class TestReviewRegressions1309:
         from open_garden_planner.core.growth_model import (
             effective_target_height_cm,
             effective_target_spread_cm,
+            normalize_plant_instance_growth,
             resolve_plant_display_size,
         )
 
@@ -638,6 +639,17 @@ class TestReviewRegressions1309:
         res_sparse = resolve_plant_display_size({}, sparse_meta, date(2025, 1, 1), "TREE")
         assert res_sparse.height_cm == pytest.approx(150.0, abs=1.0)
         assert res_sparse.growth_driven is True
+
+        # Normalization keeps planting-date observation and legacy current_* consistent.
+        norm = normalize_plant_instance_growth(
+            {
+                "planting_date": "2021-11-06",
+                "current_spread_cm": 100.0,
+                "size_observations": [{"date": "2021-11-06", "spread_cm": 40.0}],
+            },
+            explicit_observations=True,
+        )
+        assert norm["current_spread_cm"] == 40.0
 
     def test_back_projection_continuity_no_cliff(self) -> None:
         """P0-6: 30-day annual measured at 99.9 cm on Apr 18 must back-project smoothly."""
@@ -724,15 +736,13 @@ class TestReviewRegressions1309:
         assert h == pytest.approx(290.0)
         assert src == SOURCE_CURRENT
 
+    @pytest.mark.perf
     def test_prepared_curve_samples_500_observations_quickly(self) -> None:
         """P1-2: sampling 500 observations runs O(N + M log N), not O(N^2)."""
         import time
         from datetime import timedelta
 
-        from open_garden_planner.core.growth_model import (
-            normalize_plant_instance_growth,
-            sample_growth_curve,
-        )
+        from open_garden_planner.core.growth_model import sample_growth_curve
 
         start = date(2020, 1, 1)
         obs = [
@@ -746,14 +756,3 @@ class TestReviewRegressions1309:
         elapsed = time.perf_counter() - t0
         assert len(pts) >= 500
         assert elapsed < 0.25
-
-        # Normalization keeps planting-date observation and legacy current_* consistent.
-        norm = normalize_plant_instance_growth(
-            {
-                "planting_date": "2021-11-06",
-                "current_spread_cm": 100.0,
-                "size_observations": [{"date": "2021-11-06", "spread_cm": 40.0}],
-            },
-            explicit_observations=True,
-        )
-        assert norm["current_spread_cm"] == 40.0

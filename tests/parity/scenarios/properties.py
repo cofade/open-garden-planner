@@ -178,9 +178,10 @@ def _check_growth_curve_set(h: Harness, bag: Bag, result: Result) -> None:
         if isinstance(it, CircleItem) and str(it.item_id) == bag["tree"]
     )
     tree_item.setSelected(True)
+    initial_day = h.app._sim_clock.plan_date
 
     # 2D & 3D rendered dimensions agree on the observed date (P0-12).
-    h.scene.set_plan_date(date(2026, 4, 18))
+    h.setup("set_sun_clock", {"date": "2026-04-18", "time": "12:00"})
     rec_obs = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
     assert rec_obs.height_cm == 290.0
     assert rec_obs.params["radius_cm"] == 120.0
@@ -190,29 +191,37 @@ def _check_growth_curve_set(h: Harness, bag: Bag, result: Result) -> None:
     assert "2.40" in tree_item._diameter_label._text or "2,40" in tree_item._diameter_label._text
 
     # 2D & 3D both obey the pruning caps at maturity.
-    h.scene.set_plan_date(date(2050, 1, 1))
+    h.setup("set_sun_clock", {"date": "2050-01-01", "time": "12:00"})
     rec_cap = snapshot_records(h.scene, date(2050, 1, 1))[bag["tree"]]
     assert rec_cap.height_cm == 300.0
     assert rec_cap.params["radius_cm"] == 225.0
     assert tree_item._visual_plant_diameter_cm(tree_item.rect().width()) == 450.0
 
     # One undo restores pre-call 2D & 3D state completely; redo reapplies both.
-    h.scene.set_plan_date(date(2026, 4, 18))
     h.commands.undo()
+    h.setup("set_sun_clock", {"date": initial_day.isoformat(), "time": "12:00"})
     undone = h.setup("get_plant_details", {"item_id": bag["tree"]})["instance"]
     assert undone["size_observations"] is None
     assert undone["target_height_cm"] is None
     assert tree_item._is_growth_driven() is False
-    rec_undone = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
+    expected_undone_d = tree_item.rect().width()
+    assert tree_item._visual_plant_diameter_cm(expected_undone_d) == expected_undone_d
+    assert tree_item._diameter_label is not None
+    assert "2.40" not in tree_item._diameter_label._text and "2,40" not in tree_item._diameter_label._text
+    rec_undone = snapshot_records(h.scene, initial_day)[bag["tree"]]
     assert rec_undone.params["radius_cm"] == tree_item.radius
 
     h.commands.redo()
+    h.setup("set_sun_clock", {"date": "2026-04-18", "time": "12:00"})
     redone = h.setup("get_plant_details", {"item_id": bag["tree"]})["instance"]
     assert redone["target_height_cm"] == 300.0
     assert len(redone["size_observations"]) == 2
     assert tree_item._visual_plant_diameter_cm(tree_item.rect().width()) == 240.0
+    assert tree_item._diameter_label is not None
+    assert "2.40" in tree_item._diameter_label._text or "2,40" in tree_item._diameter_label._text
     rec_redone = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
     assert rec_redone.params["radius_cm"] == 120.0
+    h.setup("set_sun_clock", {"date": initial_day.isoformat(), "time": "12:00"})
 
 
 def _house(h: Harness, bag: Bag) -> None:
