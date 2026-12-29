@@ -108,13 +108,14 @@ def _qt_date(day: date) -> QDate:
 
 
 class _GrowthSizeSpinBox(LengthSpinBox):
-    """Plant-size spinbox whose interactive step-down stops at 1 cm instead of jumping to 0 (Auto)."""
+    """Plant-size spinbox whose interactive step-down stops above 0 without ever increasing value."""
 
     def stepBy(self, steps: int) -> None:
         if steps < 0 and self.value() > 0.0:
+            floor = min(1.0, self.value())
             target = self.value() + steps * self.singleStep()
-            if target < 1.0:
-                self.setValue(1.0)
+            if target < floor:
+                self.setValue(floor)
                 return
         super().stepBy(steps)
 
@@ -671,7 +672,7 @@ class PlantDatabasePanel(QWidget):
         self.current_height_spin = _GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.current_height_spin.setRange(0, 10000)
         self.current_height_spin.setSingleStep(10)
-        self.current_height_spin.setDecimals(0)
+        self.current_height_spin.setDecimals(1)
         self.current_height_spin.setSuffix(" cm")
         self.current_height_spin.setKeyboardTracking(False)
         self.current_height_spin.setSpecialValueText(self.tr("—"))  # — when unset (#231)
@@ -715,7 +716,7 @@ class PlantDatabasePanel(QWidget):
         self.current_spread_spin = _GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.current_spread_spin.setRange(0, 10000)
         self.current_spread_spin.setSingleStep(10)
-        self.current_spread_spin.setDecimals(0)
+        self.current_spread_spin.setDecimals(1)
         self.current_spread_spin.setSuffix(" cm")
         self.current_spread_spin.setKeyboardTracking(False)
         self.current_spread_spin.setSpecialValueText(self.tr("—"))  # — when unset (#231)
@@ -753,7 +754,7 @@ class PlantDatabasePanel(QWidget):
         self.target_height_spin = _GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.target_height_spin.setRange(0, 10000)
         self.target_height_spin.setSingleStep(10)
-        self.target_height_spin.setDecimals(0)
+        self.target_height_spin.setDecimals(1)
         self.target_height_spin.setSuffix(" cm")
         self.target_height_spin.setKeyboardTracking(False)
         self.target_height_spin.setSpecialValueText(self.tr("Auto"))
@@ -780,7 +781,7 @@ class PlantDatabasePanel(QWidget):
         self.target_spread_spin = _GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.target_spread_spin.setRange(0, 10000)
         self.target_spread_spin.setSingleStep(10)
-        self.target_spread_spin.setDecimals(0)
+        self.target_spread_spin.setDecimals(1)
         self.target_spread_spin.setSuffix(" cm")
         self.target_spread_spin.setKeyboardTracking(False)
         self.target_spread_spin.setSpecialValueText(self.tr("Auto"))
@@ -1426,7 +1427,7 @@ class PlantDatabasePanel(QWidget):
             spin.blockSignals(True)
             if res_src == SAMPLE_DERIVED and res_val is not None:
                 # Explicitly show the derived value rather than silently jumping on 0 (#1309).
-                spin.setDecimals(0)
+                spin.setDecimals(1)
                 spin.setSpecialValueText(
                     self.tr("Auto (~{size})").format(
                         size=length_text(res_val, style=LengthStyle.PLANT_SIZE)
@@ -1442,7 +1443,7 @@ class PlantDatabasePanel(QWidget):
                 res_src in (SAMPLE_OBSERVED, SAMPLE_INTERPOLATED, SAMPLE_FORECAST)
                 and res_val is not None
             ):
-                spin.setDecimals(decimals_for_display_cm(float(res_val), default=0))
+                spin.setDecimals(decimals_for_display_cm(float(res_val), default=1))
                 spin.setSpecialValueText(self.tr("—"))
                 spin.setValue(float(res_val))
                 if not has_dated_curve and legacy_val is not None:
@@ -1460,7 +1461,7 @@ class PlantDatabasePanel(QWidget):
                         )
                     )
             elif res_src in (SAMPLE_TARGET, SAMPLE_SPECIES) and res_val is not None:
-                spin.setDecimals(0)
+                spin.setDecimals(1)
                 spin.setSpecialValueText(
                     self.tr("Auto ({size})").format(
                         size=length_text(res_val, style=LengthStyle.PLANT_SIZE)
@@ -1469,7 +1470,7 @@ class PlantDatabasePanel(QWidget):
                 spin.setValue(0.0)
                 spin.setToolTip(self.tr("Not measured yet (uses species/target size)."))
             else:
-                spin.setDecimals(0)
+                spin.setDecimals(1)
                 spin.setSpecialValueText(self.tr("—"))
                 spin.setValue(0.0)
                 spin.setToolTip(self.tr("Not measured yet (uses species/target size)."))
@@ -1510,7 +1511,7 @@ class PlantDatabasePanel(QWidget):
             else self.tr("Auto")
         )
         th = target_height_from_metadata(meta_dict)
-        self.target_height_spin.setDecimals(decimals_for_display_cm(th, default=0))
+        self.target_height_spin.setDecimals(decimals_for_display_cm(th, default=1))
         self.target_height_spin.setValue(float(th) if th is not None else 0.0)
         self.target_height_spin.blockSignals(False)
         self.clear_target_height_btn.setEnabled(th is not None)
@@ -1524,7 +1525,7 @@ class PlantDatabasePanel(QWidget):
             else self.tr("Auto")
         )
         tw = target_spread_from_metadata(meta_dict)
-        self.target_spread_spin.setDecimals(decimals_for_display_cm(tw, default=0))
+        self.target_spread_spin.setDecimals(decimals_for_display_cm(tw, default=1))
         self.target_spread_spin.setValue(float(tw) if tw is not None else 0.0)
         self.target_spread_spin.blockSignals(False)
         self.clear_target_spread_btn.setEnabled(tw is not None)

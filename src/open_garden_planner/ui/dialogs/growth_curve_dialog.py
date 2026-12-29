@@ -393,6 +393,7 @@ class GrowthCurveCanvas(QWidget):
         self._drag_point: tuple[Dimension, date] | None = None
         self._drag_origin_pos: QPointF | None = None
         self._drag_origin_date: date | None = None
+        self._drag_origin_value: float | None = None
         self._hover_point: tuple[Dimension, date] | None = None
         self._prepared_cache: dict[Dimension, PreparedGrowthCurve] = {}
         self._rebuild_prepared_curves()
@@ -781,6 +782,9 @@ class GrowthCurveCanvas(QWidget):
             self._drag_point = hit
             self._drag_origin_pos = QPointF(pos)
             self._drag_origin_date = hit[1]
+            self._drag_origin_value = dict(
+                observations_for_dimension(self._metadata(), hit[0])
+            ).get(hit[1])
             self.set_selected_point(hit)
             event.accept()
             return
@@ -809,6 +813,9 @@ class GrowthCurveCanvas(QWidget):
             self._drag_point = (dim, final_day)
             self._drag_origin_pos = QPointF(pos)
             self._drag_origin_date = final_day
+            self._drag_origin_value = dict(
+                observations_for_dimension(self._metadata(), dim)
+            ).get(final_day)
             self.set_selected_point((dim, final_day))
             event.accept()
             return
@@ -816,6 +823,7 @@ class GrowthCurveCanvas(QWidget):
         self._drag_point = (dim, final_day)
         self._drag_origin_pos = QPointF(pos)
         self._drag_origin_date = final_day
+        self._drag_origin_value = cm
         self._emit_readout(final_day, cm)
         event.accept()
 
@@ -829,9 +837,11 @@ class GrowthCurveCanvas(QWidget):
 
         if self._drag_mode == "point" and self._drag_point is not None:
             dim, old_date = self._drag_point
-            _abs_date, new_cm = self._from_pixel(pos, plot, start, total_days, max_y, snap=snap)
+            _abs_date, pixel_cm = self._from_pixel(pos, plot, start, total_days, max_y, snap=snap)
+            preserve_val = False
             if self._drag_origin_pos is not None and self._drag_origin_date is not None:
                 dx = pos.x() - self._drag_origin_pos.x()
+                dy = pos.y() - self._drag_origin_pos.y()
                 if abs(dx) < 3.0:
                     # Pure vertical drag: preserve the exact original date (including legacy anchors).
                     new_date = self._drag_origin_date
@@ -841,10 +851,26 @@ class GrowthCurveCanvas(QWidget):
                     if snap:
                         new_date = date(new_date.year, new_date.month, 1)
                     new_date = max(MIN_PLAN_DATE, min(MAX_PLAN_DATE, new_date))
+                if abs(dy) < 3.0 and self._drag_origin_value is not None:
+                    # Pure horizontal drag: preserve exact stored value (including sub-1 cm).
+                    new_cm = self._drag_origin_value
+                    preserve_val = True
+                elif dy > 0.0 and self._drag_origin_value is not None and pixel_cm > self._drag_origin_value:
+                    # Dragging downward on a sub-1 cm point must never jump UP to _MIN_CM.
+                    new_cm = self._drag_origin_value
+                    preserve_val = True
+                else:
+                    new_cm = pixel_cm
             else:
                 new_date = _abs_date
+                new_cm = pixel_cm
             _ok, final_date = self._apply_point_edit(
-                dim, old_date, new_date, new_cm, keep_old_on_collision=True
+                dim,
+                old_date,
+                new_date,
+                new_cm,
+                keep_old_on_collision=True,
+                preserve_exact_value=preserve_val,
             )
             self._drag_point = (dim, final_date)
             self._emit_readout(final_date, new_cm)
@@ -893,6 +919,7 @@ class GrowthCurveCanvas(QWidget):
             self._drag_point = None
             self._drag_origin_pos = None
             self._drag_origin_date = None
+            self._drag_origin_value = None
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -1203,7 +1230,7 @@ class GrowthCurveDialog(QDialog):
         point_row.addWidget(QLabel(self.tr("Size:")))
         self.point_size_spin = LengthSpinBox(LengthStyle.PLANT_SIZE)
         self.point_size_spin.setRange(0.01, MAX_GROWTH_SIZE_CM)
-        self.point_size_spin.setDecimals(0)
+        self.point_size_spin.setDecimals(1)
         self.point_size_spin.setSingleStep(10.0)
         self.point_size_spin.setSuffix(" cm")
         self.point_size_spin.setKeyboardTracking(False)
@@ -1233,9 +1260,10 @@ class GrowthCurveDialog(QDialog):
         cap_row.addWidget(QLabel(self.tr("Height:")))
         self.cap_height_spin = LengthSpinBox(LengthStyle.PLANT_SIZE)
         self.cap_height_spin.setRange(0.0, MAX_GROWTH_SIZE_CM)
-        self.cap_height_spin.setDecimals(0)
+        self.cap_height_spin.setDecimals(1)
         self.cap_height_spin.setSingleStep(10.0)
         self.cap_height_spin.setSuffix(" cm")
+        self.cap_height_spin.setKeyboardTracking(False)
         bind_signal(
             self.cap_height_spin.valueChanged,
             self._on_cap_height_changed,
@@ -1256,9 +1284,10 @@ class GrowthCurveDialog(QDialog):
         cap_row.addWidget(QLabel(self.tr("Spread:")))
         self.cap_spread_spin = LengthSpinBox(LengthStyle.PLANT_SIZE)
         self.cap_spread_spin.setRange(0.0, MAX_GROWTH_SIZE_CM)
-        self.cap_spread_spin.setDecimals(0)
+        self.cap_spread_spin.setDecimals(1)
         self.cap_spread_spin.setSingleStep(10.0)
         self.cap_spread_spin.setSuffix(" cm")
+        self.cap_spread_spin.setKeyboardTracking(False)
         bind_signal(
             self.cap_spread_spin.valueChanged,
             self._on_cap_spread_changed,
@@ -1413,7 +1442,7 @@ class GrowthCurveDialog(QDialog):
             self.point_date_edit.setMaximumDate(QDate(max_d.year, max_d.month, max_d.day))
             self.point_date_edit.setDate(QDate(obs_date.year, obs_date.month, obs_date.day))
             self.point_size_spin.setMinimum(min(0.01, float(val) / 2.0))
-            self.point_size_spin.setDecimals(decimals_for_display_cm(val, default=0))
+            self.point_size_spin.setDecimals(decimals_for_display_cm(val, default=1))
             self.point_size_spin.setValue(val)
         finally:
             self._syncing_controls = False
@@ -1490,8 +1519,8 @@ class GrowthCurveDialog(QDialog):
 
             th = target_height_from_metadata(meta)
             tw = target_spread_from_metadata(meta)
-            self.cap_height_spin.setDecimals(decimals_for_display_cm(th, default=0))
-            self.cap_spread_spin.setDecimals(decimals_for_display_cm(tw, default=0))
+            self.cap_height_spin.setDecimals(decimals_for_display_cm(th, default=1))
+            self.cap_spread_spin.setDecimals(decimals_for_display_cm(tw, default=1))
             self.cap_height_spin.setValue(th if th is not None else 0.0)
             self.cap_spread_spin.setValue(tw if tw is not None else 0.0)
             self.cap_height_reset.setEnabled(th is not None)

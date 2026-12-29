@@ -1402,6 +1402,19 @@ def test_typing_multi_digit_width_in_plant_details_never_persists_unintended_cap
     win.canvas_view.command_manager.undo()
     assert plant.metadata.get("plant_instance", {}) == {}
 
+    # Typing '40' (< 150 cm reduced footprint) preserves target_spread_cm=150 cm.
+    win._update_plant_database_panel()
+    le.selectAll()
+    QTest.keyClicks(le, "40")
+    QTest.keyClick(le, Qt.Key.Key_Return)
+    assert plant.metadata["plant_instance"]["target_spread_cm"] == pytest.approx(150.0)
+    assert plant.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 40.0}
+    ]
+    assert sizing_for_item(plant).effective_spacing_radius_cm == pytest.approx(75.0)
+    win.canvas_view.command_manager.undo()
+    assert plant.metadata.get("plant_instance", {}) == {}
+
 
 def test_fractional_sub_cm_measurements_agree_across_panels_and_dialog(qtbot) -> None:
     """Valid 0.4 cm height, spread and pruning cap display '0.4' across Plant Details, Properties and Dialog."""
@@ -1535,3 +1548,99 @@ def test_speciesless_capped_plant_remains_editable_and_untouched_legacy_dialog_i
     with pytest.raises(PropertyRefused) as exc_info:
         plant_details_command(legacy, dlg.result_details())
     assert exc_info.value.code == "unchanged"
+
+
+def test_sub_cm_drag_step_down_and_typed_fractional_caps_preserve_precision(qtbot) -> None:
+    """Horizontal drag keeps 0.4 cm; downward drag/stepBy never jump up to 1 cm; typing 0.4/0.6/12.5 caps works."""
+    from PyQt6.QtCore import QEvent, Qt
+    from PyQt6.QtGui import QMouseEvent
+    from PyQt6.QtTest import QTest
+
+    plan_day = date(2026, 4, 18)
+
+    def _drag(dlg: GrowthCurveDialog, obs_day: date, val_cm: float, dx: float, dy: float) -> None:
+        dlg.resize(680, 480)
+        dlg.canvas.resize(640, 280)
+        plot = dlg.canvas._plot_rect()
+        start, _end, total_days, max_y = dlg.canvas._axis_bounds()
+        pt = dlg.canvas._to_pixel(obs_day, val_cm, plot, start, total_days, max_y)
+        dst = QPointF(pt.x() + dx, pt.y() + dy)
+        for ev_type, pos, btn, btns in (
+            (QEvent.Type.MouseButtonPress, pt, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton),
+            (QEvent.Type.MouseMove, dst, Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton),
+            (QEvent.Type.MouseButtonRelease, dst, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton),
+        ):
+            ev = QMouseEvent(ev_type, pos, pos, btn, btns, Qt.KeyboardModifier.NoModifier)
+            if ev_type == QEvent.Type.MouseButtonPress:
+                dlg.canvas.mousePressEvent(ev)
+            elif ev_type == QEvent.Type.MouseMove:
+                dlg.canvas.mouseMoveEvent(ev)
+            else:
+                dlg.canvas.mouseReleaseEvent(ev)
+
+    # 1. Horizontal 40 px drag on a 0.4 cm point moves the date while keeping exact 0.4 cm.
+    dlg_h = GrowthCurveDialog(
+        plant_name="Seedling",
+        species=PLUM_SPECIES,
+        instance={
+            "planting_date": "2024-05-01",
+            "size_observations": [{"date": "2024-06-15", "height_cm": 0.4}],
+        },
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_h)
+    _drag(dlg_h, date(2024, 6, 15), 0.4, dx=40.0, dy=0.0)
+    obs_h = dlg_h.result_details()["size_observations"]
+    assert len(obs_h) == 1
+    assert obs_h[0]["date"] != "2024-06-15"
+    assert obs_h[0]["height_cm"] == pytest.approx(0.4)
+
+    # 2. Downward vertical drag on 0.4 cm never jumps UP to 1.0 cm; upward drag increases size.
+    _drag(dlg_h, date.fromisoformat(obs_h[0]["date"]), 0.4, dx=0.0, dy=10.0)
+    obs_down = dlg_h.result_details()["size_observations"]
+    assert obs_down[0]["height_cm"] == pytest.approx(0.4)
+    _drag(dlg_h, date.fromisoformat(obs_down[0]["date"]), 0.4, dx=0.0, dy=-25.0)
+    obs_up = dlg_h.result_details()["size_observations"]
+    assert obs_up[0]["height_cm"] > 1.0
+
+    # 3. _GrowthSizeSpinBox.stepBy(-1) on 0.4 cm never jumps UP to 1.0 cm.
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    tiny = CircleItem(
+        400.0,
+        400.0,
+        50.0,
+        object_type=ObjectType.PERENNIAL,
+        name="Tiny",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {"planting_date": "2026-04-18", "current_spread_cm": 0.4},
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(tiny)
+    tiny.setSelected(True)
+    win._update_plant_database_panel()
+    assert win.plant_database_panel.current_spread_spin.value() == pytest.approx(0.4)
+    win.plant_database_panel.current_spread_spin.stepBy(-1)
+    assert win.plant_database_panel.current_spread_spin.value() == pytest.approx(0.4)
+
+    # 4. Typing fractional caps (0.4 into fresh cap, 0.6 over 0.4, 12.5) in GrowthCurveDialog.
+    dlg_cap = GrowthCurveDialog(
+        plant_name="Fractional Cap",
+        species=PLUM_SPECIES,
+        instance={"planting_date": "2024-05-01"},
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_cap)
+    cap_le = dlg_cap.cap_height_spin.lineEdit()
+    assert cap_le is not None
+    for typed, expected in (("0.4", 0.4), ("0.6", 0.6), ("12.5", 12.5)):
+        cap_le.selectAll()
+        QTest.keyClicks(cap_le, typed)
+        QTest.keyClick(cap_le, Qt.Key.Key_Return)
+        assert dlg_cap.result_details()["target_height_cm"] == pytest.approx(expected)

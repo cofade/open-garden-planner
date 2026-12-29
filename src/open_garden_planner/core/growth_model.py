@@ -1281,7 +1281,7 @@ def sample_growth_curve(
 
 
 def decimals_for_display_cm(value_cm: float | None, *, default: int = 0) -> int:
-    """Decimal places needed so a positive stored cm measurement never rounds to 0."""
+    """Decimal places (up to 4) so positive cm measurements >= 0.0001 cm never round to 0."""
     if value_cm is None or value_cm <= 0.0:
         return default
     if value_cm >= 1.0 and abs(value_cm - round(value_cm)) < 1e-6:
