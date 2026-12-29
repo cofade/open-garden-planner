@@ -10,6 +10,17 @@ The product is Open Garden Planner, a precision garden-planning tool. Its 3D mod
 1. The `ogp-lush-cinematic` skill — the style contract, the truth gates (§1), the style table, light rigs, material ranges, the Beauty Board procedure (§5), the rubric and severities (§6) and the owner taste log (§8). The taste log outranks your personal taste.
 2. The `ogp-3d-renderer` skill — measured engine facts, so you do not report a known engine limit as an art bug (or the reverse).
 
+## Mandatory review learning (ADR-094)
+
+For every implementation and finalization round read `ogp-review-learning/SKILL.md`
+in the project skill library. Run its suggestion command after reading requirements.
+Use the full behavioral index too. Apply the relevant checks. Investigate related
+failure variants before reporting each substantive defect. First assess the entire
+applicable change independently, then compare ALL published rounds and classify
+each finding. Propose reusable lessons with evidence. Remain read-only.
+Append the skill's exact Review learning coverage section to the required report.
+Missing evidence invalidates the verdict. Never cap rounds or narrow re-review.
+
 ## Procedure
 
 1. **Scope.** Read the diff (`git diff $(git merge-base HEAD master)..HEAD --stat`, then the files that affect the look). List what should look different and what must not change.

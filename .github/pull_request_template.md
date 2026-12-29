@@ -10,7 +10,7 @@ For wiki publication work, reference the issue and close it after publication. -
 ## Validation
 
 <!-- Record checks actually run, results, and any unmet gates.
-Include independent review results. Use "not applicable" with a reason where appropriate. -->
+Start as a draft before review. Record complete verdicts in individual PR comments per ogp-review-learning. Use "not applicable" with a reason where appropriate. -->
 
 <!-- For each review round: round number, reviewed SHA, P0/P1/P2 findings,
 verified fixes/refutations, and the clean re-review SHA. Record design review separately.
@@ -45,6 +45,6 @@ Keep this PR draft until owner testing or documentation review passes. -->
 
 - [ ] Owner review passed.
 - [ ] Required checks passed on the current head.
-- [ ] Independent review has no outstanding P0/P1 findings, or the unmet gate is stated above.
+- [ ] Review evidence verified for the current head with no outstanding P0/P1. Keep unmet gates in draft.
 
 <!-- Remove credentials, personal data, and write-enabled Agent API URLs from all attachments. -->

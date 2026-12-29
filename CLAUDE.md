@@ -111,12 +111,12 @@ Skill tool when a task matches. **The authoritative trigger for each skill is it
 frontmatter `description`** — this table is a routing map, not a substitute. Reach
 for a skill *before* acting, not after. Three pre-existing skills (`debug-verbose`,
 `finalize-us`, `analyze-pr`) plus the `senior-reviewer` agent are documented elsewhere
-in this file; the `deliver-package` workflow skill and the 20 `ogp-*` skills below cover
-the rest. The 3D agents `ogp-3d-creator` (builds) and `ogp-3d-reviewer` (judges) serve step 7.
+in this file; the `deliver-package` workflow skill and the 21 `ogp-*` skills below cover
+the rest. The 3D agents `ogp-3d-creator` (builds) and `ogp-3d-reviewer` (judges) serve step 8.
 
 | Skill | Reach for it when… |
 | ----- | ------------------ |
-| `deliver-package` | taking on a whole cluster of issues at once ("take the next package", "pick the next issues and implement them", "deliver package N") — ground truth → choose → implement → gates → senior-review → draft PR |
+| `deliver-package` | taking on a whole cluster of issues at once ("take the next package", "pick the next issues and implement them", "deliver package N") — ground truth → choose → implement → gates → draft PR → senior review |
 | `ogp-change-control` | starting any change, branching, opening/merging a PR, versioning, or unsure whether an action is allowed |
 | `ogp-architecture-contract` | designing a feature, adding a module, or touching serialization / undo / layers / beds / agent_api — "is this allowed architecturally?" |
 | `ogp-failure-archaeology` | about to change a subsystem with history, or tempted to "fix" code that looks wrong (it may be a scar) |
@@ -126,6 +126,7 @@ the rest. The 3D agents `ogp-3d-creator` (builds) and `ogp-3d-reviewer` (judges)
 | `ogp-config-and-flags` | adding/changing a setting or flag, configuring env, or a feature seems mysteriously disabled |
 | `ogp-build-and-run` | setting up the env, running the app or tests, building the exe/installer, or an import/build error appears |
 | `ogp-diagnostics-and-tooling` | you need to MEASURE instead of eyeball — quality gates, live-plan inspection, mojibake, git archaeology |
+| `ogp-review-learning` | mandatory author self-check, reviewer checks, PR verdict publication and verification (ADR-094) |
 | `ogp-validation-and-qa` | writing tests, deciding if work is "done", preparing a PR, or judging whether evidence suffices |
 | `ogp-docs-and-writing` | finishing any feature/fix and owing doc updates, writing an ADR/FR/pitfall entry, or unsure where knowledge lives |
 | `ogp-external-positioning` | writing README/release notes, adding a dependency/service, licensing questions, or any public capability claim |
@@ -216,22 +217,27 @@ any pre-existing file blind.
 
 **CRITICAL: Always use feature branches — NEVER commit directly to master.**
 
-> **MUST — every coding job ends with a draft PR.** Any task that changes code (feature, bug fix, refactor, doc-in-code, chore) finishes by pushing the branch and opening a **draft** pull request — never leave the work as just a pushed branch. Open the draft only **after** the `senior-reviewer` pass is fully satisfied (no outstanding P0/P1) — or, if the pass genuinely cannot be run, with the unmet gate stated in the PR body and no move toward merge (`ogp-change-control` §2.4). The PR stays a **draft** until the user confirms manual testing passed; only then mark it ready and merge. Do NOT open a non-draft PR or merge without explicit user confirmation.
+> **Every coding job uses a draft PR.** Load `ogp-review-learning` before handoff.
+Run checks, push and open or reuse the draft before implementation review.
+Review each published revision independently. Only the verified exceptions in
+ADR-094 may carry a clean verdict forward. Keep unmet gates visible in the draft.
+Never mark ready or merge without owner confirmation of manual testing, clean
+reviews and current-head CI. Preserve the authorized version-sync procedure.
 
 | Step | Action | Notes |
 |------|--------|-------|
 | 1 | Create branch: `git checkout -b feature/US-X.X-short-description` | Before any changes |
 | 2 | Read user story from `docs/roadmap.md` | Understand acceptance criteria |
 | 3 | Implement with type hints & translation | Use `self.tr()` for all UI strings |
-| 4 | Run quality checks | Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. |
+| 4 | Run quality checks | Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. |
 | 4a | Update translations | Run `scripts/update_translations.py`, complete every registered target locale, compile, then pass `scripts/check_translations.py`; new source and new locale additions use the same gate (#496) |
 | 5 | **Write integration test** in `tests/integration/test_<feature>.py` | **Mandatory** — end-to-end UI workflow. See `docs/08-crosscutting-concepts/` 8.10 |
 | 5a | **Agent parity** | Operation + tool + scenario; `scripts/check_agent_parity.py` (`ogp-agent-parity`, §8.38) |
 | 6 | Build & verify exe | See Quick Reference |
-| 7 | **Run senior-reviewer pass** | Launch the `senior-reviewer` agent in a fresh worktree against the branch diff. Address any P0/P1 findings before proceeding. Re-run after fixes for a clean re-review. The `finalize-us` skill repeats this step pre-PR. A change visible in 3D first passes `ogp-3d-creator` → `ogp-3d-reviewer` with no P0/P1. |
-| 8 | Provide testing checklist | Surface a manual-testing checklist alongside the work |
-| 9 | Commit: `feat(US-X.X): Description` | Conventional commit format |
-| 10 | Push & **open DRAFT PR** | After a clean senior-reviewer pass, push and open a **draft** PR automatically (`pr create --draft`). **Every coding job ends here — never stop at just a pushed branch.** Keep it a draft and **do NOT merge** until the user confirms manual testing passed — only then mark ready (`pr ready`) and `pr merge --squash --delete-branch --match-head-commit <verified-head-sha>` |
+| 7 | Author self-check, commit, push and open the draft | Apply relevant lessons, commit with a conventional title and use `gh pr create --draft` against master. |
+| 8 | Independent reviews in fresh worktrees | For visible 3D work require creator → 3D reviewer → senior reviewer. Otherwise run senior review. Validate and publish every complete verdict per `ogp-review-learning`. |
+| 9 | Resolve all P0/P1 and record lessons | Repeat local gates, commit, push and review the full resulting state until clean. No round limit. |
+| 10 | Verify the draft and provide the manual checklist | Check published evidence and CI. After owner approval use `finalize-us`, including independent finalization review, `pr ready` and `pr merge --squash --delete-branch --match-head-commit <verified-head-sha>`. |
 | 11 | Sync version on master | See Versioning Protocol (after merge) |
 | 12 | `/clear` context | Clear Agent context
 

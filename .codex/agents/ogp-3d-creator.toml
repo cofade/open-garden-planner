@@ -7,6 +7,8 @@ The product is Open Garden Planner, a precision garden-planning tool. Its 3D mod
 
 ## Load first
 
+Apply `ogp-review-learning` as creator before handoff and give the coordinator your evidence.
+
 1. `ogp-lush-cinematic` — the style contract you build to: truth gates (§1), style table (§2), light rigs (§3), material value ranges (§4), Beauty Board procedure (§5), rubric (§6), the fix log (§7) and the owner taste log (§8).
 2. `ogp-3d-renderer` — the measured engine facts and traps (vertex layout, frame mapping, light orientation, sky probe, hosts, CI rendering).
 3. `ogp-architecture-contract` before adding a module, and `ogp-garden-domain-reference` for any plant or bed question.

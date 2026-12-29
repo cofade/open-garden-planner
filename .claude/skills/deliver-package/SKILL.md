@@ -186,7 +186,7 @@ Beyond that, four habits that repeatedly find real defects here:
 The gate battery is `ogp-change-control` §2.5/§2.8 plus its §4 step-4 checks (pytest / ruff /
 bandit), and `ogp-build-and-run` for the mechanics; run **all** of it
 after every review-driven fix, not the subset near the fix. The test rule (#1054, ADR-085):
-Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. After rebasing onto `master`, also re-run the guard set (`pytest tests/ -m "guard and not perf"`).
+Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. After rebasing onto `master`, also re-run the guard set (`pytest tests/ -m "guard and not perf"`).
 
 On the Windows dev machine that is:
 
@@ -269,7 +269,10 @@ at package scale and are checked here because every recent package PR owed all f
 
 Docs are **English-only** — never let a German UI label leak into doc prose.
 
-## 8. Senior-reviewer loop, then hand off to change-control
+## 8. Draft, independent review and handoff
+
+Apply `ogp-review-learning` for author self-check. Push and open the draft first. Publish
+every complete verdict, including 3D, and verify the current head before handoff.
 
 Run the `senior-reviewer` agent against the branch diff in a fresh worktree — **once per PR, and
 again after every round of fixes, until it comes back clean**. The gate itself, its
@@ -281,7 +284,7 @@ Six things that only bite at package scale:
 - **Once per PR, not once per package.** A package that ships as two or three PRs needs a review
   per branch — a clean pass on one says nothing about the others.
 - **Rounds compound.** Round 2 catches what round 1's *fix* broke, round 3 what rounds 1 and 2
-  obscured (#240 / PR #251). Budget for three, and re-run after every round of fixes.
+  obscured (#240 / PR #251). Re-run after every round of fixes without a cap.
 - **3D-visible work is reviewed twice.** If the package changes anything visible in the 3D
   view, the `ogp-3d-reviewer` pass (truth gates first, renders its own board) must come back
   without P0/P1 before the `senior-reviewer` pass; the `ogp-3d-creator` never approves its

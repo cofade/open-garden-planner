@@ -29,7 +29,7 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    > Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`,
    > then the commands it prints. Also run `ruff check src/ tests/ scripts/`,
    > `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the
-   > translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the
+   > translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the
    > perf set and the coverage floors. A pull request is not ready while a required check is red
    > or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A
    > change that is visible in 3D also needs the render tier on a GPU.
@@ -284,3 +284,7 @@ whether the map job becomes permanent.
 - **Decision.** Adoption is the owner's call on the results; until then the map is a trial
   artifact and the static graph remains the selection of record. The job is not a required
   check and does not join the pull-request path.
+
+## Addendum — draft timing (ADR-094)
+
+The draft hosts the entire review history. Keep the existing local gates before each push. Review runs alongside CI. Both must succeed before readiness.

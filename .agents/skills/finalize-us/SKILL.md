@@ -23,28 +23,33 @@ wait for its CI, merge normally, and finish without a release wait or a version-
 Use the Windows-safe GitHub CLI path `C:/Program Files/GitHub CLI/gh.exe` on this machine.
 Commands below use `gh` for readability. The issue tracker is the work list.
 
-## 2. Review and create/reuse the feature draft
+## 2. Create or reuse the draft and review
+
+Use `ogp-review-learning` for author self-check and every verdict. Commit, push
+and create or reuse the draft after local gates and before independent review.
+Run a fresh finalization review even after a clean implementation verdict.
 
 Run the checks required by `AGENTS.md` Workflow step 4, including both frozen-exe checks. If
 strings changed, update and compile translations first. The test rule (#1054, ADR-085):
-Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. Run senior-reviewer in a fresh worktree
+Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. Run senior-reviewer in a fresh worktree
 against the branch diff; address P0/P1 findings and repeat review after fixes. For visible 3D
-changes, ogp-3d-reviewer comes first. Record all findings in the project documentation.
+changes, ogp-3d-reviewer comes first. Publish complete verdicts on the PR and document lessons in their owning references.
 
-Commit with the existing configured identity, push the feature branch, and create a DRAFT
-PR if none exists (`gh pr create --draft`). Use an actual body file; include summary, test
-plan, owner checklist, review results and issue-closing references. Keep the base `master`.
-Never mark the feature ready until the owner's manual-test approval is established.
+Use the configured identity and an actual body file. Include summary, test plan,
+owner checklist and issue references. Publish full review comments separately.
+Keep the base master and wait for owner approval before readiness.
 
 ## 3. Gate the current head and merge without a bypass
 
 Fetch master. If the branch is behind, rebase it onto current master, resolve conflicts,
-rerun affected checks and the review after fixes, then push with the appropriate lease.
-Wait for CI using `gh pr checks N --watch --fail-fast`. Capture the head with
+rerun checks, push with the appropriate lease and repeat independent review.
+For both feature and chore, repeat both verification commands immediately before
+ready and again before merge. Never use --preliminary here. Wait for CI using `gh pr checks N --watch --fail-fast`. Capture the head with
 `gh pr view N --json headRefOid --jq .headRefOid`, then verify actual results:
 
 ```text
 python scripts/check_pr_checks.py --pr N --head VERIFIED_HEAD
+python scripts/review_learning.py verify-pr --pr N --head VERIFIED_HEAD
 ```
 
 This verifies check presence as well as success: no checks is never green. It also refuses a
@@ -144,10 +149,10 @@ status. Do not append a release narrative or create a history file. Run
 `scripts/check_agent_context.py` and `scripts/sync_wiki.py --check`.
 
 Run lock/export consistency, context parity, skill citations, relevant version/gate tests and
-lint. Run an independent senior review of this chore branch in a fresh worktree. Address
-P0/P1 and repeat review after fixes. Commit using the helper's exact `chore:` description.
-Push, create a draft chore PR with base master, or reuse the existing one. Its body references
-the feature PR and release; use the helper's chore commit description as the PR title. Do not duplicate the feature's issue-closing references.
+lint. Commit with the helper's exact chore description, push and create or reuse
+the draft chore PR against master. Use the same chore title, link the release and feature PR,
+and omit its issue-closing references. Run independent implementation and finalization
+reviews per `ogp-review-learning`, repeating checks, pushes and reviews after fixes.
 
 Wait for all CI, verify current-head check results, mark the chore ready and merge using the
 same commands from section 3 and its verified head. These steps are already authorized by

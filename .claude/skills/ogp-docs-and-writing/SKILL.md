@@ -30,7 +30,7 @@ How knowledge is recorded in this repository: which document owns which kind of 
 what each entry type looks like (derived from real exemplars, not invented), and the
 templates to copy. This skill is about *where knowledge lives and how it is written*.
 For *what evidence counts as validation* see `ogp-validation-and-qa`; for *process
-sequencing* (branch → review → draft PR → merge) see `ogp-change-control`.
+sequencing* (branch → draft PR → review → merge) see `ogp-change-control`.
 
 Facts date-stamped **as of 2026-09-05**: app version v1.27.7, arc42 chapters 01–12 each
 a single `README.md`, ADR register runs ADR-001 … ADR-043 (then in one file), FR register

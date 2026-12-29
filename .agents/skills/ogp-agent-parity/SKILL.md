@@ -8,7 +8,7 @@ description: >
   OperationSpec in core/operations.py, or an AgentHost dispatcher path. It gives the eight
   steps with the complete worked example reorder_layers (operation, GUI handler, tool,
   unit test, real-MCP integration test, golden snapshot, docs), how to write a tool
-  description, the pre-PR checklist and the common mistakes. Written to be followed step
+  description, the readiness checklist and the common mistakes. Written to be followed step
   by step without any other context.
 ---
 
@@ -481,7 +481,7 @@ apply); stop and ask on the issue instead.
 
 ---
 
-## Checklist before opening the pull request
+## Checklist before readiness
 
 - [ ] The operation is in `ui/operations/<domain>.py` with `effect`, `gate` and, if not
       undoable, `undo="not_undoable"` and a `reason`.
@@ -502,7 +502,7 @@ apply); stop and ask on the issue instead.
       `scripts/check_import_boundaries.py`, `scripts/check_translations.py`,
       `scripts/check_skill_citations.py`, `scripts/check_agent_context.py` pass.
 - [ ] FR entry, doc indexes regenerated, ADR-084 addendum if a decision was made.
-- [ ] Senior-reviewer pass with no P0/P1, then a DRAFT pull request.
+- [ ] Open a DRAFT pull request, then obtain independent review with no P0/P1.
 
 ---
 

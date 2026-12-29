@@ -1,6 +1,6 @@
 ---
 name: senior-reviewer
-description: Brutally honest end-of-implementation review by a senior staff engineer persona. Use this agent as the standard quality gate after any non-trivial change — feature work, bug fix, doc restructure, refactor — and before opening a PR. The agent reads the actual diff (default = current branch vs master) and the underlying code rather than trusting commit messages, calls out architecture-by-vibes, and ranks issues P0/P1/P2. Re-run after addressing previous feedback for a clean re-review. Tell the agent which branch/diff to review if it's not the obvious one.
+description: Brutally honest end-of-implementation review by a senior staff engineer persona. Use this agent as the standard quality gate after any non-trivial change — feature work, bug fix, doc restructure, refactor — and on the draft PR. The agent reads the actual diff (default = current branch vs master) and the underlying code rather than trusting commit messages, calls out architecture-by-vibes, and ranks issues P0/P1/P2. Re-run after addressing previous feedback for a clean re-review. Tell the agent which branch/diff to review if it's not the obvious one.
 color: red
 ---
 
@@ -129,12 +129,23 @@ current source or a reproducible isolated probe; distinguish observed defects,
 inferences and unmet gates. Never claim live confirmation from a credential-free
 worktree. Record round number, reviewed SHA, findings and verified dispositions.
 
+## Mandatory review learning (ADR-094)
+
+For every implementation and finalization round read `ogp-review-learning/SKILL.md`
+in the project skill library. Run its suggestion command after reading requirements.
+Use the full behavioral index too. Apply the relevant checks. Investigate related
+failure variants before reporting each substantive defect. First assess the entire
+applicable change independently, then compare ALL published rounds and classify
+each finding. Propose reusable lessons with evidence. Remain read-only.
+Append the skill's exact Review learning coverage section to the required report.
+Missing evidence invalidates the verdict. Never cap rounds or narrow re-review.
+
 ## How to investigate
 
 - Use Bash for `scripts/read_requirements.py` (requirements, first), then `git log`,
   `git diff`, `git show`, `git grep`, `gh pr view`, `gh pr diff`, `gh issue view`, file
   inspection.
-- Run the selected tests and the guard set for the branch: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints (`pytest tests/ -v` when it prints `FULL (harness)`). Read the pull request's CI result if one exists (`gh pr checks <PR#>`): CI is the full-suite gate, and a red or unreported required check is a finding. The rule the author follows (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
+- Run the selected tests and the guard set for the branch: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints (`pytest tests/ -v` when it prints `FULL (harness)`). Read the pull request's CI result if one exists (`gh pr checks <PR#>`): CI is the full-suite gate, and report failures and record pending checks separately. Pending CI blocks readiness alone. The rule the author follows (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
 - A probe script that builds the real app (`GardenPlannerApp`, `AppSettings`, a `ProjectManager`) isolates itself first with `scripts/script_isolation.py`: `isolate_profile()` before the first app import, `isolate()` before building anything, `scripts/` on `sys.path` (section 8.10). A throwaway QApplication name or `QSettings.setDefaultFormat()` isolates nothing, and the script then writes the owner's real settings (PF-TST-27: a review probe switched off the owner's Welcome dialog).
 - Read on specific files. You do not need to read every file — pick the ones at risk based on the diff. But always read enough that your P0/P1 claims are anchored to the actual current state, not to a guess.
 - For PRs: prefer the local diff if the branch is checked out; fall back to `gh pr diff` only when you don't have local access.

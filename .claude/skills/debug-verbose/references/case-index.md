@@ -327,3 +327,4 @@
 | Case study: seedling `shape()` hit target unreachable in `scene.itemAt()` and stale growth annotations (#1309) | [Read](327-case-study-seedling-hit-shape-outside-bounding-rect-and-growth-sync-1309.md) |
 | Case study: a tree swapped branch scaffolds as growth crossed 2 % cache buckets, and the canonical angle/budget fixes (#1310) | [Read](328-case-study-tree-scaffold-swapped-across-growth-buckets-1310.md) |
 | Case study: tomato and pepper blossoms, fruit size/shape/phase, and the frost hold calendar (#1311) | [Read](329-case-study-tomato-pepper-blossom-and-fruit-calendar-1311.md) |
+| Case study: version-sync wording failed the release guard | [Read](330-case-study-version-sync-guard.md) |
