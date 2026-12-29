@@ -1439,10 +1439,10 @@ coordinates stretch to the measured radius:
   `(309, 262)`, `(309, 263)`, `(310, 262)`, `(310, 263)`, `(311, 263)` and `(311, 264)`
   all forge 4716 wood vertices / 7096 triangles at the item seed (the 420x180 LOD0 tree is
   23,986 triangles). The 40 golden tree references and the exact mesh baseline were
-  regenerated for the canonical neutral angle scale: the `pear_tree`, `plum_tree`, `maple`,
-  `magnolia` and `olive_tree` entries changed, `apple_lod0_exact` changed, while
-  `oak_lod0_exact`, `oak_lod0_bucketed`, `oak_lod2_exact`, `tomato_lod0_exact` and
-  `lavender_lod0_exact` stayed unchanged.
+  regenerated for the canonical layout-radius angle scale: the `pear_tree`, `plum_tree`,
+  `maple`, `magnolia` and `olive_tree` entries changed, `apple_lod0_exact` (450x200 is
+  wider than its 3:7 layout) changed, while `oak_lod0_exact`, `oak_lod0_bucketed`,
+  `oak_lod2_exact`, `tomato_lod0_exact` and `lavender_lod0_exact` stayed unchanged.
 
 **Tomato and sweet pepper blossom and fruit stage (#1311).** Both recipes carried no
 `flowers` entry, so their bloom months could not create a blossom in 2D and the forge
