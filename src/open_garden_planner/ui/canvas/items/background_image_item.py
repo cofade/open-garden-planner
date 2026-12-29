@@ -312,7 +312,7 @@ class BackgroundImageItem(QGraphicsPixmapItem):
             # Get canvas bounds from scene
             from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
             if isinstance(self.scene(), CanvasScene):
-                canvas_rect = self.scene().canvas_rect
+                canvas_rect = self.scene().display_canvas_rect()
                 # Convert to item coordinates
                 item_rect = self.mapRectFromScene(canvas_rect)
                 path.addRect(item_rect)

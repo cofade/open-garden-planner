@@ -3055,6 +3055,25 @@ class GardenPlannerApp(QMainWindow):
 
     # Slot methods for menu actions
 
+    def _exec_canvas_size_dialog(self, dialog: Any) -> bool:
+        """Run a canvas-size dialog with a display-only live preview (#1315).
+
+        The dialog's ``dimensions_changed`` feeds ``CanvasScene.preview_canvas_size``
+        while it is open. The preview is always cleared before this returns, so the
+        caller commits (or refuses) against the untouched committed plan state.
+        """
+        dimensions_changed = getattr(dialog, "dimensions_changed", None)
+        preview = self.canvas_scene.preview_canvas_size
+        if dimensions_changed is not None:
+            dimensions_changed.connect(preview)
+        try:
+            return bool(dialog.exec())
+        finally:
+            if dimensions_changed is not None:
+                with contextlib.suppress(TypeError, RuntimeError):
+                    dimensions_changed.disconnect(preview)
+            self.canvas_scene.clear_canvas_preview()
+
     def _on_new_project(self) -> bool:
         """Handle New Project action; True when a new plan was created (#1278)."""
         if not self._confirm_discard_changes():
@@ -3069,7 +3088,7 @@ class GardenPlannerApp(QMainWindow):
             self.canvas_scene.height_cm
         )
 
-        if not dialog.exec():
+        if not self._exec_canvas_size_dialog(dialog):
             return False
         # User clicked OK: the same operation the agent's new_plan runs. The
         # unsaved-changes question was asked above, so the answer is force.
@@ -3208,14 +3227,14 @@ class GardenPlannerApp(QMainWindow):
         """Handle Canvas Size action — resize the current canvas."""
         from open_garden_planner.ui.dialogs import NewProjectDialog
 
-        dialog = NewProjectDialog(self)
+        dialog = NewProjectDialog(self, canvas_size_only=True)
         dialog.setWindowTitle(self.tr("Canvas Size"))
         dialog.set_dimensions_cm(
             self.canvas_scene.width_cm,
             self.canvas_scene.height_cm,
         )
 
-        if dialog.exec():
+        if self._exec_canvas_size_dialog(dialog):
             from open_garden_planner.ui.operations.plan_setup import set_canvas_size
 
             width_cm = dialog.width_cm

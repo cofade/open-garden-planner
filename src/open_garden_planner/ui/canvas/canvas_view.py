@@ -4923,8 +4923,8 @@ class CanvasView(QGraphicsView):
 
     def _draw_canvas_border(self, painter: QPainter) -> None:
         """Draw a border around the canvas area."""
-        # Get the actual canvas rect (not the padded scene rect)
-        canvas_rect = self._canvas_scene.canvas_rect
+        # Get the displayed canvas rect (preview size while the size dialog is open)
+        canvas_rect = self._canvas_scene.display_canvas_rect()
 
         # Set up pen for border
         border_pen = QPen(self._canvas_border_color)
@@ -5004,7 +5004,7 @@ class CanvasView(QGraphicsView):
         same ``draw``, for itself.
         """
         scene = self._canvas_scene
-        plan = scene.canvas_rect
+        plan = scene.display_canvas_rect()
         exposed = plan.intersected(rect)
         if exposed.isEmpty():
             return
