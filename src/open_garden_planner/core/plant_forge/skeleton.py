@@ -274,6 +274,20 @@ def tree_habit_for(sprite: SpriteRef | None) -> TreeHabit:
     return _TREE_HABITS.get((sprite.group, sprite.name), NEUTRAL_HABIT)
 
 
+def effective_layout_aspect(
+    habit: TreeHabit | None, branching: BranchingTraits,
+) -> tuple[float, bool]:
+    """Return ``(layout_aspect, uses_neutral_path)`` as :func:`grow_skeleton` routes it.
+
+    A habit only uses its own canonical frame with a single basal stem; multi-stem
+    overrides and neutral species grow in the legacy neutral frame.  Callers that
+    evaluate thresholds or budgets in the skeleton's frame must use this same answer.
+    """
+    if habit is not None and not habit.is_neutral() and int(branching.basal_stems) <= 1:
+        return habit.layout_aspect, False
+    return _NEUTRAL_LAYOUT_ASPECT, True
+
+
 @dataclass(frozen=True)
 class Skeleton:
     """Directed tree graph of 3D skeleton nodes in the item-local scene frame (cm)."""
@@ -1952,7 +1966,8 @@ def grow_skeleton(
     wood_triangle_budget: int | None = None,
 ) -> Skeleton:
     """Grow a space-colonisation skeleton for a tree or woody shrub."""
-    if habit is not None and not habit.is_neutral() and int(branching.basal_stems) <= 1:
+    layout_aspect, uses_neutral_path = effective_layout_aspect(habit, branching)
+    if not uses_neutral_path:
         return _grow_habit_skeleton(
             height_cm,
             radius_cm,
@@ -1971,7 +1986,7 @@ def grow_skeleton(
     # #1310: grow the neutral scaffold in one fixed spread/height frame, then stretch
     # its finished x/y to the measured radius.  Independent 2 % height/radius buckets
     # otherwise shift attractor/kill thresholds and re-roll the grown crown.
-    layout_radius = max(height_cm, 1e-6) * _NEUTRAL_LAYOUT_ASPECT
+    layout_radius = max(height_cm, 1e-6) * layout_aspect
     layout_scale = radius_cm / layout_radius
     base_xy = np.asarray(trunk_base_xy, dtype=np.float64)
     attr = _sample_crown_attractors(num_attr, height_cm, layout_radius, crown, rng)
@@ -2179,6 +2194,7 @@ __all__ = [
     "Skeleton",
     "TreeHabit",
     "WILLOW_HABIT",
+    "effective_layout_aspect",
     "grow_skeleton",
     "tree_habit_for",
 ]

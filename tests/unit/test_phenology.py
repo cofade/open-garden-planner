@@ -600,6 +600,67 @@ class TestL35PhenologyAndHemispheres:
         assert evaluate_phenology(tomato, datetime.date(2026, 10, 1), latitude_deg=52.52,
                                   frost_dates=only_spring).ripeness == 0.0
 
+    def test_no_fall_frost_hold_stays_in_its_own_fruit_month_run(self) -> None:
+        """#1311 review 2: a spring-only plan's hold ends at the last consecutive fruit
+        month of the ended cycle; next year before harvest start must be 0.0, never a
+        year-aliased 1.0 from the same fruit month."""
+        for name, spring in (("cucumber", "04-07"), ("zucchini", "04-21")):
+            frosts = {"last_spring_frost": spring}
+            sprite = SpriteRef("species", name)
+            assert evaluate_phenology(sprite, datetime.date(2026, 7, 15),
+                                      latitude_deg=52.0, frost_dates=frosts).ripeness == 1.0
+            assert evaluate_phenology(sprite, datetime.date(2026, 8, 1),
+                                      latitude_deg=52.0, frost_dates=frosts).ripeness == 0.0
+            assert evaluate_phenology(sprite, datetime.date(2027, 6, 1),
+                                      latitude_deg=52.0, frost_dates=frosts).ripeness == 0.0
+            assert evaluate_phenology(sprite, datetime.date(2027, 6, 2),
+                                      latitude_deg=52.0, frost_dates=frosts).ripeness == pytest.approx(0.55)
+        params = {"harvest_start": 11.0, "harvest_end": 13.0}
+        frosts = {"last_spring_frost": "04-20"}
+        tomato = SpriteRef("species", "tomato")
+
+        def short(day: datetime.date) -> float:
+            return evaluate_sprite_phenology(
+                tomato, params, day, latitude_deg=52.0, frost_dates=frosts,
+            ).ripeness
+
+        assert short(datetime.date(2026, 8, 1)) == 1.0
+        assert short(datetime.date(2026, 10, 1)) == 0.0
+        for day in range(1, 6):
+            assert short(datetime.date(2027, 7, day)) == 0.0, day
+        assert short(datetime.date(2027, 7, 6)) == pytest.approx(0.55)
+
+    def test_short_frost_seasons_do_not_hold_last_years_crop_through_summer(self) -> None:
+        """#1311 review 2: when the first fall frost arrives before harvest starts the
+        ended cycle has no hold; without anchoring fall frost to that cycle the previous
+        crop read 1.0 on every frost-free day of the next summer."""
+        north = {"last_spring_frost": "06-05", "first_fall_frost": "08-25"}
+        for name in ("pepper", "pumpkin", "eggplant", "squash"):
+            day = datetime.date(2027, 6, 5)
+            last = datetime.date(2027, 8, 25)
+            while day <= last:
+                assert evaluate_phenology(SpriteRef("species", name), day,
+                                          latitude_deg=48.0,
+                                          frost_dates=north).ripeness == 0.0, (name, day)
+                day += datetime.timedelta(days=1)
+        south = {"last_spring_frost": "11-15", "first_fall_frost": "02-15"}
+        for name in ("pumpkin", "eggplant"):
+            day = datetime.date(2026, 11, 15)
+            last = datetime.date(2027, 2, 15)
+            while day <= last:
+                assert evaluate_phenology(SpriteRef("species", name), day,
+                                          latitude_deg=-35.0,
+                                          frost_dates=south).ripeness == 0.0, (name, day)
+                day += datetime.timedelta(days=1)
+        # Sweet pepper's southern window opens 8 days before that fall frost: only
+        # those in-season days show partial progress, never a full 1.0 summer.
+        pepper = max(
+            evaluate_phenology(SpriteRef("species", "pepper"), day,
+                               latitude_deg=-35.0, frost_dates=south).ripeness
+            for day in (datetime.date(2027, 2, 7), datetime.date(2027, 2, 15))
+        )
+        assert 0.55 <= pepper < 0.65
+
     def test_southern_fruit_holds_to_the_next_calendar_years_fall_frost(self) -> None:
         """#1311: a southern frost cycle wraps New Year (spring 09-20, fall 05-10).
         The hold must survive early May for every harvest duration, including sweet

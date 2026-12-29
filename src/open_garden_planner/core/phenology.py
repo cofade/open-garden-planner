@@ -37,7 +37,6 @@ from open_garden_planner.models.plant_data import (
     parse_frost_anchor,
 )
 
-from .calendar_windows import calendar_windows
 from .frost_dates import parse_frost
 from .plant_art import (
     PALETTES,
@@ -483,6 +482,75 @@ def _frost_season_ramp(day: datetime.date, spring: str | None, fall: str | None)
             * _smoothstep(0.0, BLOOM_RAMP_DAYS, until + 0.5))
 
 
+def _seasonal_month_run_end(
+    day: datetime.date, fruit_months: tuple[int, ...], lat_q: float,
+) -> datetime.date | None:
+    """Last date of the consecutive seasonal-month run containing ``day`` (#1311)."""
+    months = set(fruit_months)
+    if seasonal_month(day, lat_q) not in months:
+        return None
+    year, month = day.year, day.month
+    seen = 1
+    while seen < 12:
+        if month == 12:
+            if year >= datetime.MAXYEAR:
+                return datetime.date.max
+            next_year, next_month = year + 1, 1
+        else:
+            next_year, next_month = year, month + 1
+        if seasonal_month(datetime.date(next_year, next_month, 1), lat_q) not in months:
+            break
+        year, month = next_year, next_month
+        seen += 1
+    if seen == 12:
+        return datetime.date.max
+    return datetime.date(year, month, calendar.monthrange(year, month)[1])
+
+
+def _own_fall_frost(
+    anchor_frost: datetime.date, fall_mmdd: str,
+) -> datetime.date | None:
+    """First fall frost of the cycle opened by ``anchor_frost`` (next year in the south)."""
+    for year in (anchor_frost.year, anchor_frost.year + 1):
+        if year > datetime.MAXYEAR:
+            break
+        fall = parse_frost(fall_mmdd, year)
+        if fall is not None and fall >= anchor_frost:
+            return fall
+    return None
+
+
+def _cycle_hold_end(
+    anchor_year: int,
+    after_end: datetime.date,
+    frost_mmdd: str,
+    fall_mmdd: str,
+    fruit_months: tuple[int, ...],
+    lat_q: float,
+    next_start: datetime.date | None,
+) -> datetime.date | None:
+    """Last date a fruiting annual's post-window ripeness hold may show (#1311).
+
+    The hold belongs to the ended cycle alone: its own first fall frost when the plan
+    has one (never next season's frost), else the end of the consecutive ``fruit_months``
+    run containing ``after_end``. It never reaches the next window's start.
+    """
+    if next_start is None or after_end >= next_start:
+        return None
+    if fall_mmdd:
+        anchor_frost = parse_frost(frost_mmdd, anchor_year)
+        fall = (_own_fall_frost(anchor_frost, fall_mmdd)
+                if anchor_frost is not None else None)
+        if fall is None or fall <= after_end:
+            return None
+        hold_end = fall
+    else:
+        hold_end = _seasonal_month_run_end(after_end, fruit_months, lat_q)
+        if hold_end is None:
+            return None
+    return min(hold_end, next_start - datetime.timedelta(days=1))
+
+
 @lru_cache(maxsize=4096)
 def _harvest_ripeness(
     day: datetime.date,
@@ -505,7 +573,6 @@ def _harvest_ripeness(
         return 0.0
     first = datetime.date.fromordinal(max(1, earliest)).year
     last = datetime.date.fromordinal(min(datetime.date.max.toordinal(), latest)).year
-    offsets = {"harvest_start": lo, "harvest_end": hi}
     after_end: datetime.date | None = None
     after_anchor_year: int | None = None
     # #1311 review: an ended window can lie up to `hi` weeks behind `day` with its
@@ -516,63 +583,42 @@ def _harvest_ripeness(
         if frost is None:
             continue
         try:
-            windows = calendar_windows(offsets.get, frost)
+            start = frost + datetime.timedelta(weeks=lo)
+            end = frost + datetime.timedelta(weeks=hi)
         except OverflowError:
             continue
-        for _, start, end in windows:
-            if start <= day <= end:
-                share = (day - start).days / max((end - start).days, 1)
-                return RIPENESS_PROGRESS_FROM + (1.0 - RIPENESS_PROGRESS_FROM) * share
-            if end < day and (after_end is None or end > after_end):
-                after_end = end
-                after_anchor_year = year
+        if start <= day <= end:
+            share = (day - start).days / max((end - start).days, 1)
+            return RIPENESS_PROGRESS_FROM + (1.0 - RIPENESS_PROGRESS_FROM) * share
+        if end < day and (after_end is None or end > after_end):
+            after_end = end
+            after_anchor_year = year
     if after_end is None or after_anchor_year is None or not (fall_mmdd or fruit_months):
         return 0.0
     # #1311: a fruiting annual's ripe crop stays on the plant after its harvest
-    # window ends - until the plan's first fall frost when the plan has one, else
-    # through the last consecutive fruit month of the same seasonal run. It never
-    # runs into the next spring's harvest window.
-    # Walk forward from the ended window's own frost anchor: a harvest window can
-    # span more than a year, so a later anchor's start can still precede after_end.
+    # window ends - until that cycle's own first fall frost when the plan has one,
+    # else through the last consecutive fruit month of the same seasonal run. It
+    # never runs into the next spring's harvest window. A window can span more than
+    # a year, so a later anchor's start can still precede after_end.
     next_start: datetime.date | None = None
-    span_years = max(1, int(math.ceil(max(0.0, hi - lo) / 52.0)))
-    stop_year = min(datetime.MAXYEAR, after_anchor_year + span_years + 1)
+    span_years = max(1, int(math.ceil(max(0.0, hi - lo) / 52.0)) + 1)
+    stop_year = min(datetime.MAXYEAR, after_anchor_year + span_years)
     for year in range(after_anchor_year + 1, stop_year + 1):
         frost = parse_frost(frost_mmdd, year)
         if frost is None:
             continue
         try:
-            windows = calendar_windows(offsets.get, frost)
+            start = frost + datetime.timedelta(weeks=lo)
         except OverflowError:
             continue
-        for _, start, _end in windows:
-            if start > after_end and (next_start is None or start < next_start):
-                next_start = start
+        if start > after_end and (next_start is None or start < next_start):
+            next_start = start
     if next_start is None or day >= next_start:
         return 0.0
-    if fall_mmdd:
-        for year in (after_end.year, after_end.year + 1):
-            if year > datetime.MAXYEAR:
-                break
-            fall = parse_frost(fall_mmdd, year)
-            if fall is not None and fall > after_end:
-                return 1.0 if day <= fall and fall < next_start else 0.0
-        return 0.0
-    # No first fall frost: hold through the fruit-month run that contains the
-    # window's end, never past the month list (seasonal month, so a southern plan
-    # reads the same months as the north).
-    end_month = seasonal_month(after_end, lat_q)
-    day_month = seasonal_month(day, lat_q)
-    if end_month not in fruit_months or day_month not in fruit_months:
-        return 0.0
-    month = end_month
-    for _ in range(12):
-        if month == day_month:
-            return 1.0
-        month = month % 12 + 1
-        if month not in fruit_months:
-            return 0.0
-    return 0.0
+    hold_end = _cycle_hold_end(
+        after_anchor_year, after_end, frost_mmdd, fall_mmdd, fruit_months, lat_q, next_start,
+    )
+    return 1.0 if hold_end is not None and day <= hold_end else 0.0
 
 
 @lru_cache(maxsize=4096)

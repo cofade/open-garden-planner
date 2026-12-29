@@ -7,6 +7,7 @@ and normals, seasonal/budget invariants, and the bounded baked sky-openness shad
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import math
@@ -69,8 +70,10 @@ from open_garden_planner.core.plant_forge.shoots import (
     plan_leaf_placements,
 )
 from open_garden_planner.core.plant_forge.skeleton import (
+    _NEUTRAL_LAYOUT_ASPECT,
     Skeleton,
     _sample_crown_attractors,
+    effective_layout_aspect,
     grow_skeleton,
     tree_habit_for,
 )
@@ -849,6 +852,21 @@ def test_forge_plant_wood_holds_across_independent_size_buckets(
         assert (other.vertex_count, other.triangle_count) == (
             base.vertex_count, base.triangle_count), (species, h2, r2)
         assert float(np.abs(norm - base_pos).max()) < 0.08, (species, h2, r2)
+
+
+def test_multistem_override_resolves_to_the_neutral_layout_frame() -> None:
+    """#1310 review 2: grow_skeleton falls back to the neutral path when
+    ``basal_stems > 1`` even for a habit species; the wood thresholds and budgets
+    must use that same effective frame."""
+    traits = traits_for(SpriteRef("species", "japanese_maple"))
+    habit = tree_habit_for(traits.sprite)
+    assert effective_layout_aspect(habit, traits.branching) == (
+        habit.layout_aspect, False,
+    )
+    multi_stem = dataclasses.replace(traits.branching, basal_stems=3)
+    assert effective_layout_aspect(habit, multi_stem) == (
+        _NEUTRAL_LAYOUT_ASPECT, True,
+    )
 
 
 def _visible_crown_mask(mesh, height: float, radius: float, azimuth: float,

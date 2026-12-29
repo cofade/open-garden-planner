@@ -1420,9 +1420,11 @@ coordinates stretch to the measured radius:
 - LOD0 wood detail is decided in the canonical layout frame: `limb_tubes` multiplies the
   x/y direction components by `angle_xy_scale = layout_radius / radius_cm` for its fork
   collar (>= 14 deg) and bend (>= 20 deg) turn tests, for habit and neutral trees alike
-  (`layout_radius = height_cm * layout_aspect`, the neutral path using 0.42). That scale is
-  never tied to the budget radius, so fork/bend ring thresholds are evaluated in the same
-  canonical frame across independent radius buckets. The crop wood ceiling and extra-ring allowance still receive
+  (`layout_radius = height_cm * layout_aspect`, the neutral path using 0.42, resolved by
+  `effective_layout_aspect(habit, branching)` so a multi-stem habit override takes the same
+  neutral frame as `grow_skeleton`). That scale is never tied to the budget radius, so
+  fork/bend ring thresholds are evaluated in the same canonical frame across independent
+  radius buckets. The crop wood ceiling and extra-ring allowance still receive
   `budget_radius = max(radius_cm, layout_radius)` (neutral species stay measured) because
   both budgets shrink as the crown widens: a crown no wider than canonical plans
   height-only, while a wider measured crown keeps its own tighter budget and still funds
@@ -1438,11 +1440,13 @@ coordinates stretch to the measured radius:
 - The family-garden apple's bucket pairs `(307, 261)`, `(308, 261)`, `(308, 262)`,
   `(309, 262)`, `(309, 263)`, `(310, 262)`, `(310, 263)`, `(311, 263)` and `(311, 264)`
   all forge 4716 wood vertices / 7096 triangles at the item seed (the 420x180 LOD0 tree is
-  23,986 triangles). The 40 golden tree references and the exact mesh baseline were
-  regenerated for the canonical layout-radius angle scale: the `pear_tree`, `plum_tree`,
-  `maple`, `magnolia` and `olive_tree` entries changed, `apple_lod0_exact` (450x200 is
-  wider than its 3:7 layout) changed, while `oak_lod0_exact`, `oak_lod0_bucketed`,
-  `oak_lod2_exact`, `tomato_lod0_exact` and `lavender_lod0_exact` stayed unchanged.
+  23,986 triangles). Across the PR all 40 golden tree references changed, and 5 of 6
+  `tests/data/plant_forge_mesh_baseline.json` entries changed (`apple_lod0_exact`,
+  `oak_lod0_exact`, `oak_lod0_bucketed`, `oak_lod2_exact`, `tomato_lod0_exact`; only
+  `lavender_lod0_exact` stayed unchanged; tomato gained its flower part and oblate fruit).
+  The final canonical layout-radius angle scale changed the neutral `pear_tree`,
+  `plum_tree`, `maple`, `magnolia`, `olive_tree` golden entries and `apple_lod0_exact`
+  (450x200 is wider than its 3:7 layout).
 
 **Tomato and sweet pepper blossom and fruit stage (#1311).** Both recipes carried no
 `flowers` entry, so their bloom months could not create a blossom in 2D and the forge
@@ -1475,22 +1479,26 @@ August/early September while the first fall frost was in November.
   0.65 % to 3.20 %; shade 0.78 keeps the yellow/white petals under the filmic knee.
 - `phenology._harvest_ripeness`: for a fruiting annual (`_evaluate_cached`: harvest anchor
   that is not the first fall frost, `harvest_weeks` present, recipe has
-  `fruit`/`fruit2`/`pods`), ripeness stays 1.0 after the window ends until the plan's
-  first fall frost when one is given (same seasonal cycle, before the next window opens),
-  else through the last consecutive `fruit_months` run containing the window end. The scan
-  includes one frost-anchor year before the earliest active-window anchor and walks
-  `next_start` forward from the anchor year that produced the ended window, so a southern
-  cycle wrapping New Year holds for every harvest duration: sweet pepper (12-18 weeks) and
-  zucchini (6-10 weeks) stay 1.0 through 10 May and clear on 11 May. Annual ripeness is
-  also clamped to 0 outside the frost-free season when both frost dates exist.
-  Non-fruiting annuals (radish) keep their pull window. Berlin 2026: tomato ripeness
+  `fruit`/`fruit2`/`pods`), the post-window hold belongs to the ended cycle alone:
+  ripeness stays 1.0 after the window ends until that cycle's own first fall frost
+  (`_own_fall_frost`, paired with its spring frost; southern cycles use the next calendar
+  year's fall), else through the exact end date of the consecutive `fruit_months` run
+  containing the window end (`_seasonal_month_run_end`), always strictly before the next
+  window opens. The scan includes one frost-anchor year before the earliest active-window
+  anchor and walks `next_start` forward from the anchor year that produced the ended
+  window. A short season whose fall frost precedes the window end has no hold, and a
+  spring-only plan cannot year-alias its fruit months. Southern cycle 09-20/05-10: sweet
+  pepper (12-18 weeks) and zucchini (6-10 weeks) stay 1.0 through 10 May and clear on
+  11 May. Annual ripeness is also clamped to 0 outside the frost-free season when both
+  frost dates exist. Non-fruiting annuals (radish) keep their pull window. Berlin 2026: tomato ripeness
   0 -> 0.71071 (21 Jul) -> 0.91 (21 Aug) -> 1.0 through 18 Nov -> 0 on 19 Nov; pepper
   0.66786 (21 Jul) -> 1.0 from 21 Aug through 18 Nov -> 0 on 19 Nov. Both show blossoms
   from their bloom months (tomato May-Jul, pepper Jun-Jul) before and during fruit.
 
 Documentation: FR-3D-FORGE-05/20, section 8.29.11, the ADR-040 addendum, the roadmap and
-the phenology/forge tests updated (`tests/unit/test_phenology.py`,
-`tests/integration/test_seasonal_sprites.py` family-garden end-to-end,
-`tests/unit/test_plant_forge_crown_form.py` bucket pairs, `forge_plant` wood stability,
-young-tree stability and apple wood counts, `tests/unit/test_plant_forge_bloom.py`
-blossom-size override regression).
+the phenology/forge tests updated (`tests/unit/test_phenology.py` including short-season
+and spring-only hold regressions, `tests/integration/test_seasonal_sprites.py`
+family-garden end-to-end, `tests/unit/test_plant_forge_crown_form.py` bucket pairs,
+`forge_plant` wood stability, multi-stem layout resolution, young-tree stability and
+apple wood counts, `tests/unit/test_plant_forge_bloom.py` blossom-size override
+regression).

@@ -10620,31 +10620,24 @@ changed. Tests live in `tests/unit/test_plant_forge_crown_form.py`,
 ADR-064 addendum 14.
 
 **Canonical tree layout across growth buckets and the tomato/pepper calendar (#1310,
-#1311).** `skeleton.py` grows every tree in a fixed canonical spread/height frame
-(`TreeHabit.layout_aspect`; the neutral path 0.42) and stretches the finished x/y to the
-measured radius. Primary-plan height step and Japanese-maple band floor are
-height-proportional, growth z clamps to `height_cm`, and the four #1235 habits below
-240 cm stage descendants in quarters while sampling the full-height attractor pool and
-slicing its prefix. LOD0 fork/bend turn tests use the canonical
-`angle_xy_scale = layout_radius / radius_cm` for habit and neutral trees; the crop/ring
-budgets keep `budget_radius = max(radius_cm, layout_radius)` for habit trees (neutral
-stays measured) so wide crowns still protect their blossom/fruit cloud, which can
-re-plan optional rings and budget-limited fine growth but never the primary scaffold
-plan. `recipes.py` gives tomato
-a yellow 5-petal blossom and pepper a white one plus its own `pepper` fruit hue
-(`tomato.svg`/`pepper.svg` generated); `_FLOWER_OVERRIDES` keeps both crop blossoms small
-and low-shaded. `accents.build_fruit_accents` scopes the 1.0 `plant_scale_floor` to
-tomato/pepper (berries/vines keep 0.35), shapes tomato oblate and pepper elongated, and
-scopes `FRUIT_PHASE_SPAN = 0.30` to tomato/pepper near fruit and LOD2 far patches (tree
-fruit keeps the #973 0..1 ramp). `phenology._harvest_ripeness` holds a fruiting annual's
-ripe fruit at 1.0 after its harvest window until the first fall frost (else through the
-consecutive `fruit_months` run) across southern New-Year-wrapping cycles too, and clamps
-annual ripeness outside the frost-free season; non-fruiting annuals keep their pull
-window. Pinned by `tests/unit/test_phenology.py`,
+#1311).** Tree growth runs in a fixed canonical aspect frame and stretches only finished
+x/y, with proportional thresholds and quarter-staged young-tree descendants, so
+independent 2 % height/radius cache buckets keep one primary scaffold; LOD0 wood
+thresholds use that canonical frame while crop/ring budgets stay conservative on wider
+crowns (they may re-plan optional rings or fine growth, never the primary scaffold;
+ADR-064 addendum 15). `recipes.py` gives tomato and pepper modelled 5-petal blossoms, a
+`pepper` fruit hue and generated sprites; `_FLOWER_OVERRIDES` keeps their blossoms
+crop-sized and low-shaded. `accents.build_fruit_accents` scopes crop fruit size, oblate /
+elongated shape and the phase span to tomato/pepper in near and LOD2 far fruit (berries,
+vines and trees keep their legacy scale/full #973 ramp). `phenology._harvest_ripeness`
+holds a fruiting annual's ripe fruit only through its ended cycle's own first fall frost
+or exact consecutive `fruit_months` run (southern, short-season and spring-only calendars
+included), clamps annual ripeness outside the frost-free season, and leaves non-fruiting
+annuals on their pull window. Pinned by `tests/unit/test_phenology.py`,
 `tests/integration/test_seasonal_sprites.py`,
 `tests/integration/test_plant_forge_calendar.py` and
-`tests/unit/test_plant_forge_crown_form.py`; measurements in ADR-064 addendum 15.
-FR-3D-FORGE-05/20, ADR-040 addendum.
+`tests/unit/test_plant_forge_crown_form.py`; FR-3D-FORGE-05/20, ADR-064 addendum 15,
+ADR-040 addendum.
 
 Tests exercise actual workspace scheduling and render flags, asynchronous stale
 results, camera-only LOD, recovery invalidation, shader-only seasonal updates,

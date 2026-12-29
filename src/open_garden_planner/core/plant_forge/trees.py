@@ -66,6 +66,7 @@ from .skeleton import (
     _EXTENDED_HABIT_NAMES,
     Skeleton,
     _sample_crown_attractors,
+    effective_layout_aspect,
     grow_skeleton,
     tree_habit_for,
 )
@@ -644,11 +645,13 @@ def _build_forged_tree_with_allocation_and_anchors(
     # blossom/fruit cloud (#1233/#1237, 550x260 and 300x150). Neutral species stay
     # measured. The skeleton itself always grew in the canonical aspect frame
     # (`layout_radius`); the turn-angle scale below must use that frame unconditionally
-    # so wide and neutral crowns do not flip collar/bend rings across buckets.
-    layout_radius = height_cm * habit.layout_aspect
+    # so wide and neutral crowns do not flip collar/bend rings across buckets. A
+    # multi-stem override takes the neutral path, so resolve the effective frame with
+    # the same helper `grow_skeleton` uses.
+    layout_aspect, uses_neutral_layout = effective_layout_aspect(habit, traits.branching)
+    layout_radius = height_cm * layout_aspect
     budget_radius = (
-        max(radius_cm, layout_radius)
-        if not habit.is_neutral() else radius_cm
+        radius_cm if uses_neutral_layout else max(radius_cm, layout_radius)
     )
     wood_budget = (
         canopy_crop_wood_budget(traits, height_cm, budget_radius, lod=lod)

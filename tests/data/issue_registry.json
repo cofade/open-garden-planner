@@ -264,11 +264,6 @@
     "state": "CLOSED",
     "title": "3D • Build crowns from attached shoots with gaps, depth and a broken outline"
   },
-  "1235": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "3D • Give willow, Japanese maple and orchard trees recognisable whole-crown habits"
-  },
   "1237": {
     "is_pr": false,
     "state": "CLOSED",
@@ -326,7 +321,7 @@
   },
   "1309": {
     "is_pr": false,
-    "state": "CLOSED",
+    "state": "OPEN",
     "title": "Plant size mismatch: footprint circle and Plant Details disagree with grown 2D/3D size; current width 0 jumps wider"
   },
   "1310": {
