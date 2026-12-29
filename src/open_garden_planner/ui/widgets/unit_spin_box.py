@@ -247,6 +247,39 @@ class LengthSpinBox(_UnitSpinBox):
         self.setValue(inches_to_cm(target) / self._value_unit_cm)
 
 
+class GrowthSizeSpinBox(LengthSpinBox):
+    """Plant-size spinbox whose interactive step-down stays positive and monotonic in every unit system.
+
+    Shared by Plant Details and the Growth Curve dialog (#1309) so arrow-down
+    never drops a measurement/cap onto ``0`` ("Auto" / "—") and never increases
+    a sub-1 cm measurement in either Metric or Imperial.
+    """
+
+    def stepBy(self, steps: int) -> None:
+        if steps < 0:
+            old = self.value()
+            if old <= 0.0:
+                return
+            floor = min(1.0, old)
+            with QSignalBlocker(self):
+                super().stepBy(steps)
+                # In metric, QDoubleSpinBox.stepBy skips valueChanged while blocked,
+                # so read Qt's internal value directly; in imperial, LengthSpinBox.stepBy
+                # routes through setValue() and updates self.value() (_exact).
+                candidate = (
+                    QDoubleSpinBox.value(self)
+                    if self.unit_system() == UnitSystem.METRIC
+                    else self.value()
+                )
+            clamped = max(floor, min(old, candidate))
+            with QSignalBlocker(self):
+                self.setValue(old)
+            if clamped != old:
+                self.setValue(clamped)
+            return
+        super().stepBy(steps)
+
+
 class TemperatureSpinBox(_UnitSpinBox):
     """A field whose value is Celsius and whose display follows the temperature unit (#907)."""
 

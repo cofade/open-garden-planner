@@ -70,7 +70,7 @@ from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plant_cycle_label import plant_cycle_label
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE, plan_day_of
 from open_garden_planner.core.unit_preference import UnitProfile
-from open_garden_planner.core.units import LengthStyle, UnitSystem
+from open_garden_planner.core.units import LengthStyle
 from open_garden_planner.core.worker_lifecycle import retain_worker_until_finished
 from open_garden_planner.models.plant_data import (
     FlowerType,
@@ -98,41 +98,13 @@ from open_garden_planner.ui.operations.libraries import save_custom_plant
 from open_garden_planner.ui.plant_species_assignment import plant_source_label
 from open_garden_planner.ui.theme import set_text_role, theme_color
 from open_garden_planner.ui.units_notifier import units_notifier
-from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
+from open_garden_planner.ui.widgets.unit_spin_box import GrowthSizeSpinBox, LengthSpinBox
 
 logger = logging.getLogger(__name__)
 
 
 def _qt_date(day: date) -> QDate:
     return QDate(day.year, day.month, day.day)
-
-
-class _GrowthSizeSpinBox(LengthSpinBox):
-    """Plant-size spinbox whose interactive step-down stays positive and monotonic in every unit system."""
-
-    def stepBy(self, steps: int) -> None:
-        if steps < 0:
-            old = self.value()
-            if old <= 0.0:
-                return
-            floor = min(1.0, old)
-            with QSignalBlocker(self):
-                super().stepBy(steps)
-                # In metric, QDoubleSpinBox.stepBy skips valueChanged while blocked,
-                # so read Qt's internal value directly; in imperial, LengthSpinBox.stepBy
-                # routes through setValue() and updates self.value() (_exact).
-                candidate = (
-                    QDoubleSpinBox.value(self)
-                    if self.unit_system() == UnitSystem.METRIC
-                    else self.value()
-                )
-            clamped = max(floor, min(old, candidate))
-            with QSignalBlocker(self):
-                self.setValue(old)
-            if clamped != old:
-                self.setValue(clamped)
-            return
-        super().stepBy(steps)
 
 
 class _PlanCalendar(QCalendarWidget):
@@ -684,7 +656,7 @@ class PlantDatabasePanel(QWidget):
         # Current Height (at plan date)
         height_row = QHBoxLayout()
         height_row.setSpacing(4)
-        self.current_height_spin = _GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
+        self.current_height_spin = GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.current_height_spin.setRange(0, 10000)
         self.current_height_spin.setSingleStep(10)
         self.current_height_spin.setDecimals(1)
@@ -728,7 +700,7 @@ class PlantDatabasePanel(QWidget):
         # Current Spread (at plan date)
         spread_row = QHBoxLayout()
         spread_row.setSpacing(4)
-        self.current_spread_spin = _GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
+        self.current_spread_spin = GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.current_spread_spin.setRange(0, 10000)
         self.current_spread_spin.setSingleStep(10)
         self.current_spread_spin.setDecimals(1)
@@ -766,7 +738,7 @@ class PlantDatabasePanel(QWidget):
         # Optional Pruning / Target Height Cap
         target_h_row = QHBoxLayout()
         target_h_row.setSpacing(4)
-        self.target_height_spin = _GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
+        self.target_height_spin = GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.target_height_spin.setRange(0, 10000)
         self.target_height_spin.setSingleStep(10)
         self.target_height_spin.setDecimals(1)
@@ -793,7 +765,7 @@ class PlantDatabasePanel(QWidget):
         # Optional Pruning / Target Spread Cap
         target_w_row = QHBoxLayout()
         target_w_row.setSpacing(4)
-        self.target_spread_spin = _GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
+        self.target_spread_spin = GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.target_spread_spin.setRange(0, 10000)
         self.target_spread_spin.setSingleStep(10)
         self.target_spread_spin.setDecimals(1)

@@ -75,7 +75,7 @@ from open_garden_planner.core.units import LengthStyle
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.icons import get_icon
 from open_garden_planner.ui.operations.binding import bind_signal, declare_event
-from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
+from open_garden_planner.ui.widgets.unit_spin_box import GrowthSizeSpinBox
 
 _POINT_HIT_RADIUS_PX = 10.0
 _CAP_HIT_HALF_HEIGHT_PX = 8.0
@@ -1232,7 +1232,7 @@ class GrowthCurveDialog(QDialog):
         point_row.addWidget(self.point_date_edit)
 
         point_row.addWidget(QLabel(self.tr("Size:")))
-        self.point_size_spin = LengthSpinBox(LengthStyle.PLANT_SIZE)
+        self.point_size_spin = GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.point_size_spin.setRange(0.01, MAX_GROWTH_SIZE_CM)
         self.point_size_spin.setDecimals(1)
         self.point_size_spin.setSingleStep(10.0)
@@ -1262,7 +1262,7 @@ class GrowthCurveDialog(QDialog):
         cap_row.addWidget(QLabel(self.tr("Pruning cap:")))
 
         cap_row.addWidget(QLabel(self.tr("Height:")))
-        self.cap_height_spin = LengthSpinBox(LengthStyle.PLANT_SIZE)
+        self.cap_height_spin = GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.cap_height_spin.setRange(0.0, MAX_GROWTH_SIZE_CM)
         self.cap_height_spin.setDecimals(1)
         self.cap_height_spin.setSingleStep(10.0)
@@ -1286,7 +1286,7 @@ class GrowthCurveDialog(QDialog):
 
         cap_row.addSpacing(10)
         cap_row.addWidget(QLabel(self.tr("Spread:")))
-        self.cap_spread_spin = LengthSpinBox(LengthStyle.PLANT_SIZE)
+        self.cap_spread_spin = GrowthSizeSpinBox(LengthStyle.PLANT_SIZE)
         self.cap_spread_spin.setRange(0.0, MAX_GROWTH_SIZE_CM)
         self.cap_spread_spin.setDecimals(1)
         self.cap_spread_spin.setSingleStep(10.0)

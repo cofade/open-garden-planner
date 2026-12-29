@@ -50,7 +50,7 @@ legacy_anchor: adr-038-3d-engine-choice--gono-go-spike-phase-14-us-e5
 
 ## ADR-037 addendum: growth-over-time model (US-E8, #263)
 
-**Status**: Accepted (2026-07-20) | **Context**: issue #263, campaign growth slice
+**Status**: Accepted (2026-07-20) — **growth curve math, additive `size_observations` / pruning caps, and 2D canopy selection/hit harmonization superseded by the ADR-037 addendum (#1309)** | **Context**: issue #263, campaign growth slice
 
 **One interpolation, consumed everywhere.** `core/growth_model.py` (Qt-free): `size(t) = current + (max−current)·clamp(years_since_planting / years_to_maturity, 0, 1)` for height AND canopy spread. The low end is the plant's **own measured size** (`current_height_cm` / `current_spread_cm`), not the species minimum — see the redesign note below. `years_to_maturity` = the species' `days_to_maturity_min/max` average when present (annual vegetables ripen within the season), else TREE 10 y / everything else 3 y / annual-cycle ≈150 days. Growth engages only when a planting date **and** a current size are both present; otherwise the model returns `None` and the resolver falls back to the static current size, else the mature max. An already-oversized plant (current ≥ max) stays flat at max. **No new metadata key**: the issue's "verify first" paid off — plants already carry `metadata["plant_instance"]` with `planting_date`, `current_height_cm` and `current_spread_cm` (editable in the Plant Details panel since Phase 8), serialized wholesale and old-app compatible. New plants get today's `planting_date` stamped at creation (`stamp_default_planting_date`, fresh-creation sites only — never on load, which must preserve saved metadata verbatim). No FILE_VERSION change.
 

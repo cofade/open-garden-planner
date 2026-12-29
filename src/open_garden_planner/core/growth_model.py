@@ -476,16 +476,6 @@ def _prior_tau_years(species: Mapping[str, Any], object_type_name: str = "") -> 
     return _PRIOR_TAU_DEFAULT
 
 
-def growth_fraction(
-    planted: date | None, at_date: date, maturity_years: float
-) -> float | None:
-    """Legacy linear clamp(years since planting / years to maturity, 0, 1)."""
-    if planted is None or maturity_years <= 0:
-        return None
-    years = (at_date - planted).days / 365.0
-    return max(0.0, min(1.0, years / maturity_years))
-
-
 def _pchip_tangents(xs: list[float], ys: list[float]) -> tuple[float, ...]:
     """Precompute Fritsch-Carlson monotone cubic Hermite endpoint slopes (O(N))."""
     n = len(xs)

@@ -1671,6 +1671,56 @@ def test_sub_cm_drag_step_down_and_typed_fractional_caps_preserve_precision(qtbo
             win.plant_database_panel.target_spread_spin.stepBy(-1)
             assert win.plant_database_panel.target_spread_spin.value() >= 1.0
             assert small12.metadata["plant_instance"]["target_spread_cm"] >= 1.0
+
+            # Every GrowthCurveDialog spinbox shares GrowthSizeSpinBox: stepping down from
+            # 12 cm or 0.4 cm in metric/imperial never drops onto 0/Auto or jumps up to 1 cm.
+            dlg_step = GrowthCurveDialog(
+                plant_name=f"Step-{sys_mode.value}",
+                species=PLUM_SPECIES,
+                instance={
+                    "planting_date": "2024-05-01",
+                    "size_observations": [{"date": "2024-06-15", "height_cm": 12.0}],
+                    "target_height_cm": 12.0,
+                    "target_spread_cm": 12.0,
+                },
+                plan_date=plan_day,
+                object_type_name="TREE",
+            )
+            qtbot.addWidget(dlg_step)
+            dlg_step.canvas.set_selected_point(("height", date(2024, 6, 15)))
+            for spin in (
+                dlg_step.point_size_spin,
+                dlg_step.cap_height_spin,
+                dlg_step.cap_spread_spin,
+            ):
+                spin.stepBy(-1)
+                assert spin.value() >= 1.0
+            res_step = dlg_step.result_details()
+            assert res_step["target_height_cm"] is not None and res_step["target_height_cm"] >= 1.0
+            assert res_step["target_spread_cm"] is not None and res_step["target_spread_cm"] >= 1.0
+            assert res_step["size_observations"][0]["height_cm"] >= 1.0
+
+            dlg_tiny = GrowthCurveDialog(
+                plant_name=f"TinyStep-{sys_mode.value}",
+                species=PLUM_SPECIES,
+                instance={
+                    "planting_date": "2024-05-01",
+                    "size_observations": [{"date": "2024-06-15", "height_cm": 0.4}],
+                    "target_height_cm": 0.4,
+                    "target_spread_cm": 0.4,
+                },
+                plan_date=plan_day,
+                object_type_name="TREE",
+            )
+            qtbot.addWidget(dlg_tiny)
+            dlg_tiny.canvas.set_selected_point(("height", date(2024, 6, 15)))
+            for spin in (
+                dlg_tiny.point_size_spin,
+                dlg_tiny.cap_height_spin,
+                dlg_tiny.cap_spread_spin,
+            ):
+                spin.stepBy(-1)
+                assert spin.value() == pytest.approx(0.4)
     finally:
         pref.set_profile(prev_profile)
 
