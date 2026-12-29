@@ -1110,8 +1110,11 @@ flower/fruit state to existing Models. Seasonal leaf removal also removes its
 shadow; X-ray fading retains its separate shadow-preservation policy. Growth
 changes still rebuild geometry through the shared controller. Harvest uses the
 instance snapshot's week offsets and the shared day-level calendar calculation,
-including frost anchors in other years. Southern latitude shifts illustrative
-seasonal months, never already-local recorded frost dates.
+including frost anchors in other years. A fruiting annual keeps its ripe fruit
+after the harvest window until its cycle's first fall frost or the end of its
+consecutive `fruit_months` run (#1311), without moving the harvest task window.
+Southern latitude shifts illustrative seasonal months, never already-local
+recorded frost dates.
 
 
 ## Opening an example or template (US-F5, ADR-066)

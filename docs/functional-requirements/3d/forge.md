@@ -59,7 +59,21 @@ Procedural species models, LODs and phenology (#387, ADR-064).
 - **FR-3D-FORGE-05**: Separate flower, fruit/pod and tuber geometry permits
   independent bloom and ripeness. Recorded harvest windows follow the shared
   day-level task calendar and the plan's local frost dates; a perennial's fruit
-  shows only inside its fruit months (#940). Flowers are counted by the crown's
+  shows only inside its fruit months (#940). A fruiting annual (a harvest anchor
+  that is not the first fall frost, recorded harvest weeks, and a fruit, second
+  fruit or pod organ) keeps ripe fruit at 1.0 after its harvest window ends until
+  that cycle's own first fall frost when one is given, else through the exact end
+  of the consecutive `fruit_months` run containing the window end; the hold never
+  carries into the next cycle (southern New-Year-wrapping, short-season and
+  spring-only calendars included); non-fruiting annuals keep their pull window,
+  and annual ripeness is 0 outside the frost-free season (#1311). Tomato and sweet
+  pepper carry crop-sized, low-shaded 5-petal blossoms from their bloom months,
+  keep their modelled oblate/elongated fruit size and fill near and LOD2 far fruit
+  over the first 30 % of the ripeness ramp; other fruiting species (berries,
+  vines, trees) keep their legacy size floor and the full 0..1 ramp (#973, #1311).
+  Constants, flower overrides, measurements and pinned regressions are in
+  ADR-064 addendum 15.
+  Flowers are counted by the crown's
   surface and show from every side. Each fruit carries its own phase, so a crop
   ripens one fruit at a time across the window (ripeness 0.55 to 1) rather than
   every apple appearing on its first day (#973); pods carry a phase as well. A
@@ -380,6 +394,17 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   no-AO, control >= 1.15x no-AO plus 0.05 absolute). Pinned by
   `tests/unit/test_plant_forge_crown_form.py` and
   `tests/integration/test_view3d_foliage_render.py` (`crown_light`, `crown_probe`).
+- **FR-3D-FORGE-20** (#1310, ADR-064 addendum 15): A tree seed keeps one primary
+  branch scaffold across growth and across independent 2 % height/radius cache buckets.
+  Growth runs in a fixed canonical layout aspect frame and stretches only the finished
+  x/y; primary-plan size thresholds are proportional, young extended-habit trees stage
+  descendants with a full-height attractor prefix, and LOD0 wood fork/bend thresholds use
+  the same canonical frame. Crop/ring budgets stay conservative for crowns wider than
+  canonical (optional extra rings or budget-limited fine growth may re-plan; the primary
+  scaffold never changes). Constants, measured bounds and regenerated goldens are
+  recorded in ADR-064 addendum 15. Pinned by
+  `tests/unit/test_plant_forge_crown_form.py` and the regenerated 40 golden tree
+  references and mesh baseline.
 
 Acceptance: `tests/integration/test_plant_forge.py`,
 `tests/integration/test_plant_forge_workspace.py`,

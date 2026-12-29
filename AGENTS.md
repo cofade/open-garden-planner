@@ -293,7 +293,8 @@ powershell -File smoke.ps1
     (#1246/#1230, ADR-059 add., FR-3D-FORGE-09); 3D plant realism (#1231/#1238/#1242/#1243,
     ADR-064 add. 10-13), #1176 P1-10 (G4, PR-mode `GUI_ONLY_KWARGS` gate, ADR-084 add.);
     pine: flat 1-tri needles; conical tuft over 0.84 h trunk (add. 13); #1233-#1237
-    (ADR-064 add. 14): shoot roots, wood, habits, templates, vertex-only bake.
+    (ADR-064 add. 14): shoot roots, wood, habits, templates, sky bake;
+    #1310/#1311 (add.15): layout/stages; crop bloom, phase scope, hold.
   - Agent parity (#810, ADR-084, §8.38). Every new action needs its operation, tool and
     real-client scenario together. Test refusals and undo, including solver followers.
     Review new GUI paths against the published tools with an independent agent. Existing

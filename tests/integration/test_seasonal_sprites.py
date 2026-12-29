@@ -267,13 +267,107 @@ def test_apple_layers_are_visible_in_their_own_windows(window):
     assert pigments(12)[0] == 0
 
 
-@pytest.mark.parametrize("species", ["Tomato", "Pepper", "Eggplant", "Pumpkin", "Squash", "Bean", "Oak", "Cactus"])
+@pytest.mark.parametrize("species", ["Eggplant", "Pumpkin", "Squash", "Bean", "Oak", "Cactus"])
 def test_bloom_months_alone_cannot_create_flowers(window, species):
     plant = _tree(window, species)
     plant.metadata["plant_instance"] = {"traits3d_override": {"bloom_months": [7]}}
     window._sim_clock.set_date(date(2026, 7, 15))
     season = plant._plant_season()
     assert not season.bloom and not season.blossom
+
+
+@pytest.mark.parametrize(("species", "stem"), [("Tomato", "tomato"), ("Pepper", "pepper")])
+def test_tomato_and_pepper_flower_before_fruit_and_hold_fruit_until_frost(window, species, stem):
+    """#1311: the recipes now model blossoms, so both views show the May-June stage,
+    July flowers and fruit together, and the ripe crop through the first fall frost."""
+    from open_garden_planner.core.plant_art import SpriteRef
+    from open_garden_planner.core.plant_forge import FLOWER_PART, FRUIT_PART
+
+    plant = _tree(window, species)
+    window._project_manager.set_location({
+        "latitude": 52.52, "longitude": 13.405,
+        "frost_dates": {"last_spring_frost": "04-17", "first_fall_frost": "11-18"},
+    })
+    ref = SpriteRef("species", stem)
+    assert {FLOWER_PART, FRUIT_PART} <= _forged_parts(ref, "")
+    expected = {
+        (5, 21): (True, False) if stem == "tomato" else (False, False),
+        (6, 21): (True, False),
+        (7, 21): (True, True),
+        (9, 21): (False, True),
+        (11, 18): (False, True),
+        (11, 19): (False, False),
+    }
+    seasons = {}
+    for month, day in expected:
+        window._sim_clock.set_date(date(2026, month, day))
+        season = seasons[(month, day)] = plant._plant_season()
+        assert (season.bloom, season.fruit) == expected[(month, day)], (stem, month, day, season)
+    for key in ((6, 21), (7, 21), (9, 21)):
+        assert _visible_accents(ref, seasons[key]) == expected[key], (stem, key)
+
+
+def test_family_garden_tomato_and_pepper_follow_bloom_and_frost_calendar(qtbot) -> None:
+    """#1311 end to end on the issue's bundled plan: the species metadata harvest
+    windows and Berlin frost dates drive the blossom then fruit stages in both views."""
+    from open_garden_planner.core.phenology import (
+        RIPENESS_PROGRESS_FROM,
+        evaluate_phenology_for_records,
+        plan_latitude,
+    )
+    from open_garden_planner.core.plant_renderer import is_plant_type
+    from open_garden_planner.core.project import ProjectManager
+    from open_garden_planner.core.scene3d.builders.plants import plant_sprite
+    from open_garden_planner.core.sim_clock import SimClock
+    from open_garden_planner.services.example_library import BUNDLED_EXAMPLES
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
+    scene, manager, clock = CanvasScene(), ProjectManager(), SimClock()
+    scene.bind_plan_clock(clock)
+    manager.location_changed.connect(scene.set_plant_location)
+    manager.load(scene, BUNDLED_EXAMPLES / "family-garden.ogp", as_template=True)
+    location = manager.location or {}
+    latitude = plan_latitude(location)
+    frost = location.get("frost_dates")
+    plants = {
+        str(item.item_id): item for item in scene.items()
+        if isinstance(item, CircleItem) and is_plant_type(item.object_type)
+    }
+    expected = {
+        (5, 21): {"tomato": (True, False), "pepper": (False, False)},
+        (6, 21): {"tomato": (True, False), "pepper": (True, False)},
+        (7, 21): {"tomato": (True, True), "pepper": (True, True)},
+        (9, 21): {"tomato": (False, True), "pepper": (False, True)},
+        (11, 18): {"tomato": (False, True), "pepper": (False, True)},
+        (11, 19): {"tomato": (False, False), "pepper": (False, False)},
+    }
+    seen: set[str] = set()
+    for (month, day), by_species in expected.items():
+        current = date(2026, month, day)
+        clock.set_date(current)
+        scene.refresh_timeline()
+        records = snapshot_records(scene, current, latitude_deg=latitude)
+        states = evaluate_phenology_for_records(
+            list(records.values()), current, latitude_deg=latitude, frost_dates=frost,
+        )
+        for key, record in records.items():
+            sprite = plant_sprite(record)
+            if sprite is None or sprite.name not in ("tomato", "pepper"):
+                continue
+            stem = sprite.name
+            seen.add(stem)
+            bloom, fruit = by_species[stem]
+            state = states[key]
+            season = plants[key]._plant_season()
+            assert (season.bloom, season.fruit) == (bloom, fruit), (stem, current, season)
+            assert (state.bloom > 0) == bloom, (stem, current, state.bloom)
+            assert (state.ripeness > RIPENESS_PROGRESS_FROM) == fruit, (stem, current, state.ripeness)
+            if month == 7:
+                expected_ripeness = 0.71071 if stem == "tomato" else 0.66786
+                assert state.ripeness == pytest.approx(expected_ripeness, abs=1e-5), (stem, state)
+    assert seen == {"tomato", "pepper"}
+    scene.clear()
 
 
 def test_cactus_flower_stays_in_identification_picture(window):

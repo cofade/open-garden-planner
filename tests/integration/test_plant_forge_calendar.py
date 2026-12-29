@@ -40,7 +40,17 @@ def test_instance_harvest_and_task_calendar_agree_across_years(qtbot, frost, day
         plan = PlanState(date, date.year, last_frost=parse_frost(frost, date.year),
                          last_frost_mmdd=frost, plant_rows=(row,), actionable_only=False)
         tasks = generate_for_date_window(plan, date, date)
-        assert (state.ripeness > 0) == any(task.task_type == "harvest" for task in tasks)
+        harvesting = any(task.task_type == "harvest" for task in tasks)
+        if harvesting:
+            assert state.ripeness > 0
+        else:
+            # #1311: a fruiting annual keeps fully ripe fruit after its harvest window
+            # through its fruit months (no first fall frost is supplied here); before
+            # the window or outside those months it is unripe.
+            assert state.ripeness in (0.0, 1.0), (date, state.ripeness)
+            if state.ripeness > 0:
+                from open_garden_planner.core.plant_art import SpriteRef, traits_for
+                assert date.month in traits_for(SpriteRef("species", "tomato")).fruit_months
 
 
 def test_the_bundled_rhododendron_flowers_in_may_the_spring_example_s_own_month(

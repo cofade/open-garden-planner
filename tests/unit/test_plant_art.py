@@ -153,7 +153,7 @@ class TestTables:
         assert len(recipes.SPECIES) == 115
         assert len(recipes.CATEGORIES) == 15
         assert len(recipes.PALETTES) == 11
-        assert len(recipes.FRUITS) == 19
+        assert len(recipes.FRUITS) == 20
         assert len(recipes.FLOWERS) == 13
 
     def test_the_generator_holds_the_package_s_tables(self) -> None:

@@ -10619,6 +10619,26 @@ changed. Tests live in `tests/unit/test_plant_forge_crown_form.py`,
 (`crown_light`, `crown_probe`, `bark_probe`). FR-3D-FORGE-15 to FR-3D-FORGE-19,
 ADR-064 addendum 14.
 
+**Canonical tree layout across growth buckets and the tomato/pepper calendar (#1310,
+#1311).** Tree growth runs in a fixed canonical aspect frame and stretches only finished
+x/y, with proportional thresholds and quarter-staged young-tree descendants, so
+independent 2 % height/radius cache buckets keep one primary scaffold; LOD0 wood
+thresholds use that canonical frame while crop/ring budgets stay conservative on wider
+crowns (they may re-plan optional rings or fine growth, never the primary scaffold;
+ADR-064 addendum 15). `recipes.py` gives tomato and pepper modelled 5-petal blossoms, a
+`pepper` fruit hue and generated sprites; `_FLOWER_OVERRIDES` keeps their blossoms
+crop-sized and low-shaded. `accents.build_fruit_accents` scopes crop fruit size, oblate /
+elongated shape and the phase span to tomato/pepper in near and LOD2 far fruit (berries,
+vines and trees keep their legacy scale/full #973 ramp). `phenology._harvest_ripeness`
+holds a fruiting annual's ripe fruit only through its ended cycle's own first fall frost
+or exact consecutive `fruit_months` run (southern, short-season and spring-only calendars
+included), clamps annual ripeness outside the frost-free season, and leaves non-fruiting
+annuals on their pull window. Pinned by `tests/unit/test_phenology.py`,
+`tests/integration/test_seasonal_sprites.py`,
+`tests/integration/test_plant_forge_calendar.py` and
+`tests/unit/test_plant_forge_crown_form.py`; FR-3D-FORGE-05/20, ADR-064 addendum 15,
+ADR-040 addendum.
+
 Tests exercise actual workspace scheduling and render flags, asynchronous stale
 results, camera-only LOD, recovery invalidation, shader-only seasonal updates,
 exact calendar dates, winter wood bounds and sparse tall crowns. They live in

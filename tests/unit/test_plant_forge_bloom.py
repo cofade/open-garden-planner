@@ -342,6 +342,18 @@ def test_a_bulbs_goblet_keeps_its_outside_normal_and_the_crocus_its_purple() -> 
     assert float(geo.col[:, :3].max()) <= float(lin.max()) * crocus.shade * 1.01
 
 
+def test_tomato_and_pepper_blossoms_are_crop_sized_and_low_shaded() -> None:
+    """#1311 review: five-petal tomato/pepper blossoms stay smaller than the fruit
+    (~2.3 cm / ~2.0 cm fitted) with no enlargement and shade 0.78 so noon sun does
+    not clip the yellow/white petals (previously 7.73 cm / 4.78 cm at cover 0.10)."""
+    for stem, radius, cover in (("tomato", 1.1, 0.012), ("pepper", 1.0, 0.025)):
+        flower = traits_for(SpriteRef("species", stem)).flower
+        assert flower is not None, stem
+        assert flower.habit == "crown" and flower.petals == 5, stem
+        assert flower.radius_cm == pytest.approx(radius) and flower.cover == pytest.approx(cover)
+        assert flower.cup == pytest.approx(0.15) and flower.shade == pytest.approx(0.78)
+
+
 @pytest.mark.parametrize("species", ["apple_tree", "forsythia", "tulip", "lilac", "lavender",
                                      "dill", "sunflower", "rose"])
 def test_each_flower_carries_one_phase(species: str) -> None:

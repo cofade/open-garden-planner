@@ -735,6 +735,11 @@ _FLOWER_OVERRIDES: Final[dict[str, dict[str, float | int | bool]]] = {
     "daffodil": {"cup": 0.12, "face_up": 0.15, "disc_radius": 0.34, "disc_depth": 0.55},
     "iris": {"cup": 0.7, "face_up": 0.6},
     "lily": {"cup": 0.45, "face_up": 0.25},
+    # #1311: small crop blossoms, smaller than the ripe fruit and low-shaded so noon
+    # sun does not blow the yellow/white petals out (3D review of the first pass:
+    # without these the mound cover/radius produced 7.7 cm tomato pentagons).
+    "tomato": {"radius_cm": 1.1, "cover": 0.012, "cup": 0.15, "shade": 0.78},
+    "pepper": {"radius_cm": 1.0, "cover": 0.025, "cup": 0.15, "shade": 0.78},
     "sunflower": {"radius_cm": 11.0, "cup": 0.05, "disc_radius": 0.45, "disc_depth": 0.12},
     # The floating water lily (#947): a few upward-facing flowers on a low pad rosette.
     "water_lily": {"radius_cm": 5.0, "cover": 0.038, "cup": 0.35, "face_up": 0.9},

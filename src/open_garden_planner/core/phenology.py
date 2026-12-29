@@ -37,7 +37,6 @@ from open_garden_planner.models.plant_data import (
     parse_frost_anchor,
 )
 
-from .calendar_windows import calendar_windows
 from .frost_dates import parse_frost
 from .plant_art import (
     PALETTES,
@@ -483,8 +482,85 @@ def _frost_season_ramp(day: datetime.date, spring: str | None, fall: str | None)
             * _smoothstep(0.0, BLOOM_RAMP_DAYS, until + 0.5))
 
 
+def _seasonal_month_run_end(
+    day: datetime.date, fruit_months: tuple[int, ...], lat_q: float,
+) -> datetime.date | None:
+    """Last date of the consecutive seasonal-month run containing ``day`` (#1311)."""
+    months = set(fruit_months)
+    if seasonal_month(day, lat_q) not in months:
+        return None
+    year, month = day.year, day.month
+    seen = 1
+    while seen < 12:
+        if month == 12:
+            if year >= datetime.MAXYEAR:
+                return datetime.date.max
+            next_year, next_month = year + 1, 1
+        else:
+            next_year, next_month = year, month + 1
+        if seasonal_month(datetime.date(next_year, next_month, 1), lat_q) not in months:
+            break
+        year, month = next_year, next_month
+        seen += 1
+    if seen == 12:
+        return datetime.date.max
+    return datetime.date(year, month, calendar.monthrange(year, month)[1])
+
+
+def _own_fall_frost(
+    anchor_frost: datetime.date, fall_mmdd: str,
+) -> datetime.date | None:
+    """First fall frost of the cycle opened by ``anchor_frost`` (next year in the south)."""
+    for year in (anchor_frost.year, anchor_frost.year + 1):
+        if year > datetime.MAXYEAR:
+            break
+        fall = parse_frost(fall_mmdd, year)
+        if fall is not None and fall >= anchor_frost:
+            return fall
+    return None
+
+
+def _cycle_hold_end(
+    anchor_year: int,
+    after_end: datetime.date,
+    frost_mmdd: str,
+    fall_mmdd: str,
+    fruit_months: tuple[int, ...],
+    lat_q: float,
+    next_start: datetime.date | None,
+) -> datetime.date | None:
+    """Last date a fruiting annual's post-window ripeness hold may show (#1311).
+
+    The hold belongs to the ended cycle alone: its own first fall frost when the plan
+    has one (never next season's frost), else the end of the consecutive ``fruit_months``
+    run containing ``after_end``. It never reaches the next window's start.
+    """
+    if next_start is None or after_end >= next_start:
+        return None
+    hold_end: datetime.date | None
+    if fall_mmdd and parse_frost(fall_mmdd, 2000) is not None:
+        anchor_frost = parse_frost(frost_mmdd, anchor_year)
+        fall = (_own_fall_frost(anchor_frost, fall_mmdd)
+                if anchor_frost is not None else None)
+        if fall is None or fall <= after_end:
+            return None
+        hold_end = fall
+    else:
+        hold_end = _seasonal_month_run_end(after_end, fruit_months, lat_q)
+        if hold_end is None:
+            return None
+    return min(hold_end, next_start - datetime.timedelta(days=1))
+
+
 @lru_cache(maxsize=4096)
-def _harvest_ripeness(day: datetime.date, weeks: tuple[float, float], frost_mmdd: str) -> float:
+def _harvest_ripeness(
+    day: datetime.date,
+    weeks: tuple[float, float],
+    frost_mmdd: str,
+    fall_mmdd: str = "",
+    fruit_months: tuple[int, ...] = (),
+    lat_q: float = DEFAULT_LATITUDE_DEG,
+) -> float:
     # Derive every possible anchor year from the offsets, including multi-year
     # establishment windows and those that cross New Year (task generator #414).
     lo, hi = weeks
@@ -498,20 +574,52 @@ def _harvest_ripeness(day: datetime.date, weeks: tuple[float, float], frost_mmdd
         return 0.0
     first = datetime.date.fromordinal(max(1, earliest)).year
     last = datetime.date.fromordinal(min(datetime.date.max.toordinal(), latest)).year
-    offsets = {"harvest_start": lo, "harvest_end": hi}
-    for year in range(first, last + 1):
+    after_end: datetime.date | None = None
+    after_anchor_year: int | None = None
+    # #1311 review: an ended window can lie up to `hi` weeks behind `day` with its
+    # frost anchor in the previous calendar year (a southern frost cycle wraps New
+    # Year), so scan one anchor year earlier than the earliest active-window anchor.
+    for year in range(max(datetime.MINYEAR, first - 1), last + 1):
         frost = parse_frost(frost_mmdd, year)
         if frost is None:
             continue
         try:
-            windows = calendar_windows(offsets.get, frost)
+            start = frost + datetime.timedelta(weeks=lo)
+            end = frost + datetime.timedelta(weeks=hi)
         except OverflowError:
             continue
-        for _, start, end in windows:
-            if start <= day <= end:
-                share = (day - start).days / max((end - start).days, 1)
-                return RIPENESS_PROGRESS_FROM + (1.0 - RIPENESS_PROGRESS_FROM) * share
-    return 0.0
+        if start <= day <= end:
+            share = (day - start).days / max((end - start).days, 1)
+            return RIPENESS_PROGRESS_FROM + (1.0 - RIPENESS_PROGRESS_FROM) * share
+        if end < day and (after_end is None or end > after_end):
+            after_end = end
+            after_anchor_year = year
+    if after_end is None or after_anchor_year is None or not (fall_mmdd or fruit_months):
+        return 0.0
+    # #1311: a fruiting annual's ripe crop stays on the plant after its harvest
+    # window ends - until that cycle's own first fall frost when the plan has one,
+    # else through the last consecutive fruit month of the same seasonal run. It
+    # never runs into the next spring's harvest window. A window can span more than
+    # a year, so a later anchor's start can still precede after_end.
+    next_start: datetime.date | None = None
+    span_years = max(1, int(math.ceil(max(0.0, hi - lo) / 52.0)) + 1)
+    stop_year = min(datetime.MAXYEAR, after_anchor_year + span_years)
+    for year in range(after_anchor_year + 1, stop_year + 1):
+        frost = parse_frost(frost_mmdd, year)
+        if frost is None:
+            continue
+        try:
+            start = frost + datetime.timedelta(weeks=lo)
+        except OverflowError:
+            continue
+        if start > after_end and (next_start is None or start < next_start):
+            next_start = start
+    if next_start is None or day >= next_start:
+        return 0.0
+    hold_end = _cycle_hold_end(
+        after_anchor_year, after_end, frost_mmdd, fall_mmdd, fruit_months, lat_q, next_start,
+    )
+    return 1.0 if hold_end is not None and day <= hold_end else 0.0
 
 
 @lru_cache(maxsize=4096)
@@ -528,6 +636,7 @@ def _evaluate_cached(
 ) -> PhenologyState:
     traits = traits_with_override_json(traits_for(sprite), traits_override_json)
     recipe = recipe_for(sprite)
+    has_fruit_or_pod = "fruit" in recipe or "fruit2" in recipe or "pods" in recipe
     doy = seasonal_day_of_year(plan_date, lat_q)
     s_month = seasonal_month(plan_date, lat_q)
 
@@ -583,10 +692,22 @@ def _evaluate_cached(
         frost_mmdd = frost_window[1]
     else:
         frost_mmdd = frost_window[0] or (last_frost.strftime("%m-%d") if last_frost else None)
+    annual_fruiting = (
+        harvest_anchor != FROST_ANCHOR_FIRST
+        and traits.harvest_weeks is not None
+        and has_fruit_or_pod
+    )
     if frost_mmdd and harvest_weeks is not None:
         # Calendar frost dates already describe local seasons. Do not apply the
         # hemisphere phase shift to them again, or round windows to whole months.
-        ripeness = _harvest_ripeness(plan_date, harvest_weeks, frost_mmdd)
+        ripeness = _harvest_ripeness(
+            plan_date,
+            harvest_weeks,
+            frost_mmdd,
+            frost_window[1] if annual_fruiting and frost_window[1] else "",
+            traits.fruit_months if annual_fruiting else (),
+            lat_q,
+        )
         # A perennial's fruit ripens in its own months (#940): its record's frost-anchored
         # window holds only inside them. An annual's months ARE that window (it carries
         # ``harvest_weeks``); a vine's window 18 weeks after a February frost is June.
@@ -608,7 +729,8 @@ def _evaluate_cached(
             # the lower of the two ramps, not their product: a window ending as the
             # first frost comes would fade twice as steeply
             bloom = min(bloom, _frost_season_ramp(plan_date, *frost_window))
-        if harvest_weeks is None and not _inside_frost_free_season(plan_date, *frost_window):
+        if ((harvest_weeks is None or annual_fruiting)
+                and not _inside_frost_free_season(plan_date, *frost_window)):
             ripeness = 0.0
 
     # A plant that flowers before or with its leaves (magnolia, forsythia, plum, cherry)
@@ -666,7 +788,6 @@ def _evaluate_cached(
 
     # 6. Accent opacity & tint (`PART_ACCENTS`)
     has_bulb = "bulb" in recipe
-    has_fruit_or_pod = "fruit" in recipe or "fruit2" in recipe or "pods" in recipe
     has_blossom_or_umbel = (
         "flowers" in recipe
         or "clusters" in recipe

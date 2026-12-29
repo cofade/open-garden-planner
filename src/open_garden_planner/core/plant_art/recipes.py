@@ -92,6 +92,8 @@ FRUITS: dict[str, tuple[str, str, str]] = {
     "blackberry": ("#7a6a94", "#443a5e", "#201a30"),
     "gooseberry": ("#d8e89a", "#a8c860", "#6e8a34"),
     "tomato": ("#ff8a63", "#e8402a", "#9c1608"),
+    # sweet pepper: a blocky elongated pod, a warmer orange-red than the tomato
+    "pepper": ("#ffb066", "#e95a2c", "#9e2108"),
     "green": ("#b8d878", "#7aa843", "#476b22"),
     "eggplant": ("#7a5bb5", "#4a2f80", "#291452"),
     "pumpkin": ("#ffb35c", "#ef8324", "#b3540c"),
@@ -197,9 +199,11 @@ SPECIES: dict[str, Recipe] = {
                                    occ="#4a2f80", n=7, zone=(10, 28))),
     # vegetables
     "tomato": dict(a="mound", pal="fresh", fruit=dict(kind="tomato", n=4, size=(3.4, 4.3)),
-                   fruit2=dict(kind="green", n=3, size=(2.2, 2.8))),
-    "pepper": dict(a="mound", pal="fresh", fruit=dict(kind="tomato", n=3, size=(3.4, 4.2)),
-                   fruit2=dict(kind="lemon", n=3, size=(2.6, 3.2))),
+                   fruit2=dict(kind="green", n=3, size=(2.2, 2.8)),
+                   flowers=dict(spec="yellow", petals=5, radius=3.4, n=6)),
+    "pepper": dict(a="mound", pal="fresh", fruit=dict(kind="pepper", n=3, size=(3.4, 4.2)),
+                   fruit2=dict(kind="lemon", n=3, size=(2.6, 3.2)),
+                   flowers=dict(spec="white", petals=5, radius=3.0, n=6)),
     "eggplant": dict(a="mound", pal="dark",
                      fruit=dict(kind="eggplant", n=3, size=(3.6, 4.6), per=(1, 2))),
     "zucchini": dict(a="mound", pal="crisp", frilly=True, leaf_scale=1.3, n_out=10,
