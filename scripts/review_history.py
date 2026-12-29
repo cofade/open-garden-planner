@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import ast
+import contextlib
 import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path
 
 from scripts.review_lessons import (
     LESSON,
     REFS,
+    ROOT,
     TREES,
     Record,
     changed,
@@ -28,6 +32,7 @@ PREFIX = {"senior": "SR", "3d": "3D"}
 ORIGIN = {"first", "missed", "fix", "scope", "new-evidence", "unknown", "manual"}
 OPEN = {"open", "partial", "reintroduced"}
 CLOSED = {"resolved", "refuted", "superseded"}
+MANUAL_NEW_STATUS = {"open", "resolved", "partial", "refuted"}
 HEADINGS = {
     "senior": (
         "Requirements coverage",
@@ -46,6 +51,39 @@ HEADINGS = {
         "Questions for the owner",
     ),
 }
+CLEAN_CONTRADICTION = re.compile(
+    r"^### P[01]\b|^REJECT\b|\bnot mergeable\b|\bAPPROVE WITH CHANGES\b"
+    r"|\bmergeable with changes\b|\bneeds significant rework\b"
+    r"|\bneeds concrete fixes\b|\bdo not merge\b",
+    re.I | re.M,
+)
+VISUAL_PATH = re.compile(
+    r"^src/.*(?:/scene3d/|/view3d/|/plant_forge/|/plant_art/|/object_art/|\.(?:qml|frag|vert)$)"
+    r"|^src/.*/core/(?:phenology|growth_model|object_height|plant_height_estimate|plant_sizing"
+    r"|plant_species|roof_style|surroundings|building_lights|string_lights|pergola|greenhouse"
+    r"|fill_patterns|shadow_geometry|shade_aggregation|heatmap_render|sim_clock|camera_path"
+    r"|camera_tours|solar[^/]*|sun[^/]*|lunar|furniture_renderer|sprite_orientation"
+    r"|container_model|object_types)\.py$"
+    r"|^src/.*/ui/operations/view3d\.py$"
+    r"|^src/.*/resources/(?:data|textures|examples|plants|objects)/"
+    r"|^scripts/(?:render_[^/]+\.py|run_render_tier\.py|example_plans/)"
+    r"|^\.(?:claude|agents)/skills/(?:ogp-lush-cinematic|ogp-3d-renderer|ogp-3d-sunshade-campaign)/"
+)
+DEP_FILES = frozenset({"pyproject.toml", "uv.lock", "pylock.toml"})
+VISUAL_DOC_TERMS = re.compile(
+    r"\b(?:3d|quick\s*3d|scene3d|view3d|plant_forge|plant_art|object_art|render(?:er|ing|ed)?|"
+    r"visual|beauty(?:\s+board)?|shadow(?:s)?|lighting|shader(?:s)?|material(?:s)?|texture(?:s)?|"
+    r"camera(?:s)?|foliage|canopy|lush[\s-]cinematic|built\s+world|weather|particle(?:s)?|"
+    r"surroundings|sim_clock|simulation\s+clock|phenology|growth_model|roof_style|sky|exposure|"
+    r"lod|silhouette|sun\s+study|shade\s+map|object\s+height|preset(?:s)?)\b",
+    re.I,
+)
+VISUAL_DOC_PATH = re.compile(
+    r"3d|render|visual|beauty|shadow|lighting|shader|material|texture|camera|foliage|canopy|"
+    r"built-world|living-garden|surroundings|simulation-clock|sim-clock|phenology|growth|"
+    r"plant-forge|plant-art|sky|solar|sun|adr-0(?:48|53|59|60|64|65|69|70|72|93)\b",
+    re.I,
+)
 
 
 def unpack(text: str) -> tuple[str, Record]:
@@ -68,6 +106,118 @@ def selection(base: str, head: str, role: str) -> Record:
     return suggest(base, head, role)
 
 
+def _mod_to_relpath(mod: str, pkg_root: Path, root: Path) -> str | None:
+    if not mod.startswith("open_garden_planner"):
+        return None
+    parts = mod.split(".")[1:]
+    if not parts:
+        candidate = pkg_root / "__init__.py"
+        return candidate.relative_to(root).as_posix() if candidate.is_file() else None
+    target = pkg_root.joinpath(*parts)
+    if target.with_suffix(".py").is_file():
+        return target.with_suffix(".py").relative_to(root).as_posix()
+    if (target / "__init__.py").is_file():
+        return (target / "__init__.py").relative_to(root).as_posix()
+    return None
+
+
+@lru_cache(maxsize=8)
+def _visual_import_closure(root_str: str) -> frozenset[str]:
+    """Static first-party modules imported by 3D builders, views, and render scripts."""
+    root = Path(root_str)
+    pkg_root = root / "src/open_garden_planner"
+    if not pkg_root.is_dir():
+        return frozenset()
+    seeds = [
+        *((pkg_root / "core/scene3d").rglob("*.py") if (pkg_root / "core/scene3d").is_dir() else ()),
+        *((pkg_root / "ui/view3d").rglob("*.py") if (pkg_root / "ui/view3d").is_dir() else ()),
+        *((root / "scripts").glob("render_*.py") if (root / "scripts").is_dir() else ()),
+    ]
+    closure: set[str] = set()
+    for seed in seeds:
+        try:
+            tree = ast.parse(seed.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        pkg_parts: list[str] = []
+        with contextlib.suppress(ValueError):
+            pkg_parts = ["open_garden_planner", *seed.relative_to(pkg_root).parts[:-1]]
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    rel = _mod_to_relpath(alias.name, pkg_root, root)
+                    if rel:
+                        closure.add(rel)
+            elif isinstance(node, ast.ImportFrom):
+                if node.level > 0 and pkg_parts:
+                    base_parts = pkg_parts[: len(pkg_parts) - node.level + 1]
+                    mod = ".".join(base_parts + ([node.module] if node.module else []))
+                else:
+                    mod = node.module or ""
+                rel = _mod_to_relpath(mod, pkg_root, root)
+                if rel:
+                    closure.add(rel)
+                for alias in node.names:
+                    if alias.name != "*":
+                        rel2 = _mod_to_relpath(
+                            f"{mod}.{alias.name}" if mod else alias.name, pkg_root, root
+                        )
+                        if rel2:
+                            closure.add(rel2)
+    return frozenset(closure)
+
+
+def _dep_change_is_version_sync_only(base: str, head: str, path: str) -> bool:
+    """True only when a manifest/lock diff changes solely the project's own version string."""
+    diff = git("diff", "-U0", base, head, "--", path)
+    changed_lines = [
+        line[1:].strip()
+        for line in diff.splitlines()
+        if line[:1] in {"+", "-"} and not line.startswith(("+++", "---"))
+    ]
+    if not changed_lines:
+        return True
+    return all(re.fullmatch(r'version\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"', ln) for ln in changed_lines)
+
+
+def needs_visual(
+    paths: list[str], base: str | None = None, head: str | None = None
+) -> bool:
+    closure = _visual_import_closure(str(ROOT))
+    for path in paths:
+        if VISUAL_PATH.search(path) or path in closure:
+            return True
+        if path in DEP_FILES:
+            if not base or not head:
+                return True
+            if not _dep_change_is_version_sync_only(base, head, path):
+                return True
+    return False
+
+
+def _is_nonvisual_doc(base: str, head: str, path: str) -> bool:
+    if not (
+        (path.startswith("docs/") or path in {"README.md", "CONTRIBUTING.md"})
+        and path.endswith(".md")
+    ):
+        return False
+    if VISUAL_DOC_PATH.search(path):
+        return False
+    diff = git("diff", "-U0", base, head, "--", path)
+    changed_text = "\n".join(
+        line[1:]
+        for line in diff.splitlines()
+        if line[:1] in {"+", "-"} and not line.startswith(("+++", "---"))
+    )
+    if VISUAL_DOC_TERMS.search(changed_text):
+        return False
+    try:
+        header = "\n".join(git("show", f"{head}:{path}").splitlines()[:20])
+    except Exception:
+        return False
+    return not VISUAL_DOC_TERMS.search(header)
+
+
 def validate_round(text: str, base: str, head: str, role: str) -> Record:
     body, data = unpack(text)
     require(role in PREFIX and role == data["role"], "wrong reviewer")
@@ -75,7 +225,8 @@ def validate_round(text: str, base: str, head: str, role: str) -> Record:
     for key in ("base", "head", "catalogue"):
         require(data[key] == expected[key], f"wrong {key}")
     require(data["kind"] in {"implementation", "finalization"}, "wrong review type")
-    require(type(data["round"]) is int and data["round"] > 0, "invalid round")
+    round_num = data["round"]
+    require(type(round_num) is int and round_num > 0, "invalid round")
     require(data["verdict"] in {"clean", "changes", "blocked"}, "unknown verdict")
     require(
         data["skill"] == "ogp-review-learning"
@@ -100,10 +251,7 @@ def validate_round(text: str, base: str, head: str, role: str) -> Record:
         require("| Gate |" in body and "| Shot |" in body, "missing 3D measurements")
     clean = data["verdict"] == "clean"
     if clean:
-        require(
-            not re.search(r"^### P[01]\b|^REJECT\b|\bnot mergeable\b", body, re.I | re.M),
-            "clean contradicts verdict",
-        )
+        require(not CLEAN_CONTRADICTION.search(body), "clean contradicts verdict")
     require(f"Review result: {data['verdict']}" in body.splitlines(), "missing matching verdict")
     require(body.count("Review result:") == 1, "contradictory verdicts")
     require(isinstance(data["coverage"], list), "coverage must be a list")
@@ -137,6 +285,16 @@ def validate_round(text: str, base: str, head: str, role: str) -> Record:
             item["severity"] in {"P0", "P1", "P2"} and item["status"] in OPEN | CLOSED,
             f"invalid finding {key}",
         )
+        origin = item.get("origin")
+        require(origin in ORIGIN, f"invalid finding origin {key}")
+        if round_num == 1:
+            require(origin == "first" and item["status"] == "open", f"invalid round-1 finding {key}")
+        elif origin == "missed":
+            require(
+                isinstance(item.get("earlier"), str) and item["earlier"].strip(),
+                f"miss requires earlier reviewed SHA for {key}",
+            )
+            detail(item.get("probe"), f"missed check for {key}")
         detail(item["evidence"], f"finding evidence for {key}")
         detail(item["learning"], f"learning disposition for {key}")
         require(
@@ -146,6 +304,11 @@ def validate_round(text: str, base: str, head: str, role: str) -> Record:
         if item["status"] in OPEN:
             section = re.search(rf"^### {item['severity']}\b.*?(?=^##|\Z)", body, re.M | re.S)
             require(section and re.search(rf"\b{key}\b", section[0]), f"missing or misranked {key}")
+    if data["verdict"] == "changes":
+        require(
+            any(f["status"] in OPEN for f in data["findings"]),
+            "changes verdict requires at least one open finding",
+        )
     for severity in ("P0", "P1", "P2"):
         if re.search(rf"^### {severity}\b", body, re.M):
             require(
@@ -161,18 +324,6 @@ def validate_round(text: str, base: str, head: str, role: str) -> Record:
         detail(proposal["reason"], "proposal rationale")
         detail(proposal["text"], "proposed lesson or amendment")
     return data
-
-
-def needs_visual(paths: list[str]) -> bool:
-    return any(
-        re.search(
-            r"^src/.*(?:/scene3d/|/view3d/|/plant_forge/|/phenology\.py|\.(qml|frag|vert)$)"
-            r"|^scripts/(?:render_beauty_board\.py|example_plans/)"
-            r"|^src/.*/(?:resources/data/|core/(?:plant_sizing|plant_species|solar[^/]*|sun[^/]*)\.py)",
-            p,
-        )
-        for p in paths
-    )
 
 
 @dataclass
@@ -197,6 +348,15 @@ class History:
         require(role in PREFIX and commit(head) == head, "invalid role or head")
         if kind in {"design", "invalid"}:
             detail(data["reason"], "design or invalid attempt explanation")
+            for key in ("model", "harness", "base"):
+                require(
+                    isinstance(data.get(key), str) and data[key].strip(),
+                    f"missing {key} in {kind} event",
+                )
+            require(
+                type(data.get("round")) is int and data["round"] > 0,
+                f"invalid round in {kind} event",
+            )
             self.counts[f"{role}.{kind}"] += 1
             if kind == "invalid":
                 self.covered.pop(role, None)
@@ -220,7 +380,7 @@ class History:
             data["kind"] == "implementation" or prior, "finalization needs implementation review"
         )
         paths = selection(data["base"], head, role)["paths"]
-        self.visual |= role == "3d" or data["visual"] or needs_visual(paths)
+        self.visual |= role == "3d" or data["visual"] or needs_visual(paths, data["base"], head)
         if role == "senior" and self.visual:
             require(self.covered.get("3d") == head, "clean 3D review required first")
         if role == "3d":
@@ -242,11 +402,15 @@ class History:
                     self.counts[f"{role}.{status}"] += 1
             else:
                 origin = item["origin"]
-                require(origin in ORIGIN and status == "open", "invalid new finding")
-                require(
-                    (origin == "first") == (number == 1) or origin == "manual",
-                    "wrong discovery round",
-                )
+                require(origin in ORIGIN, "invalid new finding")
+                if origin == "manual":
+                    require(prior, "manual finding requires a prior valid round")
+                    require(status in MANUAL_NEW_STATUS, "invalid new finding")
+                    if status == "partial":
+                        self.counts[f"{role}.partial"] += 1
+                else:
+                    require(status == "open", "invalid new finding")
+                    require((origin == "first") == (number == 1), "wrong discovery round")
                 if origin == "missed":
                     require(item["earlier"] in prior, "miss requires earlier reviewed SHA")
                     detail(item["probe"], "missed check")
@@ -277,49 +441,64 @@ class History:
                 and after == snapshot(data["head"]).get(path.replace(".agents/", ".claude/")),
                 "proposed change missing or unequal",
             )
-            require((after is None) == (proposal["action"] == "retire"), "unexpected deletion")
-            require((before is None) == (proposal["action"] == "add"), "wrong proposal action")
-            self.counts[f"{data['role']}.{proposal['action']}"] += 1
+            action = proposal["action"]
+            if action == "retire":
+                require(before is not None and after is None, "unexpected deletion")
+            elif action == "add":
+                require(before is None and after is not None, "wrong proposal action")
+            elif action == "improve":
+                require(before is not None and after is not None, "unexpected deletion")
+            else:
+                # consolidate may edit the file in place or remove a duplicate file.
+                require(before is not None, "wrong proposal action")
+            self.counts[f"{data['role']}.{action}"] += 1
         proposal["decision"] = data["decision"]
         proposal["decision_head"] = data["head"]
 
+    def _verified_lesson_paths(self, head: str, accepted_keys: list[str]) -> set[str]:
+        require(isinstance(accepted_keys, list) and accepted_keys, "unapproved lesson")
+        allowed: set[str] = set()
+        tree_files = snapshot(head)
+        for key in accepted_keys:
+            proposal = self.proposals[key]
+            require(
+                proposal.get("decision") == "accepted"
+                and proposal["action"] in {"add", "improve"},
+                "unapproved lesson",
+            )
+            decision_head = proposal["decision_head"]
+            if decision_head != head:
+                git("merge-base", "--is-ancestor", decision_head, head)
+            expected_text = proposal["text"].replace("\r\n", "\n")
+            for tree in TREES:
+                path = f"{tree}/{REFS}/{proposal['file']}"
+                require(tree_files.get(path) == expected_text, "lesson differs from proposal")
+                allowed.add(path)
+        return allowed
+
     def carry(self, data: Record) -> None:
         role, head, base = data["role"], data["head"], data["from"]
-        require(base == self.covered.get(role) == self.last[role]["head"], "no direct clean review")
+        require(
+            role in self.covered and role in self.last and base == self.last[role]["head"],
+            "no direct clean review",
+        )
         git("merge-base", "--is-ancestor", base, head)
+        git("merge-base", "--is-ancestor", self.covered[role], head)
         paths = changed(base, head)
         require(paths and paths == data["paths"], "wrong carry delta")
         detail(data["evidence"], "carry justification")
         if data["exception"] == "lesson":
-            allowed = set()
-            for key in data["accepted"]:
-                proposal = self.proposals[key]
-                require(
-                    proposal.get("decision") == "accepted"
-                    and proposal["decision_head"] == head
-                    and proposal["action"] in {"add", "improve"},
-                    "unapproved lesson",
-                )
-                for tree in TREES:
-                    path = f"{tree}/{REFS}/{proposal['file']}"
-                    require(
-                        snapshot(head).get(path) == proposal["text"], "lesson differs from proposal"
-                    )
-                    allowed.add(path)
+            allowed = self._verified_lesson_paths(head, data.get("accepted", []))
             require(allowed == set(paths), "mixed lesson commit")
             selection(base, head, role)
         else:
-            require(
-                data["exception"] == "visual"
-                and role == "3d"
-                and all(
-                    (p.startswith("docs/") or p in {"README.md", "CONTRIBUTING.md"})
-                    and p.endswith(".md")
-                    and not re.search("3d|render|visual|beauty|shadow|lighting|shader", p, re.I)
-                    for p in paths
-                ),
-                "unsafe 3D carry",
-            )
+            require(data["exception"] == "visual" and role == "3d", "unsafe 3D carry")
+            accepted = data.get("accepted", [])
+            allowed = self._verified_lesson_paths(head, accepted) if accepted else set()
+            rest = [p for p in paths if p not in allowed]
+            require(all(_is_nonvisual_doc(base, head, p) for p in rest), "unsafe 3D carry")
+            if allowed:
+                selection(base, head, role)
         self.covered[role] = head
         self.counts[f"{role}.carry.{data['exception']}"] += 1
 
@@ -342,8 +521,8 @@ class History:
         for item in self.findings.values():
             role, origin, severity = item["role"], item["origin"], item["severity"]
             counts[f"{role}.round-{item['round']}.{severity}"] += 1
-            if item["status"] == "refuted":
-                origin = "refuted"
+            if item["status"] in {"refuted", "superseded"}:
+                origin = item["status"]
             counts[f"{role}.{origin}"] += 1
             group = "P2" if severity == "P2" else "P0/P1"
             prefix = f"{role}.{group}"

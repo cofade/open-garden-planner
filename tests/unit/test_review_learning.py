@@ -1,7 +1,9 @@
 """Protocol and evidence checks independent of GitHub."""
 
 import copy
+import io
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -16,7 +18,7 @@ def test_current_catalogue_and_prompts():
     root = Path(__file__).resolve().parents[2]
     version, index = rl.catalogue(None)
     assert len(version) == 64
-    assert {"pivot", "signals", "sensitivity", "silhouette", "spread"} <= index.keys()
+    assert {"pivot", "signals", "sensitivity", "silhouette", "spread", "boundary"} <= index.keys()
     for role in ("senior-reviewer", "ogp-3d-reviewer", "ogp-3d-creator"):
         for folder, ext in ((".claude", "md"), (".codex", "toml")):
             text = (root / folder / "agents" / f"{role}.{ext}").read_text(encoding="utf-8")
@@ -47,7 +49,15 @@ def encode(data, body="Full report"):
 
 
 def comments(report):
-    return [{"body": chunk, "user": {"login": "author"}} for chunk in rl.parts(report)]
+    return [
+        {
+            "body": chunk,
+            "user": {"login": "author"},
+            "created_at": "2026-12-29T10:00:00Z",
+            "updated_at": "2026-12-29T10:00:00Z",
+        }
+        for chunk in rl.parts(report)
+    ]
 
 
 @pytest.fixture
@@ -92,8 +102,8 @@ def body(role="senior", result="clean"):
 
 
 def test_evidence_and_structure(verdict):
-    def validate(data):
-        return rl.validate_round(encode(data, body()), "a", "b", "senior")
+    def validate(data, text=None):
+        return rl.validate_round(encode(data, text or body(result=data.get("verdict", "clean"))), "a", "b", "senior")
 
     assert validate(verdict) == verdict
     for key in verdict:
@@ -110,6 +120,7 @@ def test_evidence_and_structure(verdict):
         ("suggested", []),
         ("coverage", verdict["coverage"] * 2),
         ("catalogue", "wrong"),
+        ("verdict", "changes"),
     ]:
         with pytest.raises(ValueError):
             validate({**verdict, field: value})
@@ -127,9 +138,42 @@ def test_evidence_and_structure(verdict):
         body().replace("## Overall verdict", ""),
         body().replace("result: clean", "result: changes"),
         "REQUIREMENTS NOT READ\n" + body(),
+        body() + "\nOverall: needs significant rework before merge.",
+        body() + "\nAPPROVE WITH CHANGES",
+        body() + "\nMergeable with changes.",
     ]:
         with pytest.raises(ValueError):
             rl.validate_round(encode(verdict, text), "a", "b", "senior")
+
+    # SR-004: standalone validate_round enforces finding origin, round-1 rules, and missed fields.
+    base_finding = {
+        "id": "SR-001",
+        "severity": "P1",
+        "status": "open",
+        "origin": "first",
+        "evidence": "Verified with probe",
+        "learning": "Pin with regression test",
+    }
+    changes_body = body(result="changes") + "\n### P1\nSR-001 defect"
+    for bad_finding, round_num in [
+        ({k: v for k, v in base_finding.items() if k != "origin"}, 1),
+        ({**base_finding, "origin": "bogus-origin"}, 1),
+        ({**base_finding, "origin": "missed"}, 1),
+        ({**base_finding, "origin": "manual"}, 1),
+        ({**base_finding, "status": "resolved"}, 1),
+        ({**base_finding, "origin": "missed"}, 2),
+        ({**base_finding, "origin": "missed", "earlier": "b"}, 2),
+    ]:
+        with pytest.raises(ValueError):
+            rl.validate_round(
+                encode(
+                    {**verdict, "round": round_num, "verdict": "changes", "findings": [bad_finding]},
+                    changes_body,
+                ),
+                "a",
+                "b",
+                "senior",
+            )
 
 
 def test_multipart_and_retry(monkeypatch, verdict):
@@ -141,12 +185,14 @@ def test_multipart_and_retry(monkeypatch, verdict):
     state, seen = rl.read_history(rows, "author")
     assert state.covered == {"senior": "b"} and len(seen) == 1
     assert not rl.read_history(rows, "someone else")[1]
+    edited_row = {**rows[0], "updated_at": "2026-12-29T10:05:00Z"}
     for broken in (
         rows[1:],
         rows[:-1],
         list(reversed(rows)),
         rows + rows,
         [{**rows[0], "body": rows[0]["body"].replace("##", "XX")}, *rows[1:]],
+        [edited_row, *rows[1:]],
     ):
         with pytest.raises(ValueError):
             rl.read_history(broken, "author")
@@ -157,7 +203,14 @@ def test_multipart_and_retry(monkeypatch, verdict):
     def fake(*args, stdin=None):
         if stdin is None:
             return {"login": "author"}
-        posted.append({**json.loads(stdin), "user": {"login": "author"}})
+        posted.append(
+            {
+                **json.loads(stdin),
+                "user": {"login": "author"},
+                "created_at": "2026-12-29T10:00:00Z",
+                "updated_at": "2026-12-29T10:00:00Z",
+            }
+        )
 
     monkeypatch.setattr(rl, "gh", fake)
     for _ in range(2):
@@ -182,17 +235,24 @@ def test_round_metrics_and_lineage(monkeypatch, verdict):
 
     a = finding("SR-001")
     b = finding("SR-002")
-    state.record({**verdict, "findings": [a, b], "verdict": "changes"})
+    sup = finding("SR-010")
+    state.record({**verdict, "findings": [a, b, sup], "verdict": "changes"})
     second = {**verdict, "round": 2, "head": "c", "verdict": "changes"}
     with pytest.raises(ValueError, match="prior"):
         state.record(second)
-    first_two = [dict(a, status="partial"), dict(b, status="refuted")]
+    first_three = [
+        dict(a, status="partial"),
+        dict(b, status="refuted"),
+        dict(sup, status="superseded"),
+    ]
     with pytest.raises(ValueError, match="earlier"):
-        state.record({**second, "findings": [*first_two, finding("SR-003", "missed", earlier="x")]})
+        state.record(
+            {**second, "findings": [*first_three, finding("SR-003", "missed", earlier="x")]}
+        )
     state = rl.History()
-    state.record({**verdict, "findings": [a, b], "verdict": "changes"})
+    state.record({**verdict, "findings": [a, b, sup], "verdict": "changes"})
     findings = [
-        *first_two,
+        *first_three,
         finding("SR-003", "missed", earlier="b", probe="resize rotated object"),
         finding("SR-004", "fix"),
         finding("SR-005", "unknown"),
@@ -200,7 +260,10 @@ def test_round_metrics_and_lineage(monkeypatch, verdict):
         finding("SR-007", "new-evidence"),
     ]
     state.record({**second, "findings": findings})
-    third = [dict(f, status="resolved") if f["status"] != "refuted" else f for f in findings]
+    third = [
+        dict(f, status="resolved") if f["status"] not in {"refuted", "superseded"} else f
+        for f in findings
+    ]
     state.record({**verdict, "round": 3, "head": "d", "findings": third})
     state.record(
         {
@@ -218,12 +281,60 @@ def test_round_metrics_and_lineage(monkeypatch, verdict):
     )
     stats = rl.statistics(state.metrics())
     assert stats["senior.P0/P1.rate"] == 0.5
-    assert stats["senior.P0/P1.excluded"] == 7
+    assert stats["senior.P0/P1.excluded"] == 8
+    assert stats["senior.superseded"] == 1
     assert stats["senior.P2.rate"] is None
     assert stats["senior.implementation"] == 3 and stats["senior.finalization"] == 1
-    for label in ("manual", "fix", "partial", "reintroduced", "refuted", "unknown"):
+    for label in ("manual", "fix", "partial", "reintroduced", "refuted", "superseded", "unknown"):
         assert stats[f"senior.{label}"] == 1
     assert not state.covered
+
+
+def test_manual_finding_resolved_on_clean_rereview(monkeypatch, verdict):
+    """SR-001: owner-discovered defect fixed before round 2 enters resolved on clean round 2."""
+    monkeypatch.setattr(history, "selection", lambda *_: {"paths": []})
+    state = rl.History()
+    state.record(verdict)
+    assert state.covered == {"senior": "b"}
+    manual = {
+        "id": "SR-001",
+        "severity": "P0",
+        "status": "resolved",
+        "origin": "manual",
+        "evidence": "Owner reproduced on build; fixed in commit c and pinned by test_manual_fix",
+        "learning": "Add deterministic regression test for manual escape",
+    }
+    state.record({**verdict, "round": 2, "head": "c", "findings": [manual], "verdict": "clean"})
+    assert state.covered == {"senior": "c"}
+    stats = rl.statistics(state.metrics())
+    assert stats["senior.manual"] == 1
+    assert stats["senior.P0/P1.excluded"] == 1
+    assert stats["senior.P0/P1.rate"] is None
+
+
+def test_needs_visual_covers_indirect_3d_modules_and_assets():
+    """SR-003: real 3D-consumed modules, assets, render scripts, and 3D skills trigger visual."""
+    visual_paths = [
+        "src/open_garden_planner/core/growth_model.py",
+        "src/open_garden_planner/core/object_height.py",
+        "src/open_garden_planner/core/plant_height_estimate.py",
+        "src/open_garden_planner/core/roof_style.py",
+        "src/open_garden_planner/core/surroundings.py",
+        "src/open_garden_planner/core/building_lights.py",
+        "src/open_garden_planner/core/fill_patterns.py",
+        "src/open_garden_planner/core/shadow_geometry.py",
+        "src/open_garden_planner/core/sim_clock.py",
+        "src/open_garden_planner/core/camera_path.py",
+        "src/open_garden_planner/resources/textures/grass.png",
+        "src/open_garden_planner/resources/examples/demo.ogp",
+        "scripts/render_plant_forge_shots.py",
+        "scripts/run_render_tier.py",
+        ".claude/skills/ogp-lush-cinematic/SKILL.md",
+        ".agents/skills/ogp-3d-renderer/SKILL.md",
+    ]
+    for path in visual_paths:
+        assert history.needs_visual([path]), f"expected needs_visual({path!r}) to be True"
+    assert not history.needs_visual(["docs/05-building-block-view/README.md", "scripts/review_learning.py"])
 
 
 def test_3d_must_precede_senior(monkeypatch, verdict):
@@ -242,10 +353,52 @@ def test_3d_must_precede_senior(monkeypatch, verdict):
         state.verify("c", "a", final=True)
 
 
-def test_pagination_and_changed_head(monkeypatch):
+def test_pagination_rest_fallback_and_legacy_summary(monkeypatch):
     pages = [[{"body": "a"}] * 100, [{"body": "last"}]]
     monkeypatch.setattr(rl, "gh", lambda *_args: pages)
     assert rl.comments(12)[100]["body"] == "last"
+
+    # SR-007: anonymous REST pagination fallback and fail-closed on retrieval error.
+    monkeypatch.setattr(
+        rl, "comments", lambda _n: (_ for _ in ()).throw(subprocess.SubprocessError("no gh"))
+    )
+    rest_pages = iter([json.dumps([{"body": "x"}] * 100), json.dumps([{"body": "end"}])])
+
+    class FakeResp:
+        def __init__(self, payload: str) -> None:
+            self._buf = io.StringIO(payload)
+
+        def __enter__(self):
+            return self._buf
+
+        def __exit__(self, *_exc):
+            return False
+
+    monkeypatch.setattr(rl.urllib.request, "urlopen", lambda *_a, **_k: FakeResp(next(rest_pages)))
+    fetched = rl.history_text(12)
+    assert len(fetched) == 101 and fetched[-1]["body"] == "end"
+
+    monkeypatch.setattr(
+        rl.urllib.request, "urlopen", lambda *_a, **_k: (_ for _ in ()).throw(OSError("offline"))
+    )
+    with pytest.raises(OSError, match="offline"):
+        rl.history_text(12)
+
+    # SR-007: legacy PR exclusion in summary.
+    monkeypatch.setattr(
+        rl,
+        "comments",
+        lambda _n: [{"body": "Legacy manual comment", "user": {"login": "user"}}],
+    )
+    monkeypatch.setattr(rl, "view", lambda _n: {"headRefOid": "b", "author": {"login": "user"}})
+    summary = rl.execute(rl.argparse.Namespace(pr=[1321], command="summary"))
+    assert summary["pull_requests"][1321] == {
+        "excluded": "No v1 review history",
+        "previous": "first",
+    }
+    assert summary["aggregate"]["senior.P0/P1.rate"] is None
+
+    # Changed head check during verify-pr.
     monkeypatch.setattr(rl, "commit", lambda x: x)
     monkeypatch.setattr(rl, "comments", lambda _: [])
     monkeypatch.setattr(rl, "verify", lambda *_args, **_kwargs: None)
@@ -257,6 +410,41 @@ def test_pagination_and_changed_head(monkeypatch):
         rl.execute(
             rl.argparse.Namespace(
                 pr=[1], command="verify-pr", head="b", base="a", preliminary=False
+            )
+        )
+
+
+def test_publish_rejects_role_mismatch_on_non_round_events(monkeypatch, tmp_path):
+    """SR-004: publish enforces --role == data['role'] for every event kind."""
+    report = tmp_path / "design.md"
+    report.write_text(
+        encode(
+            {
+                "version": 1,
+                "kind": "design",
+                "previous": "first",
+                "role": "3d",
+                "model": "m",
+                "harness": "h",
+                "round": 1,
+                "head": "b",
+                "base": "a",
+                "reason": "Design review for 3D",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(rl, "view", lambda _n: {"headRefOid": "b", "author": {"login": "u"}})
+    monkeypatch.setattr(rl, "comments", lambda _n: [])
+    with pytest.raises(ValueError, match="role mismatch"):
+        rl.execute(
+            rl.argparse.Namespace(
+                command="publish",
+                pr=[1],
+                role="senior",
+                base="a",
+                head="b",
+                report=report,
             )
         )
 
@@ -277,16 +465,34 @@ def test_visual_review_needs_its_own_measurements(monkeypatch, verdict):
     assert rl.validate_round(encode(verdict, report), "a", "b", "3d")["visual"]
 
 
-def test_invalid_attempt_revokes_old_pass(monkeypatch, verdict):
+def test_invalid_attempt_revokes_old_pass_and_requires_fields(monkeypatch, verdict):
     monkeypatch.setattr(history, "commit", lambda sha: sha)
     state = rl.History()
     state.replay(encode(verdict, body()))
+    # SR-008: missing model/harness/base/round in invalid event is rejected.
+    with pytest.raises(ValueError, match="missing model"):
+        state.replay(
+            encode(
+                {
+                    "version": 1,
+                    "role": "senior",
+                    "kind": "invalid",
+                    "head": "b",
+                    "previous": state.previous,
+                    "reason": "Missing skill application",
+                }
+            )
+        )
     state.replay(
         encode(
             {
                 "version": 1,
                 "role": "senior",
                 "kind": "invalid",
+                "model": "model",
+                "harness": "local",
+                "base": "a",
+                "round": 1,
                 "head": "b",
                 "previous": state.previous,
                 "reason": "Missing skill application",

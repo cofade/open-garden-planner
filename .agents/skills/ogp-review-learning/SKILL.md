@@ -96,7 +96,9 @@ supply the previous digest from summary as a mechanical envelope field.
   Include every previous ID with updated status and verified evidence, preserving
   severity. Use open, partial, resolved, reintroduced, refuted or superseded.
   Partial and reintroduced retain identity. A new independent defect gets a new ID.
-  Link related IDs in evidence. New findings start open. First-round origin is first.
+  Link related IDs in evidence. New findings start open, except a post-review `manual`
+  owner finding on round 2+ may enter as `resolved`, `partial` or `refuted`. First-round
+  origin is first.
   Later use missed, fix, scope, new-evidence, manual or unknown. For missed include
   `earlier` (earliest proven reviewed SHA of this role) and `probe` (exposing check).
   Prove the earlier state. Record uncertainty honestly. Number valid verdicts per
@@ -128,7 +130,9 @@ summary, or first only for an empty history). Use publish directly for these eve
   evidence and exception. For lesson include accepted (proposal keys). Only exact
   approved lesson text in mirrored files qualifies after clean review. Run all gates,
   including citations and parity. Any other change requires normal review.
-  For visual, only a proven nonvisual documentation delta may retain the prior 3D pass.
+  For visual, only a proven nonvisual documentation delta (optionally combined with
+  exact `accepted` lesson additions/improvements across the full intervening delta from
+  the last direct clean 3D review) may retain the prior 3D pass.
   Check content for visual requirements, assets, dependencies, measurement and
   procedure changes. Uncertainty means rerender. Senior review remains mandatory.
   Neither exception replaces finalization.

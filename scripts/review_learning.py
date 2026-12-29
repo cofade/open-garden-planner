@@ -170,6 +170,73 @@ def verify(pr: Record, history: History, head: str, base: str, *, final: bool) -
     history.verify(head, git("merge-base", commit(base), head).strip(), final=final)
 
 
+def format_human(command: str, result: Record) -> str:
+    if command == "check":
+        lessons_list = ", ".join(result["lessons"])
+        return f"Catalogue: {result['catalogue']}\nLessons ({len(result['lessons'])}): {lessons_list}"
+    if command == "suggest":
+        lines = [
+            f"Role: {result['role']}",
+            f"Base: {result['base']}",
+            f"Head: {result['head'] or 'working-tree'}",
+            f"Catalogue: {result['catalogue']}",
+            f"Suggested ({len(result['suggested'])}): {', '.join(result['suggested']) or 'none'}",
+            f"Changed paths ({len(result['paths'])}):",
+            *(f"  - {p}" for p in result["paths"]),
+            "Behavioral index:",
+            *(
+                f"  - {lid} [{meta['topic']}]: {meta['trigger']} ({meta['file']})"
+                for lid, meta in sorted(result["index"].items())
+            ),
+        ]
+        return "\n".join(lines)
+    if command == "validate-round":
+        return f"Valid round {result['round']} (verdict: {result['verdict']})"
+    if command == "publish":
+        return f"Published report digest: {result['published']}"
+    if command == "verify-pr":
+        mode = "final" if result["final"] else "preliminary"
+        return f"Verified PR head {result['verified_head']} ({mode})"
+    if command == "history":
+        rows = result["comments"]
+        if not rows:
+            return "No PR comments."
+        return "\n\n".join(
+            f"--- Comment {i} ({row['login']}) ---\n{row['body']}"
+            for i, row in enumerate(rows, 1)
+        )
+    if command == "summary":
+        lines = []
+        for number, info in result["pull_requests"].items():
+            lines.append(f"PR #{number} (previous: {info['previous']})")
+            if "excluded" in info:
+                lines.append(f"  Excluded: {info['excluded']}")
+                continue
+            covered = ", ".join(f"{r}={sha[:8]}" for r, sha in sorted(info["covered"].items()))
+            lines.append(f"  Covered: {covered or 'none'}")
+            lines.append(f"  Findings: {len(info['findings'])}")
+            lines.append(f"  Pending proposals: {', '.join(info['pending']) or 'none'}")
+            for role in ("senior", "3d"):
+                impl = info["stats"].get(f"{role}.implementation", 0)
+                fin = info["stats"].get(f"{role}.finalization", 0)
+                des = info["stats"].get(f"{role}.design", 0)
+                rate = info["stats"].get(f"{role}.P0/P1.rate")
+                rate_str = f"{rate:.2%}" if rate is not None else "n/a"
+                if impl or fin or des or rate is not None:
+                    lines.append(
+                        f"  {role}: design={des} impl={impl} final={fin} P0/P1-first={rate_str}"
+                    )
+        agg = result["aggregate"]
+        lines.append("Aggregate:")
+        for role in ("senior", "3d"):
+            for bucket in ("P0/P1", "P2"):
+                rate = agg.get(f"{role}.{bucket}.rate")
+                rate_str = f"{rate:.2%}" if rate is not None else "n/a"
+                lines.append(f"  {role} {bucket} first-round rate: {rate_str}")
+        return "\n".join(lines)
+    return json.dumps(result, indent=2, ensure_ascii=False)
+
+
 def execute(args: argparse.Namespace) -> Record:
     if args.command == "check":
         version, lessons = catalogue(None)
@@ -196,6 +263,7 @@ def execute(args: argparse.Namespace) -> Record:
         if args.command == "publish":
             report = args.report.read_text(encoding="utf-8")
             _, data = unpack(report)
+            require(data["role"] == args.role, "role mismatch")
             require(pr["headRefOid"] == args.head, "PR head mismatch")
             if data["kind"] not in {"design", "invalid"}:
                 require(data["head"] == args.head, "report for another head")
@@ -237,7 +305,7 @@ def main() -> int:
         "history",
     ):
         sub = commands.add_parser(name)
-        sub.add_argument("--json", action="store_true", help="compact JSON")
+        sub.add_argument("--json", action="store_true", help="machine-readable JSON")
         if name in {"suggest", "validate-round", "publish", "verify-pr"}:
             sub.add_argument("--base", default="origin/master")
             sub.add_argument("--head", required=name != "suggest")
@@ -252,7 +320,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         result = execute(args)
-        print(json.dumps(result, indent=None if args.json else 2, ensure_ascii=False))
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(format_human(args.command, result))
         return 0
     except (
         OSError,

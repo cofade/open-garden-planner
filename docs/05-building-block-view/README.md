@@ -905,6 +905,18 @@ turns a `--cov-context=test` database into a compact `{source: [tests]}` map, an
 it, so a new test is never missed). The map is published by the separate, non-required
 `coverage-map.yml` job on master and on demand; the regular coverage jobs are unchanged.
 
+Review learning and evidence verification (#1323, ADR-094): three stdlib-only scripts under
+`scripts/` enforce the early-draft review workflow without adding runtime dependencies or
+external services. `scripts/review_lessons.py` parses mirrored TOML-fronted Markdown lessons
+from `.agents/skills/ogp-review-learning/` and `.claude/skills/ogp-review-learning/`, pins
+selection to historical Git trees, and matches changed paths with component-aware globs.
+`scripts/review_history.py` validates single-round reports, checks visual-scope reachability
+and content-aware carry-forward exceptions, replays ordered SHA-256-chained PR events, and
+computes discovery/exclusion metrics. `scripts/review_learning.py` provides the CLI
+(`check`, `suggest`, `validate-round`, `publish`, `verify-pr`, `summary`, `history`) with
+paginated GitHub comment transport, anonymous read-only REST fallback, and current-head CI
+composition via `scripts/check_pr_checks.py`.
+
 Daily download statistics (#634): `scripts/download_stats.py` and `scripts/download_stats_git.sh`
 snapshot release download counters daily onto the orphan `download-stats` branch without app
 telemetry, deriving elapsed-hour window values and `SUMMARY.md`.

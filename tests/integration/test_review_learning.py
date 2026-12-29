@@ -31,7 +31,7 @@ def repo(tmp_path, monkeypatch):
     (target / "quality/master-protection.json").write_text(
         json.dumps({"required_status_checks": {"contexts": ["Test"]}}), encoding="utf-8"
     )
-    for module in (rl, lessons):
+    for module in (rl, lessons, history):
         monkeypatch.setattr(module, "ROOT", target)
     lessons.git("init", "-b", "master")
     lessons.git("config", "user.name", "Test")
@@ -65,24 +65,34 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
         if args[1] == "user":
             return {"login": "tester"}
         if stdin:
-            rows.append({**json.loads(stdin), "user": {"login": "tester"}})
+            rows.append(
+                {
+                    **json.loads(stdin),
+                    "user": {"login": "tester"},
+                    "created_at": "2026-12-29T10:00:00Z",
+                    "updated_at": "2026-12-29T10:00:00Z",
+                }
+            )
             return {}
         return [rows]
 
     monkeypatch.setattr(rl, "gh", fake)
 
-    def cli(*args, error=None):
-        monkeypatch.setattr(sys, "argv", ["review_learning.py", *args])
+    def cli(*args, error=None, raw=False):
+        full_args = list(args) if raw else [*args, "--json"]
+        monkeypatch.setattr(sys, "argv", ["review_learning.py", *full_args])
         status = rl.main()
         out = capsys.readouterr()
         if error:
             assert status and error in out.err, out
             return {}
         assert status == 0, out
-        return json.loads(out.out)
+        return out.out if raw else json.loads(out.out)
 
     (repo / "canvas/a.py").rename(repo / "renamed.py")
     assert cli("suggest", "--base", "master", "--role", "author")["suggested"] == ["pivot"]
+    human_suggest = cli("suggest", "--base", "master", "--role", "author", raw=True)
+    assert "Behavioral index:" in human_suggest and "pivot [geometry]" in human_suggest
     head = save()
     prev = "first"
     path = repo.parent / "report.md"
@@ -139,8 +149,27 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
         )
 
     assert cli("check")["lessons"] == ["pivot"]
-    publish({"kind": "design", "reason": "Review design before coding"})
-    publish({"kind": "invalid", "reason": "Missing skill evidence"})
+    base_sha = lessons.commit("master")
+    publish(
+        {
+            "kind": "design",
+            "model": "fixture",
+            "harness": "pytest",
+            "base": base_sha,
+            "round": 1,
+            "reason": "Review design before coding",
+        }
+    )
+    publish(
+        {
+            "kind": "invalid",
+            "model": "fixture",
+            "harness": "pytest",
+            "base": base_sha,
+            "round": 1,
+            "reason": "Missing skill evidence",
+        }
+    )
     issue = {
         "id": "SR-001",
         "severity": "P1",
@@ -156,11 +185,12 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
     paths = [f"{t}/{lessons.REFS}/{file}" for t in lessons.TREES]
     original = (repo / paths[0]).read_text(encoding="utf-8")
     amendment = original + "\nRepeat with a translated parent.\n"
+    # SR-008: proposal text with CRLF must still match normalized committed LF file.
     proposal = {
         "file": file,
         "action": "improve",
         "reason": "Cover rotated parents",
-        "text": amendment,
+        "text": amendment.replace("\n", "\r\n"),
     }
     issue.update(status="resolved", evidence="No drift on reload")
     review(2, [issue], [proposal], "clean")
@@ -192,30 +222,65 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
     check.update(status="COMPLETED", conclusion="SUCCESS")
     assert cli(*args, "--preliminary")["verified_head"] == head
     cli(*args, error="finalization missing")
-    review(3, [issue], [], "clean", "finalization")
-    assert cli(*args)["final"]
-    assert cli("summary", "--pr", "42", "42")["aggregate"]["senior.implementation"] == 2
-    (repo / "unreviewed").write_text("new", encoding="utf-8")
+    # SR-001: owner discovers a manual defect after clean round 2; fixed before round 3 finalization.
+    (repo / "renamed.py").write_text("fixed after manual check", encoding="utf-8")
     head = save()
-    cli(*args, error="head changed")
-    cli(*args[:-1], head, error="stale")
+    manual_issue = {
+        "id": "SR-002",
+        "severity": "P0",
+        "status": "resolved",
+        "origin": "manual",
+        "evidence": "Owner spotted missed edge case; fixed and covered by test_manual_case",
+        "learning": "Pinned with deterministic integration test",
+    }
+    review(3, [issue, manual_issue], [], "clean", "finalization")
+    assert cli("verify-pr", "--pr", "42", "--base", "master", "--head", head)["final"]
+    summary = cli("summary", "--pr", "42", "42")
+    assert summary["aggregate"]["senior.implementation"] == 2
+    assert summary["aggregate"]["senior.manual"] == 1
+    human_summary = cli("summary", "--pr", "42", raw=True)
+    assert "PR #42" in human_summary and "Aggregate:" in human_summary
+    (repo / "unreviewed").write_text("new", encoding="utf-8")
+    new_head = save()
+    cli("verify-pr", "--pr", "42", "--base", "master", "--head", head, error="head changed")
+    cli("verify-pr", "--pr", "42", "--base", "master", "--head", new_head, error="stale")
     rows.pop(1)
     cli("summary", "--pr", "42", error="out-of-order")
 
 
 @pytest.mark.parametrize(
-    ("path", "allowed"),
+    ("path", "content", "allowed"),
     [
-        ("docs/usage.md", True),
-        ("docs/3d.md", False),
-        ("src/height.py", False),
-        ("scripts/check.py", False),
+        ("docs/usage.md", "# Usage Guide\n\nKeyboard shortcuts updated.\n", True),
+        ("docs/3d.md", "# Guide\n\nUpdated text.\n", False),
+        ("docs/09-architecture-decisions/ADR-065-built-world.md", "# Built world\n\nDetails.\n", False),
+        (
+            "docs/09-architecture-decisions/ADR-070-living-garden.md",
+            "# Living garden\n\nWeather and particles in scene3d.\n",
+            False,
+        ),
+        (
+            "docs/09-architecture-decisions/ADR-093-plan-context.md",
+            "# Plan surroundings\n\nSurroundings update.\n",
+            False,
+        ),
+        (
+            "docs/09-architecture-decisions/ADR-053-clock.md",
+            "# Simulation clock\n\nUpdates lighting and shadows.\n",
+            False,
+        ),
+        ("docs/notes.md", "# Notes\n\nAdjust shader roughness value.\n", False),
+        ("src/height.py", "HEIGHT = 2\n", False),
+        ("scripts/check.py", "print('ok')\n", False),
+        (".claude/agents/ogp-3d-reviewer.md", "# Prompt\n\nUpdated.\n", False),
     ],
 )
-def test_visual_exception(repo, path, allowed):
+def test_visual_exception(repo, path, content, allowed):
+    """SR-003: visual carry checks both expanded path exclusions and diff/header content."""
     base = lessons.commit("HEAD")
-    (repo / path).parent.mkdir(exist_ok=True)
-    (repo / path).write_text("changed", encoding="utf-8")
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
     head = save()
     state = rl.History(covered={"3d": base}, last={"3d": {"head": base}})
     event = {
@@ -232,6 +297,138 @@ def test_visual_exception(repo, path, allowed):
     else:
         with pytest.raises(ValueError):
             state.carry(event)
+
+
+def test_chained_3d_carries_and_exception_a_composition(repo):
+    """SR-002: consecutive nonvisual carries and Exception B followed by Exception A both work."""
+    h1 = lessons.commit("HEAD")
+    (repo / "docs/usage.md").parent.mkdir(parents=True, exist_ok=True)
+    (repo / "docs/usage.md").write_text("# Usage\n\nStep one.\n", encoding="utf-8")
+    h2 = save()
+    state = rl.History(covered={"3d": h1}, last={"3d": {"head": h1}})
+    state.carry(
+        {
+            "role": "3d",
+            "head": h2,
+            "from": h1,
+            "paths": ["docs/usage.md"],
+            "exception": "visual",
+            "evidence": "Pure keyboard shortcut doc edit",
+        }
+    )
+    assert state.covered["3d"] == h2
+
+    # Second consecutive nonvisual doc commit from direct clean anchor h1.
+    (repo / "docs/faq.md").write_text("# FAQ\n\nExport CSV instructions.\n", encoding="utf-8")
+    h3 = save()
+    state.carry(
+        {
+            "role": "3d",
+            "head": h3,
+            "from": h1,
+            "paths": ["docs/faq.md", "docs/usage.md"],
+            "exception": "visual",
+            "evidence": "Both doc files remain nonvisual across h1..h3",
+        }
+    )
+    assert state.covered["3d"] == h3
+
+    # Exception B followed by Exception A (accepted mirrored lesson addition/improvement).
+    file = "geometry/pivot.md"
+    lesson_paths = [f"{t}/{lessons.REFS}/{file}" for t in lessons.TREES]
+    amended = (repo / lesson_paths[0]).read_text(encoding="utf-8") + "\nCheck child groups.\n"
+    for p in lesson_paths:
+        (repo / p).write_text(amended, encoding="utf-8")
+    h4 = save()
+    key = "senior/1/" + file
+    state.proposals[key] = {
+        "file": file,
+        "action": "improve",
+        "text": amended,
+        "decision": "accepted",
+        "decision_head": h4,
+    }
+    state.carry(
+        {
+            "role": "3d",
+            "head": h4,
+            "from": h1,
+            "paths": sorted(["docs/faq.md", "docs/usage.md", *lesson_paths]),
+            "exception": "visual",
+            "accepted": [key],
+            "evidence": "Intervening delta contains only nonvisual docs and accepted lesson",
+        }
+    )
+    assert state.covered["3d"] == h4
+
+
+def test_consolidate_and_retire_proposal_decisions(repo):
+    """SR-007: retire and consolidate decisions verify mirrored deletion/modification."""
+    file = "geometry/pivot.md"
+    lesson_paths = [f"{t}/{lessons.REFS}/{file}" for t in lessons.TREES]
+    # Add a second lesson so catalogue stays non-empty when retiring/consolidating.
+    for tree in lessons.TREES:
+        dup = repo / tree / lessons.REFS / "geometry/dup.md"
+        dup.write_text(
+            (repo / tree / lessons.REFS / file)
+            .read_text(encoding="utf-8")
+            .replace('id = "pivot"', 'id = "dup"'),
+            encoding="utf-8",
+        )
+    h1 = save()
+
+    # Retire removes both mirrored copies.
+    for tree in lessons.TREES:
+        (repo / tree / lessons.REFS / "geometry/dup.md").unlink()
+    h2 = save()
+    state = rl.History()
+    state.proposals["senior/1/geometry/dup.md"] = {
+        "file": "geometry/dup.md",
+        "action": "retire",
+        "role": "senior",
+        "head": h1,
+    }
+    state.decide(
+        {
+            "role": "senior",
+            "head": h2,
+            "proposal": "senior/1/geometry/dup.md",
+            "decision": "accepted",
+            "evidence": "Retired obsolete duplicate lesson",
+        }
+    )
+    assert state.counts["senior.retire"] == 1
+
+    # Consolidate may remove a duplicate file cleanly too.
+    for tree in lessons.TREES:
+        dup2 = repo / tree / lessons.REFS / "geometry/dup2.md"
+        dup2.write_text(
+            (repo / tree / lessons.REFS / file)
+            .read_text(encoding="utf-8")
+            .replace('id = "pivot"', 'id = "dup2"'),
+            encoding="utf-8",
+        )
+    h3 = save()
+    for tree in lessons.TREES:
+        (repo / tree / lessons.REFS / "geometry/dup2.md").unlink()
+    h4 = save()
+    state.proposals["senior/2/geometry/dup2.md"] = {
+        "file": "geometry/dup2.md",
+        "action": "consolidate",
+        "role": "senior",
+        "head": h3,
+    }
+    state.decide(
+        {
+            "role": "senior",
+            "head": h4,
+            "proposal": "senior/2/geometry/dup2.md",
+            "decision": "accepted",
+            "evidence": "Consolidated duplicate check into pivot.md",
+        }
+    )
+    assert state.counts["senior.consolidate"] == 1
+    assert lesson_paths
 
 
 def test_lesson_exception_rejects_mixed_and_mismatched(repo):
@@ -266,7 +463,15 @@ def test_lesson_exception_rejects_mixed_and_mismatched(repo):
             )
 
 
-def test_invalid_catalogue(repo):
+def test_invalid_catalogue_and_mirror_drift(repo):
+    """SR-007: catalogue rejects .agents/.claude drift as well as invalid TOML."""
+    (repo / ".claude" / lessons.REFS / "geometry/pivot.md").write_text(
+        (repo / ".claude" / lessons.REFS / "geometry/pivot.md").read_text(encoding="utf-8")
+        + "\ndrift\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="unequal"):
+        rl.catalogue(None)
     for tree in lessons.TREES:
         file = repo / tree / lessons.REFS / "geometry/pivot.md"
         file.write_text("invalid", encoding="utf-8")
