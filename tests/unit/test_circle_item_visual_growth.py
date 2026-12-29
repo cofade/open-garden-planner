@@ -1,11 +1,12 @@
-"""Unit tests for CircleItem's growth-aware icon rendering (issue #299).
+"""Unit tests for CircleItem's growth-aware canopy, selection and spacing visuals (#299, #1309).
 
-The plant's SVG icon size is decoupled from the drawn footprint: the
-footprint (``rect()``/``radius``) stays at the mature ``max_spread_cm`` for
-spacing/overlap correctness (see ``core/plant_sizing.py``'s "three
-legitimate sizes" note), while the ICON reflects the growth-model
-current size when both a planting date and a measured current spread are
-set -- matching the shadow, which already did this via US-E8.
+The plant's stored footprint (``rect()``/``radius``) is preserved across date
+scrubbing so scrubbing never mutates saved geometry, while the rendered canopy,
+clickable ``shape()``, selection ellipse and ``⌀`` label all follow the unified
+growth-curve resolver (``core/growth_model.py::resolve_plant_display_size``) at
+the active plan date. The dashed spacing ring follows ``core/plant_sizing.py``
+(user override > pruning cap > species max spread) and stays visible whenever
+its radius exceeds the currently rendered canopy.
 """
 
 from __future__ import annotations

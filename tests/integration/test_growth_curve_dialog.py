@@ -1130,7 +1130,6 @@ def test_species_max_edit_refreshes_selected_diameter_annotation_and_undo(qtbot)
     )
     win.canvas_scene.addItem(plum)
     plum.setSelected(True)
-    qtbot.wait(20)
     assert plum._diameter_label is not None
     before_text = plum._diameter_label._text
     before_w = plum._visual_plant_diameter_cm(plum.rect().width())
@@ -1139,7 +1138,6 @@ def test_species_max_edit_refreshes_selected_diameter_annotation_and_undo(qtbot)
     wider_species = dict(PLUM_SPECIES, max_spread_cm=1200.0)
     cmd = custom_species_edit_command(plum, dict(PLUM_SPECIES), wider_species)
     win.canvas_view.command_manager.execute(cmd)
-    qtbot.wait(20)
     assert plum.radius == pytest.approx(300.0)  # footprint preserved; only grown canopy changed
     after_text = plum._diameter_label._text
     after_w = plum._visual_plant_diameter_cm(plum.rect().width())
@@ -1148,11 +1146,9 @@ def test_species_max_edit_refreshes_selected_diameter_annotation_and_undo(qtbot)
     assert f"{after_w / 100.0:.2f}" in after_text
 
     win.canvas_view.command_manager.undo()
-    qtbot.wait(20)
     assert plum._diameter_label._text == before_text
 
     win.canvas_view.command_manager.redo()
-    qtbot.wait(20)
     assert plum._diameter_label._text == after_text
 
 
@@ -1223,12 +1219,15 @@ def test_dialog_legacy_out_of_range_point_edit_sub_cm_date_move_and_extreme_boun
     dlg_1960.point_size_spin.setValue(180.0)
     res_1960 = dlg_1960.result_details()
     assert res_1960["current_height_cm"] == 180.0
-    assert res_1960["size_observations"] is None
+    assert res_1960.get("size_observations") is None
     # Moving to another out-of-range date (1965-05-01) is explicitly refused.
     assert dlg_1960.canvas.update_selected_point(date(1965, 5, 1), 180.0) is False
 
-    # 2. Post-MAX_PLAN_DATE (2999-12-31) legacy anchor (3050-05-01): shows actual date,
-    # size-only edit keeps legacy field, out-of-range move refused.
+    # 2. Post-MAX_PLAN_DATE (2999-12-31) legacy anchor (3050-05-01): plotted INSIDE canvas,
+    # directly clickable via real mouse press, size-only edit keeps legacy field, move refused.
+    from PyQt6.QtCore import QEvent, Qt
+    from PyQt6.QtGui import QMouseEvent
+
     dlg_3050 = GrowthCurveDialog(
         plant_name="Future Tree 3050",
         species=PLUM_SPECIES,
@@ -1237,11 +1236,35 @@ def test_dialog_legacy_out_of_range_point_edit_sub_cm_date_move_and_extreme_boun
         object_type_name="TREE",
     )
     qtbot.addWidget(dlg_3050)
-    dlg_3050.canvas.set_selected_point(("height", date(3050, 5, 1)))
+    dlg_3050.resize(680, 480)
+    dlg_3050.canvas.resize(640, 280)
+    plot_3050 = dlg_3050.canvas._plot_rect()
+    s3050, _e3050, td3050, my3050 = dlg_3050.canvas._axis_bounds()
+    pt_3050 = dlg_3050.canvas._to_pixel(date(3050, 5, 1), 170.0, plot_3050, s3050, td3050, my3050)
+    assert plot_3050.left() <= pt_3050.x() <= plot_3050.right()
+    press_3050 = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        pt_3050,
+        pt_3050,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    dlg_3050.canvas.mousePressEvent(press_3050)
+    rel_3050 = QMouseEvent(
+        QEvent.Type.MouseButtonRelease,
+        pt_3050,
+        pt_3050,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    dlg_3050.canvas.mouseReleaseEvent(rel_3050)
+    assert dlg_3050.canvas.selected_point() == ("height", date(3050, 5, 1))
     assert dlg_3050.point_date_edit.date() == QDate(3050, 5, 1)
     dlg_3050.point_size_spin.setValue(195.0)
     assert dlg_3050.result_details()["current_height_cm"] == 195.0
-    assert dlg_3050.result_details()["size_observations"] is None
+    assert dlg_3050.result_details().get("size_observations") is None
     assert dlg_3050.canvas.update_selected_point(date(3055, 5, 1), 195.0) is False
 
     # 3. Sub-1 cm observation (0.4 cm): date-only move preserves exact 0.4 cm without clamping to 1.0 cm.
@@ -1257,6 +1280,8 @@ def test_dialog_legacy_out_of_range_point_edit_sub_cm_date_move_and_extreme_boun
     )
     qtbot.addWidget(dlg_sub)
     dlg_sub.canvas.set_selected_point(("height", date(2024, 6, 15)))
+    assert dlg_sub.point_size_spin.value() == pytest.approx(0.4)
+    assert "0.4" in dlg_sub.point_size_spin.text()
     dlg_sub.point_date_edit.setDate(QDate(2024, 6, 16))
     assert dlg_sub.result_details()["size_observations"] == [
         {"date": "2024-06-16", "height_cm": pytest.approx(0.4)}
@@ -1274,3 +1299,239 @@ def test_dialog_legacy_out_of_range_point_edit_sub_cm_date_move_and_extreme_boun
         preview.set_plant_state(PLUM_SPECIES, meta, plan_day, "TREE")
         preview.resize(180, 64)
         preview.grab()
+
+
+def test_vertical_drag_preserves_exact_date_on_legacy_and_ordinary_points(qtbot) -> None:
+    """Real vertical mouse drag (dx=0) updates size while keeping exact 1960-05-01 and 2026-04-18 dates."""
+    from PyQt6.QtCore import QEvent, Qt
+    from PyQt6.QtGui import QMouseEvent
+
+    plan_day = date(2026, 4, 18)
+
+    def _vertical_drag(dlg: GrowthCurveDialog, obs_day: date, val_cm: float, dy_px: float) -> None:
+        dlg.resize(680, 480)
+        dlg.canvas.resize(640, 280)
+        plot = dlg.canvas._plot_rect()
+        start, _end, total_days, max_y = dlg.canvas._axis_bounds()
+        pt = dlg.canvas._to_pixel(obs_day, val_cm, plot, start, total_days, max_y)
+        dst = QPointF(pt.x(), pt.y() + dy_px)
+        for ev_type, pos, btn, btns in (
+            (QEvent.Type.MouseButtonPress, pt, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton),
+            (QEvent.Type.MouseMove, dst, Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton),
+            (QEvent.Type.MouseButtonRelease, dst, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton),
+        ):
+            ev = QMouseEvent(ev_type, pos, pos, btn, btns, Qt.KeyboardModifier.NoModifier)
+            if ev_type == QEvent.Type.MouseButtonPress:
+                dlg.canvas.mousePressEvent(ev)
+            elif ev_type == QEvent.Type.MouseMove:
+                dlg.canvas.mouseMoveEvent(ev)
+            else:
+                dlg.canvas.mouseReleaseEvent(ev)
+
+    # Legacy 1960-05-01 point: vertical drag keeps current_height_cm on 1960, never moves to 1971.
+    dlg_1960 = GrowthCurveDialog(
+        plant_name="Old Tree 1960",
+        species=PLUM_SPECIES,
+        instance={"planting_date": "1960-05-01", "current_height_cm": 170.0},
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_1960)
+    _vertical_drag(dlg_1960, date(1960, 5, 1), 170.0, -10.0)
+    res_1960 = dlg_1960.result_details()
+    assert res_1960.get("size_observations") is None
+    assert res_1960["current_height_cm"] is not None
+    assert res_1960["current_height_cm"] > 170.0
+
+    # Ordinary 2026-04-18 point: vertical drag keeps exact date 2026-04-18 (no 2-day drift).
+    dlg_ord = GrowthCurveDialog(
+        plant_name="Ordinary Tree",
+        species=PLUM_SPECIES,
+        instance={
+            "planting_date": "2021-11-06",
+            "size_observations": [{"date": "2026-04-18", "height_cm": 250.0}],
+        },
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_ord)
+    _vertical_drag(dlg_ord, date(2026, 4, 18), 250.0, -10.0)
+    obs_ord = dlg_ord.result_details()["size_observations"]
+    assert len(obs_ord) == 1
+    assert obs_ord[0]["date"] == "2026-04-18"
+    assert obs_ord[0]["height_cm"] > 250.0
+
+
+def test_typing_multi_digit_width_in_plant_details_never_persists_unintended_cap(qtbot) -> None:
+    """Typing '200' on a 150 cm footprint / 600 cm species stores no cap; typing '40' preserves 150 cm cap."""
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+
+    from open_garden_planner.core.plant_sizing import sizing_for_item
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+
+    plant = CircleItem(
+        400.0,
+        400.0,
+        75.0,  # 150 cm footprint vs 600 cm species max
+        object_type=ObjectType.TREE,
+        name="Reduced Footprint Tree",
+        metadata={"plant_species": dict(PLUM_SPECIES), "plant_instance": {}},
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(plant)
+    plant.setSelected(True)
+    win._update_plant_database_panel()
+
+    le = win.plant_database_panel.current_spread_spin.lineEdit()
+    assert le is not None
+    le.selectAll()
+    QTest.keyClicks(le, "200")
+    QTest.keyClick(le, Qt.Key.Key_Return)
+    assert "target_spread_cm" not in plant.metadata["plant_instance"]
+    assert plant.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 200.0}
+    ]
+    assert sizing_for_item(plant).effective_spacing_radius_cm == pytest.approx(300.0)
+
+    # Undo removes the single atomic edit.
+    win.canvas_view.command_manager.undo()
+    assert plant.metadata.get("plant_instance", {}) == {}
+
+
+def test_fractional_sub_cm_measurements_agree_across_panels_and_dialog(qtbot) -> None:
+    """Valid 0.4 cm height, spread and pruning cap display '0.4' across Plant Details, Properties and Dialog."""
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    plan_day = date(2026, 4, 18)
+
+    tiny = CircleItem(
+        400.0,
+        400.0,
+        50.0,
+        object_type=ObjectType.PERENNIAL,
+        name="Micro Seedling",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {
+                "planting_date": "2026-04-18",
+                "current_height_cm": 0.4,
+                "current_spread_cm": 0.4,
+                "target_height_cm": 0.4,
+            },
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(tiny)
+    tiny.setSelected(True)
+    win._update_plant_database_panel()
+    win._update_properties_panel()
+
+    panel = win.plant_database_panel
+    assert panel.current_height_spin.value() == pytest.approx(0.4)
+    assert "0.4" in panel.current_height_spin.text()
+    assert panel.current_spread_spin.value() == pytest.approx(0.4)
+    assert "0.4" in panel.current_spread_spin.text()
+    assert panel.target_height_spin.value() == pytest.approx(0.4)
+    assert "0.4" in panel.target_height_spin.text()
+
+    prop_h = _find_properties_spin(win, "Object height")
+    prop_d = _find_properties_spin(win, "Diameter")
+    assert prop_h.value() == pytest.approx(0.4)
+    assert "0.4" in prop_h.text()
+    assert prop_d.value() == pytest.approx(0.4)
+    assert "0.4" in prop_d.text()
+
+    dlg = GrowthCurveDialog(
+        plant_name="Micro Seedling",
+        species=PLUM_SPECIES,
+        instance=tiny.metadata["plant_instance"],
+        plan_date=plan_day,
+        object_type_name="PERENNIAL",
+    )
+    qtbot.addWidget(dlg)
+    assert dlg.cap_height_spin.value() == pytest.approx(0.4)
+    assert "0.4" in dlg.cap_height_spin.text()
+
+
+def test_speciesless_capped_plant_remains_editable_and_untouched_legacy_dialog_is_noop(qtbot) -> None:
+    """Species removal keeps growth controls accessible to unlock handles; untouched legacy dialog does not dirty."""
+    from open_garden_planner.core.object_properties import PropertyRefused
+    from open_garden_planner.ui.plant_details_apply import plant_details_command
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    plan_day = date(2026, 4, 18)
+
+    # 1. Assign species -> cap spread -> remove species -> Clear cap -> handles unlock -> undo re-locks.
+    plant = CircleItem(
+        400.0,
+        400.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Capped Plant",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {"target_spread_cm": 150.0},
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(plant)
+    plant.setSelected(True)
+    win._update_plant_database_panel()
+    assert [c for c in plant.childItems() if isinstance(c, ResizeHandle) and c.isVisible()] == []
+
+    # Remove species metadata from the capped plant.
+    plant.metadata.pop("plant_species", None)
+    win._update_plant_database_panel()
+    panel = win.plant_database_panel
+    assert panel.target_spread_spin.isHidden() is False
+    assert panel.clear_target_spread_btn.isHidden() is False
+    assert panel.edit_growth_curve_btn.isHidden() is False
+
+    panel.clear_target_spread_btn.click()
+    assert "target_spread_cm" not in plant.metadata.get("plant_instance", {})
+    assert [c for c in plant.childItems() if isinstance(c, ResizeHandle) and c.isVisible()]
+    win.canvas_view.command_manager.undo()
+    assert plant.metadata["plant_instance"]["target_spread_cm"] == pytest.approx(150.0)
+    assert [c for c in plant.childItems() if isinstance(c, ResizeHandle) and c.isVisible()] == []
+
+    # 2. Opening GrowthCurveDialog untouched on a legacy plant does not materialize size_observations.
+    legacy = CircleItem(
+        700.0,
+        400.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Legacy Plant",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {
+                "planting_date": "2021-11-06",
+                "current_height_cm": 170.0,
+                "current_spread_cm": 100.0,
+            },
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(legacy)
+    dlg = GrowthCurveDialog(
+        plant_name="Legacy Plant",
+        species=PLUM_SPECIES,
+        instance=legacy.metadata["plant_instance"],
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg)
+    assert dlg.has_changes() is False
+    assert "size_observations" not in dlg.result_details()
+    with pytest.raises(PropertyRefused) as exc_info:
+        plant_details_command(legacy, dlg.result_details())
+    assert exc_info.value.code == "unchanged"

@@ -52,6 +52,7 @@ from open_garden_planner.core.growth_model import (
     Dimension,
     current_height_from_metadata,
     current_spread_from_metadata,
+    decimals_for_display_cm,
     has_growth_observations,
     normalize_plant_instance_growth,
     observations_for_dimension,
@@ -659,6 +660,7 @@ class PlantDatabasePanel(QWidget):
         self.details_form.addRow(self.tr("Max Spread:"), self.max_spread_spin)
 
         # === PLAN-DATE SIZE & GROWTH CURVE (#1309) ===
+        self._growth_form_start_row = self.details_form.rowCount()
         self.plan_date_size_header = QLabel(self.tr("Size at plan date:"))
         self.plan_date_size_header.setStyleSheet("font-weight: bold; margin-top: 4px;")
         self.details_form.addRow(self.plan_date_size_header)
@@ -671,6 +673,7 @@ class PlantDatabasePanel(QWidget):
         self.current_height_spin.setSingleStep(10)
         self.current_height_spin.setDecimals(0)
         self.current_height_spin.setSuffix(" cm")
+        self.current_height_spin.setKeyboardTracking(False)
         self.current_height_spin.setSpecialValueText(self.tr("—"))  # — when unset (#231)
         self.current_height_spin.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         bind_signal(
@@ -714,6 +717,7 @@ class PlantDatabasePanel(QWidget):
         self.current_spread_spin.setSingleStep(10)
         self.current_spread_spin.setDecimals(0)
         self.current_spread_spin.setSuffix(" cm")
+        self.current_spread_spin.setKeyboardTracking(False)
         self.current_spread_spin.setSpecialValueText(self.tr("—"))  # — when unset (#231)
         self.current_spread_spin.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         bind_signal(
@@ -751,6 +755,7 @@ class PlantDatabasePanel(QWidget):
         self.target_height_spin.setSingleStep(10)
         self.target_height_spin.setDecimals(0)
         self.target_height_spin.setSuffix(" cm")
+        self.target_height_spin.setKeyboardTracking(False)
         self.target_height_spin.setSpecialValueText(self.tr("Auto"))
         self.target_height_spin.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         bind_signal(
@@ -777,6 +782,7 @@ class PlantDatabasePanel(QWidget):
         self.target_spread_spin.setSingleStep(10)
         self.target_spread_spin.setDecimals(0)
         self.target_spread_spin.setSuffix(" cm")
+        self.target_spread_spin.setKeyboardTracking(False)
         self.target_spread_spin.setSpecialValueText(self.tr("Auto"))
         self.target_spread_spin.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         bind_signal(
@@ -816,6 +822,7 @@ class PlantDatabasePanel(QWidget):
         )
         curve_layout.addWidget(self.edit_growth_curve_btn)
         self.details_form.addRow(self.tr("Growth Curve:"), curve_box)
+        self._growth_form_end_row = self.details_form.rowCount()
 
         # === EDIBILITY ===
 
@@ -1419,6 +1426,7 @@ class PlantDatabasePanel(QWidget):
             spin.blockSignals(True)
             if res_src == SAMPLE_DERIVED and res_val is not None:
                 # Explicitly show the derived value rather than silently jumping on 0 (#1309).
+                spin.setDecimals(0)
                 spin.setSpecialValueText(
                     self.tr("Auto (~{size})").format(
                         size=length_text(res_val, style=LengthStyle.PLANT_SIZE)
@@ -1434,6 +1442,7 @@ class PlantDatabasePanel(QWidget):
                 res_src in (SAMPLE_OBSERVED, SAMPLE_INTERPOLATED, SAMPLE_FORECAST)
                 and res_val is not None
             ):
+                spin.setDecimals(decimals_for_display_cm(float(res_val), default=0))
                 spin.setSpecialValueText(self.tr("—"))
                 spin.setValue(float(res_val))
                 if not has_dated_curve and legacy_val is not None:
@@ -1451,6 +1460,7 @@ class PlantDatabasePanel(QWidget):
                         )
                     )
             elif res_src in (SAMPLE_TARGET, SAMPLE_SPECIES) and res_val is not None:
+                spin.setDecimals(0)
                 spin.setSpecialValueText(
                     self.tr("Auto ({size})").format(
                         size=length_text(res_val, style=LengthStyle.PLANT_SIZE)
@@ -1459,6 +1469,7 @@ class PlantDatabasePanel(QWidget):
                 spin.setValue(0.0)
                 spin.setToolTip(self.tr("Not measured yet (uses species/target size)."))
             else:
+                spin.setDecimals(0)
                 spin.setSpecialValueText(self.tr("—"))
                 spin.setValue(0.0)
                 spin.setToolTip(self.tr("Not measured yet (uses species/target size)."))
@@ -1499,6 +1510,7 @@ class PlantDatabasePanel(QWidget):
             else self.tr("Auto")
         )
         th = target_height_from_metadata(meta_dict)
+        self.target_height_spin.setDecimals(decimals_for_display_cm(th, default=0))
         self.target_height_spin.setValue(float(th) if th is not None else 0.0)
         self.target_height_spin.blockSignals(False)
         self.clear_target_height_btn.setEnabled(th is not None)
@@ -1512,6 +1524,7 @@ class PlantDatabasePanel(QWidget):
             else self.tr("Auto")
         )
         tw = target_spread_from_metadata(meta_dict)
+        self.target_spread_spin.setDecimals(decimals_for_display_cm(tw, default=0))
         self.target_spread_spin.setValue(float(tw) if tw is not None else 0.0)
         self.target_spread_spin.blockSignals(False)
         self.clear_target_spread_btn.setEnabled(tw is not None)
@@ -1708,7 +1721,8 @@ class PlantDatabasePanel(QWidget):
             parent=self,
         )
         if dialog.exec() == GrowthCurveDialog.DialogCode.Accepted:
-            self._update_instance_fields(dialog.result_details())
+            if dialog.has_changes():
+                self._update_instance_fields(dialog.result_details())
             self._refresh_growth_section(item)
 
     def _on_notes_changed(self) -> None:
@@ -2122,15 +2136,33 @@ class PlantDatabasePanel(QWidget):
         # Store current plant item for Create Custom functionality
         self._current_plant_item = item
 
-        # Check if it has plant metadata
-        if not hasattr(item, "metadata") or not item.metadata:
-            self._show_no_metadata()
-            return
-
-        # Try to load plant species data from metadata
-        species_data = item.metadata.get("plant_species")
+        # Check if it has plant metadata / species data. Even without a species,
+        # keep instance growth controls accessible so a capped/measured
+        # species-less plant can still be inspected, edited or unlocked (#1309).
+        species_data = (
+            item.metadata.get("plant_species")
+            if hasattr(item, "metadata") and isinstance(item.metadata, dict)
+            else None
+        )
         if not species_data:
-            self._show_no_metadata()
+            self._in_commit = True
+            try:
+                self._show_no_metadata()
+                self._shown_instance = deepcopy(
+                    item.metadata.get("plant_instance", {})
+                    if hasattr(item, "metadata") and isinstance(item.metadata, dict)
+                    else {}
+                )
+                from open_garden_planner.core.object_height import explicit_height_cm
+
+                self._shown_radius = getattr(item, "radius", None)
+                self._shown_explicit_height = explicit_height_cm(
+                    getattr(item, "metadata", None)
+                )
+            finally:
+                if restore_editor is not None:
+                    restore_editor()
+                self._in_commit = False
             return
 
         # Deserialize and display. Programmatic pushes must not create nested
@@ -2221,23 +2253,29 @@ class PlantDatabasePanel(QWidget):
         self.no_selection_label.setText(self.tr("Select a plant to view details"))
         self.no_selection_label.setVisible(True)
 
-        # Hide all form widgets
+        # Hide all species form rows; keep the instance growth-curve controls
+        # accessible for a selected plant so measurements and pruning caps remain
+        # editable even after a species is removed (#1309).
         for i in range(self.details_form.rowCount()):
+            show_row = (
+                self._current_plant_item is not None
+                and self._growth_form_start_row <= i < self._growth_form_end_row
+            )
             label_item = self.details_form.itemAt(i, QFormLayout.ItemRole.LabelRole)
             field_item = self.details_form.itemAt(i, QFormLayout.ItemRole.FieldRole)
             if label_item and label_item.widget():
-                label_item.widget().setVisible(False)
+                label_item.widget().setVisible(show_row)
             if field_item:
-                # Could be a widget or a layout
                 if field_item.widget():
-                    field_item.widget().setVisible(False)
+                    field_item.widget().setVisible(show_row)
                 elif field_item.layout():
-                    # Hide all widgets in the layout (e.g., hardiness min/max)
                     layout = field_item.layout()
                     for j in range(layout.count()):
                         widget = layout.itemAt(j).widget()
                         if widget:
-                            widget.setVisible(False)
+                            widget.setVisible(show_row)
+        if self._current_plant_item is not None:
+            self._refresh_growth_section(self._current_plant_item)
 
     def _clear_profile_header(self) -> None:
         """Remove species identity and attribution when no species is displayed."""
@@ -2276,23 +2314,29 @@ class PlantDatabasePanel(QWidget):
         )
         self.no_selection_label.setVisible(True)
 
-        # Hide all form widgets
+        # Hide all species form rows; keep the instance growth-curve controls
+        # accessible for a selected plant so measurements and pruning caps remain
+        # editable even after a species is removed (#1309).
         for i in range(self.details_form.rowCount()):
+            show_row = (
+                self._current_plant_item is not None
+                and self._growth_form_start_row <= i < self._growth_form_end_row
+            )
             label_item = self.details_form.itemAt(i, QFormLayout.ItemRole.LabelRole)
             field_item = self.details_form.itemAt(i, QFormLayout.ItemRole.FieldRole)
             if label_item and label_item.widget():
-                label_item.widget().setVisible(False)
+                label_item.widget().setVisible(show_row)
             if field_item:
-                # Could be a widget or a layout
                 if field_item.widget():
-                    field_item.widget().setVisible(False)
+                    field_item.widget().setVisible(show_row)
                 elif field_item.layout():
-                    # Hide all widgets in the layout (e.g., hardiness min/max)
                     layout = field_item.layout()
                     for j in range(layout.count()):
                         widget = layout.itemAt(j).widget()
                         if widget:
-                            widget.setVisible(False)
+                            widget.setVisible(show_row)
+        if self._current_plant_item is not None:
+            self._refresh_growth_section(self._current_plant_item)
 
     def _show_plant_data(
         self, plant_data: PlantSpeciesData, plant_item: QGraphicsItem

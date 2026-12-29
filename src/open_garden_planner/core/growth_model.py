@@ -1258,7 +1258,11 @@ def sample_growth_curve(
             fallback_spread_cm=None if natural_reference else fallback_spread_cm,
         )
 
-    total_days = max(1, (end_date - start_date).days)
+    if end_date <= start_date:
+        sample = curve.evaluate(start_date)
+        return [(start_date, sample.value_cm)] if sample.value_cm is not None else []
+
+    total_days = (end_date - start_date).days
     dates_set: set[date] = {start_date, end_date}
     count = max(2, steps)
     for i in range(1, count):
@@ -1274,6 +1278,21 @@ def sample_growth_curve(
         if sample.value_cm is not None:
             samples.append((day, sample.value_cm))
     return samples
+
+
+def decimals_for_display_cm(value_cm: float | None, *, default: int = 0) -> int:
+    """Decimal places needed so a positive stored cm measurement never rounds to 0."""
+    if value_cm is None or value_cm <= 0.0:
+        return default
+    if value_cm >= 1.0 and abs(value_cm - round(value_cm)) < 1e-6:
+        return default
+    for dec in range(max(1, default), 5):
+        if round(value_cm, dec) > 0.0 and abs(value_cm - round(value_cm, dec)) < 1e-6:
+            return dec
+    for dec in range(max(1, default), 5):
+        if round(value_cm, dec) > 0.0:
+            return dec
+    return 4
 
 
 def default_horizon_years(

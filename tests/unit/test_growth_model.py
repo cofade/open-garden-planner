@@ -831,3 +831,20 @@ class TestReviewRegressions1309:
         assert undated_res.spread_source == "derived"
         assert undated_res.height_source in VALID_SAMPLE_SOURCES
         assert undated_res.spread_source in VALID_SAMPLE_SOURCES
+
+    def test_sample_growth_curve_equal_endpoints_ordinary_and_date_max(self) -> None:
+        """Single-day sampling returns only that single day and never overflows at date.max."""
+        from open_garden_planner.core.growth_model import sample_growth_curve
+
+        sp = {"max_height_cm": 500.0, "growth_rate": "medium"}
+        meta = {"plant_instance": {"planting_date": "2024-04-18", "current_height_cm": 120.0}}
+        day = date(2026, 4, 18)
+        pts = sample_growth_curve(sp, meta, day, day, "height", "TREE")
+        assert len(pts) == 1
+        assert pts[0][0] == day
+        assert pts[0][1] > 120.0
+
+        pts_max = sample_growth_curve(sp, meta, date.max, date.max, "height", "TREE")
+        assert len(pts_max) == 1
+        assert pts_max[0][0] == date.max
+        assert pts_max[0][1] <= 500.0

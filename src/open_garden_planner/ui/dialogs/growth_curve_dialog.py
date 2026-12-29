@@ -53,6 +53,7 @@ from open_garden_planner.core.growth_model import (
     PreparedGrowthCurve,
     current_height_from_metadata,
     current_spread_from_metadata,
+    decimals_for_display_cm,
     default_horizon_years,
     move_observation,
     normalize_plant_instance_growth,
@@ -137,12 +138,20 @@ def _chart_date_bounds(
     if latest >= end:
         pad_days = max(30, round(years * 365.0 * 0.25))
         end = _safe_add_days(latest, pad_days)
-    end = min(end, MAX_PLAN_DATE)
-    if start >= MAX_PLAN_DATE:
-        start = _safe_add_days(MAX_PLAN_DATE, -365)
-        end = MAX_PLAN_DATE
+    # Ordinary forecasts cap at MAX_PLAN_DATE; if pre-existing legacy points lie
+    # past MAX_PLAN_DATE, expand the display window to include them so they remain
+    # visible and directly clickable in the editor (#1309).
+    display_max = (
+        _safe_add_days(latest, max(30, round(years * 365.0 * 0.1)))
+        if latest > MAX_PLAN_DATE
+        else MAX_PLAN_DATE
+    )
+    end = min(end, display_max)
+    if start >= display_max:
+        start = _safe_add_days(display_max, -365)
+        end = display_max
     elif end <= start:
-        end = min(MAX_PLAN_DATE, _safe_add_days(start, 365))
+        end = min(display_max, _safe_add_days(start, 365))
         if end <= start:
             start = _safe_add_days(end, -365)
     return start, end
@@ -382,6 +391,8 @@ class GrowthCurveCanvas(QWidget):
         self._selected_point: tuple[Dimension, date] | None = None
         self._drag_mode: str | None = None  # "point" | "cap_height" | "cap_spread"
         self._drag_point: tuple[Dimension, date] | None = None
+        self._drag_origin_pos: QPointF | None = None
+        self._drag_origin_date: date | None = None
         self._hover_point: tuple[Dimension, date] | None = None
         self._prepared_cache: dict[Dimension, PreparedGrowthCurve] = {}
         self._rebuild_prepared_curves()
@@ -768,6 +779,8 @@ class GrowthCurveCanvas(QWidget):
         if hit is not None:
             self._drag_mode = "point"
             self._drag_point = hit
+            self._drag_origin_pos = QPointF(pos)
+            self._drag_origin_date = hit[1]
             self.set_selected_point(hit)
             event.accept()
             return
@@ -794,11 +807,15 @@ class GrowthCurveCanvas(QWidget):
             # Click landed on an existing observation date: select and drag it rather than overwriting.
             self._drag_mode = "point"
             self._drag_point = (dim, final_day)
+            self._drag_origin_pos = QPointF(pos)
+            self._drag_origin_date = final_day
             self.set_selected_point((dim, final_day))
             event.accept()
             return
         self._drag_mode = "point"
         self._drag_point = (dim, final_day)
+        self._drag_origin_pos = QPointF(pos)
+        self._drag_origin_date = final_day
         self._emit_readout(final_day, cm)
         event.accept()
 
@@ -812,7 +829,20 @@ class GrowthCurveCanvas(QWidget):
 
         if self._drag_mode == "point" and self._drag_point is not None:
             dim, old_date = self._drag_point
-            new_date, new_cm = self._from_pixel(pos, plot, start, total_days, max_y, snap=snap)
+            _abs_date, new_cm = self._from_pixel(pos, plot, start, total_days, max_y, snap=snap)
+            if self._drag_origin_pos is not None and self._drag_origin_date is not None:
+                dx = pos.x() - self._drag_origin_pos.x()
+                if abs(dx) < 3.0:
+                    # Pure vertical drag: preserve the exact original date (including legacy anchors).
+                    new_date = self._drag_origin_date
+                else:
+                    delta_days = round((dx / max(1.0, plot.width())) * total_days)
+                    new_date = _safe_add_days(self._drag_origin_date, delta_days)
+                    if snap:
+                        new_date = date(new_date.year, new_date.month, 1)
+                    new_date = max(MIN_PLAN_DATE, min(MAX_PLAN_DATE, new_date))
+            else:
+                new_date = _abs_date
             _ok, final_date = self._apply_point_edit(
                 dim, old_date, new_date, new_cm, keep_old_on_collision=True
             )
@@ -861,6 +891,8 @@ class GrowthCurveCanvas(QWidget):
         if self._drag_mode is not None:
             self._drag_mode = None
             self._drag_point = None
+            self._drag_origin_pos = None
+            self._drag_origin_date = None
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -1170,10 +1202,11 @@ class GrowthCurveDialog(QDialog):
 
         point_row.addWidget(QLabel(self.tr("Size:")))
         self.point_size_spin = LengthSpinBox(LengthStyle.PLANT_SIZE)
-        self.point_size_spin.setRange(_MIN_CM, MAX_GROWTH_SIZE_CM)
+        self.point_size_spin.setRange(0.01, MAX_GROWTH_SIZE_CM)
         self.point_size_spin.setDecimals(0)
         self.point_size_spin.setSingleStep(10.0)
         self.point_size_spin.setSuffix(" cm")
+        self.point_size_spin.setKeyboardTracking(False)
         bind_signal(
             self.point_size_spin.valueChanged,
             self._on_point_size_changed,
@@ -1379,6 +1412,8 @@ class GrowthCurveDialog(QDialog):
             self.point_date_edit.setMinimumDate(QDate(min_d.year, min_d.month, min_d.day))
             self.point_date_edit.setMaximumDate(QDate(max_d.year, max_d.month, max_d.day))
             self.point_date_edit.setDate(QDate(obs_date.year, obs_date.month, obs_date.day))
+            self.point_size_spin.setMinimum(min(0.01, float(val) / 2.0))
+            self.point_size_spin.setDecimals(decimals_for_display_cm(val, default=0))
             self.point_size_spin.setValue(val)
         finally:
             self._syncing_controls = False
@@ -1406,7 +1441,9 @@ class GrowthCurveDialog(QDialog):
         _dim, old_date = sel
         new_val = float(self.point_size_spin.value())
         self._selected_point_exact_value = new_val
-        if not self.canvas.update_selected_point(old_date, new_val):
+        if not self.canvas.update_selected_point(
+            old_date, new_val, preserve_exact_value=True
+        ):
             self._sync_selected_point_controls(self.canvas.selected_point())
 
     def _on_remove_selected_point(self) -> None:
@@ -1453,6 +1490,8 @@ class GrowthCurveDialog(QDialog):
 
             th = target_height_from_metadata(meta)
             tw = target_spread_from_metadata(meta)
+            self.cap_height_spin.setDecimals(decimals_for_display_cm(th, default=0))
+            self.cap_spread_spin.setDecimals(decimals_for_display_cm(tw, default=0))
             self.cap_height_spin.setValue(th if th is not None else 0.0)
             self.cap_spread_spin.setValue(tw if tw is not None else 0.0)
             self.cap_height_reset.setEnabled(th is not None)
@@ -1494,6 +1533,10 @@ class GrowthCurveDialog(QDialog):
             self.cap_height_reset.setIcon(icon)
             self.cap_spread_reset.setIcon(icon)
 
+    def has_changes(self) -> bool:
+        """True when the draft differs from the instance passed into the dialog."""
+        return self.canvas.instance_dict() != self._initial_instance
+
     def result_details(self) -> dict[str, Any]:
         """Return the ``set_plant_details`` payload representing the edited curve."""
         inst = normalize_plant_instance_growth(self.canvas.instance_dict())
@@ -1516,10 +1559,15 @@ class GrowthCurveDialog(QDialog):
             # Preserve undated static legacy measurements unless Reset explicitly cleared them.
             cur_h = current_height_from_metadata(inst_meta)
             cur_w = current_spread_from_metadata(inst_meta)
-        return {
-            "size_observations": obs if obs else None,
+        payload: dict[str, Any] = {
             "current_height_cm": cur_h,
             "current_spread_cm": cur_w,
             "target_height_cm": inst.get("target_height_cm"),
             "target_spread_cm": inst.get("target_spread_cm"),
         }
+        # Only transmit size_observations when observations exist or were present
+        # initially so accepting an untouched or cap-only legacy plant never
+        # materializes a synthetic size_observations list (#1309).
+        if obs or "size_observations" in self._initial_instance:
+            payload["size_observations"] = obs if obs else None
+        return payload

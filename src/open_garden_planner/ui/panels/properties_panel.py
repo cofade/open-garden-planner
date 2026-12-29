@@ -1460,6 +1460,8 @@ class PropertiesPanel(QWidget):
             )
 
             def refresh_diameter(s: QDoubleSpinBox = diameter_spin, it: CircleItem = item) -> None:
+                from open_garden_planner.core.growth_model import decimals_for_display_cm
+
                 size_locked = is_plant_type(it.object_type) and it._is_size_locked_by_details()
                 s.setReadOnly(size_locked)
                 s.setButtonSymbols(
@@ -1469,8 +1471,13 @@ class PropertiesPanel(QWidget):
                 )
                 s.setToolTip(growth_diameter_tip if size_locked else "")
                 if is_plant_type(it.object_type):
-                    s.setValue(it._visual_plant_diameter_cm(it.radius * 2))
+                    disp_d = it._visual_plant_diameter_cm(it.radius * 2)
+                    s.setMinimum(min(1.0, disp_d / 2.0) if (size_locked and disp_d > 0.0) else 1.0)
+                    s.setDecimals(decimals_for_display_cm(disp_d, default=1))
+                    s.setValue(disp_d)
                 else:
+                    s.setMinimum(1.0)
+                    s.setDecimals(1)
                     s.setValue(it.radius * 2)
 
             def on_diameter_changed(val: float, it: CircleItem = item) -> None:
@@ -1913,6 +1920,8 @@ class PropertiesPanel(QWidget):
             return plan_day_of(scene) if scene is not None else None
 
         def refresh_height(s: QDoubleSpinBox = height_spin, it: QGraphicsItem = item) -> None:
+            from open_garden_planner.core.growth_model import decimals_for_display_cm
+
             day = _plan_day_for(it)
             effective, src = oh.resolve_height(it.object_type, it.metadata, at_date=day)
             # Keep display range wide enough for tall species/pruned targets
@@ -1925,6 +1934,7 @@ class PropertiesPanel(QWidget):
             )
             if s.maximum() != display_max:
                 s.setMaximum(display_max)
+            s.setDecimals(decimals_for_display_cm(effective, default=0))
             s.setValue(effective if effective is not None else 0.0)
             s.setToolTip(source_texts.get(src, ""))
 
