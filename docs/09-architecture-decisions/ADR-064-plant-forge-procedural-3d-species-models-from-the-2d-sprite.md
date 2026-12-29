@@ -1379,8 +1379,7 @@ the intentional geometry changes. Paired evidence:
 
 ## ADR-064 addendum 15: one tree scaffold per seed across growth buckets, and a tomato/pepper blossom and fruit calendar (#1310, #1311)
 
-**Status**: Proposed (branch `fix/1310-1311-tree-scaffold-and-tomato-pepper`); awaiting
-owner acceptance.
+**Status**: Shipped in v1.55.19 (2026-12-29; [PR #1321](https://github.com/cofade/open-garden-planner/pull/1321)) after owner manual testing.
 
 **One tree scaffold across size buckets (#1310).** The 2 % forge cache key moves the
 height and radius buckets independently (`cache.QUANT_STEP`), so adjacent growth dates can
