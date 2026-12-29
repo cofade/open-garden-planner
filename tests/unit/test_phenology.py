@@ -146,6 +146,7 @@ class TestL35SeasonalAccents:
         """#973: fruit is one part shown or hidden as a whole; each spheroid now carries a
         phase in UV.y, so ``screen.vert`` collapses them one by one as ripeness rises."""
         from open_garden_planner.core.plant_forge import FRUIT_PART
+        from open_garden_planner.core.plant_forge.accents import FRUIT_PHASE_SPAN
 
         parts = forge_plant(SpriteRef("species", "apple_tree"), 420.0, 180.0,
                             seed=7, lod=LOD0, cache=None)
@@ -157,6 +158,10 @@ class TestL35SeasonalAccents:
         phases = blocks[:, 0]
         assert len(np.unique(phases)) > 1
         assert float(phases.min()) >= 0.0 and float(phases.max()) <= 1.0
+        # #1311 keeps the 0.30 ramp span only for tomato/pepper; tree fruit still
+        # ripens gradually over the full 0.55 -> 1.0 window (#973).
+        assert float(phases.max()) > FRUIT_PHASE_SPAN + 0.5
+        assert float(phases.max()) > 0.85
 
     def test_tomato_and_pepper_fruit_reads_large_and_nearly_full_in_july(self) -> None:
         """#1311: at the family garden's sizes a tomato and sweet pepper carry a
@@ -181,6 +186,13 @@ class TestL35SeasonalAccents:
             extents = blocks.max(axis=1) - blocks.min(axis=1)
             assert float(extents[:, 0].mean()) >= min_width, stem
             assert float(extents[:, 2].mean()) >= min_height, stem
+            if stem == "tomato":
+                # #1311 review: a tomato is oblate, not a tall egg (0.78 / 0.88 = 0.886
+                # raw; the whole-plant fit leaves it just below 1.0).
+                assert float(extents[:, 2].mean()) < float(extents[:, 0].mean()), stem
+            else:
+                # A sweet pepper stays the elongated blocky pod.
+                assert float(extents[:, 2].mean()) > 1.25 * float(extents[:, 0].mean()), stem
             phases = fruit.uvs[:, 1].reshape(-1, per_fruit)[:, 0]
             assert float(phases.min()) >= 0.0 and float(phases.max()) <= FRUIT_PHASE_SPAN
             state = evaluate_phenology(

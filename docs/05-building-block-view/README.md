@@ -1015,15 +1015,19 @@ separate flower, fruit/pod and tuber parts. `skeleton.py` owns the private tree
 habit records (oak, birch, willow, Japanese maple, apple, cherry), each with a
 fixed layout aspect: growth runs in that canonical frame and only the finished
 x/y stretch to the measured spread so independent 2 % height/radius cache buckets
-keep one scaffold (#1310); `shoots.py`
+keep one scaffold (#1310); young trees below 240 cm use quarter-staged descendant
+budgets with a full-height attractor prefix; `shoots.py`
 turns the grown skeleton into a shoot field, attaches every leaf root to a real
 segment, places batched recipe leaf templates from `foliage.LEAF_TEMPLATES` and
 bakes bounded open-sky vertex shading from a fixed occupancy grid. `tube.py`
 adds the detailed LOD0/LOD1 wood path (root flare, fork collars, species bark
 variation at a 0.47 linear birch cap, a 0.60 lower-trunk fade easing to 1.0 over
 0.45H-0.60H, 0.16 birch dark-mark bands and budgeted LOD0 rings) while keeping the
-legacy LOD2 sweep; oak/birch keep their base skeleton and LOD2 output, and the
-protected seasonal accents (including cherry's blossom cloud) are never evicted.
+legacy LOD2 sweep; LOD0 fork/bend turn thresholds run in the canonical frame and
+the crop/ring budgets use `max(measured radius, canonical radius)` so a wider
+measured crown keeps its tighter crop ceiling. Oak/birch keep their base skeleton
+and LOD2 output, and the protected seasonal accents (including cherry's blossom
+cloud) are never evicted.
 Its cache
 stores fully sized, seeded immutable meshes, bounded by 256 entries and 64 MiB
 of array data.

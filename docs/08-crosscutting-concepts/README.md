@@ -10625,15 +10625,25 @@ ADR-064 addendum 14.
 cherry 26/55; the neutral legacy path `_NEUTRAL_LAYOUT_ASPECT = 0.42`) and stretches the
 finished x/y to the measured radius. `_PLAN_HEIGHT_STEP_SHARE = 0.048` and the
 height-scaled Japanese-maple lateral band floor replace absolute centimetre floors, and
-growth z clamps to `height_cm`. Changing the height or radius 2 % cache bucket alone now
+growth z clamps to `height_cm`. For the four #1235 habits below 240 cm the descendant
+share is staged in quarters and the crown attractor pool is sampled at full height then
+sliced to the stage prefix, so a 2 % bucket inside a stage keeps the identical topology
+and scaled positions; LOD0 wood fork/bend turn tests also run in the canonical frame
+(`angle_xy_scale`), and the crop/ring budgets receive `max(radius_cm, layout_radius)` so
+a wider measured crown keeps its tighter crop ceiling while a crown no wider than the
+canonical aspect plans height-only. Changing the height or radius 2 % cache bucket alone
 keeps identical node counts, parent/order arrays and normalized positions for all twelve
-tree species (worst measured difference 4.3e-9; family-garden apple 4730 wood vertices /
-7124 triangles at every bucket pair around its growth dates). `recipes.py` gives tomato
-a yellow 5-petal blossom and pepper a white one plus its own `pepper` fruit hue
-(`tomato.svg`/`pepper.svg` regenerated). `accents.build_fruit_accents` floors `plant_scale`
-at 1.0 (small herbs keep modelled fruit size), shapes tomato oblate (0.92) and pepper
-elongated (1.18), and confines fruit phases to the first `FRUIT_PHASE_SPAN = 0.30` of the
-ripeness ramp so 3D reads full by ripeness ~0.685. `phenology._harvest_ripeness` holds a
+mature tree species (worst measured difference 4.3e-9) and the four young checks
+(<= 1.1e-8); the family-garden apple forges 4716 wood vertices / 7096 triangles at every
+bucket pair around its growth dates (420x180 LOD0 23,986 triangles). `recipes.py` gives
+tomato a yellow 5-petal blossom and pepper a white one plus its own `pepper` fruit hue
+(`tomato.svg`/`pepper.svg` regenerated). `_FLOWER_OVERRIDES` keeps both blossoms
+crop-sized and low-shaded (fitted diameters 2.27 cm tomato / 2.00 cm pepper, 137 / 118
+flowers, no enlargement). `accents.build_fruit_accents` floors `plant_scale` at 1.0
+(small herbs keep modelled fruit size), shapes tomato oblate (0.78, raw z/x 0.886) and
+pepper elongated (1.18), and takes a `phase_span` (default 1.0): `build_accents` passes
+`FRUIT_PHASE_SPAN = 0.30` only for tomato and pepper, so 3D reads full by ripeness
+~0.685 while tree fruit keeps the full 0..1 ramp (#973). `phenology._harvest_ripeness` holds a
 fruiting annual's ripe fruit at 1.0 after its harvest window until the plan's first fall
 frost (else through the consecutive `fruit_months` run containing the window end) and
 clamps annual ripeness to 0 outside the frost-free season; non-fruiting annuals keep

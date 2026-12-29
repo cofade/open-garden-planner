@@ -635,8 +635,20 @@ def _build_forged_tree_with_allocation_and_anchors(
         fine_rng = np.random.default_rng(fine_seed)
         foliage_rng = np.random.default_rng(leaf_seed)
     max_nodes, attr_count, limb_sides = lod_skeleton_budget(lod, traits.branching.attractors)
+    # #1310: the crop wood ceiling and the extra-ring allowance are planned against
+    # the wider of the measured crown and the habit's canonical frame. Both budgets
+    # shrink as the crown widens, so the maximum is the conservative value: a crown no
+    # wider than the habit's canonical aspect plans in the canonical (height-only)
+    # frame, so an independent radius bucket cannot flip a ring/crop threshold; a wider
+    # measured crown keeps its own tighter measured budget and still funds its larger
+    # blossom/fruit cloud (#1233/#1237, 550x260 and 300x150). Neutral species stay
+    # measured.
+    budget_radius = (
+        max(radius_cm, height_cm * habit.layout_aspect)
+        if not habit.is_neutral() else radius_cm
+    )
     wood_budget = (
-        canopy_crop_wood_budget(traits, height_cm, radius_cm, lod=lod)
+        canopy_crop_wood_budget(traits, height_cm, budget_radius, lod=lod)
         if habit.name == "apple" else None
     )
     skeleton = grow_skeleton(
@@ -664,7 +676,7 @@ def _build_forged_tree_with_allocation_and_anchors(
             skeleton, sides=limb_sides, fine_sides=3,
         )
         ring_budget = canopy_ring_budget(
-            traits, height_cm, radius_cm, lod=lod,
+            traits, height_cm, budget_radius, lod=lod,
             wood_triangles=base_wood_tris,
             wood_vertices=base_wood_verts,
             sides=limb_sides,
@@ -679,6 +691,10 @@ def _build_forged_tree_with_allocation_and_anchors(
         lod=lod,
         bark_style=style,
         ring_budget_tris=ring_budget,
+        angle_xy_scale=(
+            budget_radius / radius_cm
+            if not habit.is_neutral() and radius_cm > 0.0 else 1.0
+        ),
     )
     accent_geo = accents if accents is not None else empty_geo()
     wood_z_bounds = (

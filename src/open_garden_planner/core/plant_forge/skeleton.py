@@ -555,15 +555,25 @@ def _lateral_limits(habit: TreeHabit, radius_cm: float) -> tuple[float, float]:
 
 #: Plant height (cm) at which a habit grows its full descendant budget, and the
 #: minimum share a short measured plant keeps (#1235).  A smaller tree keeps the same
-#: primary forks but fewer terminal descendants; the cap scales linearly between.
+#: primary forks but fewer terminal descendants; the cap scales with height.
 _HABIT_FULL_HEIGHT_CM: Final[float] = 240.0
 _HABIT_MIN_SIZE_COMPLEXITY: Final[float] = 0.40
+#: Descendant-growth stage below ``_HABIT_FULL_HEIGHT_CM`` (#1310).  A continuous
+#: height share would move ``num_attr``/caps/fine-ends on every +2 % cache bucket and
+#: re-roll the crown; flooring to quarters gives stages of 0.40 (<120 cm), 0.50
+#: (120-180 cm), 0.75 (180-240 cm) and 1.00 (>=240 cm), so every 2 % bucket inside a
+#: stage leaves the scaffold exactly scaled and a stage step only adds descendants.
+_HABIT_SIZE_STAGE: Final[float] = 0.25
 
 
 def _habit_size_complexity(height_cm: float) -> float:
-    """Smooth descendant-budget share for a measured canopy height (#1235)."""
-    return float(min(max(float(height_cm) / _HABIT_FULL_HEIGHT_CM,
-                         _HABIT_MIN_SIZE_COMPLEXITY), 1.0))
+    """Stepped descendant-budget share for a measured canopy height (#1235, #1310)."""
+    raw = float(min(max(float(height_cm) / _HABIT_FULL_HEIGHT_CM,
+                        _HABIT_MIN_SIZE_COMPLEXITY), 1.0))
+    if raw >= 1.0:
+        return 1.0
+    staged = math.floor(raw / _HABIT_SIZE_STAGE) * _HABIT_SIZE_STAGE
+    return float(max(staged, _HABIT_MIN_SIZE_COMPLEXITY))
 
 
 def _limit_radius(
@@ -1382,14 +1392,28 @@ def _grow_habit_skeleton(
     extended = habit.name in _EXTENDED_HABIT_NAMES
     size_share = _habit_size_complexity(height_cm) if extended else 1.0
     base_attr = attractors if attractors is not None else branching.attractors
-    num_attr = max(12, int(round(base_attr * size_share))) if extended else base_attr
-    if habit.name == "japanese_maple":
-        # Keep the layered fans legible: fewer filler attractors, leaving the fine
-        # ends to detail the pad edges (#1235).
-        num_attr = max(12, int(round(num_attr * 0.45)))
-    elif habit.name == "cherry":
-        # Thin filler descendants so the baseline crown and blossom cloud stay whole.
-        num_attr = max(12, int(round(num_attr * _CHERRY_DESCENDANT_SHARE)))
+    full_attr = base_attr
+    num_attr = base_attr
+    if extended:
+        # Sample the full-height attractor pool and take a prefix for a smaller plant:
+        # shrinking the sample size itself shifts every later draw, so a young tree
+        # re-rolls its whole crown on a +2 % height bucket. The prefix keeps every
+        # existing attractor (and the RNG state after sampling) identical as the tree
+        # grows; only appended descendants change. At >= 240 cm full_attr == num_attr,
+        # so mature trees keep their exact pre-#1310 stream.
+        full_attr = max(12, int(round(float(base_attr))))
+        if habit.name == "japanese_maple":
+            # Keep the layered fans legible: fewer filler attractors, leaving the fine
+            # ends to detail the pad edges (#1235).
+            full_attr = max(12, int(round(full_attr * 0.45)))
+        elif habit.name == "cherry":
+            # Thin filler descendants so the baseline crown and blossom cloud stay whole.
+            full_attr = max(12, int(round(full_attr * _CHERRY_DESCENDANT_SHARE)))
+        num_attr = max(12, int(round(base_attr * size_share)))
+        if habit.name == "japanese_maple":
+            num_attr = max(12, int(round(num_attr * 0.45)))
+        elif habit.name == "cherry":
+            num_attr = max(12, int(round(num_attr * _CHERRY_DESCENDANT_SHARE)))
     cap = (
         max(int(round(max(max_nodes, 32) * size_share)), 32)
         if extended else max(max_nodes, 32)
@@ -1469,8 +1493,9 @@ def _grow_habit_skeleton(
     role[:n] = role0
     plan_cont[:n] = plan_cont0
 
-    # Space colonisation grows finer tips from the planned scaffold.
-    attr = _sample_crown_attractors(num_attr, height_cm, layout_radius, crown, rng)
+    # Space colonisation grows finer tips from the planned scaffold. The sampler always
+    # draws the full-height pool; the slice is the small tree's prefix (#1310).
+    attr = _sample_crown_attractors(full_attr, height_cm, layout_radius, crown, rng)[:num_attr]
     active = np.ones(len(attr), dtype=bool)
     kill_r2 = max(step * 1.45, step * 1.15) ** 2
     influence_r2 = max(height_cm * 0.34, step * 3.5) ** 2

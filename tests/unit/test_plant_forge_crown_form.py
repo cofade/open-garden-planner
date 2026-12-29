@@ -748,6 +748,10 @@ def test_adjacent_size_buckets_keep_axes_and_primary_limbs() -> None:
     ("oak", 420.0, 180.0), ("birch", 420.0, 180.0), ("willow", 700.0, 320.0),
     ("japanese_maple", 240.0, 150.0), ("apple_tree", 420.0, 180.0),
     ("cherry_tree", 550.0, 260.0),
+    # #1310 review: young extended-habit trees below _HABIT_FULL_HEIGHT_CM (240 cm)
+    # must keep their descendant stage and scaffold across a +2 % bucket too.
+    ("willow", 180.0, 80.0), ("japanese_maple", 190.0, 90.0),
+    ("apple_tree", 200.0, 100.0), ("cherry_tree", 180.0, 80.0),
     # the neutral (legacy) broadleaf species share the same independent bucket risk
     ("pear_tree", 420.0, 180.0), ("plum_tree", 420.0, 180.0), ("maple", 420.0, 180.0),
     ("magnolia", 420.0, 180.0), ("olive_tree", 420.0, 180.0), ("walnut_tree", 420.0, 180.0),
@@ -794,7 +798,11 @@ def test_family_garden_apple_bucket_pairs_keep_one_wood_scaffold() -> None:
 
     ref = SpriteRef("species", "apple_tree")
     counts = []
-    for hb, rb in ((307, 261), (308, 261), (308, 262), (309, 262), (309, 263)):
+    for hb, rb in (
+        (307, 261), (308, 261), (308, 262), (309, 262), (309, 263),
+        # #1310 review: the documented ring-budget flip past hb - rb = 47.
+        (310, 262), (310, 263), (311, 263), (311, 264),
+    ):
         parts = forge_plant(
             ref, QUANT_STEP ** hb, QUANT_STEP ** rb,
             seed=225470547612215, lod=LOD0, cache=None,

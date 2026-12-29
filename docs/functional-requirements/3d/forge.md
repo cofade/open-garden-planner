@@ -66,10 +66,15 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   `fruit_months` run containing the window end; non-fruiting annuals keep their
   pull window, and annual ripeness is 0 outside the frost-free season (#1311).
   Tomato and sweet pepper carry 5-petal blossoms (yellow and white) from their
-  bloom months; small herbs keep a readable fruit size (scale floor 1.0) with
-  oblate tomato and elongated pepper shapes, and fruit phases span the first 30 %
-  of the ripeness ramp (`FRUIT_PHASE_SPAN = 0.30`), so a crop reads full by
-  ripeness about 0.685 instead of arriving across the whole ramp (#1311).
+  bloom months with crop-sized, low-shaded heads (`_FLOWER_OVERRIDES`: radius
+  1.1 cm / cover 0.012 / shade 0.78 tomato, 1.0 cm / 0.025 / 0.78 pepper; fitted
+  diameters 2.27 cm / 2.00 cm, 137 / 118 flowers, no enlargement); small herbs
+  keep a readable fruit size (scale floor 1.0) with oblate tomato (`aspect_z =
+  0.78`, raw z/x = 0.886, fitted z/x = 0.975) and elongated pepper (`1.18`)
+  shapes, and tomato/pepper fruit phases span the first 30 % of the ripeness ramp
+  (`FRUIT_PHASE_SPAN = 0.30`, scoped to those two species) so a crop reads full
+  by ripeness about 0.685; other fruit species, including trees, keep the full
+  0..1 phase ramp (#973, #1311).
   Flowers are counted by the crown's
   surface and show from every side. Each fruit carries its own phase, so a crop
   ripens one fruit at a time across the window (ripeness 0.55 to 1) rather than
@@ -398,9 +403,16 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   legacy path at `_NEUTRAL_LAYOUT_ASPECT = 0.42`; only the finished x/y stretch to the
   measured radius. The primary plan's height step share is `0.048` (no centimetre floor),
   the Japanese-maple lateral band floor scales with height, and growth z stays within
-  `height_cm`. Changing `h` or `r` by one 2 % bucket alone keeps the node count, parent
-  and order arrays and normalized positions (measured <= 4.3e-9 over twelve tree species);
-  the family-garden apple forges 4730 wood vertices / 7124 triangles at every bucket pair
+  `height_cm`. For the four #1235 habits below 240 cm the descendant share is staged in
+  quarters (0.40 / 0.50 / 0.75 / 1.00) and the crown attractors are sampled at the
+  full-height count then sliced to the stage prefix, so a 2 % bucket inside a stage keeps
+  the identical topology and scaled positions. LOD0 wood fork/bend turn tests run in the
+  canonical frame and the crop/ring budgets use `budget_radius = max(radius_cm,
+  layout_radius)`, protecting a wider measured crown's crop cloud while keeping a crown
+  no wider than the canonical aspect height-only. Changing `h` or `r` by one 2 % bucket
+  alone keeps the node count, parent and order arrays and normalized positions (measured
+  <= 4.3e-9 across twelve mature species, <= 1.1e-8 across the four young checks); the
+  family-garden apple forges 4716 wood vertices / 7096 triangles at every bucket pair
   around its growth dates. Pinned by `tests/unit/test_plant_forge_crown_form.py` and the
   regenerated 40 golden tree references and mesh baseline.
 

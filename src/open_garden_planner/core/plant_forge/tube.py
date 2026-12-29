@@ -405,11 +405,16 @@ def _detailed_limb_tubes(
     lod: int,
     bark_style: str,
     ring_budget_tris: int,
+    angle_xy_scale: float = 1.0,
 ) -> RawGeo:
     """LOD0/LOD1 wood: root flare, fork collars, bark variation and budgeted rings.
 
     One batched pass builds every ring of every chain into flat arrays (#1234), so
     the per-chain Python overhead does not dominate the hot cold-forge path.
+    ``angle_xy_scale`` multiplies the x/y direction components for the fork/bend
+    turn-angle thresholds only: a tree built in its canonical layout frame and
+    stretched to a measured spread must select the same collar/bend rings in every
+    independent radius bucket (#1310).
     """
     pos_nodes = np.asarray(skeleton.positions, dtype=np.float64)
     radii_nodes = np.asarray(skeleton.radii, dtype=np.float64)
@@ -465,13 +470,19 @@ def _detailed_limb_tubes(
         child_n = math.sqrt(cx * cx + cy * cy + cz * cz)
         if inc_n < 1e-9 or child_n < 1e-9:
             continue
+        kix, kiy, kiz = ix * angle_xy_scale, iy * angle_xy_scale, iz
+        kcx, kcy, kcz = cx * angle_xy_scale, cy * angle_xy_scale, cz
+        k_in = math.sqrt(kix * kix + kiy * kiy + kiz * kiz)
+        k_ch = math.sqrt(kcx * kcx + kcy * kcy + kcz * kcz)
+        if k_in < 1e-9 or k_ch < 1e-9:
+            continue
         ix /= inc_n
         iy /= inc_n
         iz /= inc_n
         cx /= child_n
         cy /= child_n
         cz /= child_n
-        dot = ix * cx + iy * cy + iz * cz
+        dot = (kix * kcx + kiy * kcy + kiz * kcz) / (k_in * k_ch)
         dot = -1.0 if dot < -1.0 else (1.0 if dot > 1.0 else dot)
         turn = math.degrees(math.acos(dot))
         if turn < 14.0:
@@ -642,7 +653,21 @@ def _detailed_limb_tubes(
                     continue
                 d0 = seg_tan_rows[seg_base + k - 1]
                 d1 = seg_tan_rows[seg_base + k]
-                dot = d0[0] * d1[0] + d0[1] * d1[1] + d0[2] * d1[2]
+                if angle_xy_scale != 1.0:
+                    d0x = d0[0] * angle_xy_scale
+                    d0y = d0[1] * angle_xy_scale
+                    d0z = d0[2]
+                    d1x = d1[0] * angle_xy_scale
+                    d1y = d1[1] * angle_xy_scale
+                    d1z = d1[2]
+                    n0 = math.sqrt(d0x * d0x + d0y * d0y + d0z * d0z)
+                    n1 = math.sqrt(d1x * d1x + d1y * d1y + d1z * d1z)
+                    if n0 > 1e-12 and n1 > 1e-12:
+                        dot = (d0x * d1x + d0y * d1y + d0z * d1z) / (n0 * n1)
+                    else:
+                        dot = 1.0
+                else:
+                    dot = d0[0] * d1[0] + d0[1] * d1[1] + d0[2] * d1[2]
                 dot = -1.0 if dot < -1.0 else (1.0 if dot > 1.0 else dot)
                 turn = math.degrees(math.acos(dot))
                 if turn >= 20.0 and k not in chain_extras:
@@ -1056,6 +1081,7 @@ def limb_tubes(
     lod: int = LOD2,
     bark_style: str = "generic",
     ring_budget_tris: int = 0,
+    angle_xy_scale: float = 1.0,
 ) -> RawGeo:
     """Build seamless tubular wood geometry for ``skeleton``.
 
@@ -1066,7 +1092,8 @@ def limb_tubes(
     callers; the tree builder passes the real level.  At LOD0/LOD1 the detailed path
     shapes a restrained asymmetric root flare, collars substantial forks, and adds
     stable circumferential bark variation; LOD0 spends at most ``ring_budget_tris``
-    spare triangles on extra rings (#1234).
+    spare triangles on extra rings (#1234).  ``angle_xy_scale`` is passed to the
+    detailed path for canonical-frame fork/bend thresholding (#1310).
     """
     n_nodes = len(skeleton.positions)
     if n_nodes < 2:
@@ -1090,6 +1117,7 @@ def limb_tubes(
             base = limb_tubes(
                 macro, sides=sides, color_rgba=color_rgba, lod=lod,
                 bark_style=bark_style, ring_budget_tris=ring_budget_tris,
+                angle_xy_scale=angle_xy_scale,
             )
         else:
             base = empty_geo()
@@ -1111,6 +1139,7 @@ def limb_tubes(
     return _detailed_limb_tubes(
         skeleton, sides=sides, color_rgba=color_rgba, lod=int(lod),
         bark_style=bark_style, ring_budget_tris=int(ring_budget_tris),
+        angle_xy_scale=float(angle_xy_scale),
     )
 
 

@@ -235,9 +235,10 @@ def _spheroids_geo(
     return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=tri)
 
 
-#: Fruit phases lie in [0, FRUIT_PHASE_SPAN) of the ripeness progress ramp: fruit fills
-#: in one by one over the first 30 % of the 0.55 -> 1.0 ramp (#1311), so a crop reads as
-#: full from ripeness ~0.685 onward instead of trickling in through the whole harvest.
+#: Tomato and sweet pepper fruit phases lie in [0, FRUIT_PHASE_SPAN) of the ripeness
+#: progress ramp: fruit fills in one by one over the first 30 % of the 0.55 -> 1.0 ramp
+#: (#1311), so the crop reads as full from ripeness ~0.685 onward instead of trickling
+#: in through the whole harvest.  Other fruit species keep the full 0..1 ramp (#973).
 FRUIT_PHASE_SPAN: Final[float] = 0.30
 
 
@@ -251,6 +252,7 @@ def build_fruit_accents(
     anchor_points: np.ndarray | None = None,
     root_points: np.ndarray | None = None,
     max_units: int | None = None,
+    phase_span: float = 1.0,
 ) -> RawGeo:
     """Build 3D fruit spheroids/clusters from a recipe `fruit` or `fruit2` mapping.
 
@@ -319,7 +321,10 @@ def build_fruit_accents(
     aspect_z = (
         1.32 if kind in ("pear", "fig", "lemon", "olive", "eggplant", "butternut")
         else 1.18 if kind == "pepper"
-        else 0.92 if kind == "tomato"
+        # #1311: the two latitude rings sit at 0.88 of the equatorial radius, so the
+        # fitted silhouette is z/x = aspect_z / 0.88 (the 3D review measured a tall
+        # 1.045 egg at 0.92); 0.78 renders a genuinely oblate tomato (z/x = 0.886).
+        else 0.78 if kind == "tomato"
         else 0.78 if kind == "pumpkin"
         else 1.02
     )
@@ -342,11 +347,12 @@ def build_fruit_accents(
     sides = fruit_spheroid_sides(lod)
     # #973: each fruit has its own phase, so the part fades in fruit by fruit as its
     # ripeness rises instead of every apple appearing on the harvest window's first day.
-    # #1311: the phases span the first FRUIT_PHASE_SPAN of the ripeness ramp, so the crop
-    # fills in over the ramp's first third while the 2D layer already shows full fruit
-    # (ripeness > 0.55) - by mid-window the 3D crown reads as full as the 2D one instead
-    # of showing ten of twenty-eight fruit in July.
-    phase = rng.random(n_fruits) * FRUIT_PHASE_SPAN
+    # #1311: tomato and sweet pepper phases span only the first FRUIT_PHASE_SPAN of the
+    # ripeness ramp, so the crop fills in over the ramp's first third while the 2D layer
+    # already shows full fruit (ripeness > 0.55) - by mid-window the 3D crown reads as
+    # full as the 2D one instead of showing ten of twenty-eight fruit in July.  Fruit
+    # trees keep the full ramp (phase_span 1.0), so an apple still ripens gradually.
+    phase = rng.random(n_fruits) * max(float(phase_span), 0.0)
     return with_phase(_spheroids_geo(centers, r_xy, r_z, c_top, c_mid, c_bot, sides=sides), phase)
 
 
@@ -2266,7 +2272,9 @@ def build_accents(
             )
         )
 
-    # 4. Fruits (`fruit`, `fruit2`)
+    # 4. Fruits (`fruit`, `fruit2`): tomato and sweet pepper fill their fruit over the
+    # first FRUIT_PHASE_SPAN of the ripeness ramp; trees keep the full ramp (#973, #1311).
+    annual_crop = traits.sprite.name in ("tomato", "pepper")
     for fruit_key in ("fruit", "fruit2"):
         fruit_spec = recipe.get(fruit_key)
         fruit_entry = by_kind.get(fruit_key)
@@ -2282,6 +2290,7 @@ def build_accents(
                     anchor_points=anchor_points,
                     root_points=root_points,
                     max_units=fruit_entry.units,
+                    phase_span=FRUIT_PHASE_SPAN if annual_crop else 1.0,
                 )
             )
 
