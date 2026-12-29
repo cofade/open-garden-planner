@@ -66,7 +66,7 @@ def build():
             (25, [(420, 192), (440, 183), (462, 184), (475, 198), (474, 216), (458, 229), (438, 231),
                   (420, 222), (413, 206)])):
         plan.polygon(points, T.GENERIC_POLYGON, rock, tall=tall, fill=FillPattern.STONE, color="#a49e93")
-    plan.plant("pinus sylvestris", 300, 400, planted=SET, size=(320, 240))
+    plan.plant("pinus sylvestris", 300, 400, planted=SET, size=(320, 240), target=(320, 240))
 
     # ── the tea house, its veranda and the way to it
     plan.shed(110, 720, 280, 210, T.TOOL_SHED, text("Tea house", "Teehaus", "Casa de té"),
@@ -90,20 +90,20 @@ def build():
     plan.rect(90, 25, 430, 55, T.TERRACE_PATIO, text("Pebble strip", "Kieselstreifen", "Franja de guijarros"),
               fill=FillPattern.PEBBLES)
 
-    # ── the plants: red and yellow for October, the rest evergreen
-    plan.plant("acer palmatum", 600, 690, planted=SET, size=(250, 230))
-    plan.plant("acer palmatum", 800, 170, planted=SET, size=(190, 180))
-    plan.plant("betula pendula", 1085, 190, planted=SET, size=(700, 280))
-    plan.plant("pinus sylvestris", 930, 400, planted=SET, size=(300, 220))
+    # ── the plants: red and yellow for October, the rest evergreen (niwaki / pruned specimens)
+    plan.plant("acer palmatum", 600, 690, planted=SET, size=(250, 230), target=(250, 230))
+    plan.plant("acer palmatum", 800, 170, planted=SET, size=(190, 180), target=(190, 180))
+    plan.plant("betula pendula", 1085, 190, planted=SET, size=(700, 280), target=(700, 280))
+    plan.plant("pinus sylvestris", 930, 400, planted=SET, size=(300, 220), target=(300, 220))
     plan.row("fargesia murielae", (520, 950), (1130, 950), 8, planted=SET, size=(330, 85))
     for x, y in ((1125, 490), (1125, 835), (650, 835)):
-        plan.plant("rhododendron ponticum", x, y, planted=SET, size=(120, 130))
+        plan.plant("rhododendron ponticum", x, y, planted=SET, size=(120, 130), target=(120, 130))
     for x, y in ((120, 560), (60, 470), (540, 860), (930, 150)):
-        plan.plant("buxus sempervirens", x, y, planted=SET, size=(70, 85))
+        plan.plant("buxus sempervirens", x, y, planted=SET, size=(70, 85), target=(70, 85))
     plan.row("miscanthus sinensis", (760, 470), (950, 470), 3, planted=SET, size=(150, 90))
     for x, y in ((690, 600), (820, 540), (980, 545), (1105, 610), (1155, 660), (900, 548)):
         plan.plant("iris germanica", x, y, planted="2024-04-20")
-    plan.plant("juniperus communis", 60, 70, planted=SET, size=(160, 110))
+    plan.plant("juniperus communis", 60, 70, planted=SET, size=(160, 110), target=(160, 110))
     lantern = text("Stone lantern", "Steinlaterne", "Linterna de piedra")
     for x, y in ((450, 540), (740, 440), (1060, 500)):
         plan.circle(x, y, 14, T.GARDEN_LIGHT, lantern)

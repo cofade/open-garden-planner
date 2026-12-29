@@ -150,6 +150,46 @@ def _check_plant_set(h: Harness, bag: Bag, result: Result) -> None:
     assert value["traits"]["functions"] == ["pollinator_attractor"]
 
 
+def _locked_tree(h: Harness, bag: Bag) -> None:
+    _tree(h, bag)
+    layer_id = str(h.scene.active_layer.id)
+    h.setup("set_layer_property", {"layer_id": layer_id, "locked": True})
+
+
+def _check_growth_curve_set(h: Harness, bag: Bag, result: Result) -> None:
+    from datetime import date
+
+    from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
+    details = h.setup("get_plant_details", {"item_id": bag["tree"]})
+    inst = details["instance"]
+    assert details["dates"]["planting_date"] == "2021-11-06"
+    assert inst["target_height_cm"] == 300.0
+    assert inst["target_spread_cm"] == 450.0
+    assert inst["current_height_cm"] == 170.0
+    assert inst["current_spread_cm"] == 100.0
+    assert inst["size_observations"] == [
+        {"date": "2021-11-06", "height_cm": 170.0, "spread_cm": 100.0},
+        {"date": "2026-04-18", "height_cm": 290.0, "spread_cm": 240.0},
+    ]
+    # 2D & 3D rendered dimensions agree on the observed date and obey pruning caps later.
+    rec_obs = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
+    assert rec_obs.height_cm == 290.0
+    assert rec_obs.params["radius_cm"] == 120.0
+    rec_cap = snapshot_records(h.scene, date(2050, 1, 1))[bag["tree"]]
+    assert rec_cap.height_cm == 300.0
+    assert rec_cap.params["radius_cm"] == 225.0
+    # One undo restores pre-call state completely; redo reapplies.
+    h.commands.undo()
+    undone = h.setup("get_plant_details", {"item_id": bag["tree"]})["instance"]
+    assert undone["size_observations"] is None
+    assert undone["target_height_cm"] is None
+    h.commands.redo()
+    redone = h.setup("get_plant_details", {"item_id": bag["tree"]})["instance"]
+    assert redone["target_height_cm"] == 300.0
+    assert len(redone["size_observations"]) == 2
+
+
 def _house(h: Harness, bag: Bag) -> None:
     make(h, bag, "house", object_type="HOUSE", x=1500.0, y=1500.0, width=800.0, height=600.0)
 
@@ -258,7 +298,7 @@ SCENARIOS: dict[str, Scenario] = {
                     {"date": "2021-11-06", "height_cm": 170.0, "spread_cm": 100.0},
                     {"date": "2026-04-18", "height_cm": 290.0, "spread_cm": 240.0},
                 ],
-            }}, setup=_tree),
+            }}, setup=_tree, check=_check_growth_curve_set),
         ),
         refusals=(
             # option (c), owner decision 2026-11-29: species fields are not plant details
@@ -276,6 +316,9 @@ SCENARIOS: dict[str, Scenario] = {
                     {"date": "2026-04-18", "spread_cm": 80.0},
                 ],
             }}, "Duplicate observation date"),
+            Refusal(lambda bag: {"item_id": bag["tree"], "details": {
+                "target_height_cm": 300.0,
+            }}, "is on a locked layer", setup=_locked_tree),
         ),
     ),
     "set_object_height": Scenario(

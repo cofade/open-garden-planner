@@ -400,7 +400,7 @@
       "item_id": "465e6293-75c1-5b49-8fcc-515f256edea9",
       "center_x": 90.0,
       "center_y": 455.0,
-      "radius": 150.0,
+      "radius": 32.5,
       "object_type": "TREE",
       "name": "Boj",
       "metadata": {
@@ -438,7 +438,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 60.0,
-          "current_spread_cm": 65.0
+          "current_spread_cm": 65.0,
+          "target_height_cm": 60.0,
+          "target_spread_cm": 65.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -450,7 +452,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Boxwood",
-      "spacing_radius_cm": 31.5,
       "stack_order": 12288
     },
     {
@@ -458,7 +459,7 @@
       "item_id": "4dc11ac8-bdb4-5e01-b0e1-353a8aa629b6",
       "center_x": 290.0,
       "center_y": 455.0,
-      "radius": 150.0,
+      "radius": 32.5,
       "object_type": "TREE",
       "name": "Boj",
       "metadata": {
@@ -496,7 +497,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 60.0,
-          "current_spread_cm": 65.0
+          "current_spread_cm": 65.0,
+          "target_height_cm": 60.0,
+          "target_spread_cm": 65.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -508,7 +511,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Boxwood",
-      "spacing_radius_cm": 31.5,
       "stack_order": 13312
     },
     {
@@ -516,7 +518,7 @@
       "item_id": "ed56a68d-e830-50b8-b001-5856c2c3ee20",
       "center_x": 490.0,
       "center_y": 455.0,
-      "radius": 150.0,
+      "radius": 32.5,
       "object_type": "TREE",
       "name": "Boj",
       "metadata": {
@@ -554,7 +556,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 60.0,
-          "current_spread_cm": 65.0
+          "current_spread_cm": 65.0,
+          "target_height_cm": 60.0,
+          "target_spread_cm": 65.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -566,7 +570,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Boxwood",
-      "spacing_radius_cm": 31.5,
       "stack_order": 14336
     },
     {
@@ -574,7 +577,7 @@
       "item_id": "bf688e58-c3aa-5029-a3c5-4115ac67dfa1",
       "center_x": 690.0,
       "center_y": 455.0,
-      "radius": 150.0,
+      "radius": 32.5,
       "object_type": "TREE",
       "name": "Boj",
       "metadata": {
@@ -612,7 +615,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 60.0,
-          "current_spread_cm": 65.0
+          "current_spread_cm": 65.0,
+          "target_height_cm": 60.0,
+          "target_spread_cm": 65.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -624,7 +629,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Boxwood",
-      "spacing_radius_cm": 31.5,
       "stack_order": 15360
     },
     {
@@ -632,7 +636,7 @@
       "item_id": "74a00645-2192-5648-b729-6f846702aa3b",
       "center_x": 860.0,
       "center_y": 455.0,
-      "radius": 150.0,
+      "radius": 32.5,
       "object_type": "TREE",
       "name": "Boj",
       "metadata": {
@@ -670,7 +674,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 60.0,
-          "current_spread_cm": 65.0
+          "current_spread_cm": 65.0,
+          "target_height_cm": 60.0,
+          "target_spread_cm": 65.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -682,7 +688,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Boxwood",
-      "spacing_radius_cm": 31.5,
       "stack_order": 16384
     },
     {
@@ -740,7 +745,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Japanese Maple",
-      "spacing_radius_cm": 139.0,
       "parent_bed_id": "3f0e88b9-5ce6-52ba-8719-4aee51e8a601",
       "stack_order": 18432
     },
@@ -825,7 +829,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Miscanthus",
-      "spacing_radius_cm": 44.0,
+      "spacing_radius_cm": 56.5,
       "parent_bed_id": "3821b8c1-56d9-5eec-870d-0ec087cd09e0",
       "stack_order": 24576
     },
@@ -884,7 +888,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Miscanthus",
-      "spacing_radius_cm": 44.0,
+      "spacing_radius_cm": 56.5,
       "parent_bed_id": "3821b8c1-56d9-5eec-870d-0ec087cd09e0",
       "stack_order": 25600
     },
@@ -943,7 +947,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Miscanthus",
-      "spacing_radius_cm": 44.0,
+      "spacing_radius_cm": 56.5,
       "parent_bed_id": "3821b8c1-56d9-5eec-870d-0ec087cd09e0",
       "stack_order": 26624
     },
@@ -1045,7 +1049,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 30.25,
       "parent_bed_id": "a6565c7a-90e7-5d68-bdef-23319bdb0d4b",
       "stack_order": 27648
     },
@@ -1119,7 +1123,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 30.25,
       "parent_bed_id": "a6565c7a-90e7-5d68-bdef-23319bdb0d4b",
       "stack_order": 28672
     },
@@ -1193,7 +1197,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 30.25,
       "parent_bed_id": "a6565c7a-90e7-5d68-bdef-23319bdb0d4b",
       "stack_order": 29696
     },
@@ -1267,7 +1271,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 30.25,
       "parent_bed_id": "a6565c7a-90e7-5d68-bdef-23319bdb0d4b",
       "stack_order": 30720
     },
@@ -1341,7 +1345,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 30.25,
       "parent_bed_id": "a6565c7a-90e7-5d68-bdef-23319bdb0d4b",
       "stack_order": 31744
     },
@@ -1426,7 +1430,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Miscanthus",
-      "spacing_radius_cm": 44.0,
+      "spacing_radius_cm": 56.5,
       "parent_bed_id": "cbe1d4f6-dde5-5d6a-9e9e-c01479f22807",
       "stack_order": 32768
     },
@@ -1485,7 +1489,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Miscanthus",
-      "spacing_radius_cm": 44.0,
+      "spacing_radius_cm": 56.5,
       "parent_bed_id": "cbe1d4f6-dde5-5d6a-9e9e-c01479f22807",
       "stack_order": 33792
     },
@@ -1544,7 +1548,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Miscanthus",
-      "spacing_radius_cm": 44.0,
+      "spacing_radius_cm": 56.5,
       "parent_bed_id": "cbe1d4f6-dde5-5d6a-9e9e-c01479f22807",
       "stack_order": 34816
     },
@@ -1633,7 +1637,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Bamboo",
-      "spacing_radius_cm": 36.5,
       "parent_bed_id": "d32dc2ab-99ef-52e3-a348-a101e5cd3a60",
       "stack_order": 36864
     },
@@ -1693,7 +1696,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Bamboo",
-      "spacing_radius_cm": 36.5,
       "parent_bed_id": "d32dc2ab-99ef-52e3-a348-a101e5cd3a60",
       "stack_order": 37888
     },
@@ -1753,7 +1755,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Bamboo",
-      "spacing_radius_cm": 36.5,
       "parent_bed_id": "d32dc2ab-99ef-52e3-a348-a101e5cd3a60",
       "stack_order": 38912
     },
@@ -1813,7 +1814,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Bamboo",
-      "spacing_radius_cm": 36.5,
       "parent_bed_id": "d32dc2ab-99ef-52e3-a348-a101e5cd3a60",
       "stack_order": 39936
     },
@@ -1873,7 +1873,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Bamboo",
-      "spacing_radius_cm": 36.5,
       "parent_bed_id": "d32dc2ab-99ef-52e3-a348-a101e5cd3a60",
       "stack_order": 40960
     },

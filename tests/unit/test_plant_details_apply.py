@@ -149,3 +149,45 @@ def test_the_unchecked_trait_path_leaves_other_fields_alone(plant: Any) -> None:
     assert command is not None
     command.execute()
     assert plant.metadata["plant_species"]["sun_requirement"] == "full_shade"
+
+
+def test_strict_observation_validation_rejects_iso_week_dates_and_huge_ints(plant: Any) -> None:
+    """Regression pins (#1309 review): reject '2026-W01-1' and 10**400 with PropertyRefused."""
+    with pytest.raises(PropertyRefused) as week_err:
+        plant_details_command(
+            plant,
+            {"size_observations": [{"date": "2026-W01-1", "height_cm": 100.0}]},
+        )
+    assert week_err.value.code == "invalid_value"
+
+    with pytest.raises(PropertyRefused) as huge_obs_err:
+        plant_details_command(
+            plant,
+            {"size_observations": [{"date": "2026-04-18", "height_cm": 10**400}]},
+        )
+    assert huge_obs_err.value.code == "out_of_range"
+
+    with pytest.raises(PropertyRefused) as huge_cur_err:
+        plant_details_command(plant, {"current_height_cm": 10**400})
+    assert huge_cur_err.value.code == "out_of_range"
+
+
+def test_observations_and_legacy_current_never_contradict_at_planting_date(plant: Any) -> None:
+    """Writing size_observations on planting_date syncs legacy current_spread_cm."""
+    plant.metadata["plant_instance"] = {
+        "planting_date": "2021-11-06",
+        "current_spread_cm": 100.0,
+    }
+    cmd = plant_details_command(
+        plant,
+        {
+            "size_observations": [
+                {"date": "2021-11-06", "spread_cm": 40.0},
+                {"date": "2026-04-18", "spread_cm": 180.0},
+            ]
+        },
+    )
+    cmd.execute()
+    inst = read_plant_details(plant)["instance"]
+    assert inst["current_spread_cm"] == 40.0
+    assert inst["size_observations"][0]["spread_cm"] == 40.0

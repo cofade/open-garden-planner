@@ -23,11 +23,13 @@ app-wide plant library first, which cannot be undone; that decision moved to #82
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
 from open_garden_planner.core.commands import Command, CompoundCommand, PlantInstanceEditCommand
+from open_garden_planner.core.growth_model import normalize_plant_instance_growth
 from open_garden_planner.core.object_properties import PropertyRefused
 from open_garden_planner.core.object_types import is_plant_type
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
@@ -79,8 +81,11 @@ def _require_plant(item: Any) -> None:
         raise PropertyRefused("not_applicable", "Only a tree, shrub or perennial has plant details.")
 
 
+_STRICT_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
 def _parse_strict_iso_date(raw: Any) -> date:
-    if not isinstance(raw, str) or len(raw) != 10:
+    if not isinstance(raw, str) or not _STRICT_ISO_DATE_RE.match(raw):
         raise PropertyRefused(
             "invalid_value",
             "Each size_observations entry needs an ISO date 'YYYY-MM-DD'.",
@@ -88,10 +93,12 @@ def _parse_strict_iso_date(raw: Any) -> date:
     try:
         parsed = date.fromisoformat(raw)
     except ValueError:
+        parsed = None
+    if parsed is None or parsed.isoformat() != raw:
         raise PropertyRefused(
             "invalid_value",
             f"{raw!r} is not a valid calendar date ('YYYY-MM-DD').",
-        ) from None
+        )
     if parsed < MIN_PLAN_DATE or parsed > MAX_PLAN_DATE:
         raise PropertyRefused(
             "out_of_range",
@@ -99,6 +106,43 @@ def _parse_strict_iso_date(raw: Any) -> date:
             f"{MIN_PLAN_DATE.isoformat()} and {MAX_PLAN_DATE.isoformat()}.",
         )
     return parsed
+
+
+def _validate_size_cm(raw: Any, label: str, *, allow_zero: bool) -> float:
+    """Validate a finite numeric cm value without letting huge ints trigger OverflowError."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        msg = (
+            f"{label} must be a number of cm or null."
+            if allow_zero
+            else f"{label} must be a positive number of cm."
+        )
+        raise PropertyRefused("invalid_value", msg)
+    if isinstance(raw, int):
+        if (allow_zero and raw < 0) or (not allow_zero and raw <= 0) or raw > int(MAX_SIZE_CM):
+            msg = (
+                f"{label} must be from 0 to 10000 cm or null."
+                if allow_zero
+                else f"{label} must be greater than 0 and at most 10000 cm."
+            )
+            raise PropertyRefused("out_of_range", msg)
+        return float(raw)
+    if not math.isfinite(raw):
+        msg = (
+            f"{label} must be a number of cm or null."
+            if allow_zero
+            else f"{label} must be a positive number of cm."
+        )
+        raise PropertyRefused("invalid_value", msg)
+    if (allow_zero and not 0 <= raw <= MAX_SIZE_CM) or (
+        not allow_zero and not 0 < raw <= MAX_SIZE_CM
+    ):
+        msg = (
+            f"{label} must be from 0 to 10000 cm or null."
+            if allow_zero
+            else f"{label} must be greater than 0 and at most 10000 cm."
+        )
+        raise PropertyRefused("out_of_range", msg)
+    return float(raw)
 
 
 def _normalise_observations(value: Any) -> list[dict[str, Any]] | None:
@@ -136,20 +180,7 @@ def _normalise_observations(value: Any) -> list[dict[str, Any]] | None:
             raw_dim = entry.get(dim_key)
             if raw_dim is None:
                 continue
-            if (
-                isinstance(raw_dim, bool)
-                or not isinstance(raw_dim, (int, float))
-                or not math.isfinite(raw_dim)
-            ):
-                raise PropertyRefused(
-                    "invalid_value", f"Observation {dim_key} must be a positive number of cm."
-                )
-            if not 0 < raw_dim <= MAX_SIZE_CM:
-                raise PropertyRefused(
-                    "out_of_range",
-                    f"Observation {dim_key} must be greater than 0 and at most {int(MAX_SIZE_CM)} cm.",
-                )
-            clean[dim_key] = float(raw_dim)
+            clean[dim_key] = _validate_size_cm(raw_dim, f"Observation {dim_key}", allow_zero=False)
         if "height_cm" not in clean and "spread_cm" not in clean:
             raise PropertyRefused(
                 "invalid_value",
@@ -178,11 +209,8 @@ def _normalise_instance_value(key: str, value: Any) -> Any:
             raise PropertyRefused("invalid_value", f"{key} must be text.")
         return value
     if kind == "size":
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise PropertyRefused("invalid_value", f"{key} must be a number of cm or null.")
-        if not 0 <= value <= MAX_SIZE_CM:
-            raise PropertyRefused("out_of_range", f"{key} must be from 0 to 10000 cm or null.")
-        return float(value) if value > 0 else None  # 0 = not measured, as in the panel
+        validated = _validate_size_cm(value, key, allow_zero=True)
+        return validated if validated > 0 else None  # 0 = not measured, as in the panel
     if not isinstance(value, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in value.items()
     ):
@@ -190,48 +218,11 @@ def _normalise_instance_value(key: str, value: Any) -> Any:
     return dict(value) if value else None
 
 
-def _sync_planting_observation(
-    new: dict[str, Any], changes: Mapping[str, Any]
-) -> None:
-    """Keep an existing planting-date observation aligned when legacy ``current_*`` is edited alone."""
-    if "size_observations" in changes:
-        return
-    if "current_height_cm" not in changes and "current_spread_cm" not in changes:
-        return
-    planted = new.get("planting_date")
-    obs = new.get("size_observations")
-    if not isinstance(planted, str) or not isinstance(obs, list):
-        return
-    updated: list[dict[str, Any]] = []
-    for entry in obs:
-        if not isinstance(entry, dict):
-            continue
-        if entry.get("date") != planted:
-            updated.append(entry)
-            continue
-        copy = dict(entry)
-        if "current_height_cm" in changes:
-            val = changes["current_height_cm"]
-            if val is None:
-                copy.pop("height_cm", None)
-            else:
-                copy["height_cm"] = val
-        if "current_spread_cm" in changes:
-            val = changes["current_spread_cm"]
-            if val is None:
-                copy.pop("spread_cm", None)
-            else:
-                copy["spread_cm"] = val
-        if "height_cm" in copy or "spread_cm" in copy:
-            updated.append(copy)
-    if updated:
-        new["size_observations"] = updated
-    else:
-        new.pop("size_observations", None)
-
-
 def _instance_with(
-    item: Any, changes: Mapping[str, Any]
+    item: Any,
+    changes: Mapping[str, Any],
+    *,
+    effective_planting_date: Any = ...,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """The instance before (``None`` when the plant has no dict there, so the undo
     puts back what was: no key, or ``null``) and after ``changes``."""
@@ -244,14 +235,44 @@ def _instance_with(
                 new.pop("current_diameter_cm", None)
         else:
             new[key] = value
-    _sync_planting_observation(new, changes)
+    if any(
+        k in changes
+        for k in ("size_observations", "current_height_cm", "current_spread_cm")
+    ):
+        original_planted = new.get("planting_date")
+        had_planted = "planting_date" in new
+        if effective_planting_date is not ...:
+            if effective_planting_date is None:
+                new.pop("planting_date", None)
+            else:
+                new["planting_date"] = effective_planting_date
+        new = normalize_plant_instance_growth(
+            new,
+            explicit_observations=("size_observations" in changes),
+            explicit_current_height=("current_height_cm" in changes),
+            explicit_current_spread=("current_spread_cm" in changes),
+        )
+        # Restore planting_date ownership to lifetime_date_command so date
+        # validation and undo remain cleanly separated.
+        if effective_planting_date is not ...:
+            if had_planted:
+                new["planting_date"] = original_planted
+            else:
+                new.pop("planting_date", None)
     return old, new
 
 
-def _instance_edit(item: Any, changes: Mapping[str, Any]) -> tuple[Command | None, dict[str, Any]]:
+def _instance_edit(
+    item: Any,
+    changes: Mapping[str, Any],
+    *,
+    effective_planting_date: Any = ...,
+) -> tuple[Command | None, dict[str, Any]]:
     """The one ``PlantInstanceEditCommand`` builder (``None`` when nothing changes),
     and the instance dict as it will be after it."""
-    old, new = _instance_with(item, changes)
+    old, new = _instance_with(
+        item, changes, effective_planting_date=effective_planting_date
+    )
     if new == (old or {}):
         return None, new
     null = instance_state(item.metadata) == "other"
@@ -314,12 +335,18 @@ def plant_details_command(item: Any, values: Mapping[str, Any]) -> Command:
         key: _normalise_instance_value(key, value)
         for key, value in values.items() if key not in DATE_FIELDS and key not in TRAIT_FIELDS
     }
-    instance_command, new = _instance_edit(item, instance_changes)
+    dates = {key: (None if values[key] == "" else values[key])
+             for key in DATE_FIELDS if key in values}
+    effective_planted: Any = ...
+    if "planting_date" in dates:
+        raw_pd = dates["planting_date"]
+        effective_planted = raw_pd if isinstance(raw_pd, str) else None
+    instance_command, new = _instance_edit(
+        item, instance_changes, effective_planting_date=effective_planted
+    )
     commands: list[Command] = [] if instance_command is None else [instance_command]
     # each date is checked against the instance as it will be after this request
     # an empty text removes a date, as it removes an instance field
-    dates = {key: (None if values[key] == "" else values[key])
-             for key in DATE_FIELDS if key in values}
     after = dict(new)
     after.update({key: value for key, value in dates.items() if value is not None})
     for key in [k for k, v in dates.items() if v is None]:

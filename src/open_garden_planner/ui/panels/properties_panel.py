@@ -1460,21 +1460,21 @@ class PropertiesPanel(QWidget):
             )
 
             def refresh_diameter(s: QDoubleSpinBox = diameter_spin, it: CircleItem = item) -> None:
-                growth_driven = is_plant_type(it.object_type) and it._is_growth_driven()
-                s.setReadOnly(growth_driven)
+                size_locked = is_plant_type(it.object_type) and it._is_size_locked_by_details()
+                s.setReadOnly(size_locked)
                 s.setButtonSymbols(
                     QDoubleSpinBox.ButtonSymbols.NoButtons
-                    if growth_driven
+                    if size_locked
                     else QDoubleSpinBox.ButtonSymbols.UpDownArrows
                 )
-                s.setToolTip(growth_diameter_tip if growth_driven else "")
+                s.setToolTip(growth_diameter_tip if size_locked else "")
                 if is_plant_type(it.object_type):
                     s.setValue(it._visual_plant_diameter_cm(it.radius * 2))
                 else:
                     s.setValue(it.radius * 2)
 
             def on_diameter_changed(val: float, it: CircleItem = item) -> None:
-                if is_plant_type(it.object_type) and it._is_growth_driven():
+                if is_plant_type(it.object_type) and it._is_size_locked_by_details():
                     return
                 self._on_dimension_changed(it, 'circle_diameter', val)
 

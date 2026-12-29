@@ -19,8 +19,7 @@ from PyQt6.QtWidgets import (
 from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_brush
 from open_garden_planner.core.furniture_renderer import is_furniture_type, paint_furniture
 from open_garden_planner.core.growth_model import (
-    grown_spread_cm,
-    target_spread_from_metadata,
+    resolve_plant_display_size,
 )
 from open_garden_planner.core.measurement_display import length_text as _format_edge_length
 from open_garden_planner.core.object_types import ObjectType, StrokeStyle, get_style, is_bed_type
@@ -289,12 +288,25 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         species_dict = species if isinstance(species, dict) else None
         scene = self.scene()
         day = (getattr(scene, "drawn_plan_date", None) if scene is not None else None) or date.today()
-        return (
-            grown_spread_cm(
-                species_dict, meta, day, getattr(self.object_type, "name", "")
-            )
-            is not None
-        )
+        return resolve_plant_display_size(
+            species_dict, meta, day, getattr(self.object_type, "name", "")
+        ).growth_driven
+
+    def _is_size_locked_by_details(self) -> bool:
+        """True when Plant Details (growth curve, static measurement, or pruning cap)
+        governs the displayed canopy diameter so 2D resize handles must not fight it (#1309)."""
+        if not is_plant_type(self.object_type):
+            return False
+        meta = self._metadata
+        if not isinstance(meta, dict):
+            return False
+        species = meta.get("plant_species")
+        species_dict = species if isinstance(species, dict) else None
+        scene = self.scene()
+        day = (getattr(scene, "drawn_plan_date", None) if scene is not None else None) or date.today()
+        return resolve_plant_display_size(
+            species_dict, meta, day, getattr(self.object_type, "name", "")
+        ).spread_locked_by_details
 
     def _visual_rect(self) -> QRectF:
         """Ellipse rect matching the painted canopy (or ``rect()`` for non-plants)."""
@@ -324,14 +336,14 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         return path
 
     def show_resize_handles(self) -> None:
-        """Hide resize handles when timeline growth governs a plant's size (#1309)."""
-        if is_plant_type(self.object_type) and self._is_growth_driven():
+        """Hide resize handles when Plant Details governs a plant's canopy size (#1309)."""
+        if is_plant_type(self.object_type) and self._is_size_locked_by_details():
             self.hide_resize_handles()
             return
         super().show_resize_handles()
 
     def _update_resize_handle_visibility(self) -> None:
-        if is_plant_type(self.object_type) and self._is_growth_driven():
+        if is_plant_type(self.object_type) and self._is_size_locked_by_details():
             self.hide_resize_handles()
             return
         super()._update_resize_handle_visibility()
@@ -340,7 +352,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         """Sync bounding rect, selection handles and annotations after growth edits or date moves."""
         self.prepareGeometryChange()
         if self.isSelected():
-            if is_plant_type(self.object_type) and self._is_growth_driven():
+            if is_plant_type(self.object_type) and self._is_size_locked_by_details():
                 self.hide_resize_handles()
             else:
                 self.show_resize_handles()
@@ -618,14 +630,18 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         )
         if self._cached_visual_diameter is not None and self._cached_visual_diameter_key == key:
             return self._cached_visual_diameter
-        grown = grown_spread_cm(
-            species_dict, meta, day, getattr(self.object_type, "name", "")
+        resolved = resolve_plant_display_size(
+            species_dict,
+            meta,
+            day,
+            getattr(self.object_type, "name", ""),
+            fallback_spread_cm=footprint_diameter,
         )
-        if grown is not None:
-            result = grown
-        else:
-            target = target_spread_from_metadata(meta)
-            result = target if target is not None else footprint_diameter
+        result = (
+            resolved.spread_cm
+            if resolved.spread_cm is not None
+            else footprint_diameter
+        )
         self._cached_visual_diameter = result
         self._cached_visual_diameter_key = key
         return result

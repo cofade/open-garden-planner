@@ -52,6 +52,7 @@ from open_garden_planner.core.growth_model import (
     all_observations,
     default_horizon_years,
     evaluate_growth_dimension,
+    normalize_plant_instance_growth,
     observations_for_dimension,
     planting_date_from_metadata,
     remove_observation,
@@ -60,7 +61,7 @@ from open_garden_planner.core.growth_model import (
     target_spread_from_metadata,
     upsert_observation,
 )
-from open_garden_planner.core.i18n import format_short_date
+from open_garden_planner.core.i18n import format_short_date, month_abbreviation
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
 from open_garden_planner.core.units import LengthStyle
@@ -386,21 +387,27 @@ class GrowthCurveCanvas(QWidget):
         self.update()
         self.state_changed.emit()
 
-    def update_selected_point(self, new_date: date, new_value_cm: float) -> bool:
-        """Move/edit the currently selected control point to exact ``(new_date, new_value_cm)``."""
-        if self._selected_point is None:
-            return False
-        dim, old_date = self._selected_point
+    def _apply_point_edit(
+        self,
+        dim: Dimension,
+        old_date: date | None,
+        new_date: date,
+        new_value_cm: float,
+        *,
+        keep_old_on_collision: bool = False,
+    ) -> tuple[bool, date]:
+        """Single path for inserting or moving a control point with collision checks."""
         clamped_date = max(MIN_PLAN_DATE, min(MAX_PLAN_DATE, new_date))
         clamped_val = max(_MIN_CM, min(MAX_GROWTH_SIZE_CM, float(new_value_cm)))
-
-        # Reject colliding onto an existing distinct observation date for this dimension.
         existing = dict(observations_for_dimension(self._metadata(), dim))
         if clamped_date != old_date and clamped_date in existing:
-            return False
+            if keep_old_on_collision and old_date is not None:
+                clamped_date = old_date
+            else:
+                return False, clamped_date
 
         inst = self._instance
-        if clamped_date != old_date:
+        if old_date is not None and clamped_date != old_date:
             inst = remove_observation(inst, old_date, dimension=dim)
         inst = upsert_observation(
             inst,
@@ -415,7 +422,15 @@ class GrowthCurveCanvas(QWidget):
         self.update()
         self.state_changed.emit()
         self.selection_changed.emit(self._selected_point)
-        return True
+        return True, clamped_date
+
+    def update_selected_point(self, new_date: date, new_value_cm: float) -> bool:
+        """Move/edit the currently selected control point to exact ``(new_date, new_value_cm)``."""
+        if self._selected_point is None:
+            return False
+        dim, old_date = self._selected_point
+        ok, _final_date = self._apply_point_edit(dim, old_date, new_date, new_value_cm)
+        return ok
 
     def remove_point(self, dim: Dimension, obs_date: date) -> None:
         self._instance = remove_observation(self._instance, obs_date, dimension=dim)
@@ -605,24 +620,22 @@ class GrowthCurveCanvas(QWidget):
             super().mousePressEvent(event)
             return
 
-        # Left-click inside plot: add a new control point and immediately drag it.
+        # Left-click inside plot: add a new control point (or select existing same-day point).
         start, _end, total_days, max_y = self._axis_bounds()
         snap = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         day, cm = self._from_pixel(pos, plot, start, total_days, max_y, snap=snap)
         dim = self._pick_dimension_for_click(pos)
-        self._instance = upsert_observation(
-            self._instance,
-            day,
-            height_cm=cm if dim == "height" else None,
-            spread_cm=cm if dim == "spread" else None,
-            set_height=(dim == "height"),
-            set_spread=(dim == "spread"),
-        )
+        ok, final_day = self._apply_point_edit(dim, None, day, cm)
+        if not ok:
+            # Click landed on an existing observation date: select and drag it rather than overwriting.
+            self._drag_mode = "point"
+            self._drag_point = (dim, final_day)
+            self.set_selected_point((dim, final_day))
+            event.accept()
+            return
         self._drag_mode = "point"
-        self._drag_point = (dim, day)
-        self.set_selected_point((dim, day))
-        self._emit_readout(day, cm)
-        self.state_changed.emit()
+        self._drag_point = (dim, final_day)
+        self._emit_readout(final_day, cm)
         event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent | None) -> None:
@@ -636,28 +649,11 @@ class GrowthCurveCanvas(QWidget):
         if self._drag_mode == "point" and self._drag_point is not None:
             dim, old_date = self._drag_point
             new_date, new_cm = self._from_pixel(pos, plot, start, total_days, max_y, snap=snap)
-            # Avoid silently collapsing onto another control point on the same date.
-            existing = dict(observations_for_dimension(self._metadata(), dim))
-            if new_date != old_date and new_date in existing:
-                new_date = old_date
-            inst = self._instance
-            if new_date != old_date:
-                inst = remove_observation(inst, old_date, dimension=dim)
-            inst = upsert_observation(
-                inst,
-                new_date,
-                height_cm=new_cm if dim == "height" else None,
-                spread_cm=new_cm if dim == "spread" else None,
-                set_height=(dim == "height"),
-                set_spread=(dim == "spread"),
+            _ok, final_date = self._apply_point_edit(
+                dim, old_date, new_date, new_cm, keep_old_on_collision=True
             )
-            self._instance = inst
-            self._drag_point = (dim, new_date)
-            self._selected_point = (dim, new_date)
-            self._emit_readout(new_date, new_cm)
-            self.update()
-            self.state_changed.emit()
-            self.selection_changed.emit(self._selected_point)
+            self._drag_point = (dim, final_date)
+            self._emit_readout(final_date, new_cm)
             event.accept()
             return
 
@@ -757,7 +753,11 @@ class GrowthCurveCanvas(QWidget):
                 painter.setPen(grid_pen)
                 painter.drawLine(QPointF(px, plot.top()), QPointF(px, plot.bottom()))
             painter.setPen(muted_text)
-            text = str(day.year) if total_days >= 540 else day.strftime("%b %y")
+            text = (
+                str(day.year)
+                if total_days >= 540
+                else f"{month_abbreviation(day.month)} {day.year % 100:02d}"
+            )
             lbl = QRectF(px - 28.0, plot.bottom() + 4.0, 56.0, 18.0)
             align = (
                 Qt.AlignmentFlag.AlignLeft
@@ -820,7 +820,9 @@ class GrowthCurveCanvas(QWidget):
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.drawPath(grip)
 
-            # 3. Active curve split into solid history (up to last observation) & dashed forecast.
+            # 3. Active curve split at BOTH observation boundaries:
+            #    back-projection (< first) = dashed, measured history [first, last] = solid,
+            #    forecast (> last) = dashed.
             obs = observations_for_dimension(meta, dim)
             samples = sample_growth_curve(
                 self._species,
@@ -834,15 +836,20 @@ class GrowthCurveCanvas(QWidget):
             if samples:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 if obs:
+                    first_obs_date = obs[0][0]
                     last_obs_date = obs[-1][0]
-                    hist = [pt for pt in samples if pt[0] <= last_obs_date]
+                    back = [pt for pt in samples if pt[0] <= first_obs_date]
+                    hist = [pt for pt in samples if first_obs_date <= pt[0] <= last_obs_date]
                     fore = [pt for pt in samples if pt[0] >= last_obs_date]
+                    dashed_pen = QPen(color, 2.0, Qt.PenStyle.DashLine)
+                    if len(back) >= 2:
+                        painter.setPen(dashed_pen)
+                        painter.drawPath(_curve_path(back, plot, start, total_days, max_y))
                     if len(hist) >= 2:
                         painter.setPen(QPen(color, 2.4))
                         painter.drawPath(_curve_path(hist, plot, start, total_days, max_y))
                     if len(fore) >= 2:
-                        fore_pen = QPen(color, 2.0, Qt.PenStyle.DashLine)
-                        painter.setPen(fore_pen)
+                        painter.setPen(dashed_pen)
                         painter.drawPath(_curve_path(fore, plot, start, total_days, max_y))
                 else:
                     painter.setPen(QPen(color, 2.0, Qt.PenStyle.DashLine))
@@ -1218,6 +1225,11 @@ class GrowthCurveDialog(QDialog):
                 if w0:
                     entry["spread_cm"] = float(w0)
                 inst["size_observations"] = [entry]
+        else:
+            # Undated plant: Reset explicitly clears static measurements back to species defaults.
+            inst.pop("current_height_cm", None)
+            inst.pop("current_spread_cm", None)
+            inst.pop("current_diameter_cm", None)
         self.canvas.set_instance_dict(inst)
 
     def _sync_summary_and_caps(self) -> None:
@@ -1292,18 +1304,22 @@ class GrowthCurveDialog(QDialog):
 
     def result_details(self) -> dict[str, Any]:
         """Return the ``set_plant_details`` payload representing the edited curve."""
-        inst = self.canvas.instance_dict()
+        inst = normalize_plant_instance_growth(self.canvas.instance_dict())
         obs = all_observations({"plant_instance": inst})
         planted = planting_date_from_metadata({"plant_instance": inst})
-        planted_entry = (
-            next((e for e in obs if e.get("date") == planted.isoformat()), None)
-            if planted is not None
-            else None
-        )
-        # Keep legacy current_* aligned with the planting-date point (or earliest when undated).
-        cur_h = planted_entry.get("height_cm") if planted_entry else inst.get("current_height_cm")
-        cur_w = planted_entry.get("spread_cm") if planted_entry else inst.get("current_spread_cm")
-        if not obs:
+        if obs:
+            planted_entry = (
+                next((e for e in obs if e.get("date") == planted.isoformat()), None)
+                if planted is not None
+                else None
+            )
+            cur_h = planted_entry.get("height_cm") if planted_entry else inst.get("current_height_cm")
+            cur_w = planted_entry.get("spread_cm") if planted_entry else inst.get("current_spread_cm")
+        elif planted is None:
+            # Preserve undated static legacy measurements unless Reset explicitly cleared them.
+            cur_h = inst.get("current_height_cm")
+            cur_w = inst.get("current_spread_cm") or inst.get("current_diameter_cm")
+        else:
             cur_h = None
             cur_w = None
         return {

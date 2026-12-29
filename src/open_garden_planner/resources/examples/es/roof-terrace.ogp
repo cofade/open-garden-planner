@@ -239,7 +239,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "5856c761-a923-50c9-a92f-d0dd0f40290a",
       "stack_order": 6144
     },
@@ -315,7 +314,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "5856c761-a923-50c9-a92f-d0dd0f40290a",
       "stack_order": 7168
     },
@@ -391,7 +389,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "5856c761-a923-50c9-a92f-d0dd0f40290a",
       "stack_order": 8192
     },
@@ -494,7 +491,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rosemary",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "a80a9128-9861-59a6-b77a-08d13d1d00f9",
       "stack_order": 10240
     },
@@ -570,7 +566,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rosemary",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "a80a9128-9861-59a6-b77a-08d13d1d00f9",
       "stack_order": 11264
     },
@@ -646,7 +641,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rosemary",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "a80a9128-9861-59a6-b77a-08d13d1d00f9",
       "stack_order": 12288
     },
@@ -1298,7 +1292,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Olive Tree",
-      "spacing_radius_cm": 54.0,
       "parent_bed_id": "0ddb0703-4aa0-50d5-810b-e53e7f24093f",
       "stack_order": 23552
     },
@@ -1384,7 +1377,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Fig Tree",
-      "spacing_radius_cm": 54.0,
       "parent_bed_id": "256eaf9e-5570-5ac1-8d9f-3cb3d82f17be",
       "stack_order": 25600
     },
@@ -2685,7 +2677,7 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Clematis",
-      "spacing_radius_cm": 29.0,
+      "spacing_radius_cm": 69.0,
       "parent_bed_id": "0f75c73e-8cc9-5313-968e-a0a69b33503b",
       "stack_order": 47104
     },
@@ -2745,7 +2737,7 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Clematis",
-      "spacing_radius_cm": 29.0,
+      "spacing_radius_cm": 69.0,
       "parent_bed_id": "0f75c73e-8cc9-5313-968e-a0a69b33503b",
       "stack_order": 48128
     },
@@ -2962,7 +2954,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Geranium",
-      "spacing_radius_cm": 19.0,
       "parent_bed_id": "dc45e248-4d65-51de-9b61-15e5c8a71ab4",
       "stack_order": 57344
     },
@@ -3047,7 +3038,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Geranium",
-      "spacing_radius_cm": 19.0,
       "parent_bed_id": "793353d5-3cd6-533f-a1f9-93fdbd60e895",
       "stack_order": 59392
     },

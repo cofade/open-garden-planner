@@ -826,7 +826,7 @@
       "item_id": "85d85f49-2185-5f36-b13c-2cbc08acba2d",
       "center_x": 1470.0,
       "center_y": 1020.0,
-      "radius": 750.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Weide",
       "metadata": {
@@ -864,7 +864,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 560.0,
-          "current_spread_cm": 400.0
+          "current_spread_cm": 400.0,
+          "target_height_cm": 560.0,
+          "target_spread_cm": 400.0
         }
       },
       "layer_id": "55f59d67-d2d8-5e12-ae18-6945334e08cb",
@@ -876,7 +878,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Willow",
-      "spacing_radius_cm": 199.0,
       "stack_order": 22528
     },
     {
@@ -884,7 +885,7 @@
       "item_id": "bfb81fc9-f010-5f0e-b142-7deee495461c",
       "center_x": 300.0,
       "center_y": 1090.0,
-      "radius": 1500.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Eiche",
       "metadata": {
@@ -922,7 +923,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 560.0,
-          "current_spread_cm": 400.0
+          "current_spread_cm": 400.0,
+          "target_height_cm": 560.0,
+          "target_spread_cm": 400.0
         }
       },
       "layer_id": "55f59d67-d2d8-5e12-ae18-6945334e08cb",
@@ -934,7 +937,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Oak",
-      "spacing_radius_cm": 199.0,
       "stack_order": 23552
     },
     {
@@ -942,7 +944,7 @@
       "item_id": "b4374df7-9ed9-510b-b837-6fd36883b390",
       "center_x": 1560.0,
       "center_y": 250.0,
-      "radius": 600.0,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Birke",
       "metadata": {
@@ -980,7 +982,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 720.0,
-          "current_spread_cm": 300.0
+          "current_spread_cm": 300.0,
+          "target_height_cm": 720.0,
+          "target_spread_cm": 300.0
         }
       },
       "layer_id": "55f59d67-d2d8-5e12-ae18-6945334e08cb",
@@ -992,7 +996,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Birch",
-      "spacing_radius_cm": 149.0,
       "stack_order": 24576
     },
     {
@@ -1000,7 +1003,7 @@
       "item_id": "e80c1f83-bb60-56b0-bcc8-bd87ecf0eb77",
       "center_x": 900.0,
       "center_y": 1290.0,
-      "radius": 250.0,
+      "radius": 105.0,
       "object_type": "TREE",
       "name": "Holunder",
       "metadata": {
@@ -1042,7 +1045,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 280.0,
-          "current_spread_cm": 210.0
+          "current_spread_cm": 210.0,
+          "target_height_cm": 280.0,
+          "target_spread_cm": 210.0
         }
       },
       "layer_id": "55f59d67-d2d8-5e12-ae18-6945334e08cb",
@@ -1054,7 +1059,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Elderberry",
-      "spacing_radius_cm": 104.0,
       "stack_order": 25600
     },
     {
@@ -1062,7 +1066,7 @@
       "item_id": "b88258cc-5739-5edf-b94e-17c3d09053cc",
       "center_x": 1180.0,
       "center_y": 1290.0,
-      "radius": 250.0,
+      "radius": 100.0,
       "object_type": "TREE",
       "name": "Holunder",
       "metadata": {
@@ -1104,7 +1108,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 260.0,
-          "current_spread_cm": 200.0
+          "current_spread_cm": 200.0,
+          "target_height_cm": 260.0,
+          "target_spread_cm": 200.0
         }
       },
       "layer_id": "55f59d67-d2d8-5e12-ae18-6945334e08cb",
@@ -1116,7 +1122,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Elderberry",
-      "spacing_radius_cm": 99.0,
       "stack_order": 26624
     },
     {
@@ -1124,7 +1129,7 @@
       "item_id": "8206f8d6-d929-5c38-b875-6f544296265a",
       "center_x": 1705.0,
       "center_y": 700.0,
-      "radius": 200.0,
+      "radius": 85.0,
       "object_type": "TREE",
       "name": "Schneeball",
       "metadata": {
@@ -1163,7 +1168,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 220.0,
-          "current_spread_cm": 170.0
+          "current_spread_cm": 170.0,
+          "target_height_cm": 220.0,
+          "target_spread_cm": 170.0
         }
       },
       "layer_id": "55f59d67-d2d8-5e12-ae18-6945334e08cb",
@@ -1175,7 +1182,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Viburnum",
-      "spacing_radius_cm": 84.0,
       "stack_order": 27648
     },
     {
@@ -1183,7 +1189,7 @@
       "item_id": "c396aa3d-7cee-57cc-9c59-e3bf01523711",
       "center_x": 1710.0,
       "center_y": 500.0,
-      "radius": 125.0,
+      "radius": 70.0,
       "object_type": "SHRUB",
       "name": "Berberitze",
       "metadata": {
@@ -1222,7 +1228,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 150.0,
-          "current_spread_cm": 140.0
+          "current_spread_cm": 140.0,
+          "target_height_cm": 150.0,
+          "target_spread_cm": 140.0
         }
       },
       "layer_id": "55f59d67-d2d8-5e12-ae18-6945334e08cb",
@@ -1234,7 +1242,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Barberry",
-      "spacing_radius_cm": 69.0,
       "stack_order": 28672
     },
     {
@@ -1242,7 +1249,7 @@
       "item_id": "4f4fc295-e016-5222-b752-4a59fbe223dc",
       "center_x": 110.0,
       "center_y": 620.0,
-      "radius": 400.0,
+      "radius": 85.0,
       "object_type": "TREE",
       "name": "Stechpalme",
       "metadata": {
@@ -1280,7 +1287,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 260.0,
-          "current_spread_cm": 170.0
+          "current_spread_cm": 170.0,
+          "target_height_cm": 260.0,
+          "target_spread_cm": 170.0
         }
       },
       "layer_id": "55f59d67-d2d8-5e12-ae18-6945334e08cb",
@@ -1292,7 +1301,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Holly",
-      "spacing_radius_cm": 84.0,
       "stack_order": 29696
     },
     {
@@ -1420,7 +1428,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 33792
     },
     {
@@ -1492,7 +1500,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 34816
     },
     {
@@ -1564,7 +1572,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 35840
     },
     {
@@ -1636,7 +1644,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 36864
     },
     {
@@ -1708,7 +1716,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 37888
     },
     {
@@ -1780,7 +1788,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 38912
     },
     {
@@ -1852,7 +1860,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 39936
     },
     {
@@ -1924,7 +1932,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 40960
     },
     {
@@ -1996,7 +2004,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 41984
     },
     {
@@ -2068,7 +2076,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 43008
     },
     {
@@ -2140,7 +2148,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 44032
     },
     {
@@ -2212,7 +2220,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 45056
     },
     {
@@ -2284,7 +2292,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 46080
     },
     {
@@ -2356,7 +2364,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 47104
     },
     {
@@ -2428,7 +2436,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 48128
     },
     {
@@ -2500,7 +2508,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Pot Marigold",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 20.0,
       "stack_order": 49152
     },
     {
@@ -2558,7 +2566,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 50176
     },
     {
@@ -2616,7 +2624,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 51200
     },
     {
@@ -2674,7 +2682,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 52224
     },
     {
@@ -2732,7 +2740,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 53248
     },
     {
@@ -2790,7 +2798,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 54272
     },
     {
@@ -2848,7 +2856,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 55296
     },
     {
@@ -2906,7 +2914,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 56320
     },
     {
@@ -2964,7 +2972,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 57344
     },
     {
@@ -3022,7 +3030,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Cosmos",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 23.0,
       "stack_order": 58368
     },
     {
@@ -8542,7 +8550,7 @@
           900.0,
           700.0
         ],
-        "distance_cm": 3342.0,
+        "distance_cm": 2806.0,
         "yaw_deg": 230.3,
         "pitch_deg": 28.0,
         "fov_deg": 40.0,

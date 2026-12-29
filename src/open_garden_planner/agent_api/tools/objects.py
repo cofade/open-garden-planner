@@ -316,8 +316,9 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
 
         `source` is one of custom (explicit object_height_cm), container (soil
         fill), grown (growth projected to the plan date), current (measured
-        plant height), species (mature height) or default (type default); 'none'
-        and a null height mean the object has no height. `as_of_date` is the
+        plant height), target (pruned/target cap), species (mature height) or
+        default (type default); 'none' and a null height mean the object has no
+        height. `as_of_date` is the
         plan date the growth projection used (never the wall clock). Plants also
         report current vs mature height when known. NOT the footprint size
         (that is height_cm of get_object/list_objects, a 2D extent). Null if

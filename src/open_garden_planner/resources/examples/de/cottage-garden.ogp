@@ -759,7 +759,7 @@
       "item_id": "6e6b826a-75ce-5497-9caf-04606abd22c8",
       "center_x": 680.0,
       "center_y": 660.0,
-      "radius": 60.0,
+      "radius": 22.0,
       "object_type": "PERENNIAL",
       "name": "Lavendel",
       "metadata": {
@@ -812,7 +812,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 40.0,
-          "current_spread_cm": 44.0
+          "current_spread_cm": 44.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 44.0
         }
       },
       "layer_id": "04815933-3849-5aa7-a009-cb32b8e24ae5",
@@ -824,7 +826,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 21.0,
       "parent_bed_id": "21244823-87a9-5b2c-9542-5a53d349eaba",
       "stack_order": 17408
     },
@@ -833,7 +834,7 @@
       "item_id": "e9c763b7-07f1-5779-99a7-78bc215b14da",
       "center_x": 640.0,
       "center_y": 729.0,
-      "radius": 60.0,
+      "radius": 22.0,
       "object_type": "PERENNIAL",
       "name": "Lavendel",
       "metadata": {
@@ -886,7 +887,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 40.0,
-          "current_spread_cm": 44.0
+          "current_spread_cm": 44.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 44.0
         }
       },
       "layer_id": "04815933-3849-5aa7-a009-cb32b8e24ae5",
@@ -898,7 +901,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 21.0,
       "parent_bed_id": "21244823-87a9-5b2c-9542-5a53d349eaba",
       "stack_order": 18432
     },
@@ -907,7 +909,7 @@
       "item_id": "2bb1e74a-29a4-5e9b-bcdd-d4aa8894171a",
       "center_x": 560.0,
       "center_y": 729.0,
-      "radius": 60.0,
+      "radius": 22.0,
       "object_type": "PERENNIAL",
       "name": "Lavendel",
       "metadata": {
@@ -960,7 +962,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 40.0,
-          "current_spread_cm": 44.0
+          "current_spread_cm": 44.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 44.0
         }
       },
       "layer_id": "04815933-3849-5aa7-a009-cb32b8e24ae5",
@@ -972,7 +976,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 21.0,
       "parent_bed_id": "21244823-87a9-5b2c-9542-5a53d349eaba",
       "stack_order": 19456
     },
@@ -981,7 +984,7 @@
       "item_id": "6761658f-2528-5eca-9b55-877b3af9a08d",
       "center_x": 520.0,
       "center_y": 660.0,
-      "radius": 60.0,
+      "radius": 22.0,
       "object_type": "PERENNIAL",
       "name": "Lavendel",
       "metadata": {
@@ -1034,7 +1037,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 40.0,
-          "current_spread_cm": 44.0
+          "current_spread_cm": 44.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 44.0
         }
       },
       "layer_id": "04815933-3849-5aa7-a009-cb32b8e24ae5",
@@ -1046,7 +1051,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 21.0,
       "parent_bed_id": "21244823-87a9-5b2c-9542-5a53d349eaba",
       "stack_order": 20480
     },
@@ -1055,7 +1059,7 @@
       "item_id": "7e72292a-7a24-5de7-b03b-b04a2ac07cd4",
       "center_x": 560.0,
       "center_y": 591.0,
-      "radius": 60.0,
+      "radius": 22.0,
       "object_type": "PERENNIAL",
       "name": "Lavendel",
       "metadata": {
@@ -1108,7 +1112,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 40.0,
-          "current_spread_cm": 44.0
+          "current_spread_cm": 44.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 44.0
         }
       },
       "layer_id": "04815933-3849-5aa7-a009-cb32b8e24ae5",
@@ -1120,7 +1126,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 21.0,
       "parent_bed_id": "21244823-87a9-5b2c-9542-5a53d349eaba",
       "stack_order": 21504
     },
@@ -1129,7 +1134,7 @@
       "item_id": "28a576da-5efc-5fca-8e20-d4b75d74c7a6",
       "center_x": 640.0,
       "center_y": 591.0,
-      "radius": 60.0,
+      "radius": 22.0,
       "object_type": "PERENNIAL",
       "name": "Lavendel",
       "metadata": {
@@ -1182,7 +1187,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 40.0,
-          "current_spread_cm": 44.0
+          "current_spread_cm": 44.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 44.0
         }
       },
       "layer_id": "04815933-3849-5aa7-a009-cb32b8e24ae5",
@@ -1194,7 +1201,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 21.0,
       "parent_bed_id": "21244823-87a9-5b2c-9542-5a53d349eaba",
       "stack_order": 22528
     },
@@ -1203,7 +1209,7 @@
       "item_id": "889021ba-c014-5504-bffb-480ebcd6e299",
       "center_x": 600.0,
       "center_y": 660.0,
-      "radius": 75.0,
+      "radius": 55.0,
       "object_type": "SHRUB",
       "name": "Rose",
       "metadata": {
@@ -1244,7 +1250,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 130.0,
-          "current_spread_cm": 110.0
+          "current_spread_cm": 110.0,
+          "target_height_cm": 130.0,
+          "target_spread_cm": 110.0
         }
       },
       "layer_id": "04815933-3849-5aa7-a009-cb32b8e24ae5",
@@ -1256,7 +1264,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rose",
-      "spacing_radius_cm": 54.0,
       "parent_bed_id": "21244823-87a9-5b2c-9542-5a53d349eaba",
       "stack_order": 23552
     },
@@ -7026,7 +7033,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Nasturtium",
-      "spacing_radius_cm": 34.0,
       "parent_bed_id": "5685bb9e-b005-5c15-9c07-24e33ace119e",
       "stack_order": 106496
     },
@@ -7099,7 +7105,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Nasturtium",
-      "spacing_radius_cm": 34.0,
       "parent_bed_id": "5685bb9e-b005-5c15-9c07-24e33ace119e",
       "stack_order": 107520
     },
@@ -7174,7 +7179,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 108544
     },
@@ -7249,7 +7253,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 109568
     },
@@ -7324,7 +7327,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 110592
     },
@@ -7399,7 +7401,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 111616
     },
@@ -7458,7 +7459,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Dahlia",
-      "spacing_radius_cm": 34.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 112640
     },
@@ -7517,7 +7517,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Dahlia",
-      "spacing_radius_cm": 34.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 113664
     },
@@ -7576,7 +7575,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Dahlia",
-      "spacing_radius_cm": 34.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 114688
     },
@@ -7635,7 +7633,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Dahlia",
-      "spacing_radius_cm": 34.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 115712
     },
@@ -7695,7 +7692,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Peony",
-      "spacing_radius_cm": 39.0,
+      "spacing_radius_cm": 43.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 116736
     },
@@ -7755,7 +7752,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Peony",
-      "spacing_radius_cm": 39.0,
+      "spacing_radius_cm": 43.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 117760
     },
@@ -7815,7 +7812,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Peony",
-      "spacing_radius_cm": 39.0,
+      "spacing_radius_cm": 43.0,
       "parent_bed_id": "82fae597-d327-5b96-9761-601cfeb32e00",
       "stack_order": 118784
     },
@@ -8269,7 +8266,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Currant",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "234013c1-397a-5e16-ab77-4bdaceab33f3",
       "stack_order": 125952
     },
@@ -8331,7 +8327,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Currant",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "234013c1-397a-5e16-ab77-4bdaceab33f3",
       "stack_order": 126976
     },
@@ -8849,7 +8844,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Sage",
-      "spacing_radius_cm": 29.0,
       "parent_bed_id": "234013c1-397a-5e16-ab77-4bdaceab33f3",
       "stack_order": 134144
     },
@@ -8994,7 +8988,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Oregano",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "234013c1-397a-5e16-ab77-4bdaceab33f3",
       "stack_order": 136192
     },

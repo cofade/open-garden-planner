@@ -10581,7 +10581,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rhubarb",
-      "spacing_radius_cm": 59.0,
+      "spacing_radius_cm": 89.0,
       "parent_bed_id": "cd1c064a-f46e-5d21-abd3-5fd099169dec",
       "stack_order": 171008
     },
@@ -10654,7 +10654,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rhubarb",
-      "spacing_radius_cm": 59.0,
+      "spacing_radius_cm": 89.0,
       "parent_bed_id": "cd1c064a-f46e-5d21-abd3-5fd099169dec",
       "stack_order": 172032
     },
@@ -15051,7 +15051,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Sage",
-      "spacing_radius_cm": 29.0,
       "parent_bed_id": "7900a11e-01ad-5e5e-9682-707863ca2611",
       "stack_order": 239616
     },
@@ -15196,7 +15195,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Oregano",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "7900a11e-01ad-5e5e-9682-707863ca2611",
       "stack_order": 241664
     },
@@ -15919,7 +15917,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Raspberry",
-      "spacing_radius_cm": 19.0,
       "stack_order": 251904
     },
     {
@@ -15980,7 +15977,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Raspberry",
-      "spacing_radius_cm": 19.0,
       "stack_order": 252928
     },
     {
@@ -16041,7 +16037,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Raspberry",
-      "spacing_radius_cm": 19.0,
       "stack_order": 253952
     },
     {
@@ -16102,7 +16097,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Currant",
-      "spacing_radius_cm": 19.0,
+      "spacing_radius_cm": 59.0,
       "stack_order": 254976
     },
     {
@@ -16163,7 +16158,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Currant",
-      "spacing_radius_cm": 19.0,
+      "spacing_radius_cm": 59.0,
       "stack_order": 256000
     },
     {
@@ -16224,7 +16219,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Gooseberry",
-      "spacing_radius_cm": 19.0,
+      "spacing_radius_cm": 59.0,
       "stack_order": 257024
     },
     {
@@ -16285,7 +16280,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Gooseberry",
-      "spacing_radius_cm": 19.0,
+      "spacing_radius_cm": 59.0,
       "stack_order": 258048
     },
     {
@@ -16437,7 +16432,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 44.0,
       "parent_bed_id": "3a7d5b3c-a762-550f-86ad-251762b913aa",
       "stack_order": 262144
     },
@@ -16512,7 +16507,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 44.0,
       "parent_bed_id": "3a7d5b3c-a762-550f-86ad-251762b913aa",
       "stack_order": 263168
     },
@@ -16587,7 +16582,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 44.0,
       "parent_bed_id": "3a7d5b3c-a762-550f-86ad-251762b913aa",
       "stack_order": 264192
     },

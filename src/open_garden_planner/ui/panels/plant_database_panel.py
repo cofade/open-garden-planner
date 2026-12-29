@@ -47,14 +47,17 @@ from open_garden_planner.core.growth_model import (
     SAMPLE_FORECAST,
     SAMPLE_INTERPOLATED,
     SAMPLE_OBSERVED,
+    SAMPLE_SPECIES,
+    SAMPLE_TARGET,
     Dimension,
     current_height_from_metadata,
     current_spread_from_metadata,
-    evaluate_growth_dimension,
     has_growth_observations,
+    normalize_plant_instance_growth,
     observations_for_dimension,
     planting_date_from_metadata,
     remove_observation,
+    resolve_plant_display_size,
     target_height_from_metadata,
     target_spread_from_metadata,
     upsert_observation,
@@ -675,6 +678,11 @@ class PlantDatabasePanel(QWidget):
             self._on_current_height_changed,
             op="set_plant_details",
         )
+        bind_signal(
+            self.current_height_spin.editingFinished,
+            self._on_current_size_editing_finished,
+            view_only="Restores the displayed measurement if the user typed 0 into the spinbox.",
+        )
         height_row.addWidget(self.current_height_spin, 1)
         self.current_height_status = QLabel("")
         self.current_height_status.setProperty("secondary", True)
@@ -706,6 +714,11 @@ class PlantDatabasePanel(QWidget):
             self.current_spread_spin.valueChanged,
             self._on_current_spread_changed,
             op="set_plant_details",
+        )
+        bind_signal(
+            self.current_spread_spin.editingFinished,
+            self._on_current_size_editing_finished,
+            view_only="Restores the displayed measurement if the user typed 0 into the spinbox.",
         )
         spread_row.addWidget(self.current_spread_spin, 1)
         self.current_spread_status = QLabel("")
@@ -1355,11 +1368,40 @@ class PlantDatabasePanel(QWidget):
             SAMPLE_DERIVED: self.tr("auto"),
         }
 
-        for dim, spin, status_lbl, clear_btn in (
-            ("height", self.current_height_spin, self.current_height_status, self.clear_current_height_btn),
-            ("spread", self.current_spread_spin, self.current_spread_status, self.clear_current_spread_btn),
+        planted = planting_date_from_metadata(meta_dict)
+        has_dated_curve = bool(planted is not None or has_growth_observations(meta_dict))
+        radius = getattr(plant_item, "radius", None)
+        fallback_spread = (
+            float(radius) * 2.0
+            if isinstance(radius, (int, float)) and radius > 0
+            else None
+        )
+        resolved = resolve_plant_display_size(
+            species_dict,
+            meta_dict,
+            day,
+            type_name,
+            fallback_spread_cm=fallback_spread,
+        )
+
+        for dim, spin, status_lbl, clear_btn, res_val, res_src in (
+            (
+                "height",
+                self.current_height_spin,
+                self.current_height_status,
+                self.clear_current_height_btn,
+                resolved.height_cm,
+                resolved.height_source,
+            ),
+            (
+                "spread",
+                self.current_spread_spin,
+                self.current_spread_status,
+                self.clear_current_spread_btn,
+                resolved.spread_cm,
+                resolved.spread_source,
+            ),
         ):
-            sample = evaluate_growth_dimension(species_dict, meta_dict, day, dim, type_name)
             direct_obs = dict(observations_for_dimension(meta_dict, dim))
             has_direct_on_day = day in direct_obs
             legacy_val = (
@@ -1369,11 +1411,11 @@ class PlantDatabasePanel(QWidget):
             )
 
             spin.blockSignals(True)
-            if sample.source == SAMPLE_DERIVED and sample.value_cm is not None:
+            if res_src == SAMPLE_DERIVED and res_val is not None:
                 # Explicitly show the derived value rather than silently jumping on 0 (#1309).
                 spin.setSpecialValueText(
                     self.tr("Auto (~{size})").format(
-                        size=length_text(sample.value_cm, style=LengthStyle.PLANT_SIZE)
+                        size=length_text(res_val, style=LengthStyle.PLANT_SIZE)
                     )
                 )
                 spin.setValue(0.0)
@@ -1382,28 +1424,37 @@ class PlantDatabasePanel(QWidget):
                         "Derived proportionally from the other dimension. Enter a value to set an explicit measurement."
                     )
                 )
-            elif sample.source in (SAMPLE_OBSERVED, SAMPLE_INTERPOLATED, SAMPLE_FORECAST):
+            elif res_src in (SAMPLE_OBSERVED, SAMPLE_INTERPOLATED, SAMPLE_FORECAST) and res_val is not None:
                 spin.setSpecialValueText(self.tr("—"))
-                spin.setValue(float(sample.value_cm) if sample.value_cm is not None else 0.0)
-                spin.setToolTip(
-                    self.tr("Measured on this date.")
-                    if sample.source == SAMPLE_OBSERVED
-                    else self.tr(
-                        "Projected by the growth curve for this date. Edit to record a measurement on this date."
+                spin.setValue(float(res_val))
+                if not has_dated_curve and legacy_val is not None:
+                    spin.setToolTip(self.tr("Measured static size."))
+                elif res_src == SAMPLE_OBSERVED:
+                    spin.setToolTip(self.tr("Measured on this date."))
+                else:
+                    spin.setToolTip(
+                        self.tr(
+                            "Projected by the growth curve for this date. Edit to record a measurement on this date."
+                        )
+                    )
+            elif res_src in (SAMPLE_TARGET, SAMPLE_SPECIES) and res_val is not None:
+                spin.setSpecialValueText(
+                    self.tr("Auto ({size})").format(
+                        size=length_text(res_val, style=LengthStyle.PLANT_SIZE)
                     )
                 )
-            elif legacy_val is not None:
-                spin.setSpecialValueText(self.tr("—"))
-                spin.setValue(float(legacy_val))
-                spin.setToolTip(self.tr("Measured static size."))
+                spin.setValue(0.0)
+                spin.setToolTip(self.tr("Not measured yet (uses species/target size)."))
             else:
                 spin.setSpecialValueText(self.tr("—"))
                 spin.setValue(0.0)
                 spin.setToolTip(self.tr("Not measured yet (uses species/target size)."))
             spin.blockSignals(False)
 
-            status_lbl.setText(status_labels.get(sample.source, ""))
-            clear_btn.setEnabled(has_direct_on_day or legacy_val is not None)
+            status_lbl.setText(status_labels.get(res_src, ""))
+            # On a dated curve the reset button removes ONLY an observation on the
+            # displayed date; on an undated static plant it clears the static value.
+            clear_btn.setEnabled(has_direct_on_day if has_dated_curve else legacy_val is not None)
 
         # Pruning / target caps
         sp_h = species_dict.get("max_height_cm")
@@ -1437,9 +1488,17 @@ class PlantDatabasePanel(QWidget):
         self.growth_curve_preview.set_plant_state(species_dict, meta_dict, day, type_name)
 
     def _edit_current_dimension(self, dimension: Dimension, value: float, spin: QAbstractSpinBox) -> None:
-        """Apply a plan-date height/spread edit as a control point on the growth curve."""
+        """Apply a plan-date height/spread edit as a control point on the growth curve.
+
+        Zero is rejected on the spinboxes (keyboard/paste/arrows never silently
+        delete a measurement or jump to a derived value — #1309); clearing is
+        reserved for the explicit reset button.
+        """
         item = self._current_plant_item
         if item is None:
+            return
+        if value <= 0.0:
+            # Do not delete or trigger proportional fallback on typed/pasted 0.
             return
         meta = getattr(item, "metadata", None)
         meta_dict = meta if isinstance(meta, dict) else {}
@@ -1448,17 +1507,16 @@ class PlantDatabasePanel(QWidget):
         species = meta_dict.get("plant_species")
         species_dict = species if isinstance(species, dict) else {}
         planted = planting_date_from_metadata(meta_dict)
+        has_obs = has_growth_observations(meta_dict)
         day = plan_day_of(item.scene())
         key = "current_height_cm" if dimension == "height" else "current_spread_cm"
-        clean_val = float(value) if value > 0 else None
+        clean_val = float(value)
 
         details: dict[str, Any] = {}
         # Auto-preserve a manually shrunk static circle (e.g. bonsai oak) as target_spread_cm
-        # when the user engages timeline growth for the first time (#1309).
+        # when the user enters a measurement for the first time (#1309).
         if (
-            clean_val is not None
-            and planted is not None
-            and not has_growth_observations(meta_dict)
+            not has_obs
             and current_height_from_metadata(meta_dict) is None
             and current_spread_from_metadata(meta_dict) is None
             and target_spread_from_metadata(meta_dict) is None
@@ -1474,7 +1532,9 @@ class PlantDatabasePanel(QWidget):
             ):
                 details["target_spread_cm"] = round(float(radius) * 2.0, 1)
 
-        if planted is None or (day == planted and not inst_dict.get("size_observations")):
+        if (planted is None and not has_obs) or (
+            planted is not None and day == planted and not inst_dict.get("size_observations")
+        ):
             details[key] = clean_val
         else:
             updated = upsert_observation(
@@ -1485,12 +1545,23 @@ class PlantDatabasePanel(QWidget):
                 set_height=(dimension == "height"),
                 set_spread=(dimension == "spread"),
             )
-            details["size_observations"] = updated.get("size_observations")
-            details["current_height_cm"] = updated.get("current_height_cm")
-            details["current_spread_cm"] = updated.get("current_spread_cm")
+            normalized = normalize_plant_instance_growth(
+                updated,
+                explicit_observations=True,
+            )
+            details["size_observations"] = normalized.get("size_observations")
+            details["current_height_cm"] = normalized.get("current_height_cm")
+            details["current_spread_cm"] = normalized.get("current_spread_cm")
 
         self._update_instance_fields(details, spin_widget=spin)
         self._refresh_growth_section(item)
+
+    def _on_current_size_editing_finished(self) -> None:
+        """Snap a zero-typed measurement spinbox back to the plant's real size (#1309)."""
+        if self._current_plant_item is None:
+            return
+        if self.current_height_spin.value() <= 0.0 or self.current_spread_spin.value() <= 0.0:
+            self._refresh_growth_section(self._current_plant_item)
 
     def _on_current_height_changed(self) -> None:
         """Handle plan-date height change."""
@@ -1509,7 +1580,7 @@ class PlantDatabasePanel(QWidget):
         )
 
     def _on_clear_current_dimension(self, dimension: Dimension) -> None:
-        """Explicitly clear the measurement on the plan date (or revert to Auto)."""
+        """Explicitly clear ONLY the measurement on the active plan date (or undated static size)."""
         item = self._current_plant_item
         if item is None:
             return
@@ -1519,31 +1590,27 @@ class PlantDatabasePanel(QWidget):
         inst_dict = inst if isinstance(inst, dict) else {}
         day = plan_day_of(item.scene())
         planted = planting_date_from_metadata(meta_dict)
+        has_dated_curve = bool(planted is not None or has_growth_observations(meta_dict))
         obs = dict(observations_for_dimension(meta_dict, dimension))
         key = "current_height_cm" if dimension == "height" else "current_spread_cm"
 
         if day in obs:
             updated = remove_observation(inst_dict, day, dimension=dimension)
+            normalized = normalize_plant_instance_growth(
+                updated,
+                explicit_observations=True,
+            )
             details: dict[str, Any] = {
-                "size_observations": updated.get("size_observations"),
-                "current_height_cm": updated.get("current_height_cm"),
-                "current_spread_cm": updated.get("current_spread_cm"),
+                "size_observations": normalized.get("size_observations"),
+                "current_height_cm": normalized.get("current_height_cm"),
+                "current_spread_cm": normalized.get("current_spread_cm"),
             }
             self._update_instance_fields(details)
-        elif planted is None or not obs:
+        elif not has_dated_curve:
             self._update_instance_fields({key: None})
         else:
-            # No measurement on the plan date, only an earlier anchor: clear the dimension's points.
-            updated = dict(inst_dict)
-            for obs_date in list(obs):
-                updated = remove_observation(updated, obs_date, dimension=dimension)
-            self._update_instance_fields(
-                {
-                    "size_observations": updated.get("size_observations"),
-                    "current_height_cm": updated.get("current_height_cm"),
-                    "current_spread_cm": updated.get("current_spread_cm"),
-                }
-            )
+            # Date-specific reset never erases measurements on other dates (#1309).
+            return
         self._refresh_growth_section(item)
 
     def _on_target_height_changed(self) -> None:

@@ -467,7 +467,7 @@ class ObjectHeight(BaseModel):
     height_m: float | None
     source: str = Field(
         description="custom (explicit), container (soil fill), grown (date-projected), current "
-        "(measured), species (mature), default (type default) or none."
+        "(measured), target (pruned/target cap), species (mature), default (type default) or none."
     )
     as_of_date: str | None = Field(description="Plan date (ISO) the growth projection used.")
     current_height_cm: float | None = Field(default=None, description="Plants: measured/projected current height.")
@@ -519,7 +519,7 @@ class SetObjectHeightResult(BaseModel):
     height_m: float | None
     source: str = Field(
         description="Where height_cm comes from now: custom after a set; after a clear "
-        "container, grown, current, species, default or none."
+        "container, grown, current, target, species, default or none."
     )
     as_of_date: str | None = Field(description="Plan date (ISO) a growth projection used.")
 

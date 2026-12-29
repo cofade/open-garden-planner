@@ -438,7 +438,7 @@
       "item_id": "2c466af7-6035-5fb4-8cf3-57eddb74039a",
       "center_x": 280.0,
       "center_y": 540.0,
-      "radius": 400.0,
+      "radius": 135.0,
       "object_type": "TREE",
       "name": "Magnolia",
       "metadata": {
@@ -476,7 +476,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 300.0,
-          "current_spread_cm": 270.0
+          "current_spread_cm": 270.0,
+          "target_height_cm": 300.0,
+          "target_spread_cm": 270.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -488,7 +490,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Magnolia",
-      "spacing_radius_cm": 134.0,
       "stack_order": 11264
     },
     {
@@ -496,7 +497,7 @@
       "item_id": "3e9d0ad2-9660-598b-b7fc-e73995de6e49",
       "center_x": 1110.0,
       "center_y": 500.0,
-      "radius": 400.0,
+      "radius": 185.0,
       "object_type": "TREE",
       "name": "Cherry Tree",
       "metadata": {
@@ -537,7 +538,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 480.0,
-          "current_spread_cm": 370.0
+          "current_spread_cm": 370.0,
+          "target_height_cm": 480.0,
+          "target_spread_cm": 370.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -549,7 +552,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Cherry Tree",
-      "spacing_radius_cm": 184.0,
       "stack_order": 12288
     },
     {
@@ -557,7 +559,7 @@
       "item_id": "b6d0bfd3-9641-59e2-ac10-8d737e55ecde",
       "center_x": 240.0,
       "center_y": 230.0,
-      "radius": 300.0,
+      "radius": 135.0,
       "object_type": "TREE",
       "name": "Plum Tree",
       "metadata": {
@@ -598,7 +600,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 330.0,
-          "current_spread_cm": 270.0
+          "current_spread_cm": 270.0,
+          "target_height_cm": 330.0,
+          "target_spread_cm": 270.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -610,7 +614,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Plum Tree",
-      "spacing_radius_cm": 134.0,
       "stack_order": 13312
     },
     {
@@ -618,7 +621,7 @@
       "item_id": "eb7a37df-0059-5346-8ece-8916f4e22a14",
       "center_x": 1165.0,
       "center_y": 170.0,
-      "radius": 300.0,
+      "radius": 145.0,
       "object_type": "TREE",
       "name": "Apple Tree",
       "metadata": {
@@ -659,7 +662,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 340.0,
-          "current_spread_cm": 290.0
+          "current_spread_cm": 290.0,
+          "target_height_cm": 340.0,
+          "target_spread_cm": 290.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -671,7 +676,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Apple Tree",
-      "spacing_radius_cm": 144.0,
       "stack_order": 14336
     },
     {
@@ -679,7 +683,7 @@
       "item_id": "9a395896-3b8e-5a2b-9404-76f952487072",
       "center_x": 95.0,
       "center_y": 410.0,
-      "radius": 150.0,
+      "radius": 62.5,
       "object_type": "SHRUB",
       "name": "Forsythia",
       "metadata": {
@@ -718,7 +722,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 150.0,
-          "current_spread_cm": 125.0
+          "current_spread_cm": 125.0,
+          "target_height_cm": 150.0,
+          "target_spread_cm": 125.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -730,7 +736,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Forsythia",
-      "spacing_radius_cm": 61.5,
       "stack_order": 15360
     },
     {
@@ -738,7 +743,7 @@
       "item_id": "afa70df7-d898-5a6f-b340-219b6426076a",
       "center_x": 95.0,
       "center_y": 550.0,
-      "radius": 150.0,
+      "radius": 62.5,
       "object_type": "SHRUB",
       "name": "Forsythia",
       "metadata": {
@@ -777,7 +782,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 150.0,
-          "current_spread_cm": 125.0
+          "current_spread_cm": 125.0,
+          "target_height_cm": 150.0,
+          "target_spread_cm": 125.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -789,7 +796,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Forsythia",
-      "spacing_radius_cm": 61.5,
       "stack_order": 16384
     },
     {
@@ -797,7 +803,7 @@
       "item_id": "1455d7ff-9aa9-52f0-b71c-583fd867dc97",
       "center_x": 120.0,
       "center_y": 690.0,
-      "radius": 150.0,
+      "radius": 62.5,
       "object_type": "SHRUB",
       "name": "Forsythia",
       "metadata": {
@@ -836,7 +842,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 150.0,
-          "current_spread_cm": 125.0
+          "current_spread_cm": 125.0,
+          "target_height_cm": 150.0,
+          "target_spread_cm": 125.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -848,7 +856,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Forsythia",
-      "spacing_radius_cm": 61.5,
       "stack_order": 17408
     },
     {
@@ -856,7 +863,7 @@
       "item_id": "38d46a2c-8dd2-5fa8-b971-a8c7d9c4f450",
       "center_x": 185.0,
       "center_y": 830.0,
-      "radius": 150.0,
+      "radius": 62.5,
       "object_type": "SHRUB",
       "name": "Forsythia",
       "metadata": {
@@ -895,7 +902,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 150.0,
-          "current_spread_cm": 125.0
+          "current_spread_cm": 125.0,
+          "target_height_cm": 150.0,
+          "target_spread_cm": 125.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -907,7 +916,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Forsythia",
-      "spacing_radius_cm": 61.5,
       "stack_order": 18432
     },
     {
@@ -915,7 +923,7 @@
       "item_id": "592b6c1e-f2aa-5455-a275-8bdab2ffdd98",
       "center_x": 1300.0,
       "center_y": 860.0,
-      "radius": 250.0,
+      "radius": 80.0,
       "object_type": "TREE",
       "name": "Lilac",
       "metadata": {
@@ -954,7 +962,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 220.0,
-          "current_spread_cm": 160.0
+          "current_spread_cm": 160.0,
+          "target_height_cm": 220.0,
+          "target_spread_cm": 160.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -966,7 +976,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Lilac",
-      "spacing_radius_cm": 79.0,
       "stack_order": 19456
     },
     {
@@ -974,7 +983,7 @@
       "item_id": "edbaa52a-099a-5c11-a5a3-5e4a924a6f2f",
       "center_x": 1300.0,
       "center_y": 700.0,
-      "radius": 200.0,
+      "radius": 55.0,
       "object_type": "TREE",
       "name": "Rhododendron",
       "metadata": {
@@ -1012,7 +1021,9 @@
         "plant_instance": {
           "planting_date": "2025-10-25",
           "current_height_cm": 110.0,
-          "current_spread_cm": 110.0
+          "current_spread_cm": 110.0,
+          "target_height_cm": 110.0,
+          "target_spread_cm": 110.0
         }
       },
       "layer_id": "0f7a1682-ca02-55ff-b53c-c723b785658c",
@@ -1024,7 +1035,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Rhododendron",
-      "spacing_radius_cm": 54.0,
       "stack_order": 20480
     },
     {
@@ -11268,7 +11278,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rhubarb",
-      "spacing_radius_cm": 44.0,
       "parent_bed_id": "d7f8496c-b311-5cca-a8f9-3d1501252c87",
       "stack_order": 210944
     },
@@ -11401,7 +11410,7 @@
           700.0,
           500.0
         ],
-        "distance_cm": 1817.0,
+        "distance_cm": 1801.0,
         "yaw_deg": 310.3,
         "pitch_deg": 18.0,
         "fov_deg": 40.0,
@@ -11421,9 +11430,9 @@
       "motion": "hold",
       "held": {
         "eye": [
-          463.3,
-          -1184.0,
-          829.4
+          469.7,
+          -1138.6,
+          807.0
         ],
         "target": [
           700.0,

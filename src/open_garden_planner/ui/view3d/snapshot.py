@@ -1206,15 +1206,19 @@ def snapshot_records(
 def growth_heights_cm(
     scene: QGraphicsScene, start: date, end: date
 ) -> dict[str, tuple[float, float]]:
-    """Each plant's (shortest, tallest) height at either end of a date range, by item id.
+    """Each plant's (shortest, tallest) height across ``[start, end]``, by item id.
 
     A date tour regrows its plants under fixed eyes; selecting the LOD from each frame's
     grown height would swap a mesh mid-recording even though the camera never moved
-    (#1225 review). ``core.growth_model`` grows a plant linearly from its current to its
-    mature height, so the range's two ends bound every frame. The flight uses the tallest
-    for the LOD reach and clamps each eye's height into the midpoint span for the
-    distance (``ForgeWorker.fly_path(heights_cm=...)``). Only plant kinds are read; a
+    (#1225 review). Because a plant's growth curve may include interior pruning drops
+    or growth peaks (#1309), every observation date inside ``(start, end)`` is sampled
+    alongside both endpoints so the span bounds every frame of the tour. The flight uses
+    the tallest for the LOD reach and clamps each eye's height into the midpoint span for
+    the distance (``ForgeWorker.fly_path(heights_cm=...)``). Only plant kinds are read; a
     plant without a resolvable height is left to the record's own estimate."""
+    from open_garden_planner.core.growth_model import all_observations
+
+    lo_day, hi_day = (start, end) if start <= end else (end, start)
     heights: dict[str, tuple[float, float]] = {}
     for item in scene.items():
         object_type = getattr(item, "object_type", None)
@@ -1224,8 +1228,18 @@ def growth_heights_cm(
         if str(getattr(object_type, "name", object_type)) not in PLANT_KINDS:
             continue
         metadata = getattr(item, "metadata", None)
+        sample_days: list[date] = [lo_day, hi_day]
+        for entry in all_observations(metadata):
+            raw_d = entry.get("date")
+            if isinstance(raw_d, str):
+                try:
+                    obs_d = date.fromisoformat(raw_d)
+                except ValueError:
+                    continue
+                if lo_day < obs_d < hi_day:
+                    sample_days.append(obs_d)
         ends: list[float] = []
-        for day in (start, end):
+        for day in sample_days:
             height = effective_height_cm(object_type, metadata, at_date=day)
             if height is not None:
                 value = float(height)

@@ -69,7 +69,7 @@ def build():
     fig_tub = plan.circle(360, 700, 58, T.CONTAINER_ROUND, tub, tall=60)
     plan.plant("ficus carica", 360, 700, parent=fig_tub, size=(150, 110))
     bed = plan.rect(700, 420, 230, 95, T.RAISED_BED, text("Raised bed", "Hochbeet", "Bancal elevado"), tall=60)
-    plan.row("solanum lycopersicum", (745, 480), (885, 480), 2, parent=bed, planted="2026-05-16", size=(60, 55))
+    plan.row("solanum lycopersicum", (745, 480), (885, 480), 2, parent=bed, planted="2026-05-16", size=(60, 55), apart=55)
     plan.row("ocimum basilicum", (730, 432), (900, 432), 4, parent=bed, planted="2026-05-16")
     plan.soil(bed, ph=6.4, day="2026-04-25", texture="loamy", levels=(3, 3, 3))
     planter = text("Wall planter", "Wandpflanzgefäß", "Jardinera de pared")

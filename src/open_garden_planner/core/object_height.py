@@ -305,18 +305,21 @@ def resolve_height(
     metadata: dict[str, Any] | None,
     at_date: date | None = None,
 ) -> tuple[float | None, str]:
-    """The ONE precedence ladder: ``(effective height, source)`` (#581).
+    """The ONE precedence ladder: ``(effective height, source)`` (#581, #1309).
 
-    explicit ``object_height_cm`` > container fill > date-projected growth >
-    measured current height > species max height > per-type default > None.
+    explicit ``object_height_cm`` > container fill > date-projected growth
+    (``SOURCE_GROWN``) > measured static height (``SOURCE_CURRENT``) >
+    per-plant pruning/target height (``SOURCE_TARGET``) > species max height
+    (``SOURCE_SPECIES``) > per-type default (``SOURCE_DEFAULT``) > None.
     ``effective_height_cm`` returns the height, ``height_source`` and
     ``height_source_at`` the source; all three are projections of this tuple, so
     the ladder is changed in exactly one place.
 
-    ``at_date`` (US-E8): a plant with a species, a planting date and a measured
-    current height resolves to its date-projected height via
-    ``core/growth_model`` (linear current→max over years-to-maturity), and its
-    source is ``SOURCE_GROWN``. Without a date the growth branch is skipped.
+    ``at_date`` (US-E8 / #1309): a plant with dated growth observations (or a
+    legacy planting date + measured height) and a biological or pruned target
+    resolves along its calibrated PCHIP + Gompertz growth curve via
+    ``core/growth_model``, and its source is ``SOURCE_GROWN``. Without a date
+    the growth branch is skipped.
     """
     explicit = explicit_height_cm(metadata)
     if explicit is not None:
@@ -379,15 +382,15 @@ def effective_height_cm(
 ) -> float | None:
     """Resolve the effective above-ground height in cm (see precedence above).
 
-    A projection of :func:`resolve_height` (#581). ``at_date`` (US-E8): when
-    given, a plant WITH a species, a planting date AND a measured current height
-    resolves to its DATE-PROJECTED height via ``core/growth_model`` (linear
-    current→max over years-to-maturity) — so shadows (US-E3/E4) and the 3D view
-    (US-E6) automatically see the grown size. Independently of any date, a
-    plant's measured ``current_height_cm`` (if set) drives the height ahead of
-    the species mature max — the owner-chosen "current height anchors it" rule.
-    An explicit ``object_height_cm`` override still wins; un-measured plants and
-    non-plants keep the mature/default height as before.
+    A projection of :func:`resolve_height` (#581, #1309). ``at_date``: when
+    given, a plant with dated observations (or planting date + measured height)
+    resolves along its PCHIP + calibrated Gompertz growth curve via
+    ``core/growth_model`` — so shadows (US-E3/E4), 2D panels and the 3D view
+    (US-E6) automatically see the same grown size. Independently of any date, a
+    plant's static measured height or per-plant pruning cap (``target_height_cm``)
+    takes precedence over the species mature max. An explicit ``object_height_cm``
+    override still wins; un-measured plants and non-plants keep the
+    target/mature/default height as before.
     """
     return resolve_height(object_type, metadata, at_date)[0]
 

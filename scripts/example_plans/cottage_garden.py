@@ -74,8 +74,8 @@ def build():
         (-55, -95), (0, -110), (55, -95), (95, -55))], T.GARDEN_BED,
         text("Rose roundel", "Rosenrondell", "Rondel de rosas"), fill=FillPattern.SOIL)
     for dx, dy in ((80, 0), (40, 69), (-40, 69), (-80, 0), (-40, -69), (40, -69)):
-        plan.plant("lavandula angustifolia", CX + dx, CY + dy, parent=roundel, size=(40, 44))
-    plan.plant("rosa rugosa", CX, CY, parent=roundel, size=(130, 110))    # last: above the lavender
+        plan.plant("lavandula angustifolia", CX + dx, CY + dy, parent=roundel, size=(40, 44), target=(40, 44))
+    plan.plant("rosa rugosa", CX, CY, parent=roundel, size=(130, 110), target=(130, 110))    # last: above the lavender
     bench = plan.rect(525, 1090, 150, 50, T.BENCH, text("Bench", "Sitzbank", "Banco"))
 
     # ── south-west: vegetables with marigolds
@@ -99,7 +99,7 @@ def build():
     plan.row("helianthus annuus", (195, 1065), (475, 1065), 4, parent=bed, planted="2026-04-26",
              size=(10, 10))  # sown: a sunflower is not three metres tall in June
     plan.row("dahlia pinnata", (190, 960), (480, 960), 4, parent=bed, planted="2026-05-14", size=(90, 70))
-    plan.row("paeonia lactiflora", (200, 860), (440, 860), 3, parent=bed, planted="2023-10-07", size=(70, 80))
+    plan.row("paeonia lactiflora", (200, 860), (440, 860), 3, parent=bed, planted="2023-10-07", size=(70, 80), apart=88)
     plan.row("echinacea purpurea", (180, 780), (390, 780), 4, parent=bed, planted="2024-04-20")
     plan.row("zinnia elegans", (440, 770), (500, 830), 2, parent=bed, planted="2026-05-14")
 

@@ -261,8 +261,6 @@ class Plan:
 
             if is_container_type(getattr(parent, "object_type", None)):
                 target = size
-        if size and apart is not False:
-            apart = float(size[1]) if apart is None else min(float(apart), float(size[1]))
         item = build_species_plant(self.scene, QPointF(x, y), get_species_db()[key])
         common = item.metadata["plant_species"]["common_name"]
         assert common in TRANSLATIONS, f"{common!r} has no translation: add it to i18n.SPECIES_NAMES"
@@ -274,7 +272,7 @@ class Plan:
             instance.update(target_height_cm=float(target[0]), target_spread_cm=float(target[1]))
             item.set_radius_centered(float(target[1]) / 2.0)
         item.metadata["plant_instance"] = instance
-        if apart is not None and apart is not False:
+        if apart is not None:
             own, meant = item.effective_spacing_radius(), float(apart) / 2.0 - 1.0
             if own is None or meant < own:
                 item.spacing_radius_cm = max(meant, 1.0)

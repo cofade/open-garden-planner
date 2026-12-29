@@ -144,10 +144,10 @@ def build():
     for y in (300, 420, 540):
         plan.plant("rubus idaeus", 1395, y, planted="2022-10-22", size=(60, 40))
     for y in (680, 800):
-        plan.plant("ribes rubrum", 1395, y, planted="2022-10-22", size=(50, 40))
+        plan.plant("ribes rubrum", 1395, y, planted="2022-10-22", size=(50, 40), apart=120)
     for y in (920, 1040):
-        plan.plant("ribes uva-crispa", 1395, y, planted="2022-10-22", size=(40, 40))
-    plan.plant("prunus domestica", 1000, 335, planted="2021-11-06", size=(170, 100), apart=False)
+        plan.plant("ribes uva-crispa", 1395, y, planted="2022-10-22", size=(40, 40), apart=120)
+    plan.plant("prunus domestica", 1000, 335, planted="2021-11-06", size=(170, 100))
     plan.rect(1215, 330, 150, 50, T.BENCH, text("Bench", "Sitzbank", "Banco"))
     sun = bed(1180, 170, 270, 95, text("Sunflower corner", "Sonnenblumenecke", "Rincón de girasoles"))
     plan.row("helianthus annuus", (1225, 217), (1405, 217), 3, parent=sun, planted="2026-04-28",

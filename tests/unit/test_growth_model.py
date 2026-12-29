@@ -539,3 +539,114 @@ class TestDefaultPlantingDateStamp:
 
     def test_none_metadata_is_a_noop(self) -> None:
         stamp_default_planting_date(None, date(2026, 7, 23))
+
+
+class TestReviewRegressions1309:
+    def test_biological_constants_match_owner_spec(self) -> None:
+        from open_garden_planner.core.growth_model import (
+            natural_gompertz_rate,
+        )
+
+        assert natural_gompertz_rate({"growth_rate": "fast"}, "height", "TREE") == pytest.approx(0.32)
+        assert natural_gompertz_rate({"growth_rate": "fast"}, "spread", "TREE") == pytest.approx(0.25)
+        assert natural_gompertz_rate({"growth_rate": "medium"}, "height", "TREE") == pytest.approx(0.20)
+        assert natural_gompertz_rate({"growth_rate": "medium"}, "spread", "TREE") == pytest.approx(0.15)
+        assert natural_gompertz_rate({"growth_rate": "slow"}, "height", "TREE") == pytest.approx(0.10)
+        assert natural_gompertz_rate({"growth_rate": "slow"}, "spread", "TREE") == pytest.approx(0.08)
+
+        # Annual (~60 days) reaches ~95 % of mature size at days_to_maturity.
+        annual_sp = {
+            "cycle": "annual",
+            "days_to_maturity_min": 60,
+            "days_to_maturity_max": 60,
+            "max_height_cm": 100.0,
+        }
+        meta = {
+            "plant_instance": {
+                "planting_date": "2026-04-01",
+                "current_height_cm": 8.0,
+            }
+        }
+        at_mat = grown_height_cm(annual_sp, meta, date(2026, 5, 31), "PERENNIAL")
+        assert at_mat is not None
+        assert 93.0 <= at_mat <= 96.5
+
+    def test_back_projection_never_overflows_on_fast_annual_across_full_date_range(self) -> None:
+        from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
+
+        radish = {
+            "cycle": "annual",
+            "days_to_maturity_min": 30,
+            "days_to_maturity_max": 30,
+            "max_height_cm": 30.0,
+            "max_spread_cm": 20.0,
+        }
+        meta = {
+            "plant_instance": {
+                "planting_date": "2010-01-01",
+                "size_observations": [{"date": "2026-04-18", "height_cm": 12.0, "spread_cm": 10.0}],
+            }
+        }
+        for day in (MIN_PLAN_DATE, date(2010, 1, 1), date(2020, 6, 1), date(2026, 4, 18), MAX_PLAN_DATE):
+            h = evaluate_growth_dimension(radish, meta, day, "height", "PERENNIAL")
+            w = evaluate_growth_dimension(radish, meta, day, "spread", "PERENNIAL")
+            assert h.value_cm is not None and h.value_cm > 0
+            assert w.value_cm is not None and w.value_cm > 0
+
+    def test_effective_target_helpers_and_unified_display_resolver(self) -> None:
+        from open_garden_planner.core.growth_model import (
+            effective_target_height_cm,
+            effective_target_spread_cm,
+            normalize_plant_instance_growth,
+            resolve_plant_display_size,
+        )
+
+        sp = {"max_height_cm": 800.0, "max_spread_cm": 600.0}
+        assert effective_target_height_cm(sp, {}) == 800.0
+        assert effective_target_spread_cm(sp, {}) == 600.0
+        capped = {"plant_instance": {"target_height_cm": 300.0, "target_spread_cm": 400.0}}
+        assert effective_target_height_cm(sp, capped) == 300.0
+        assert effective_target_spread_cm(sp, capped) == 400.0
+
+        # Undated static measured spread locks 2D/3D to 100 cm (not fallback 600 cm).
+        undated_measured = {"plant_instance": {"current_spread_cm": 100.0}}
+        res_m = resolve_plant_display_size(sp, undated_measured, date(2026, 4, 18), "TREE", fallback_spread_cm=600.0)
+        assert res_m.spread_cm == 100.0
+        assert res_m.spread_locked_by_details is True
+        assert res_m.growth_driven is False
+
+        # Static target cap locks 2D/3D to 150 cm (no ineffective resize handles).
+        res_c = resolve_plant_display_size(
+            sp, {"plant_instance": {"target_spread_cm": 150.0}}, date(2026, 4, 18), "TREE", fallback_spread_cm=600.0
+        )
+        assert res_c.spread_cm == 150.0
+        assert res_c.spread_locked_by_details is True
+
+        # Pure static species plant allows 2D canvas resizing.
+        res_s = resolve_plant_display_size(sp, {}, date(2026, 4, 18), "TREE", fallback_spread_cm=600.0)
+        assert res_s.spread_cm == 600.0
+        assert res_s.spread_locked_by_details is False
+
+        # Sparse species with 2+ observations still interpolates without discarding data.
+        sparse_meta = {
+            "plant_instance": {
+                "size_observations": [
+                    {"date": "2024-01-01", "height_cm": 100.0},
+                    {"date": "2026-01-01", "height_cm": 200.0},
+                ]
+            }
+        }
+        res_sparse = resolve_plant_display_size({}, sparse_meta, date(2025, 1, 1), "TREE")
+        assert res_sparse.height_cm == pytest.approx(150.0, abs=1.0)
+        assert res_sparse.growth_driven is True
+
+        # Normalization keeps planting-date observation and legacy current_* consistent.
+        norm = normalize_plant_instance_growth(
+            {
+                "planting_date": "2021-11-06",
+                "current_spread_cm": 100.0,
+                "size_observations": [{"date": "2021-11-06", "spread_cm": 40.0}],
+            },
+            explicit_observations=True,
+        )
+        assert norm["current_spread_cm"] == 40.0

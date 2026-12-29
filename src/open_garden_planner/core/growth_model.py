@@ -59,7 +59,7 @@ YEARS_TO_MATURITY_ANNUAL = 150.0 / 365.0  # ≈ a growing season
 #: ``species["growth_rate"]`` for trees vs. shrubs/perennials. Height peaks
 #: slightly earlier than crown spread (forestry allometry).
 _TREE_GOMPERTZ_RATES: dict[str, tuple[float, float]] = {
-    "fast": (0.30, 0.22),
+    "fast": (0.32, 0.25),
     "medium": (0.20, 0.15),
     "slow": (0.10, 0.08),
 }
@@ -75,9 +75,9 @@ _PRIOR_TAU_TREE = 1.0
 _PRIOR_TAU_DEFAULT = 0.5
 _PRIOR_TAU_ANNUAL = 30.0 / 365.0
 
-#: Gompertz ``k * T`` calibration for annuals so a 10 % seedling reaches ~97 %
+#: Gompertz ``k * T`` calibration for annuals so a 5–10 % seedling reaches ~95 %
 #: of full size at ``days_to_maturity``.
-_ANNUAL_KT = 4.3
+_ANNUAL_KT = 3.9
 
 #: ``GrowthSample.source`` identifiers.
 SAMPLE_OBSERVED = "observed"
@@ -158,6 +158,30 @@ def target_height_from_metadata(metadata: Mapping[str, Any] | None) -> float | N
 def target_spread_from_metadata(metadata: Mapping[str, Any] | None) -> float | None:
     """The plant's optional per-instance pruning/target spread cap (cm)."""
     return _instance_value(metadata, "target_spread_cm")
+
+
+def effective_target_height_cm(
+    species: Mapping[str, Any] | None, metadata: Mapping[str, Any] | None
+) -> float | None:
+    """Effective mature/pruned target height (pruning cap if set, else species max)."""
+    cap = target_height_from_metadata(metadata)
+    if cap is not None:
+        return cap
+    if isinstance(species, Mapping):
+        return _positive(species.get("max_height_cm"))
+    return None
+
+
+def effective_target_spread_cm(
+    species: Mapping[str, Any] | None, metadata: Mapping[str, Any] | None
+) -> float | None:
+    """Effective mature/pruned target canopy spread (pruning cap if set, else species max)."""
+    cap = target_spread_from_metadata(metadata)
+    if cap is not None:
+        return cap
+    if isinstance(species, Mapping):
+        return _positive(species.get("max_spread_cm"))
+    return None
 
 
 def _parse_iso_date(value: Any) -> date | None:
@@ -500,20 +524,29 @@ def _pchip_eval(xs: list[float], ys: list[float], x: float) -> float:
 def _gompertz_step(
     y0: float, asymptote: float, k: float, dt_years: float
 ) -> float:
-    """Evaluate anchored Gompertz ``A * (y0 / A) ** exp(-k * dt)``."""
+    """Evaluate anchored Gompertz ``A * (y0 / A) ** exp(-k * dt)`` without overflow."""
     if y0 <= 0.0:
         return 0.0
     if y0 >= asymptote or k <= 0.0 or dt_years == 0.0:
         return y0
     ratio = y0 / asymptote
-    exponent = math.exp(-k * dt_years)
+    arg = -k * dt_years
     if dt_years > 0.0:
+        # exp(-15) < 3.1e-7 -> ratio ** exp(arg) is indistinguishable from 1.0.
+        if arg < -15.0:
+            return asymptote
+        exponent = math.exp(arg)
         if exponent < 1e-6:
             return asymptote
         val = asymptote * (ratio ** exponent)
         return asymptote if asymptote - val < 1e-3 else val
     # Back-projection (dt_years < 0): stays strictly positive and below y0.
     floor_cm = min(y0, max(5.0, 0.02 * asymptote))
+    # Bound the log-argument BEFORE math.exp() so long horizons on fast annuals
+    # can never raise OverflowError (exp(4.0) > 54.6).
+    if arg > 4.0:
+        return floor_cm
+    exponent = math.exp(arg)
     if exponent > 50.0:
         return floor_cm
     val = float(asymptote * (ratio ** exponent))
@@ -691,15 +724,210 @@ def _grown_dimension(
     object_type_name: str,
 ) -> float | None:
     """Return the active growth-curve value, or ``None`` when growth is inactive."""
-    asymptote, _cap = _cap_and_asymptote(species, metadata, dimension)
-    if asymptote is None:
-        return None
     points, _derived = effective_observations_for_dimension(species, metadata, dimension)
     if not points:
+        return None
+    asymptote, _cap = _cap_and_asymptote(species, metadata, dimension)
+    # Without a biological/pruned asymptote a single point cannot project a curve
+    # (static SOURCE_CURRENT handles it), whereas 2+ dated points still interpolate.
+    if asymptote is None and len(points) < 2:
         return None
     return evaluate_growth_dimension(
         species, metadata, at_date, dimension, object_type_name
     ).value_cm
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedPlantSize:
+    """Unified plant size at a plan date — THE single source for 2D, 3D, shadows and panels."""
+
+    height_cm: float | None
+    spread_cm: float | None
+    height_source: str
+    spread_source: str
+    growth_driven: bool
+    spread_locked_by_details: bool
+    height_sample: GrowthSample | None = None
+    spread_sample: GrowthSample | None = None
+
+
+def resolve_plant_display_size(
+    species: Mapping[str, Any] | None,
+    metadata: Mapping[str, Any] | None,
+    at_date: date | None,
+    object_type_name: str = "",
+    *,
+    fallback_spread_cm: float | None = None,
+) -> ResolvedPlantSize:
+    """Resolve effective display height, spread, provenance and editability in one place.
+
+    Every visual and panel consumer (2D ``CircleItem``, 2D/3D ``footprints.py``,
+    ``PropertiesPanel``, ``PlantDatabasePanel``) reads this function so 2D, 3D,
+    shadows and Plant Details never disagree.
+    """
+    sp = species if isinstance(species, Mapping) else {}
+    h_sample: GrowthSample | None = None
+    w_sample: GrowthSample | None = None
+    grown_h: float | None = None
+    grown_w: float | None = None
+
+    if at_date is not None:
+        h_sample = evaluate_growth_dimension(sp, metadata, at_date, "height", object_type_name)
+        w_sample = evaluate_growth_dimension(sp, metadata, at_date, "spread", object_type_name)
+        grown_h = grown_height_cm(sp, metadata, at_date, object_type_name)
+        grown_w = grown_spread_cm(sp, metadata, at_date, object_type_name)
+
+    growth_driven = grown_h is not None or grown_w is not None
+
+    # Height resolution
+    if grown_h is not None and h_sample is not None:
+        height_cm: float | None = grown_h
+        height_source = h_sample.source
+    else:
+        static_h = effective_current_height_cm(sp, metadata)
+        if static_h is not None:
+            height_cm = static_h
+            height_source = (
+                SAMPLE_OBSERVED
+                if (
+                    observations_for_dimension(metadata, "height")
+                    or current_height_from_metadata(metadata) is not None
+                )
+                else SAMPLE_DERIVED
+            )
+        else:
+            cap_h = target_height_from_metadata(metadata)
+            if cap_h is not None:
+                height_cm = cap_h
+                height_source = SAMPLE_TARGET
+            else:
+                sp_h = _positive(sp.get("max_height_cm"))
+                height_cm = sp_h
+                height_source = SAMPLE_SPECIES if sp_h is not None else SAMPLE_NONE
+
+    # Spread resolution
+    if grown_w is not None and w_sample is not None:
+        spread_cm: float | None = grown_w
+        spread_source = w_sample.source
+        spread_locked = True
+    else:
+        static_w = effective_current_spread_cm(sp, metadata)
+        if static_w is not None:
+            spread_cm = static_w
+            spread_source = (
+                SAMPLE_OBSERVED
+                if (
+                    observations_for_dimension(metadata, "spread")
+                    or current_spread_from_metadata(metadata) is not None
+                )
+                else SAMPLE_DERIVED
+            )
+            spread_locked = True
+        else:
+            cap_w = target_spread_from_metadata(metadata)
+            if cap_w is not None:
+                spread_cm = cap_w
+                spread_source = SAMPLE_TARGET
+                spread_locked = True
+            else:
+                sp_w = _positive(sp.get("max_spread_cm"))
+                spread_cm = fallback_spread_cm if fallback_spread_cm is not None else sp_w
+                spread_source = SAMPLE_SPECIES if sp_w is not None else SAMPLE_NONE
+                spread_locked = False
+
+    return ResolvedPlantSize(
+        height_cm=height_cm,
+        spread_cm=spread_cm,
+        height_source=height_source,
+        spread_source=spread_source,
+        growth_driven=growth_driven,
+        spread_locked_by_details=spread_locked,
+        height_sample=h_sample,
+        spread_sample=w_sample,
+    )
+
+
+def normalize_plant_instance_growth(
+    instance: Mapping[str, Any] | None,
+    *,
+    explicit_observations: bool = False,
+    explicit_current_height: bool = False,
+    explicit_current_spread: bool = False,
+) -> dict[str, Any]:
+    """Normalize ``planting_date``, ``size_observations`` and legacy ``current_*`` together.
+
+    Shared by the Plant Details panel, Growth Curve dialog and MCP write path so
+    ``size_observations`` on ``planting_date`` and ``current_height_cm`` /
+    ``current_spread_cm`` can never contradict each other.
+    """
+    result = deepcopy(dict(instance or {}))
+    planted = _parse_iso_date(result.get("planting_date"))
+    raw_list = result.get("size_observations")
+    has_obs_list = isinstance(raw_list, list)
+    obs = raw_observations_from_metadata({"plant_instance": result}) if has_obs_list else []
+    by_date: dict[date, dict[str, Any]] = {}
+    for entry in obs:
+        d = _parse_iso_date(entry.get("date"))
+        if d is not None:
+            by_date[d] = dict(entry)
+
+    # When explicit current_* values were edited on a plant that also carries
+    # planting_date + size_observations, mirror them into the planting-date row.
+    if planted is not None and (has_obs_list or explicit_observations):
+        if explicit_current_height:
+            ch = _positive(result.get("current_height_cm"))
+            row = by_date.setdefault(planted, {"date": planted.isoformat()})
+            if ch is None:
+                row.pop("height_cm", None)
+            else:
+                row["height_cm"] = ch
+            if "height_cm" not in row and "spread_cm" not in row:
+                by_date.pop(planted, None)
+        if explicit_current_spread:
+            cw = _positive(result.get("current_spread_cm"))
+            if cw is None:
+                cw = _positive(result.get("current_diameter_cm"))
+            row = by_date.setdefault(planted, {"date": planted.isoformat()})
+            if cw is None:
+                row.pop("spread_cm", None)
+            else:
+                row["spread_cm"] = cw
+            if "height_cm" not in row and "spread_cm" not in row:
+                by_date.pop(planted, None)
+
+        ordered = [by_date[d] for d in sorted(by_date)]
+        if ordered:
+            result["size_observations"] = ordered
+        else:
+            result.pop("size_observations", None)
+
+        # Mirror the planting-date observation back into legacy current_* so
+        # legacy readers and curve readers always agree.
+        planted_row = by_date.get(planted)
+        if planted_row is not None:
+            if "height_cm" in planted_row:
+                result["current_height_cm"] = planted_row["height_cm"]
+            elif explicit_observations and not explicit_current_height:
+                result.pop("current_height_cm", None)
+            if "spread_cm" in planted_row:
+                result["current_spread_cm"] = planted_row["spread_cm"]
+                result.pop("current_diameter_cm", None)
+            elif explicit_observations and not explicit_current_spread:
+                result.pop("current_spread_cm", None)
+                result.pop("current_diameter_cm", None)
+        elif explicit_observations:
+            if not explicit_current_height:
+                result.pop("current_height_cm", None)
+            if not explicit_current_spread:
+                result.pop("current_spread_cm", None)
+                result.pop("current_diameter_cm", None)
+    elif has_obs_list:
+        ordered = [by_date[d] for d in sorted(by_date)]
+        if ordered:
+            result["size_observations"] = ordered
+        else:
+            result.pop("size_observations", None)
+    return result
 
 
 def grown_height_cm(
