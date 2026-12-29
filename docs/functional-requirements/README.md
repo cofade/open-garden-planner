@@ -28,7 +28,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/walk.md](3d/walk.md) | Walkthrough | FR-3D-WALK | 3 |
 | [3d/workspace.md](3d/workspace.md) | 3D workspace | FR-3D-WS | 14 |
 | [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 118 |
-| [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 23 |
+| [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 24 |
 | [distribution.md](distribution.md) | Distribution | FR-STATS | 4 |
 | [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 48 |
 | [files-export.md](files-export.md) | Files, export and examples | FR-FILE, FR-EXP, FR-IMP, FR-SAFETY, FR-EXAMPLE | 41 |
@@ -58,7 +58,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-WS | [3d/workspace.md](3d/workspace.md) | 14 | FR-3D-WS-15 |
 | FR-AGENT | [agent-api.md](agent-api.md) | 118 | FR-AGENT-118 |
 | FR-BED | [objects-layers.md](objects-layers.md) | 5 | FR-BED-06 |
-| FR-CANVAS | [canvas.md](canvas.md) | 5 | FR-CANVAS-06 |
+| FR-CANVAS | [canvas.md](canvas.md) | 6 | FR-CANVAS-07 |
 | FR-CONTAINER | [objects-layers.md](objects-layers.md) | 9 | FR-CONTAINER-10 |
 | FR-DRAW | [editing.md](editing.md) | 14 | FR-DRAW-15 |
 | FR-DRILL | [editing.md](editing.md) | 3 | FR-DRILL-04 |
