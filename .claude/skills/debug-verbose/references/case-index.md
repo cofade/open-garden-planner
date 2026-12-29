@@ -328,3 +328,4 @@
 | Case study: a tree swapped branch scaffolds as growth crossed 2 % cache buckets, and the canonical angle/budget fixes (#1310) | [Read](328-case-study-tree-scaffold-swapped-across-growth-buckets-1310.md) |
 | Case study: tomato and pepper blossoms, fruit size/shape/phase, and the frost hold calendar (#1311) | [Read](329-case-study-tomato-pepper-blossom-and-fruit-calendar-1311.md) |
 | Case study: version-sync wording failed the release guard | [Read](330-case-study-version-sync-guard.md) |
+| Case study: constraint overlays stole vertex-handle presses through `itemAt` (#1319) | [Read](331-case-study-constraint-overlay-stole-vertex-handle-hit-test-1319.md) |
