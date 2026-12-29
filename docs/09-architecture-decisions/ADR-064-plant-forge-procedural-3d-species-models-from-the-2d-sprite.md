@@ -1415,13 +1415,15 @@ coordinates stretch to the measured radius:
   max difference 1.1e-8 for young willow 180->183.6 cm at 536 nodes, Japanese maple
   190->193.8 cm at 518, apple 200->204 cm at 489 and cherry 180->183.6 cm at 222). A stage
   boundary (120/180/240 cm) deliberately adds descendants instead of re-rolling the crown.
-- LOD0 wood detail is also decided in the canonical frame: `limb_tubes` multiplies the
-  x/y direction components by `angle_xy_scale = layout_radius / radius_cm` for its fork
-  collar (>= 14 deg) and bend (>= 20 deg) turn tests, and both `canopy_crop_wood_budget`
-  and `canopy_ring_budget` receive `budget_radius = max(radius_cm, layout_radius)`. Both
-  budgets shrink as the crown widens, so a crown no wider than the habit's canonical
-  aspect plans in the height-only canonical frame, while a wider measured crown keeps its
-  own tighter budget and still funds its larger blossom/fruit cloud. Passing the canonical
+- LOD0 wood detail is also decided in the canonical/budget frame: `limb_tubes` multiplies
+  the x/y direction components by `angle_xy_scale = budget_radius / radius_cm` for its
+  fork collar (>= 14 deg) and bend (>= 20 deg) turn tests, and both
+  `canopy_crop_wood_budget` and `canopy_ring_budget` receive
+  `budget_radius = max(radius_cm, layout_radius)`. Both budgets shrink as the crown widens,
+  so a crown no wider than the habit's canonical aspect plans in the height-only canonical
+  frame (`angle_xy_scale = layout_radius / radius_cm`), while a wider measured crown keeps
+  its own tighter budget and still funds its larger blossom/fruit cloud (its angle scale
+  is 1.0). Passing the canonical
   radius unconditionally was tried and rejected: at 550x260 it lifted the crop ceiling
   6858 -> 7838, grew 7256 wood triangles and cut the bound blossoms 993 -> 953
   (`test_apple_crop_wood_ceiling_keeps_attainable_blossom_cover`).
