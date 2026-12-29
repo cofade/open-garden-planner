@@ -48,8 +48,8 @@ QtSvg fits a group to the target rectangle. Using the full crown rectangle for a
 
 ### PF-CAN-85
 
-- **Rule:** Whenever `QGraphicsItem.shape()` returns a minimum hit region larger than the drawn primitive (such as a plant's 16 cm minimum click target for small seedlings), `boundingRect()` MUST unite that exact hit rectangle **after** stroke/spacing-ring padding. Otherwise Qt's scene spatial index (`scene.itemAt()` / `scene.items()`) culls the item before `shape()` is ever queried, making the outer ring of `shape()` unreachable; conversely, adding hit-margin *before* spacing-ring padding inflates small grouped circles past tight group-bounds tests.
-- **Pinned by:** `tests/unit/test_circle_item_visual_growth.py::TestVisualSelectionHitShapeAndHandles::test_seedling_16cm_hit_target_is_reachable_via_scene_queries`; `tests/integration/test_plan_label_hits.py::test_grouped_small_circle_with_long_name_keeps_tight_group_bounds`
+- **Rule:** Whenever `QGraphicsItem.shape()` returns a minimum hit target wider than the drawn primitive (a plant's 16 cm seedling hit ellipse), `boundingRect()` must unite that exact hit rectangle after stroke/spacing-ring padding so `scene.itemAt()` / `scene.items()` reach the full shape without over-inflating small grouped circles.
+- **Pinned by:** `tests/unit/test_circle_item_visual_growth.py::TestVisualSelectionHitShapeAndHandles`; `tests/integration/test_plan_label_hits.py::test_grouped_small_circle_with_long_name_keeps_tight_group_bounds`
 - **Source:** #1309
 - **Status:** standing
 - **Legacy:** none (new entry)
