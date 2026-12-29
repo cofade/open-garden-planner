@@ -287,7 +287,7 @@ powershell -File smoke.ps1
 
 - The issue tracker is the only work list; also read the roadmap's "Current work" section,
   `git status` and `git log --oneline -20`.
-- Current release: **v1.55.18** (2026-12-29); no roadmap phase active.
+- Current release: **v1.55.19** (2026-12-29); no roadmap phase active.
 - Next: Garden Assistant (#1280, ADR-092).
 - Also open: #375.
 - Live decisions that constrain the next change:

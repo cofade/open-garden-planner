@@ -61,8 +61,7 @@ forge on 21 April, June, September and December and checks rendered pixels.
 
 ## Addendum for #1311 — tomato and pepper blossoms in the shared recipe
 
-**Status**: Proposed (branch `fix/1310-1311-tree-scaffold-and-tomato-pepper`); awaiting
-owner acceptance.
+**Status**: Shipped in v1.55.19 (2026-12-29; [PR #1321](https://github.com/cofade/open-garden-planner/pull/1321)) after owner manual testing.
 
 The #839 rule stands: bloom months alone never create a blossom; a species needs an organ
 in its recipe. Tomato and sweet pepper were the gap: their `bloom_months` (May-July and
