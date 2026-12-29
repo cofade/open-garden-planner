@@ -14,7 +14,9 @@ from tests.parity.scenario import Bag, Refusal, Scenario, Variant
 from tests.parity.scenarios._common import bed, plant, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
-TODAY = datetime.date.today()
+#: A fixed plan day (pinned into the harness clock by the task set-ups): the
+#: scenario must not drift when the suite runs across midnight.
+TODAY = datetime.date(2026, 6, 15)
 TOMATO = "solanum lycopersicum"
 FROST = {"last_spring_frost": "04-20", "first_fall_frost": "10-20"}
 RECORD = {"year": 2025, "season": "spring", "species_name": "Solanum tuberosum",
@@ -34,6 +36,7 @@ def _tasks(h: Harness, bag: Bag) -> None:
     """A manual task, a succession task (dismissible), a calendar task and a propagation
     task (neither can be dismissed): ``bag["manual"]``, ``["succession"]``, ``["calendar"]``,
     ``["propagation"]``."""
+    h.app._sim_clock.set_date(TODAY)
     bed(h, bag)
     plant(h, bag)
     h.project.set_location({"latitude": 50.0, "longitude": 8.0, "frost_dates": FROST})
@@ -43,7 +46,8 @@ def _tasks(h: Harness, bag: Bag) -> None:
                      "start_date": _in(2), "end_date": _in(40), "notes": ""}],
     })
     bag["manual"] = h.setup("add_manual_task", {"title": "Order seed", "date": _in(5)})["task_id"]
-    listed = h.setup("get_tasks", {"from_date": _in(-30), "to_date": _in(400)})["tasks"]
+    listed = h.setup("get_tasks", {"from_date": _in(-30), "to_date": _in(400),
+                                   "today": TODAY.isoformat()})["tasks"]
     for source in ("succession", "calendar", "propagation"):
         bag[source] = next(t["task_id"] for t in listed if t["source"] == source)
 
