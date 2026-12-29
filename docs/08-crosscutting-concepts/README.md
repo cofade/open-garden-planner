@@ -1656,6 +1656,25 @@ The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked exa
 `tests/unit/test_action_binding.py` (the helpers),
 `tests/integration/test_garden_menu_declarations.py` (the menu behaves as before).
 
+### 8.9.24 A modal preview stays display-only (#1315)
+
+The canvas-size preview (`CanvasScene.preview_canvas_size` / `clear_canvas_preview` /
+`display_canvas_rect`) changes only what the scene paints: the beige sheet in
+`drawBackground`, the border and grid clip in `CanvasView`, the background-image clip
+shape and `plan_labels_shown` bounds. It never calls `resize_canvas()` or
+`note_plan_changed()`: committed `width_cm`/`height_cm`, `canvas_rect`, `sceneRect`,
+the plan revision, undo/redo, dirty state, autosave/recovery snapshots and the Agent
+API keep the committed values while the dialog is open. `GardenPlannerApp`
+`_exec_canvas_size_dialog` connects the dialog's `dimensions_changed` signal for the
+duration of `exec()` and clears the preview in `finally`; the normal commit path runs
+after that and owns the one undo step (or new document). Any future modal preview
+(state that is visible but not yet committed) must use the same pattern rather than
+mutating plan state and rolling it back.
+
+Pinned by `tests/unit/test_canvas_size_preview.py`,
+`tests/ui/test_new_project_dialog.py` and
+`tests/integration/test_canvas_size_live_preview.py`.
+
 ## 8.10 Integration Test Policy
 
 > **Agent parity (§8.38).** A new user action also needs its parity scenario in
