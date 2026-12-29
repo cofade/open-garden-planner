@@ -1012,7 +1012,10 @@ Both art packages remain stdlib-only.
 
 `core/plant_forge/` builds skeletons, tubes, geometric leaves, climbers and
 separate flower, fruit/pod and tuber parts. `skeleton.py` owns the private tree
-habit records (oak, birch, willow, Japanese maple, apple, cherry); `shoots.py`
+habit records (oak, birch, willow, Japanese maple, apple, cherry), each with a
+fixed layout aspect: growth runs in that canonical frame and only the finished
+x/y stretch to the measured spread so independent 2 % height/radius cache buckets
+keep one scaffold (#1310); `shoots.py`
 turns the grown skeleton into a shoot field, attaches every leaf root to a real
 segment, places batched recipe leaf templates from `foliage.LEAF_TEMPLATES` and
 bakes bounded open-sky vertex shading from a fixed occupancy grid. `tube.py`

@@ -58,3 +58,20 @@ and visible layers stay the same.
 The plan, PNG, SVG, report and print use the same item painter.
 `tests/integration/test_seasonal_sprites.py` compares every example with the
 forge on 21 April, June, September and December and checks rendered pixels.
+
+## Addendum for #1311 — tomato and pepper blossoms in the shared recipe
+
+**Status**: Proposed (branch `fix/1310-1311-tree-scaffold-and-tomato-pepper`); awaiting the
+3D review and owner acceptance.
+
+The #839 rule stands: bloom months alone never create a blossom; a species needs an organ
+in its recipe. Tomato and sweet pepper were the gap: their `bloom_months` (May-July and
+June-July) had no flower, so 2D stayed green until the fruit layer switched on and never
+showed the bloom stage. `core/plant_art/recipes.py` now gives tomato a yellow 5-petal
+flower (`radius=3.4, n=6`) and pepper a white one (`radius=3.0, n=6`), and both SVGs were
+regenerated with a bloom group and the new pepper fruit palette (`FRUITS["pepper"]`,
+warmer orange-red than tomato; pepper's fruit kind is `pepper`). The 2D sprite therefore
+shows the same blossom stage as the forge, July flowers with fruit, and ripe fruit through
+the first fall frost (#1311 hold rule in `core.phenology`). The family-garden end-to-end
+test in `tests/integration/test_seasonal_sprites.py` pins the 2D flags and rendered layers
+against the shared calendar on 21 May, June, July, September, 18 and 19 November.

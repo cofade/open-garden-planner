@@ -264,6 +264,11 @@
     "state": "CLOSED",
     "title": "3D • Build crowns from attached shoots with gaps, depth and a broken outline"
   },
+  "1235": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "3D • Give willow, Japanese maple and orchard trees recognisable whole-crown habits"
+  },
   "1237": {
     "is_pr": false,
     "state": "CLOSED",
@@ -321,8 +326,18 @@
   },
   "1309": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Plant size mismatch: footprint circle and Plant Details disagree with grown 2D/3D size; current width 0 jumps wider"
+  },
+  "1310": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D Apple tree swaps between two branch skeletons as growth crosses 2 % cache buckets"
+  },
+  "1311": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Tomato and sweet pepper: missing blossom stage, tiny 3D fruit, 2D/3D fruit stage mismatch, fruit gone weeks before frost"
   },
   "16": {
     "is_pr": true,

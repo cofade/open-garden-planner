@@ -744,6 +744,67 @@ def test_adjacent_size_buckets_keep_axes_and_primary_limbs() -> None:
         assert float((vs * vl).sum(axis=1).min()) > 0.999, species
 
 
+@pytest.mark.parametrize(("species", "height", "radius"), [
+    ("oak", 420.0, 180.0), ("birch", 420.0, 180.0), ("willow", 700.0, 320.0),
+    ("japanese_maple", 240.0, 150.0), ("apple_tree", 420.0, 180.0),
+    ("cherry_tree", 550.0, 260.0),
+    # the neutral (legacy) broadleaf species share the same independent bucket risk
+    ("pear_tree", 420.0, 180.0), ("plum_tree", 420.0, 180.0), ("maple", 420.0, 180.0),
+    ("magnolia", 420.0, 180.0), ("olive_tree", 420.0, 180.0), ("walnut_tree", 420.0, 180.0),
+])
+def test_independent_size_buckets_keep_the_same_scaffold(
+        species: str, height: float, radius: float) -> None:
+    """#1310: the cache's height and radius buckets move independently. Growing in
+    a fixed canonical spread/height frame keeps the topology (node count, parents,
+    order) and the normalised positions identical when only one bucket changes."""
+    traits = traits_for(SpriteRef("species", species))
+    habit = tree_habit_for(traits.sprite)
+    nodes, attractors, _ = lod_skeleton_budget(LOD0, traits.branching.attractors)
+    base_seed = (303 * 2654435761 + 0x9E3779B9) & 0xFFFFFFFFFFFFFFFF
+
+    def grow(h: float, r: float) -> Skeleton:
+        if habit.is_neutral():
+            return grow_skeleton(
+                h, r, traits.crown, traits.branching, np.random.default_rng(base_seed),
+                max_nodes=nodes, attractors=attractors, habit=habit, lod=LOD0,
+            )
+        seed_seq, fine_seq, _ = np.random.SeedSequence(base_seed).spawn(3)
+        return grow_skeleton(
+            h, r, traits.crown, traits.branching, np.random.default_rng(seed_seq),
+            max_nodes=nodes, attractors=attractors, habit=habit,
+            fine_rng=np.random.default_rng(fine_seq), lod=LOD0,
+        )
+
+    base = grow(height, radius)
+    for h2, r2 in ((height * 1.02, radius), (height, radius * 1.02)):
+        other = grow(h2, r2)
+        assert len(other.positions) == len(base.positions), (species, h2, r2)
+        np.testing.assert_array_equal(other.parents, base.parents)
+        np.testing.assert_array_equal(other.order, base.order)
+        da = base.positions / np.array([radius, radius, height])
+        db = other.positions / np.array([r2, r2, h2])
+        assert float(np.abs(da - db).max()) < 1e-5, (species, h2, r2)
+
+
+def test_family_garden_apple_bucket_pairs_keep_one_wood_scaffold() -> None:
+    """#1310: the family-garden apple's forms were bucket pairs (hb=307, rb=261)
+    versus (308, 261) ... with wood counts 4569 versus 4541 vertices. The same item
+    seed now yields one scaffold at every listed bucket pair."""
+    from open_garden_planner.core.plant_forge.cache import QUANT_STEP
+
+    ref = SpriteRef("species", "apple_tree")
+    counts = []
+    for hb, rb in ((307, 261), (308, 261), (308, 262), (309, 262), (309, 263)):
+        parts = forge_plant(
+            ref, QUANT_STEP ** hb, QUANT_STEP ** rb,
+            seed=225470547612215, lod=LOD0, cache=None,
+        )
+        wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+        counts.append((wood.vertex_count, wood.triangle_count))
+    assert counts[0][0] > 0
+    assert len(set(counts)) == 1, counts
+
+
 def _visible_crown_mask(mesh, height: float, radius: float, azimuth: float,
                         phase_limit: float, size: int = 128) -> np.ndarray:
     """Projected mask of triangles whose organ phase is below ``phase_limit``."""
@@ -2372,7 +2433,8 @@ def test_detailed_organs_spread_across_exposed_shoot_groups() -> None:
         "cherry_tree": (449, 92, 18),
         "apple_tree": (424, 143, 11),
         "japanese_maple": (788, 150, 21),
-        "oak": (719, 168, 9),
+        # #1310: the grown crown now stays inside its height; one leaf group moved.
+        "oak": (719, 169, 9),
     }
     specs = {
         "cherry_tree": (550.0, 260.0), "apple_tree": (420.0, 180.0),

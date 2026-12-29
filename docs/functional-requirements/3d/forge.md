@@ -59,7 +59,18 @@ Procedural species models, LODs and phenology (#387, ADR-064).
 - **FR-3D-FORGE-05**: Separate flower, fruit/pod and tuber geometry permits
   independent bloom and ripeness. Recorded harvest windows follow the shared
   day-level task calendar and the plan's local frost dates; a perennial's fruit
-  shows only inside its fruit months (#940). Flowers are counted by the crown's
+  shows only inside its fruit months (#940). A fruiting annual (a harvest anchor
+  that is not the spring frost, recorded harvest weeks, and a fruit, second fruit
+  or pod organ) keeps ripe fruit at 1.0 after its harvest window ends until the
+  plan's first fall frost when one is given, else through the last consecutive
+  `fruit_months` run containing the window end; non-fruiting annuals keep their
+  pull window, and annual ripeness is 0 outside the frost-free season (#1311).
+  Tomato and sweet pepper carry 5-petal blossoms (yellow and white) from their
+  bloom months; small herbs keep a readable fruit size (scale floor 1.0) with
+  oblate tomato and elongated pepper shapes, and fruit phases span the first 30 %
+  of the ripeness ramp (`FRUIT_PHASE_SPAN = 0.30`), so a crop reads full by
+  ripeness about 0.685 instead of arriving across the whole ramp (#1311).
+  Flowers are counted by the crown's
   surface and show from every side. Each fruit carries its own phase, so a crop
   ripens one fruit at a time across the window (ripeness 0.55 to 1) rather than
   every apple appearing on its first day (#973); pods carry a phase as well. A
@@ -380,6 +391,18 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   no-AO, control >= 1.15x no-AO plus 0.05 absolute). Pinned by
   `tests/unit/test_plant_forge_crown_form.py` and
   `tests/integration/test_view3d_foliage_render.py` (`crown_light`, `crown_probe`).
+- **FR-3D-FORGE-20** (#1310, ADR-064 addendum 15): A tree seed keeps one branch
+  scaffold across growth and across independent 2 % height/radius cache buckets. Growth
+  runs in a fixed canonical spread/height frame per `TreeHabit.layout_aspect` (oak,
+  birch, apple 3/7; willow 16/35; Japanese maple 0.625; cherry 26/55) and on the neutral
+  legacy path at `_NEUTRAL_LAYOUT_ASPECT = 0.42`; only the finished x/y stretch to the
+  measured radius. The primary plan's height step share is `0.048` (no centimetre floor),
+  the Japanese-maple lateral band floor scales with height, and growth z stays within
+  `height_cm`. Changing `h` or `r` by one 2 % bucket alone keeps the node count, parent
+  and order arrays and normalized positions (measured <= 4.3e-9 over twelve tree species);
+  the family-garden apple forges 4730 wood vertices / 7124 triangles at every bucket pair
+  around its growth dates. Pinned by `tests/unit/test_plant_forge_crown_form.py` and the
+  regenerated 40 golden tree references and mesh baseline.
 
 Acceptance: `tests/integration/test_plant_forge.py`,
 `tests/integration/test_plant_forge_workspace.py`,

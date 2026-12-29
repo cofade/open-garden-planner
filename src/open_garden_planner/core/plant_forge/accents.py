@@ -235,6 +235,12 @@ def _spheroids_geo(
     return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=tri)
 
 
+#: Fruit phases lie in [0, FRUIT_PHASE_SPAN) of the ripeness progress ramp: fruit fills
+#: in one by one over the first 30 % of the 0.55 -> 1.0 ramp (#1311), so a crop reads as
+#: full from ripeness ~0.685 onward instead of trickling in through the whole harvest.
+FRUIT_PHASE_SPAN: Final[float] = 0.30
+
+
 def build_fruit_accents(
     fruit_spec: Mapping[str, Any],
     height_cm: float,
@@ -271,7 +277,10 @@ def build_fruit_accents(
 
     size_pair = fruit_spec.get("size", (3.0, 3.8))
     ref_size = 0.5 * (float(size_pair[0]) + float(size_pair[1])) if isinstance(size_pair, Sequence) and len(size_pair) >= 2 else 3.2
-    plant_scale = max(min(height_cm, radius_cm * 2.0) / 140.0, 0.35)
+    # #1311: a crop's fruit keeps its modelled size on a small herbaceous plant
+    # (tomato, pepper); scaling every fruit down with the canopy made a tomato's
+    # 5 cm fruit a 2.5 cm marble no viewer could read.
+    plant_scale = max(min(height_cm, radius_cm * 2.0) / 140.0, 1.0)
     fruit_r = np.clip(ref_size * 0.72 * plant_scale, 0.9, max(radius_cm * 0.16, 1.5))
 
     is_ground_vine = kind in ("pumpkin", "butternut")
@@ -305,8 +314,15 @@ def build_fruit_accents(
 
     offsets = np.asarray(offsets_list, dtype=np.float64)[:n_fruits]
     r_xy = fruit_r * rng.uniform(0.88, 1.14, size=n_fruits)
-    # Pear, fig, lemon, olive, eggplant, and butternut are slightly elongated vertically
-    aspect_z = 1.32 if kind in ("pear", "fig", "lemon", "olive", "eggplant", "butternut") else (0.78 if kind == "pumpkin" else 1.02)
+    # Pear, fig, lemon, olive, eggplant, butternut and a sweet pepper are elongated
+    # vertically; a tomato is slightly oblate and a pumpkin flat (#1311).
+    aspect_z = (
+        1.32 if kind in ("pear", "fig", "lemon", "olive", "eggplant", "butternut")
+        else 1.18 if kind == "pepper"
+        else 0.92 if kind == "tomato"
+        else 0.78 if kind == "pumpkin"
+        else 1.02
+    )
     r_z = r_xy * aspect_z
     supports = np.repeat(anchors, items_per_cluster, axis=0)[:n_fruits]
     if use_roots:
@@ -326,7 +342,11 @@ def build_fruit_accents(
     sides = fruit_spheroid_sides(lod)
     # #973: each fruit has its own phase, so the part fades in fruit by fruit as its
     # ripeness rises instead of every apple appearing on the harvest window's first day.
-    phase = rng.random(n_fruits)
+    # #1311: the phases span the first FRUIT_PHASE_SPAN of the ripeness ramp, so the crop
+    # fills in over the ramp's first third while the 2D layer already shows full fruit
+    # (ripeness > 0.55) - by mid-window the 3D crown reads as full as the 2D one instead
+    # of showing ten of twenty-eight fruit in July.
+    phase = rng.random(n_fruits) * FRUIT_PHASE_SPAN
     return with_phase(_spheroids_geo(centers, r_xy, r_z, c_top, c_mid, c_bot, sides=sides), phase)
 
 
@@ -2665,6 +2685,7 @@ __all__ = [
     "build_blossom_accents",
     "build_far_accents",
     "build_fruit_accents",
+    "FRUIT_PHASE_SPAN",
     "build_pod_accents",
     "build_tuber_accents",
     "build_umbel_accents",

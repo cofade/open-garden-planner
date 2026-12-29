@@ -48,6 +48,22 @@ FINE_TWIG_ORDER: Final[int] = 6
 #: Golden angle in radians used to stagger lateral azimuths around a parent limb.
 _GOLDEN_ANGLE: Final[float] = 2.399963229728653
 
+#: Plan step per unit of height for height-scaled limbs (leader forks and the
+#: trunk stations).  The primary plan is normalised by height/radius when it is
+#: instantiated, so this constant is a shape fraction, never a fixed length.
+_PLAN_HEIGHT_STEP_SHARE: Final[float] = 0.048
+
+#: Crown spread/height ratio the legacy neutral space-colonisation grows in before
+#: its finished x/y are stretched to the measured radius (#1310).  The neutral path
+#: has no habit frame of its own; fixing one keeps a seed's scaffold stable while the
+#: height and radius 2 % buckets move independently, exactly like the habit species.
+_NEUTRAL_LAYOUT_ASPECT: Final[float] = 0.42
+
+#: Japanese-maple lateral fan vertical band floor as a share of height.  It equals
+#: 1 cm at the 240 cm reference tree and scales with the plant so a normalized layout
+#: stays identical across size buckets (#1310).
+_MAPLE_BAND_FLOOR_SHARE: Final[float] = 1.0 / 240.0
+
 
 @dataclass(frozen=True, slots=True)
 class TreeHabit:
@@ -75,6 +91,10 @@ class TreeHabit:
     - ``child_counts``: children per parent order (index 0 = trunk, unused).
     - ``leader_extra_forks``: co-dominant ascending forks sharing the leader's top.
     - ``fine_ends``: ranked true terminal ends that receive the LOD0 second pass.
+    - ``layout_aspect``: the spread/height ratio the normalized scaffold is designed
+      at.  Growth and attraction run in this fixed aspect frame, then the finished
+      horizontal coordinates are stretched to the plant's measured spread, so a 2 %
+      cache bucket changing height or radius alone can never re-roll the crown (#1310).
     """
 
     name: str
@@ -90,6 +110,7 @@ class TreeHabit:
     child_counts: tuple[int, ...]
     leader_extra_forks: int
     fine_ends: int
+    layout_aspect: float = 0.42
 
     def is_neutral(self) -> bool:
         return self.name == "neutral"
@@ -129,6 +150,7 @@ OAK_HABIT: Final[TreeHabit] = TreeHabit(
     child_counts=(0, 3, 2, 0),
     leader_extra_forks=2,
     fine_ends=30,
+    layout_aspect=3.0 / 7.0,
 )
 
 BIRCH_HABIT: Final[TreeHabit] = TreeHabit(
@@ -145,6 +167,7 @@ BIRCH_HABIT: Final[TreeHabit] = TreeHabit(
     child_counts=(0, 3, 1, 0),
     leader_extra_forks=1,
     fine_ends=28,
+    layout_aspect=3.0 / 7.0,
 )
 
 #: Weeping willow: low-persistence broad arms leave the trunk outward and arch down
@@ -163,6 +186,7 @@ WILLOW_HABIT: Final[TreeHabit] = TreeHabit(
     child_counts=(0, 3, 2, 0),
     leader_extra_forks=1,
     fine_ends=34,
+    layout_aspect=16.0 / 35.0,
 )
 
 #: Japanese maple: builds low and wide, splits into staggered lateral fans with
@@ -181,6 +205,7 @@ JAPANESE_MAPLE_HABIT: Final[TreeHabit] = TreeHabit(
     child_counts=(0, 3, 2, 0),
     leader_extra_forks=2,
     fine_ends=30,
+    layout_aspect=0.625,
 )
 
 #: Apple: a broad irregular orchard scaffold with short lateral fruiting spurs.
@@ -198,6 +223,7 @@ APPLE_HABIT: Final[TreeHabit] = TreeHabit(
     child_counts=(0, 3, 2, 0),
     leader_extra_forks=1,
     fine_ends=28,
+    layout_aspect=3.0 / 7.0,
 )
 
 #: Sweet cherry: more ascending, steeper forks and lifted terminal ends than apple.
@@ -215,6 +241,7 @@ CHERRY_HABIT: Final[TreeHabit] = TreeHabit(
     child_counts=(0, 2, 2, 0),
     leader_extra_forks=2,
     fine_ends=28,
+    layout_aspect=26.0 / 55.0,
 )
 
 #: Habits added in #1235.  These alone own the fixed-size bend draw stream and the
@@ -699,7 +726,9 @@ def _grow_limb(
             # Each lateral fan stays a thin horizontal pad: limit vertical wander to a
             # few centimetres so the staggered layers keep open air between them (#1235).
             expected_z = origin_z + seg_len * n_seg * tip_z * f
-            band = max(seg_len * n_seg * 0.035, 1.0)
+            # Height-proportional floor (1 cm at 240 cm), never an absolute length,
+            # so a uniformly scaled plan keeps identical normalized points (#1310).
+            band = max(seg_len * n_seg * 0.035, height_cm * _MAPLE_BAND_FLOOR_SHARE)
             pz = min(max(pz, expected_z - band), expected_z + band)
         points[k + 1, 0] = px
         points[k + 1, 1] = py
@@ -752,9 +781,12 @@ def _build_primary_plan(
 
     The plan stores every point normalized as ``(x / radius, y / radius, z / height)``.
     All structure draws happen here, before LOD-specific attraction and with their own
-    seed stream; the same normalized plan serves every LOD.
+    seed stream; the same normalized plan serves every LOD.  Callers run it in the
+    habit's fixed-aspect layout frame (#1310), so its segment counts depend on shape
+    fractions only: no absolute centimetre floor and no bucket aspect can move a
+    rounding threshold.
     """
-    step_cm = max(height_cm * 0.048, 1.5)
+    step_cm = max(height_cm, 1e-6) * _PLAN_HEIGHT_STEP_SHARE
     trunk_share = max(float(crown.trunk_share), 0.18)
     crown_h = max(height_cm - height_cm * trunk_share, step_cm * 2.0)
     top_z = height_cm * 0.965
@@ -824,7 +856,9 @@ def _build_primary_plan(
     regular = np.arange(step_cm, top_z, step_cm)
     if len(attach_arr):
         keep_regular = [
-            float(z) for z in regular if float(np.min(np.abs(attach_arr - z))) > 0.28 * step_cm
+            float(z)
+            for z in regular
+            if float(np.min(np.abs(attach_arr - z))) > 0.28 * step_cm
         ]
     else:
         keep_regular = [float(z) for z in regular]
@@ -1339,6 +1373,12 @@ def _grow_habit_skeleton(
     # descendants.  The primary plan runs first with the unchanged seed stream, then
     # attractors, node cap and fine ends all scale smoothly with height.  Oak/birch
     # (#1231) keep their original fixed budgets.
+    # #1310: the whole simulated crown runs in the habit's normalized aspect frame;
+    # only the finished horizontal coordinates stretch to the measured spread.  A 2 %
+    # height or radius bucket can therefore never change a winner/nearest decision and
+    # re-roll the grown crown.
+    layout_radius = max(height_cm, 1e-6) * habit.layout_aspect
+    layout_scale = radius_cm / layout_radius
     extended = habit.name in _EXTENDED_HABIT_NAMES
     size_share = _habit_size_complexity(height_cm) if extended else 1.0
     base_attr = attractors if attractors is not None else branching.attractors
@@ -1361,19 +1401,19 @@ def _grow_habit_skeleton(
     ) if extended else habit.fine_ends
     if habit.name == "cherry" and fine_ends > 0:
         fine_ends = max(1, int(round(fine_ends * _CHERRY_DESCENDANT_SHARE)))
-    step = max(height_cm * 0.048, 1.5)
+    step = max(height_cm, 1e-6) * _PLAN_HEIGHT_STEP_SHARE
 
     limbs = _build_primary_plan(
-        habit, height_cm, radius_cm, crown, branching, rng, trunk_base_xy
+        habit, height_cm, layout_radius, crown, branching, rng, trunk_base_xy
     )
-    plan_rad_limit, lateral_limit = _lateral_limits(habit, radius_cm)
+    plan_rad_limit, lateral_limit = _lateral_limits(habit, layout_radius)
     base_xy = np.asarray(trunk_base_xy, dtype=np.float64)
     if lod == LOD2 and habit.name == "birch":
         # The far birch crown carries large leaf patches: keep the same plan and
         # coarse fork directions but a slightly narrower scaffold at LOD2 so the
         # span fit retains leaf coverage (#1231).
-        plan_rad_limit = radius_cm * 0.68
-        lateral_limit = radius_cm * 0.70
+        plan_rad_limit = layout_radius * 0.68
+        lateral_limit = layout_radius * 0.70
     fine_reserve = 0
     if lod == LOD0 and fine_ends > 0:
         fine_reserve = min(int(fine_ends) * 6, cap // 4)
@@ -1385,7 +1425,7 @@ def _grow_habit_skeleton(
         plan_cap = max(0, cap - max(4, cap // 4))
 
     pos0, parent0, order0, dirs0, role0, plan_cont0 = _instantiate_plan(
-        limbs, habit, lod, plan_cap, height_cm, radius_cm
+        limbs, habit, lod, plan_cap, height_cm, layout_radius
     )
     if lod == LOD2 and habit.name == "birch":
         _limit_radius(pos0, base_xy, plan_rad_limit)
@@ -1430,7 +1470,7 @@ def _grow_habit_skeleton(
     plan_cont[:n] = plan_cont0
 
     # Space colonisation grows finer tips from the planned scaffold.
-    attr = _sample_crown_attractors(num_attr, height_cm, radius_cm, crown, rng)
+    attr = _sample_crown_attractors(num_attr, height_cm, layout_radius, crown, rng)
     active = np.ones(len(attr), dtype=bool)
     kill_r2 = max(step * 1.45, step * 1.15) ** 2
     influence_r2 = max(height_cm * 0.34, step * 3.5) ** 2
@@ -1522,6 +1562,8 @@ def _grow_habit_skeleton(
             new_z = float(pos[p_i, 2]) + nz * step
             if new_z < min_grow_z:
                 new_z = min_grow_z
+            elif new_z > height_cm:
+                new_z = height_cm
             dx = new_x - base_x
             dy = new_y - base_y
             rr = math.hypot(dx, dy)
@@ -1623,7 +1665,7 @@ def _grow_habit_skeleton(
                     best_k = k
             cont_l[p_i] = best_k
     continuation = np.asarray(cont_l, dtype=np.int32)
-    max_trunk_r = max(height_cm * 0.055, radius_cm * 0.18, tip_r * 2.5)
+    max_trunk_r = max(height_cm * 0.055, layout_radius * 0.18, tip_r * 2.5)
     if radii[0] > max_trunk_r:
         scale_r = (max_trunk_r - tip_r) / max(radii[0] - tip_r, 1e-6)
         radii = tip_r + (radii - tip_r) * scale_r
@@ -1644,7 +1686,7 @@ def _grow_habit_skeleton(
         path_len = np.asarray(path_len_l, dtype=np.float64)
         terms = np.flatnonzero(~has_child)
         if len(terms):
-            radial = np.hypot(pos[:n, 0], pos[:n, 1]) / max(radius_cm, 1e-6)
+            radial = np.hypot(pos[:n, 0], pos[:n, 1]) / max(layout_radius, 1e-6)
             zfrac = pos[:n, 2] / max(height_cm, 1e-6)
             score = path_len + 0.35 * height_cm * np.clip(radial, 0.0, 2.0) + 0.15 * height_cm * zfrac
             ranked = terms[np.lexsort((terms, -score[terms]))]
@@ -1837,13 +1879,18 @@ def _grow_habit_skeleton(
         share = min(crown.lobe_bias_strength, LEAN_STRENGTH_FULL) / LEAN_STRENGTH_FULL
         bias_rad = math.radians(crown.lobe_bias_az_deg)
         lean_vec = np.array(
-            [math.sin(bias_rad) * max(radius_cm * 0.92, 2.0),
-             math.cos(bias_rad) * max(radius_cm * 0.92 * crown.aspect_xy, 2.0)],
+            [math.sin(bias_rad) * max(layout_radius * 0.92, 2.0),
+             math.cos(bias_rad) * max(layout_radius * 0.92 * crown.aspect_xy, 2.0)],
             dtype=np.float64,
         ) * (LEAN_OFFSET_SHARE * share * 2.0)
         frac = np.clip(pos[:, 2] / max(height_cm, 1e-6), 0.0, 1.0)
         pos[:, 0] += lean_vec[0] * frac
         pos[:, 1] += lean_vec[1] * frac
+    # Stretch the canonical normalized crown to the plant's measured spread.  The
+    # topology, branch points and radii are the fixed layout; only x/y scale.
+    if layout_scale != 1.0:
+        pos[:, 0] = base_xy[0] + (pos[:, 0] - base_xy[0]) * layout_scale
+        pos[:, 1] = base_xy[1] + (pos[:, 1] - base_xy[1]) * layout_scale
     radii = np.asarray(radii, dtype=np.float64)
     continuation = np.asarray(continuation, dtype=np.int32)
     if len(has_child) != n:
@@ -1896,10 +1943,16 @@ def grow_skeleton(
             wood_triangle_budget=wood_triangle_budget,
         )
     num_attr = attractors if attractors is not None else branching.attractors
-    attr = _sample_crown_attractors(num_attr, height_cm, radius_cm, crown, rng)
+    # #1310: grow the neutral scaffold in one fixed spread/height frame, then stretch
+    # its finished x/y to the measured radius.  Independent 2 % height/radius buckets
+    # otherwise shift attractor/kill thresholds and re-roll the grown crown.
+    layout_radius = max(height_cm, 1e-6) * _NEUTRAL_LAYOUT_ASPECT
+    layout_scale = radius_cm / layout_radius
+    base_xy = np.asarray(trunk_base_xy, dtype=np.float64)
+    attr = _sample_crown_attractors(num_attr, height_cm, layout_radius, crown, rng)
     active = np.ones(len(attr), dtype=bool)
 
-    step = max(height_cm * 0.048, 1.5)
+    step = max(height_cm, 1e-6) * _PLAN_HEIGHT_STEP_SHARE
     kill_r2 = max(step * 1.45, step * 1.15) ** 2
     influence_r2 = max(height_cm * 0.34, step * 3.5) ** 2
 
@@ -1919,7 +1972,9 @@ def grow_skeleton(
         trunk_top_z = height_cm * max(crown.trunk_share, 0.18)
         trunk_steps = max(3, min(14, int(round(trunk_top_z / step))))
         lean_angle = float(rng.uniform(0.0, 2.0 * math.pi))
-        lean_mag = float(rng.uniform(0.03, 0.14)) * min(radius_cm, height_cm * 0.22)
+        # The lean is part of the canonical crown shape; the final x/y stretch carries
+        # it to the measured spread with the rest of the scaffold.
+        lean_mag = float(rng.uniform(0.03, 0.14)) * min(layout_radius, height_cm * 0.22)
         lean_dx = math.cos(lean_angle) * lean_mag / trunk_steps
         lean_dy = math.sin(lean_angle) * lean_mag / trunk_steps
         dz = trunk_top_z / trunk_steps
@@ -2007,7 +2062,7 @@ def grow_skeleton(
                 raw_dir[2] -= 0.35
             new_dir = normalize_vec(raw_dir[None, :])[0]
             new_pos = pos[p_i] + new_dir * step
-            new_pos[2] = max(new_pos[2], height_cm * 0.05)
+            new_pos[2] = min(max(new_pos[2], height_cm * 0.05), height_cm)
 
             pos[n] = new_pos
             parent[n] = p_i
@@ -2064,7 +2119,7 @@ def grow_skeleton(
                 continuation[p_i] = i
 
     radii = accum ** (1.0 / power)
-    max_trunk_r = max(height_cm * 0.055, radius_cm * 0.18, tip_r * 2.5)
+    max_trunk_r = max(height_cm * 0.055, layout_radius * 0.18, tip_r * 2.5)
     if radii[0] > max_trunk_r:
         scale = (max_trunk_r - tip_r) / max(radii[0] - tip_r, 1e-6)
         radii = tip_r + (radii - tip_r) * scale
@@ -2075,6 +2130,9 @@ def grow_skeleton(
     if len(tips) == 0:
         tips = np.arange(max(0, n - 4), n, dtype=np.int32)
 
+    if layout_scale != 1.0:
+        pos[:, 0] = base_xy[0] + (pos[:, 0] - base_xy[0]) * layout_scale
+        pos[:, 1] = base_xy[1] + (pos[:, 1] - base_xy[1]) * layout_scale
     return Skeleton(
         positions=pos,
         parents=parent,

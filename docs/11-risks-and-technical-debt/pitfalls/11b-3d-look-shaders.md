@@ -117,3 +117,23 @@ Second rejection (#1242 owner manual retest, 2026-12-20): the owner retested the
 - **Source:** #1242 owner manual retest 4 (2026-12-20, "Besser, aber was die Spitze angeht..."); ADR-064 addendum 13; debug-verbose case study 323
 - **Status:** standing
 - **Legacy:** addendum-12 (`61c27b0fc` / `f9cb85154`) passed all needle gates, area floors, 3D review round 9 and senior review while the owner rejected the apex as a brown pole with flat spokes: trunk to 0.94 h, 0.90-0.95 h band reaching 0.88-1.04 R, above 0.95 h reaching 0.57-1.00 R (0.93-1.00 R at LOD2), but 0 vertices in the 0.97-0.98 h shelf and every `test_pine_apex_stays_inside_a_radial_dome_at_every_lod` check green. The addendum-12 LOD2 also read as broad flat boards in production/close shots from parallel inward sliver bundles despite each triangle being <= 4.8 cm wide.
+
+### PF-L3D-58
+
+- **Rule:** Grow a procedural plant's scaffold in one fixed normalized frame and stretch only the finished x/y to the measured size; make every size-dependent step, band floor and threshold proportional (no absolute cm floor), so independent 2 % height/radius cache buckets keep one topology, node count, parent/order arrays and normalized positions.
+- **Pinned by:** `tests/unit/test_plant_forge_crown_form.py::test_independent_size_buckets_keep_the_same_scaffold`; `tests/unit/test_plant_forge_crown_form.py::test_family_garden_apple_bucket_pairs_keep_one_wood_scaffold`
+- **Source:** #1310; ADR-064 addendum 15; debug-verbose case study 328
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+`_build_primary_plan` rounded each limb's segment count from `length_cm / step_cm`, where the limb length came from the radius and the step from the height; a limb near a rounding threshold changed from 5 to 4 points when one 2 % cache bucket moved, re-rolling the attractors and the grown crown (family-garden apple 4569 vs 4541 wood vertices; normalized positions differed up to 28 % of the radius). Growth now runs in a fixed frame per `TreeHabit.layout_aspect` (and `_NEUTRAL_LAYOUT_ASPECT = 0.42`), stretches x/y at the end, uses `_PLAN_HEIGHT_STEP_SHARE = 0.048` with no centimetre floor, scales the Japanese-maple band floor by height and clamps growth z to `height_cm`.
+
+### PF-L3D-59
+
+- **Rule:** A bloom month is not a flower and a harvest window is not the day a crop vanishes: show blossom only with a modelled flower organ, hold a fruiting annual's ripe fruit at 1.0 until the plan's first fall frost (else through its consecutive `fruit_months` run), keep non-fruiting annuals on their pull window and leave the harvest task calendar unchanged.
+- **Pinned by:** `tests/unit/test_phenology.py::test_a_fruiting_annuals_ripe_crop_holds_until_the_first_fall_frost`; `tests/integration/test_seasonal_sprites.py::test_family_garden_tomato_and_pepper_follow_bloom_and_frost_calendar`
+- **Source:** #1311; ADR-064 addendum 15; ADR-040 addendum; debug-verbose case study 329
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Tomato and pepper had bloom months but no `flowers` recipe entry, so 2D showed no blossom and 3D emitted no `flowers` part; their fruit was a tiny generic spheroid (2.5 cm tomato) with phases spread over the whole 0.55-1 ripeness ramp, and `_harvest_ripeness` dropped to 0 at the end of the frost-anchored harvest window (August/September) weeks before Berlin's 11-18 first fall frost. The recipes now carry yellow/white 5-petal flowers, `FRUITS["pepper"]`, a 1.0 `plant_scale` floor, oblate/elongated fruit shapes and `FRUIT_PHASE_SPAN = 0.30`; `_harvest_ripeness` holds a fruiting annual's ripeness at 1.0 until the first fall frost (or the consecutive `fruit_months` run) and clamps it to 0 outside the frost-free season while leaving the task calendar's harvest window untouched.

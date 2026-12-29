@@ -1376,3 +1376,72 @@ the intentional geometry changes. Paired evidence:
 `renders/{before,after}_stripes`, `renders/{before,after}_bark`,
 `renders/bark_raking_after`, `renders/after_crown_probe`, `renders/habits`,
 `renders/board`, `renders/cost_live_after` and `cost_bench/`).
+
+## ADR-064 addendum 15: one tree scaffold per seed across growth buckets, and a tomato/pepper blossom and fruit calendar (#1310, #1311)
+
+**Status**: Proposed (branch `fix/1310-1311-tree-scaffold-and-tomato-pepper`); awaiting the
+3D review and owner acceptance.
+
+**One tree scaffold across size buckets (#1310).** The 2 % forge cache key moves the
+height and radius buckets independently (`cache.QUANT_STEP`), so adjacent growth dates can
+change `hb` or `rb` alone. `skeleton._build_primary_plan` used to round each primary limb's
+segment count from `length_cm / step_cm`, where the limb length came from the radius and
+the step from the height: a limb at `radius / height` near a rounding threshold then
+switched between 4 and 5 segments, re-rolling the attractors and the whole grown crown
+(family-garden apple: 4569 vs 4541 wood vertices at `hb - rb = 46` vs 47; normalized
+positions differed by up to 28 % of the crown radius).
+
+Growth now runs in a fixed canonical spread/height frame, and only the finished horizontal
+coordinates stretch to the measured radius:
+
+- every `TreeHabit` carries a constant `layout_aspect` (oak/birch/apple 3/7, willow
+  16/35, Japanese maple 0.625, cherry 26/55); `_grow_habit_skeleton` plans, limits,
+  samples attractors, grows, ranks fine ends and leans in that frame (`layout_radius =
+  height_cm * layout_aspect`) and stretches x/y by `radius_cm / layout_radius` at the end.
+  The neutral (legacy) broadleaf space-colonisation path does the same with
+  `_NEUTRAL_LAYOUT_ASPECT = 0.42`.
+- `_PLAN_HEIGHT_STEP_SHARE = 0.048` replaces the absolute `max(height * 0.048, 1.5)` step,
+  and the Japanese-maple lateral band floor is `height_cm / 240` instead of a fixed 1 cm,
+  so no centimetre floor can move a rounding threshold. Growth z is clamped to `height_cm`
+  in both loops (a fixed oak seed previously reached 963 cm on a 950 cm tree).
+- Independent `h * 1.02` and `r * 1.02` bucket steps keep identical node count, parent and
+  order arrays and normalized positions (max difference 4.3e-9 across twelve tree species,
+  including the six on the neutral path). The family-garden apple's bucket pairs
+  `(307, 261)`, `(308, 261)`, `(308, 262)`, `(309, 262)` and `(309, 263)` all forge 4730
+  wood vertices / 7124 triangles at the item seed. Golden tree references and the exact
+  mesh baseline were regenerated.
+
+**Tomato and sweet pepper blossom and fruit stage (#1311).** Both recipes carried no
+`flowers` entry, so their bloom months could not create a blossom in 2D and the forge
+emitted no `flowers` part; their fruit was a generic small spheroid that read as a few
+pixels in July, and the frost-anchored harvest window dropped ripeness to 0 in late
+August/early September while the first fall frost was in November.
+
+- `recipes.py`: tomato gets a yellow 5-petal flower (`radius=3.4, n=6`) and pepper a white
+  one (`radius=3.0, n=6`); `FRUITS["pepper"]` is a warmer orange-red than tomato and
+  pepper's fruit kind is `pepper` (not `tomato`). `tomato.svg` and `pepper.svg` were
+  regenerated with their foliage/fruit/bloom layers (`generate_plant_sprites.py --check`).
+- `accents.build_fruit_accents`: `plant_scale` has a floor of 1.0 (small herbs keep their
+  modelled fruit size), tomato fruit are slightly oblate (`aspect_z = 0.92`) and pepper
+  elongated (`1.18`); fruit phases now span the first `FRUIT_PHASE_SPAN = 0.30` of the
+  ripeness progress ramp `(ripeness - 0.55) / 0.45`, so the 3D crown reads full by
+  ripeness ~0.685 instead of trickling in over the whole ramp. Family garden on 21 July:
+  tomato 28/28 fruit visible (mean extents 4.09-4.23 x 3.54-3.67 x 4.43-4.58 cm), pepper
+  19/24 visible (4.18 x 3.62 x 5.90 cm).
+- `phenology._harvest_ripeness`: for a fruiting annual (`_evaluate_cached`: harvest anchor
+  not spring frost, `harvest_weeks` present, recipe has `fruit`/`fruit2`/`pods`), ripeness
+  stays 1.0 after the window ends until the plan's first fall frost when one is given (same
+  seasonal cycle, before the next window opens), else through the last consecutive
+  `fruit_months` run containing the window end. Annual ripeness is also clamped to 0
+  outside the frost-free season when both frost dates exist. Non-fruiting annuals (radish)
+  keep their pull window. Berlin 2026: tomato ripeness 0 -> 0.71071 (21 Jul) -> 0.91
+  (21 Aug) -> 1.0 through 18 Nov -> 0 on 19 Nov; pepper 0.66786 (21 Jul) -> 1.0 from
+  21 Aug through 18 Nov -> 0 on 19 Nov. Both show blossoms from their bloom months (tomato
+  May-Jul, pepper Jun-Jul) before and during fruit. A southern frost cycle wrapping New
+  Year (`last_spring_frost = 09-20`, `first_fall_frost = 05-10`) holds through 10 May and
+  clears on 11 May.
+
+Documentation: FR-3D-FORGE-05/20, section 8.29.11, the ADR-040 addendum, the roadmap and
+the phenology/forge tests updated (`tests/unit/test_phenology.py`,
+`tests/integration/test_seasonal_sprites.py` family-garden end-to-end,
+`tests/unit/test_plant_forge_crown_form.py` bucket pairs and apple wood counts).

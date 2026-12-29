@@ -43,6 +43,7 @@ This table is a pointer, not a tracker. Each issue owns its scope and acceptance
 
 | Status | ID | Scope | Version / reference |
 |--------|----|-------|---------------------|
+| In review | Tree scaffold stability and tomato/pepper blossom & fruit calendar (#1310, #1311) | One tree scaffold per seed across independent 2 % height/radius forge buckets (habit and neutral paths); tomato and pepper blossom recipes and sprites, readable 3D fruit size and phase span, and ripe fruit held until the first fall frost. | ADR-064 addendum 15, ADR-040 addendum; §8.29.11, §8.22; FR-3D-FORGE-05/20 |
 | ✅ | Plant growth curves & 2D/3D size consistency (#1309) | Qt-free calibrated Gompertz + PCHIP per-dimension growth curves, optional pruning caps, interactive Growth Curve Editor, unified 2D/3D/shadow/panel plan-date sizing and Agent API parity. | v1.55.18; [PR #1313](https://github.com/cofade/open-garden-planner/pull/1313); ADR-037 addendum; FR-SUN-08/20, FR-AGENT-41; PF-CAN-85 |
 | ✅ | Seasonal 2D plant sprites (#839) | The plan, example previews and visual exports follow the 3D plant calendar. | v1.55.17; [PR #1307](https://github.com/cofade/open-garden-planner/pull/1307); ADR-040 addendum; §8.22; FR-PLANT-ART-06 |
 | ✅ | #962 | Plan surroundings in 2D and 3D, raised balconies and roof terraces, exterior shadows and agent controls | v1.55.16; [PR #1306](https://github.com/cofade/open-garden-planner/pull/1306); ADR-093; FR-3D-GROUND-11, FR-SUN-19, FR-AGENT-117 |

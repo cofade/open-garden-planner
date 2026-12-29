@@ -158,6 +158,39 @@ class TestL35SeasonalAccents:
         assert len(np.unique(phases)) > 1
         assert float(phases.min()) >= 0.0 and float(phases.max()) <= 1.0
 
+    def test_tomato_and_pepper_fruit_reads_large_and_nearly_full_in_july(self) -> None:
+        """#1311: at the family garden's sizes a tomato and sweet pepper carry a
+        modelled blossom, a readable ~4-6 cm fruit, and stages that are no longer
+        almost invisible in July (the 2D layer is already full at ripeness > 0.55)."""
+        from open_garden_planner.core.plant_forge import FLOWER_PART, FRUIT_PART
+        from open_garden_planner.core.plant_forge.accents import FRUIT_PHASE_SPAN
+
+        berlin = {"last_spring_frost": "04-17", "first_fall_frost": "11-18"}
+        for stem, height, radius, min_width, min_height, min_visible in (
+            ("tomato", 200.0, 45.0, 3.5, 3.5, 1.0),
+            ("pepper", 90.0, 30.0, 3.5, 5.0, 0.75),
+        ):
+            parts = forge_plant(SpriteRef("species", stem), height, radius,
+                                seed=7, lod=LOD0, cache=None)
+            by_name = {p.name: p for p in parts}
+            assert FLOWER_PART in by_name and by_name[FLOWER_PART].mesh.triangle_count > 0
+            fruit = by_name[FRUIT_PART].mesh
+            per_fruit = 2 * 6 + 2       # _spheroids_geo at LOD0: 6 sides
+            assert fruit.vertex_count % per_fruit == 0
+            blocks = fruit.positions.astype(float).reshape(-1, per_fruit, 3)
+            extents = blocks.max(axis=1) - blocks.min(axis=1)
+            assert float(extents[:, 0].mean()) >= min_width, stem
+            assert float(extents[:, 2].mean()) >= min_height, stem
+            phases = fruit.uvs[:, 1].reshape(-1, per_fruit)[:, 0]
+            assert float(phases.min()) >= 0.0 and float(phases.max()) <= FRUIT_PHASE_SPAN
+            state = evaluate_phenology(
+                SpriteRef("species", stem), datetime.date(2026, 7, 21),
+                latitude_deg=52.52, frost_dates=berlin,
+            )
+            progress = (state.ripeness - 0.55) / 0.45
+            visible = float((phases < progress).sum()) / len(phases)
+            assert visible >= min_visible, (stem, state.ripeness, visible)
+
     @pytest.mark.parametrize(
         ("species_name", "expected_family"),
         [
@@ -480,6 +513,65 @@ class TestL35PhenologyAndHemispheres:
                                       frost_dates={"last_spring_frost": "05-15",
                                                    "first_fall_frost": "12-31"})
         assert november.ripeness > 0.0   # outside the tomato's derived months, inside its record
+
+    def test_a_fruiting_annuals_ripe_crop_holds_until_the_first_fall_frost(self) -> None:
+        """#1311: Berlin's family garden (04-17 / 11-18). Tomato's harvest window ends
+        4 September and sweet pepper's (12-18 weeks) 21 August; their ripe fruit stays
+        until the first fall frost instead of vanishing in September."""
+        berlin = {"last_spring_frost": "04-17", "first_fall_frost": "11-18"}
+        tomato = SpriteRef("species", "tomato")
+        july = evaluate_phenology(tomato, datetime.date(2026, 7, 21),
+                                  latitude_deg=52.52, frost_dates=berlin)
+        assert july.ripeness == pytest.approx(0.71071, abs=1e-5)
+        assert evaluate_phenology(tomato, datetime.date(2026, 6, 20),
+                                  latitude_deg=52.52, frost_dates=berlin).ripeness == 0.0
+        for day in (datetime.date(2026, 9, 21), datetime.date(2026, 10, 21),
+                    datetime.date(2026, 11, 18)):
+            assert evaluate_phenology(tomato, day, latitude_deg=52.52,
+                                      frost_dates=berlin).ripeness == 1.0, day
+        assert evaluate_phenology(tomato, datetime.date(2026, 11, 19),
+                                  latitude_deg=52.52, frost_dates=berlin).ripeness == 0.0
+        pepper = _plant_record(SpriteRef("species", "pepper"))
+        pepper = dataclasses.replace(
+            pepper,
+            params=Params({**pepper.params, "harvest_start": 12, "harvest_end": 18}),
+        )
+        assert evaluate_phenology(pepper, datetime.date(2026, 7, 21), latitude_deg=52.52,
+                                  frost_dates=berlin).ripeness == pytest.approx(0.66786, abs=1e-5)
+        assert evaluate_phenology(pepper, datetime.date(2026, 9, 21), latitude_deg=52.52,
+                                  frost_dates=berlin).ripeness == 1.0
+
+    def test_fruit_holds_through_its_fruit_months_without_a_first_fall_frost(self) -> None:
+        """#1311: with no first fall frost the hold ends with the last consecutive
+        fruit month of the same seasonal run (tomato's 7, 8, 9 -> through 30 September)."""
+        tomato = SpriteRef("species", "tomato")
+        only_spring = {"last_spring_frost": "04-17"}
+        assert evaluate_phenology(tomato, datetime.date(2026, 9, 21), latitude_deg=52.52,
+                                  frost_dates=only_spring).ripeness == 1.0
+        assert evaluate_phenology(tomato, datetime.date(2026, 10, 1), latitude_deg=52.52,
+                                  frost_dates=only_spring).ripeness == 0.0
+
+    def test_southern_fruit_holds_to_the_next_calendar_years_fall_frost(self) -> None:
+        """#1311: a southern frost cycle wraps New Year (spring 09-20, fall 05-10)."""
+        frosts = {"last_spring_frost": "09-20", "first_fall_frost": "05-10"}
+        tomato = SpriteRef("species", "tomato")
+        def state(day: datetime.date) -> PhenologyState:
+            return evaluate_phenology(tomato, day, latitude_deg=-37.8, frost_dates=frosts)
+        assert state(datetime.date(2026, 11, 1)).ripeness == 0.0
+        assert 0.55 <= state(datetime.date(2027, 1, 15)).ripeness <= 1.0
+        assert state(datetime.date(2027, 3, 1)).ripeness == 1.0
+        assert state(datetime.date(2027, 5, 10)).ripeness == 1.0
+        assert state(datetime.date(2027, 5, 11)).ripeness == 0.0
+
+    def test_only_fruiting_annuals_hold_their_harvest(self) -> None:
+        """#1311: a radish's harvest window is a pull window, not a fruit held on the
+        plant; after its 3-5 week window its ripeness returns to 0 despite the frost."""
+        berlin = {"last_spring_frost": "04-17", "first_fall_frost": "11-18"}
+        radish = SpriteRef("species", "radish")
+        assert evaluate_phenology(radish, datetime.date(2026, 5, 15), latitude_deg=52.52,
+                                  frost_dates=berlin).ripeness > 0.0
+        assert evaluate_phenology(radish, datetime.date(2026, 6, 1), latitude_deg=52.52,
+                                  frost_dates=berlin).ripeness == 0.0
 
     def test_phenology_never_decides_plant_existence(self) -> None:
         """Whether a plant exists on plan_date is decided only by #315, never by phenology.py."""

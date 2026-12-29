@@ -10619,6 +10619,31 @@ changed. Tests live in `tests/unit/test_plant_forge_crown_form.py`,
 (`crown_light`, `crown_probe`, `bark_probe`). FR-3D-FORGE-15 to FR-3D-FORGE-19,
 ADR-064 addendum 14.
 
+**Canonical tree layout across growth buckets and the tomato/pepper calendar (#1310,
+#1311).** `skeleton.py` grows every tree in a fixed canonical spread/height frame
+(`TreeHabit.layout_aspect`: oak/birch/apple 3/7, willow 16/35, Japanese maple 0.625,
+cherry 26/55; the neutral legacy path `_NEUTRAL_LAYOUT_ASPECT = 0.42`) and stretches the
+finished x/y to the measured radius. `_PLAN_HEIGHT_STEP_SHARE = 0.048` and the
+height-scaled Japanese-maple lateral band floor replace absolute centimetre floors, and
+growth z clamps to `height_cm`. Changing the height or radius 2 % cache bucket alone now
+keeps identical node counts, parent/order arrays and normalized positions for all twelve
+tree species (worst measured difference 4.3e-9; family-garden apple 4730 wood vertices /
+7124 triangles at every bucket pair around its growth dates). `recipes.py` gives tomato
+a yellow 5-petal blossom and pepper a white one plus its own `pepper` fruit hue
+(`tomato.svg`/`pepper.svg` regenerated). `accents.build_fruit_accents` floors `plant_scale`
+at 1.0 (small herbs keep modelled fruit size), shapes tomato oblate (0.92) and pepper
+elongated (1.18), and confines fruit phases to the first `FRUIT_PHASE_SPAN = 0.30` of the
+ripeness ramp so 3D reads full by ripeness ~0.685. `phenology._harvest_ripeness` holds a
+fruiting annual's ripe fruit at 1.0 after its harvest window until the plan's first fall
+frost (else through the consecutive `fruit_months` run containing the window end) and
+clamps annual ripeness to 0 outside the frost-free season; non-fruiting annuals keep
+their pull window. Family garden on 21 July: tomato 28/28 fruit visible, pepper 19/24;
+Berlin frost dates hold both through 18 November and clear them on 19 November. Pinned by
+`tests/unit/test_phenology.py`, `tests/integration/test_seasonal_sprites.py`,
+`tests/integration/test_plant_forge_calendar.py` and
+`tests/unit/test_plant_forge_crown_form.py`. FR-3D-FORGE-05/20, ADR-064 addendum 15,
+ADR-040 addendum.
+
 Tests exercise actual workspace scheduling and render flags, asynchronous stale
 results, camera-only LOD, recovery invalidation, shader-only seasonal updates,
 exact calendar dates, winter wood bounds and sparse tall crowns. They live in
