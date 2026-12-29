@@ -1578,7 +1578,8 @@ def test_sub_cm_drag_step_down_and_typed_fractional_caps_preserve_precision(qtbo
             else:
                 dlg.canvas.mouseReleaseEvent(ev)
 
-    # 1. Horizontal 40 px drag on a 0.4 cm point moves the date while keeping exact 0.4 cm.
+    # 1. Horizontal 40 px drag (including 3 px upward wrist drift) on a 0.4 cm point
+    # moves the date while keeping exact 0.4 cm.
     dlg_h = GrowthCurveDialog(
         plant_name="Seedling",
         species=PLUM_SPECIES,
@@ -1590,7 +1591,7 @@ def test_sub_cm_drag_step_down_and_typed_fractional_caps_preserve_precision(qtbo
         object_type_name="TREE",
     )
     qtbot.addWidget(dlg_h)
-    _drag(dlg_h, date(2024, 6, 15), 0.4, dx=40.0, dy=0.0)
+    _drag(dlg_h, date(2024, 6, 15), 0.4, dx=40.0, dy=-3.0)
     obs_h = dlg_h.result_details()["size_observations"]
     assert len(obs_h) == 1
     assert obs_h[0]["date"] != "2024-06-15"
@@ -1604,29 +1605,74 @@ def test_sub_cm_drag_step_down_and_typed_fractional_caps_preserve_precision(qtbo
     obs_up = dlg_h.result_details()["size_observations"]
     assert obs_up[0]["height_cm"] > 1.0
 
-    # 3. _GrowthSizeSpinBox.stepBy(-1) on 0.4 cm never jumps UP to 1.0 cm.
+    # 3. _GrowthSizeSpinBox.stepBy(-1) in BOTH metric and imperial never lands on 0,
+    # never clears a cap, and never jumps a sub-1 cm value up to 1.0 cm.
+    from open_garden_planner.core.unit_preference import get_unit_preference
+    from open_garden_planner.core.units import UnitSystem
+
     win = GardenPlannerApp()
     qtbot.addWidget(win)
     win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
     win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
-    tiny = CircleItem(
-        400.0,
-        400.0,
-        50.0,
-        object_type=ObjectType.PERENNIAL,
-        name="Tiny",
-        metadata={
-            "plant_species": dict(PLUM_SPECIES),
-            "plant_instance": {"planting_date": "2026-04-18", "current_spread_cm": 0.4},
-        },
-        layer_id=win.canvas_scene.active_layer.id,
-    )
-    win.canvas_scene.addItem(tiny)
-    tiny.setSelected(True)
-    win._update_plant_database_panel()
-    assert win.plant_database_panel.current_spread_spin.value() == pytest.approx(0.4)
-    win.plant_database_panel.current_spread_spin.stepBy(-1)
-    assert win.plant_database_panel.current_spread_spin.value() == pytest.approx(0.4)
+    pref = get_unit_preference()
+    prev_profile = pref.profile
+    try:
+        for sys_mode in (UnitSystem.METRIC, UnitSystem.IMPERIAL):
+            pref.set_system(sys_mode)
+            tiny = CircleItem(
+                400.0,
+                400.0,
+                50.0,
+                object_type=ObjectType.PERENNIAL,
+                name=f"Tiny-{sys_mode.value}",
+                metadata={
+                    "plant_species": dict(PLUM_SPECIES),
+                    "plant_instance": {
+                        "planting_date": "2026-04-18",
+                        "current_spread_cm": 0.4,
+                        "target_spread_cm": 0.4,
+                    },
+                },
+                layer_id=win.canvas_scene.active_layer.id,
+            )
+            win.canvas_scene.addItem(tiny)
+            win.canvas_scene.clearSelection()
+            tiny.setSelected(True)
+            win._update_plant_database_panel()
+            win.plant_database_panel.current_spread_spin.stepBy(-1)
+            assert win.plant_database_panel.current_spread_spin.value() == pytest.approx(0.4)
+            win.plant_database_panel.target_spread_spin.stepBy(-1)
+            assert win.plant_database_panel.target_spread_spin.value() == pytest.approx(0.4)
+            assert tiny.metadata["plant_instance"]["target_spread_cm"] == pytest.approx(0.4)
+
+            small12 = CircleItem(
+                600.0,
+                400.0,
+                50.0,
+                object_type=ObjectType.PERENNIAL,
+                name=f"Small12-{sys_mode.value}",
+                metadata={
+                    "plant_species": dict(PLUM_SPECIES),
+                    "plant_instance": {
+                        "planting_date": "2026-04-18",
+                        "current_spread_cm": 12.0,
+                        "target_spread_cm": 12.0,
+                    },
+                },
+                layer_id=win.canvas_scene.active_layer.id,
+            )
+            win.canvas_scene.addItem(small12)
+            win.canvas_scene.clearSelection()
+            small12.setSelected(True)
+            win._update_plant_database_panel()
+            win.plant_database_panel.current_spread_spin.stepBy(-1)
+            assert win.plant_database_panel.current_spread_spin.value() >= 1.0
+            assert small12.metadata["plant_instance"]["current_spread_cm"] >= 1.0
+            win.plant_database_panel.target_spread_spin.stepBy(-1)
+            assert win.plant_database_panel.target_spread_spin.value() >= 1.0
+            assert small12.metadata["plant_instance"]["target_spread_cm"] >= 1.0
+    finally:
+        pref.set_profile(prev_profile)
 
     # 4. Typing fractional caps (0.4 into fresh cap, 0.6 over 0.4, 12.5) in GrowthCurveDialog.
     dlg_cap = GrowthCurveDialog(

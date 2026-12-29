@@ -70,7 +70,7 @@ from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plant_cycle_label import plant_cycle_label
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE, plan_day_of
 from open_garden_planner.core.unit_preference import UnitProfile
-from open_garden_planner.core.units import LengthStyle
+from open_garden_planner.core.units import LengthStyle, UnitSystem
 from open_garden_planner.core.worker_lifecycle import retain_worker_until_finished
 from open_garden_planner.models.plant_data import (
     FlowerType,
@@ -108,15 +108,30 @@ def _qt_date(day: date) -> QDate:
 
 
 class _GrowthSizeSpinBox(LengthSpinBox):
-    """Plant-size spinbox whose interactive step-down stops above 0 without ever increasing value."""
+    """Plant-size spinbox whose interactive step-down stays positive and monotonic in every unit system."""
 
     def stepBy(self, steps: int) -> None:
-        if steps < 0 and self.value() > 0.0:
-            floor = min(1.0, self.value())
-            target = self.value() + steps * self.singleStep()
-            if target < floor:
-                self.setValue(floor)
+        if steps < 0:
+            old = self.value()
+            if old <= 0.0:
                 return
+            floor = min(1.0, old)
+            with QSignalBlocker(self):
+                super().stepBy(steps)
+                # In metric, QDoubleSpinBox.stepBy skips valueChanged while blocked,
+                # so read Qt's internal value directly; in imperial, LengthSpinBox.stepBy
+                # routes through setValue() and updates self.value() (_exact).
+                candidate = (
+                    QDoubleSpinBox.value(self)
+                    if self.unit_system() == UnitSystem.METRIC
+                    else self.value()
+                )
+            clamped = max(floor, min(old, candidate))
+            with QSignalBlocker(self):
+                self.setValue(old)
+            if clamped != old:
+                self.setValue(clamped)
+            return
         super().stepBy(steps)
 
 

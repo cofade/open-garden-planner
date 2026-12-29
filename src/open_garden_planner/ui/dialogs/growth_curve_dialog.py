@@ -851,8 +851,12 @@ class GrowthCurveCanvas(QWidget):
                     if snap:
                         new_date = date(new_date.year, new_date.month, 1)
                     new_date = max(MIN_PLAN_DATE, min(MAX_PLAN_DATE, new_date))
-                if abs(dy) < 3.0 and self._drag_origin_value is not None:
-                    # Pure horizontal drag: preserve exact stored value (including sub-1 cm).
+                horizontal_dominant = abs(dx) >= abs(dy) and abs(dx) >= 3.0
+                if self._drag_origin_value is not None and (
+                    abs(dy) < 3.0
+                    or (self._drag_origin_value < _MIN_CM and horizontal_dominant)
+                ):
+                    # Horizontal or horizontal-dominant drag: preserve exact stored value (including sub-1 cm).
                     new_cm = self._drag_origin_value
                     preserve_val = True
                 elif dy > 0.0 and self._drag_origin_value is not None and pixel_cm > self._drag_origin_value:
