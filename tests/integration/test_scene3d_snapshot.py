@@ -448,15 +448,20 @@ class TestDiffMatrix:
         stage.at = date(2040, 1, 1)
         assert stage.step() == SceneDiff(geometry=(stage.id,))
         grown = stage.record
-        assert grown.height_cm == 500.0 and young.height_cm < 500.0  # type: ignore[operator]
-        assert grown.params["radius_cm"] == 200.0 > young.params["radius_cm"]  # type: ignore[operator]
+        assert young.height_cm < grown.height_cm <= 500.0  # type: ignore[operator]
+        assert young.params["radius_cm"] < grown.params["radius_cm"] <= 200.0  # type: ignore[operator]
         assert grown.transform == young.transform
+        stage.at = date(2080, 1, 1)
+        stage.step()
+        mature = stage.record
+        assert mature.height_cm == pytest.approx(500.0, abs=1.0)
+        assert mature.params["radius_cm"] == pytest.approx(200.0, abs=1.0)
 
     def test_a_tour_s_height_bound_is_the_taller_end_of_its_range(
             self, canvas: CanvasView) -> None:
         """#1225 review: a date tour freezes each plant's tallest height for the flight, so
-        growth under fixed eyes cannot swap the LOD mid-recording. The growth model is
-        linear to maturity, so the range's end bounds it."""
+        growth under fixed eyes cannot swap the LOD mid-recording. ``growth_heights_cm``
+        samples the range endpoints and any interior observation dates (#1309)."""
         stage = Stage(canvas, "plant")
         young = snapshot_records(stage.scene, JUNE)[stage.id].height_cm
         grown = snapshot_records(stage.scene, date(2040, 1, 1))[stage.id].height_cm

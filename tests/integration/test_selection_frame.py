@@ -269,10 +269,12 @@ def test_the_family_gardens_magnolia_has_its_handles_on_its_crown(qtbot, monkeyp
     QApplication.processEvents()
 
     handles = [c for c in magnolia.childItems() if isinstance(c, ResizeHandle)]
-    xs, ys = [h.pos().x() for h in handles], [h.pos().y() for h in handles]
-    # 2.20 m, the crown as drawn. Master: 863.5 cm, the spacing ring's box.
-    assert max(xs) - min(xs) == pytest.approx(220.0)
-    assert max(ys) - min(ys) == pytest.approx(220.0)
+    # #1309: a growth-driven plant hides 2D resize handles so dragging cannot
+    # fight its growth curve; its visible selection frame and labels stay on
+    # the grown canopy rather than the 8 m spacing ring.
+    assert handles == []
+    visual = magnolia._visual_rect()
+    assert visual.width() == pytest.approx(220.0, abs=10.0)
     assert magnolia.boundingRect().width() > 800.0          # the ring is still painted
     assert not _device_rect(win.canvas_view, magnolia._center_label).intersects(
         _device_rect(win.canvas_view, magnolia._diameter_label)

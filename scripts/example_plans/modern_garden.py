@@ -77,7 +77,7 @@ def build():
     plan.polygon([(150, 170), (750, 170), (750, 370), (150, 370)], T.POND_POOL,
                  text("Reflecting pool", "Wasserbecken", "Estanque espejo"))
     for x in (90, 290, 490, 690, 860):
-        plan.plant("buxus sempervirens", x, 455, size=(60, 65))
+        plan.plant("buxus sempervirens", x, 455, size=(60, 65), target=(60, 65))
     maple_bed = plan.circle(1010, 280, 115, T.GARDEN_BED, text("Pebble bed", "Kieselbeet", "Parterre de guijarros"),
                             fill=FillPattern.PEBBLES)
     plan.plant("acer palmatum", 1010, 280, parent=maple_bed, size=(300, 280))

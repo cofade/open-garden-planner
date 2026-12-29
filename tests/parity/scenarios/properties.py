@@ -150,6 +150,80 @@ def _check_plant_set(h: Harness, bag: Bag, result: Result) -> None:
     assert value["traits"]["functions"] == ["pollinator_attractor"]
 
 
+def _locked_tree(h: Harness, bag: Bag) -> None:
+    _tree(h, bag)
+    layer_id = str(h.scene.active_layer.id)
+    h.setup("set_layer_property", {"layer_id": layer_id, "locked": True})
+
+
+def _check_growth_curve_set(h: Harness, bag: Bag, result: Result) -> None:
+    from datetime import date
+
+    from open_garden_planner.ui.canvas.items import CircleItem
+    from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
+    details = h.setup("get_plant_details", {"item_id": bag["tree"]})
+    inst = details["instance"]
+    assert details["dates"]["planting_date"] == "2021-11-06"
+    assert inst["target_height_cm"] == 300.0
+    assert inst["target_spread_cm"] == 450.0
+    assert inst["current_height_cm"] == 170.0
+    assert inst["current_spread_cm"] == 100.0
+    assert inst["size_observations"] == [
+        {"date": "2021-11-06", "height_cm": 170.0, "spread_cm": 100.0},
+        {"date": "2026-04-18", "height_cm": 290.0, "spread_cm": 240.0},
+    ]
+    tree_item = next(
+        it for it in h.scene.items()
+        if isinstance(it, CircleItem) and str(it.item_id) == bag["tree"]
+    )
+    tree_item.setSelected(True)
+    initial_day = h.app._sim_clock.plan_date
+
+    # 2D & 3D rendered dimensions agree on the observed date (P0-12).
+    h.setup("set_sun_clock", {"date": "2026-04-18", "time": "12:00"})
+    rec_obs = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
+    assert rec_obs.height_cm == 290.0
+    assert rec_obs.params["radius_cm"] == 120.0
+    assert tree_item._visual_plant_diameter_cm(tree_item.rect().width()) == 240.0
+    assert abs(tree_item.shape().boundingRect().width() - 240.0) < 1.0
+    assert tree_item._diameter_label is not None
+    assert "2.40" in tree_item._diameter_label._text or "2,40" in tree_item._diameter_label._text
+
+    # 2D & 3D both obey the pruning caps at maturity.
+    h.setup("set_sun_clock", {"date": "2050-01-01", "time": "12:00"})
+    rec_cap = snapshot_records(h.scene, date(2050, 1, 1))[bag["tree"]]
+    assert rec_cap.height_cm == 300.0
+    assert rec_cap.params["radius_cm"] == 225.0
+    assert tree_item._visual_plant_diameter_cm(tree_item.rect().width()) == 450.0
+
+    # One undo restores pre-call 2D & 3D state completely; redo reapplies both.
+    h.commands.undo()
+    h.setup("set_sun_clock", {"date": initial_day.isoformat(), "time": "12:00"})
+    undone = h.setup("get_plant_details", {"item_id": bag["tree"]})["instance"]
+    assert undone["size_observations"] is None
+    assert undone["target_height_cm"] is None
+    assert tree_item._is_growth_driven() is False
+    expected_undone_d = tree_item.rect().width()
+    assert tree_item._visual_plant_diameter_cm(expected_undone_d) == expected_undone_d
+    assert tree_item._diameter_label is not None
+    assert "2.40" not in tree_item._diameter_label._text and "2,40" not in tree_item._diameter_label._text
+    rec_undone = snapshot_records(h.scene, initial_day)[bag["tree"]]
+    assert rec_undone.params["radius_cm"] == tree_item.radius
+
+    h.commands.redo()
+    h.setup("set_sun_clock", {"date": "2026-04-18", "time": "12:00"})
+    redone = h.setup("get_plant_details", {"item_id": bag["tree"]})["instance"]
+    assert redone["target_height_cm"] == 300.0
+    assert len(redone["size_observations"]) == 2
+    assert tree_item._visual_plant_diameter_cm(tree_item.rect().width()) == 240.0
+    assert tree_item._diameter_label is not None
+    assert "2.40" in tree_item._diameter_label._text or "2,40" in tree_item._diameter_label._text
+    rec_redone = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
+    assert rec_redone.params["radius_cm"] == 120.0
+    h.setup("set_sun_clock", {"date": initial_day.isoformat(), "time": "12:00"})
+
+
 def _house(h: Harness, bag: Bag) -> None:
     make(h, bag, "house", object_type="HOUSE", x=1500.0, y=1500.0, width=800.0, height=600.0)
 
@@ -244,10 +318,22 @@ SCENARIOS: dict[str, Scenario] = {
             "variety_cultivar": "Cox", "current_height_cm": 350.0,
             "planting_date": "2026-03-01", "functions": ["pollinator_attractor"]}},
         check=_check_plant_set,
-        # #825: a plant that is a member of a turned group takes its own notes
-        variants=(Variant(lambda bag: {"item_id": bag["bench"],
-                                       "details": {"notes": "Bench by the table"}},
-                          setup=grouped_pair),),
+        # #825: a plant that is a member of a turned group takes its own notes;
+        # #1309: growth-curve observations and pruning caps round-trip in one step
+        variants=(
+            Variant(lambda bag: {"item_id": bag["bench"],
+                                 "details": {"notes": "Bench by the table"}},
+                    setup=grouped_pair),
+            Variant(lambda bag: {"item_id": bag["tree"], "details": {
+                "planting_date": "2021-11-06",
+                "target_height_cm": 300.0,
+                "target_spread_cm": 450.0,
+                "size_observations": [
+                    {"date": "2021-11-06", "height_cm": 170.0, "spread_cm": 100.0},
+                    {"date": "2026-04-18", "height_cm": 290.0, "spread_cm": 240.0},
+                ],
+            }}, setup=_tree, check=_check_growth_curve_set),
+        ),
         refusals=(
             # option (c), owner decision 2026-11-29: species fields are not plant details
             Refusal(lambda bag: {"item_id": bag["tree"], "details": {"common_name": "Pear"}},
@@ -258,6 +344,15 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_id": bag["tree"],
                                  "details": {"planting_date": "first of May"}},
                     "is no date; use YYYY-MM-DD, or null to remove it"),
+            Refusal(lambda bag: {"item_id": bag["tree"], "details": {
+                "size_observations": [
+                    {"date": "2026-04-18", "height_cm": 100.0},
+                    {"date": "2026-04-18", "spread_cm": 80.0},
+                ],
+            }}, "Duplicate observation date"),
+            Refusal(lambda bag: {"item_id": bag["tree"], "details": {
+                "target_height_cm": 300.0,
+            }}, "is on a locked layer", setup=_locked_tree),
         ),
     ),
     "set_object_height": Scenario(

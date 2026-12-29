@@ -240,25 +240,27 @@ class Plan:
 
     # ── plants ───────────────────────────────────────────────────────────────
 
-    def plant(self, key, x, y, *, parent=None, planted=None, size=None, layer=None, apart=None):
+    def plant(self, key, x, y, *, parent=None, planted=None, size=None, target=None,
+              layer=None, apart=None):
         """One plant of the bundled species ``key`` (its scientific name in lower case).
 
         ``size`` is ``(height_cm, spread_cm)`` on the planting day: a tree that stood here
-        before is given the size it has, a seedling none. The plant is created the way a
-        drop from the gallery creates it, so its parent bed is found by geometry; naming
-        ``parent`` asserts that it landed there.
+        before is given the size it has, a seedling none. The stored footprint stays at
+        the species' mature spread (or ``target[1]`` when a pruning cap is given) so the
+        CAD footprint never collapses to a sapling circle (#1309).
+
+        ``target`` is an optional ``(height_cm, spread_cm)`` pruning / training cap.
 
         ``apart`` is the planting distance in cm the plant is meant to keep: a lavender
         edging or a bamboo screen is planted closer than the species' grown spread on
         purpose. It becomes the plant's own spacing radius (Properties > Spacing radius),
-        half the distance less a centimetre, where that is less than the species': the
-        spacing check then reports a plant that is closer than it was meant to be, not
-        every hedge and every sown row. A plant given a ``size`` is kept at that spread
-        (a clipped box, a tree in a tub, a pruned pine), so its spread is its distance
-        unless ``apart`` says otherwise.
+        half the distance less a centimetre, where that is less than the species'.
         """
-        if size:
-            apart = float(size[1]) if apart is None else min(float(apart), float(size[1]))
+        if size and target is None and parent is not None:
+            from open_garden_planner.core.object_types import is_container_type
+
+            if is_container_type(getattr(parent, "object_type", None)):
+                target = size
         item = build_species_plant(self.scene, QPointF(x, y), get_species_db()[key])
         common = item.metadata["plant_species"]["common_name"]
         assert common in TRANSLATIONS, f"{common!r} has no translation: add it to i18n.SPECIES_NAMES"
@@ -266,7 +268,9 @@ class Plan:
         instance = {"planting_date": planted or self.planted}
         if size:
             instance.update(current_height_cm=float(size[0]), current_spread_cm=float(size[1]))
-            item.set_radius_centered(float(size[1]) / 2.0)
+        if target:
+            instance.update(target_height_cm=float(target[0]), target_spread_cm=float(target[1]))
+            item.set_radius_centered(float(target[1]) / 2.0)
         item.metadata["plant_instance"] = instance
         if apart is not None:
             own, meant = item.effective_spacing_radius(), float(apart) / 2.0 - 1.0

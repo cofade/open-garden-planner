@@ -24,6 +24,28 @@ def test_override_masks_database() -> None:
     assert s.spacing_source == "override"
 
 
+def test_target_spread_overrides_database_but_yields_to_spacing_override() -> None:
+    bonsai = PlantSizing(
+        footprint_radius_cm=10.0,
+        spacing_override_cm=None,
+        db_max_spread_cm=3000.0,
+        target_spread_cm=150.0,
+    )
+    assert bonsai.effective_spacing_radius_cm == pytest.approx(75.0)
+    assert bonsai.spacing_source == "target"
+    assert bonsai.spacing_ring_radius_for_visual_cm(20.0) == pytest.approx(75.0)
+    assert bonsai.spacing_ring_radius_for_visual_cm(75.0) is None
+
+    explicit = PlantSizing(
+        footprint_radius_cm=10.0,
+        spacing_override_cm=50.0,
+        db_max_spread_cm=3000.0,
+        target_spread_cm=150.0,
+    )
+    assert explicit.effective_spacing_radius_cm == pytest.approx(50.0)
+    assert explicit.spacing_source == "override"
+
+
 def test_database_fallback_is_half_max_spread() -> None:
     s = PlantSizing(footprint_radius_cm=10.0, spacing_override_cm=None, db_max_spread_cm=90.0)
     assert s.effective_spacing_radius_cm == pytest.approx(45.0)

@@ -458,7 +458,7 @@ class TestGrowthCoupledShadows:
         }
         scene.addItem(tree)
 
-        footprint, _, _base = collect_shadow_casters(scene, at_date=date(2060, 1, 1))[0]
+        footprint, _, _base = collect_shadow_casters(scene, at_date=date(2075, 1, 1))[0]
         xs = [x for x, _ in footprint]
         assert (max(xs) - min(xs)) == pytest.approx(400.0, abs=2.0)
 

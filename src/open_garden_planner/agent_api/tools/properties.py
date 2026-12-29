@@ -157,19 +157,23 @@ def register(r: Registrar, providers: OperationDispatcher) -> None:
             """Set one plant's own details, dates and traits (one undoable step).
 
             Allowed keys: variety_cultivar, notes and seed_packet_id (text);
-            current_height_cm and current_spread_cm (measured size, 0 to 10000
-            cm); custom_fields (an object of text to text, which replaces the
-            plant's custom fields; {} removes them); planting_date and removal_date (ISO
-            'YYYY-MM-DD'; the removal must follow the planting and both must
-            lie in the plan's date range); permaculture_layer (one of canopy,
-            sub_canopy, shrub, herbaceous, ground_cover, root, vine, unknown) and
-            functions (a list, possibly empty, of nitrogen_fixer,
-            dynamic_accumulator, pollinator_attractor, pest_deterrent,
-            ground_cover, mulch_maker, windbreak, hedgerow, animal_feed,
-            medicinal, dye, fiber). For the fields and dates, null, an empty text
-            or 0 for a size removes the value. Species fields are not set here:
-            save the edited record with save_custom_plant and apply it with
-            apply_custom_species, or choose a bundled species with set_species.
+            current_height_cm, current_spread_cm, target_height_cm and
+            target_spread_cm (measured or pruning-cap size, 0 to 10000 cm);
+            size_observations (a list of dated growth control points
+            {"date": "YYYY-MM-DD", "height_cm": ..., "spread_cm": ...} within
+            the plan's date range, null or [] clears); custom_fields (an object
+            of text to text, which replaces the plant's custom fields; {}
+            removes them); planting_date and removal_date (ISO 'YYYY-MM-DD';
+            the removal must follow the planting and both must lie in the
+            plan's date range); permaculture_layer (one of canopy, sub_canopy,
+            shrub, herbaceous, ground_cover, root, vine, unknown) and functions
+            (a list, possibly empty, of nitrogen_fixer, dynamic_accumulator,
+            pollinator_attractor, pest_deterrent, ground_cover, mulch_maker,
+            windbreak, hedgerow, animal_feed, medicinal, dye, fiber). For the
+            fields and dates, null, an empty text or 0 for a size removes the
+            value. Species fields are not set here: save the edited record with
+            save_custom_plant and apply it with apply_custom_species, or choose
+            a bundled species with set_species.
 
             The whole call is refused, and nothing changes, if a key is unknown, a
             value is invalid, nothing would change, or the object is not a plant

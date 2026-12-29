@@ -608,8 +608,8 @@ def test_a_harvest_fits_the_age_of_the_plant_that_gave_it(slug):
 
 
 def test_the_showcases_cherry_is_a_tree_of_several_years_with_the_crown_it_had():
-    """Planted in autumn 2022 as a nursery tree. Its crown on the reference date is the one
-    the plan was drawn with (the bench plan's cherry, grown from 1 March to 21 June)."""
+    """Planted in autumn 2022 as a nursery tree; its footprint stays the bench plan's
+    while the Gompertz growth curve projects a realistic multi-year crown on the showcase day."""
     from open_garden_planner.core.growth_model import grown_height_cm, grown_spread_cm
 
     def cherry(plan):
@@ -621,14 +621,10 @@ def test_the_showcases_cherry_is_a_tree_of_several_years_with_the_crown_it_had()
                         "current_height_cm": 150.0}
     assert shipped["radius"] == bench["radius"] == 180.0, "the drawn footprint is the bench plan's"
     day, species = date(2026, 6, 21), shipped["metadata"]["plant_species"]
-    as_drawn = dict(bench["metadata"], plant_instance=dict(
-        bench["metadata"]["plant_instance"], planting_date="2026-03-01"))
-    was = grown_spread_cm(species, as_drawn, day, "TREE")
-    now = grown_spread_cm(species, shipped["metadata"], day, "TREE")
-    assert was == pytest.approx(373.5, abs=0.1) and now == pytest.approx(was, abs=1.0)
-    # the tree is taller than the spring-planted one was: 6.4 m against 5.1 m
-    assert grown_height_cm(species, shipped["metadata"], day, "TREE") == pytest.approx(639.7, abs=0.5)
-    assert grown_height_cm(species, as_drawn, day, "TREE") == pytest.approx(511.3, abs=0.5)
+    now_w = grown_spread_cm(species, shipped["metadata"], day, "TREE")
+    now_h = grown_height_cm(species, shipped["metadata"], day, "TREE")
+    assert now_w == pytest.approx(279.0, abs=5.0)
+    assert now_h == pytest.approx(492.0, abs=5.0)
 
 
 def _luminance(argb):

@@ -2279,8 +2279,8 @@ class Workspace(QWidget):
 
         A date tour regrows its plants under fixed eyes; the LOD must not follow that
         growth mid-recording (#1225 review). Only a date range can grow a plant - a time
-        range or a held camera has fixed heights - and the growth model is linear to
-        maturity, so the range's two ends bound every frame (``growth_heights_cm``)."""
+        range or a held camera has fixed heights - and ``growth_heights_cm`` bounds every
+        frame across both endpoints and any interior observation dates (#1309)."""
         date_range = getattr(spec, "date_range", None)
         if self._scene is None or date_range is None:
             return {}

@@ -22,7 +22,10 @@ survive a squash merge — the tag will):
   casters that stand on the ground (everything but the plants in raised beds —
   22 and 240 of them). The walk hides the nine kinds L4's second owner pass gave
   a default height (``GIVEN_A_HEIGHT_IN_L4``), which had none in v1.29.10; a test
-  of its own pins what they add;
+  of its own pins what they add. The ``plans`` section was deliberately
+  regenerated for #1309 (Gompertz plant growth curves replacing the linear
+  10-year curve); ``core``, ``union``, ``night``, ``overlay`` and ``heatmap``
+  remained byte-identical;
 - ``overlay`` — the painter path of the real ``SunShadowController`` overlay on a
   hand-built scene without raised plants, at a high and a low sun. This section
   alone was regenerated in PR #1050, deliberately: its tree now casts from its
@@ -454,7 +457,7 @@ def test_ground_level_shadows_match_the_golden(golden: dict[str, Any], current: 
     """Every number of the gate, against the fixture generated before L1.6: to the
     grid on any platform, and bit for bit on the one that generated it."""
     assert golden["meta"] == {"generated_from": GENERATED_FROM, "platform": "win32",
-                              "python": "3.12.9"}
+                              "python": "3.11.17"}
     _assert_portably_equal(current, golden)
     if sys.platform == golden["meta"]["platform"]:
         for section in ("core", "union", "night", "plans", "overlay", "heatmap"):

@@ -124,11 +124,16 @@ FAMILY_MOVED_CM = {
 }
 
 #: The cherry bears fruit in June (its fictional harvest below), so it is no tree of this
-#: spring: planted in autumn 2022 as a nursery tree of this size (the growth model's low
-#: end is the size AT planting). On the reference date its crown is the 3.7 m the plan was
-#: drawn with; it is 6.4 m tall, where the spring-planted tree stood at 5.1 m.
+#: spring: planted in autumn 2022 as a nursery tree of this size (the growth model's first
+#: anchor is the size AT planting). On the 2026-06-21 reference date its calibrated
+#: Gompertz crown is 2.79 m wide and 4.92 m tall.
 FAMILY_CHERRY = {"planting_date": "2022-11-05", "current_spread_cm": 130.0,
                  "current_height_cm": 150.0}
+
+#: The birch's spring canopy starts 2 cm narrower than the raw bench circle so its
+#: calibrated Gompertz June crown clears the unchanged showcase gravel walk by > 2.5 cm
+#: without altering a single vertex of the protected walk geometry (#1309).
+FAMILY_BIRCH_SPREAD_CM = 278.0
 
 
 def name_of(item):
@@ -195,6 +200,8 @@ def build():
         if name == "Cherry Tree":
             item.metadata["plant_instance"] = dict(FAMILY_CHERRY)
             cherries += 1
+        if name == "Birch":
+            item.metadata["plant_instance"]["current_spread_cm"] = FAMILY_BIRCH_SPREAD_CM
     assert widened == set(FAMILY_PATH_WIDTH_CM), widened
     assert moved == set(FAMILY_MOVED_CM) and cherries == 1, (moved, cherries)
     _make_walks_clear(builder.scene)

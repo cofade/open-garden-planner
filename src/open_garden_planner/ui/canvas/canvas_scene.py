@@ -2377,6 +2377,9 @@ class CanvasScene(QGraphicsScene):
             for item in changed_plants:
                 item.prepareGeometryChange()
             self._painted_plan_date = day
+            for item in changed_plants:
+                if isinstance(item, CircleItem) and item.isSelected():
+                    item.refresh_growth_visuals()
             for item in unchanged_plants:
                 if getattr(item, "_cached_bounding_rect", None) is not None:
                     item._cached_bounding_rect_date = day

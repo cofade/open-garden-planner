@@ -66,15 +66,15 @@ def build():
     for x, y in ((845, 610), (835, 665), (900, 935), (1000, 1005), (1300, 1005), (1420, 650)):
         plan.plant("iris germanica", x, y, planted=PERENNIAL, apart=36)
 
-    # ── trees and wild shrubs
-    plan.plant("salix alba", 1470, 1020, planted=WOODY, size=(560, 400))
-    plan.plant("quercus robur", 300, 1090, planted=WOODY, size=(560, 400))
-    plan.plant("betula pendula", 1560, 250, planted=WOODY, size=(720, 300))
-    plan.plant("sambucus nigra", 900, 1290, planted=WOODY, size=(280, 210))
-    plan.plant("sambucus nigra", 1180, 1290, planted=WOODY, size=(260, 200))
-    plan.plant("viburnum opulus", 1705, 700, planted=WOODY, size=(220, 170))
-    plan.plant("berberis vulgaris", 1710, 500, planted=WOODY, size=(150, 140))
-    plan.plant("ilex aquifolium", 110, 620, planted=WOODY, size=(260, 170))
+    # ── trees and wild shrubs (maintained border specimens around the meadow)
+    plan.plant("salix alba", 1470, 1020, planted=WOODY, size=(560, 400), target=(560, 400))
+    plan.plant("quercus robur", 300, 1090, planted=WOODY, size=(560, 400), target=(560, 400))
+    plan.plant("betula pendula", 1560, 250, planted=WOODY, size=(720, 300), target=(720, 300))
+    plan.plant("sambucus nigra", 900, 1290, planted=WOODY, size=(280, 210), target=(280, 210))
+    plan.plant("sambucus nigra", 1180, 1290, planted=WOODY, size=(260, 200), target=(260, 200))
+    plan.plant("viburnum opulus", 1705, 700, planted=WOODY, size=(220, 170), target=(220, 170))
+    plan.plant("berberis vulgaris", 1710, 500, planted=WOODY, size=(150, 140), target=(150, 140))
+    plan.plant("ilex aquifolium", 110, 620, planted=WOODY, size=(260, 170), target=(260, 170))
     # Hammock tucked cleanly into the shade south of the oak, well clear of the path loop
     plan.rect(200, 780, 210, 90, T.HAMMOCK, text("Hammock", "Hängematte", "Hamaca"))
     plan.circle(1140, 455, 26, T.BIRD_BATH, text("Bird bath", "Vogeltränke", "Bebedero de pájaros"))

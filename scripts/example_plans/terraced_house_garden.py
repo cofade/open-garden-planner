@@ -85,7 +85,7 @@ def build():
     west = plan.rect(40, 330, 75, 420, T.GARDEN_BED,
                      text("West border", "Westrabatte", "Arriate oeste"), fill=FillPattern.MULCH)
     plan.row("hydrangea macrophylla", (78, 390), (78, 600), 3, parent=west, size=(90, 70))
-    plan.row("rhododendron ponticum", (78, 690), (78, 690), 1, parent=west, size=(100, 70))
+    plan.row("rhododendron ponticum", (78, 690), (78, 690), 1, parent=west, size=(100, 70), target=(100, 70))
     east = plan.rect(485, 330, 75, 620, T.GARDEN_BED,
                      text("East border", "Ostrabatte", "Arriate este"), fill=FillPattern.MULCH)
     plan.row("lavandula angustifolia", (522, 380), (522, 560), 4, parent=east, size=(40, 50))

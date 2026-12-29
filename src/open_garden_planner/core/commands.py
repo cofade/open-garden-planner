@@ -2367,6 +2367,9 @@ class ApplySpeciesCommand(Command):
         # ``metadata`` is a read-only property returning the item's live dict, so
         # mutate it in place (a plant item always has one; a non-plant item would
         # — correctly — raise rather than silently no-op).
+        prepare = getattr(self._item, "prepareGeometryChange", None)
+        if callable(prepare):
+            prepare()
         metadata = self._item.metadata  # type: ignore[attr-defined]
         if species is None:
             metadata.pop("plant_species", None)
@@ -2388,6 +2391,9 @@ class ApplySpeciesCommand(Command):
         # (no-op when radius is None or unchanged).
         if radius is not None and hasattr(self._item, "set_radius_centered"):
             self._item.set_radius_centered(radius)
+        refresh = getattr(self._item, "refresh_growth_visuals", None)
+        if callable(refresh):
+            refresh()
 
     def execute(self) -> None:
         """Apply the new species + spacing override + footprint radius."""
@@ -2689,6 +2695,9 @@ class PlantSpeciesEditCommand(Command):
         spacing_override: float | None,
         name: str | None,
     ) -> None:
+        prepare = getattr(self._item, "prepareGeometryChange", None)
+        if callable(prepare):
+            prepare()
         if radius is not None:
             self._item.set_radius_centered(radius)  # type: ignore[attr-defined]
         metadata = self._item.metadata  # type: ignore[attr-defined]
@@ -2702,7 +2711,10 @@ class PlantSpeciesEditCommand(Command):
         if hasattr(self._item, "spacing_radius_cm"):
             self._item.spacing_radius_cm = spacing_override
         with suppress(Exception):
-            if hasattr(self._item, "update"):
+            refresh = getattr(self._item, "refresh_growth_visuals", None)
+            if callable(refresh):
+                refresh()
+            elif hasattr(self._item, "update"):
                 self._item.update()
 
     def execute(self) -> None:
@@ -2738,10 +2750,11 @@ class PlantSpeciesEditCommand(Command):
 class PlantInstanceEditCommand(Command):
     """One committed Plant Details instance edit as a single undo step (#559).
 
-    Captures the ``metadata['plant_instance']`` dict. Geometry-affecting keys
-    (``current_spread_cm``, ``current_height_cm``, ``planting_date``) trigger
-    ``prepareGeometryChange`` before the write so the scene index does not
-    keep the old rect.
+    Captures the ``metadata['plant_instance']`` dict. Geometry- and
+    timeline-affecting keys (``_GEOMETRY_KEYS``) trigger
+    ``prepareGeometryChange`` and visual/timeline refreshes so the scene index
+    does not keep a stale rect or annotation while pure text edits (e.g. notes)
+    skip geometry refreshes.
 
     ``old_instance`` is ``None`` when the plant had no ``plant_instance`` key: the
     undo then removes the key again, so a save after the undo is the save before
@@ -2750,7 +2763,16 @@ class PlantInstanceEditCommand(Command):
     """
 
     _GEOMETRY_KEYS = frozenset(
-        {"current_spread_cm", "current_height_cm", "planting_date"}
+        {
+            "current_spread_cm",
+            "current_diameter_cm",
+            "current_height_cm",
+            "planting_date",
+            "removal_date",
+            "target_spread_cm",
+            "target_height_cm",
+            "size_observations",
+        }
     )
 
     def __init__(
@@ -2776,24 +2798,38 @@ class PlantInstanceEditCommand(Command):
         """Human-readable description."""
         return QCoreApplication.translate("Commands", "Edit plant details")
 
+    def _affects_geometry(self) -> bool:
+        old = self._old_instance or {}
+        new = self._new_instance or {}
+        return any(old.get(k) != new.get(k) for k in self._GEOMETRY_KEYS)
+
     def _apply(self, instance: dict[str, Any] | None) -> None:
         metadata = self._item.metadata  # type: ignore[attr-defined]
-        try:
-            if hasattr(self._item, "prepareGeometryChange"):
-                self._item.prepareGeometryChange()
-        except Exception:
-            pass
+        geo_changed = self._affects_geometry()
+        if geo_changed:
+            prepare = getattr(self._item, "prepareGeometryChange", None)
+            if callable(prepare):
+                prepare()
         if instance is None and self._old_null:
             metadata["plant_instance"] = None
         elif instance is None:
             metadata.pop("plant_instance", None)
         else:
             metadata["plant_instance"] = deepcopy(instance)
-        try:
-            if hasattr(self._item, "update"):
-                self._item.update()
-        except Exception:
-            pass
+        if geo_changed:
+            scene_getter = getattr(self._item, "scene", None)
+            scene = scene_getter() if callable(scene_getter) else None
+            if scene is not None:
+                refresh_timeline = getattr(scene, "refresh_timeline", None)
+                if callable(refresh_timeline):
+                    refresh_timeline()
+            refresh = getattr(self._item, "refresh_growth_visuals", None)
+            if callable(refresh):
+                refresh()
+                return
+        update = getattr(self._item, "update", None)
+        if callable(update):
+            update()
 
     def execute(self) -> None:
         """Apply the new instance dict."""

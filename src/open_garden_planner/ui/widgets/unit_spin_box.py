@@ -52,6 +52,7 @@ class _UnitSpinBox(QDoubleSpinBox):
         self._metric_decimals = 2
         self._metric_suffix = ""
         self._metric_step = 1.0
+        self._metric_keyboard_tracking = True
         self._exact = 0.0
         super().__init__(parent)
         bind_signal(
@@ -85,6 +86,10 @@ class _UnitSpinBox(QDoubleSpinBox):
         self._metric_step = val
         super().setSingleStep(val)
 
+    def setKeyboardTracking(self, kt: bool) -> None:
+        self._metric_keyboard_tracking = bool(kt)
+        super().setKeyboardTracking(bool(kt) if self._system == UnitSystem.METRIC else False)
+
     def setValue(self, val: float) -> None:
         value = min(self.maximum(), max(self.minimum(), val))
         self._exact = value
@@ -106,7 +111,9 @@ class _UnitSpinBox(QDoubleSpinBox):
             super().setSuffix(self._metric_suffix if system == UnitSystem.METRIC else "")
             # One edit reaches the model once, on acceptance, not as each
             # intermediate unit token becomes a temporarily valid number.
-            self.setKeyboardTracking(system == UnitSystem.METRIC)
+            super().setKeyboardTracking(
+                self._metric_keyboard_tracking if system == UnitSystem.METRIC else False
+            )
             super().setValue(exact)
         self._exact = exact
 
@@ -238,6 +245,39 @@ class LengthSpinBox(_UnitSpinBox):
         inches = cm_to_inches(self.value() * self._value_unit_cm)
         target = (math.floor(inches / step + 0.5) + steps) * step
         self.setValue(inches_to_cm(target) / self._value_unit_cm)
+
+
+class GrowthSizeSpinBox(LengthSpinBox):
+    """Plant-size spinbox whose interactive step-down stays positive and monotonic in every unit system.
+
+    Shared by Plant Details and the Growth Curve dialog (#1309) so arrow-down
+    never drops a measurement/cap onto ``0`` ("Auto" / "—") and never increases
+    a sub-1 cm measurement in either Metric or Imperial.
+    """
+
+    def stepBy(self, steps: int) -> None:
+        if steps < 0:
+            old = self.value()
+            if old <= 0.0:
+                return
+            floor = min(1.0, old)
+            with QSignalBlocker(self):
+                super().stepBy(steps)
+                # In metric, QDoubleSpinBox.stepBy skips valueChanged while blocked,
+                # so read Qt's internal value directly; in imperial, LengthSpinBox.stepBy
+                # routes through setValue() and updates self.value() (_exact).
+                candidate = (
+                    QDoubleSpinBox.value(self)
+                    if self.unit_system() == UnitSystem.METRIC
+                    else self.value()
+                )
+            clamped = max(floor, min(old, candidate))
+            with QSignalBlocker(self):
+                self.setValue(old)
+            if clamped != old:
+                self.setValue(clamped)
+            return
+        super().stepBy(steps)
 
 
 class TemperatureSpinBox(_UnitSpinBox):

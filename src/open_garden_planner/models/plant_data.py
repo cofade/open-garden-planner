@@ -502,6 +502,9 @@ class PlantInstance:
     planting_date: date | None = None
     current_spread_cm: float | None = None  # Current canopy spread/diameter
     current_height_cm: float | None = None
+    target_spread_cm: float | None = None  # Optional per-plant pruning/target spread cap
+    target_height_cm: float | None = None  # Optional per-plant pruning/target height cap
+    size_observations: list[dict[str, Any]] = field(default_factory=list)
     notes: str = ""
 
     # Custom metadata (user-defined fields)
@@ -529,6 +532,12 @@ class PlantInstance:
             "custom_fields": self.custom_fields,
             "species_data": self.species_data.to_dict() if self.species_data else None,
         }
+        if self.target_spread_cm is not None:
+            result["target_spread_cm"] = self.target_spread_cm
+        if self.target_height_cm is not None:
+            result["target_height_cm"] = self.target_height_cm
+        if self.size_observations:
+            result["size_observations"] = deepcopy(self.size_observations)
         if self.traits3d_override:
             result["traits3d_override"] = deepcopy(self.traits3d_override)
         return result
@@ -554,11 +563,17 @@ class PlantInstance:
         # Support both old (current_diameter_cm) and new (current_spread_cm) field names
         current_spread = data.get("current_spread_cm") or data.get("current_diameter_cm")
 
+        raw_obs = data.get("size_observations")
+        observations = deepcopy(raw_obs) if isinstance(raw_obs, list) else []
+
         return cls(
             variety_cultivar=data.get("variety_cultivar", ""),
             planting_date=planting_date,
             current_spread_cm=current_spread,
             current_height_cm=data.get("current_height_cm"),
+            target_spread_cm=data.get("target_spread_cm"),
+            target_height_cm=data.get("target_height_cm"),
+            size_observations=observations,
             notes=data.get("notes", ""),
             custom_fields=data.get("custom_fields", {}),
             species_data=species_data,

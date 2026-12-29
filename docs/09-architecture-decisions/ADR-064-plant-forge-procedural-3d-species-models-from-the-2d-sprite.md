@@ -525,8 +525,10 @@ tall tree in the plan look coarser than its screen size warranted.
 3. **A recording freezes the height.** A date tour regrows its plants under fixed eyes;
    reading each frame's grown height swapped a 3 m tree's crown from LOD2 to LOD1 at 60 m
    mid-recording (review round 5). `snapshot.growth_heights_cm` reads the growth model at
-   the date range's two ends as `(shortest, tallest)` (linear to maturity, so the two ends
-   bound every frame); the flight uses the tallest for the reach and each eye's height
+   the date range's two ends as `(shortest, tallest)` *(historical US-E8 linear note —
+   superseded by ADR-037 addendum (#1309): `growth_heights_cm` now samples every interior
+   observation date as well because pruning drops and peaks make PCHIP/Gompertz curves
+   non-monotonic)*; the flight uses the tallest for the reach and each eye's height
    clamped into the midpoint span as the closest point it comes to that eye, and the LIVE
    camera's hysteresis is never written by the flight or by the tour's grown snapshots:
    the flight stays active until the restored-date pass is applied, then ends

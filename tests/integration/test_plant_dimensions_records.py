@@ -248,8 +248,10 @@ def test_measured_spread_keeps_footprint_while_plan_date_projects_the_canopy(pla
 
     assert item.radius == 80
     assert _record(scene, item, date(2020, 1, 1)).params["radius_cm"] == 35
-    # A tree's ten-year growth horizon has elapsed; only the display canopy grows.
-    assert _record(scene, item, date(2031, 1, 1)).params["radius_cm"] == 150
+    # Only the display canopy grows along the Gompertz curve; CAD footprint stays 80 cm.
+    mid_radius = _record(scene, item, date(2031, 1, 1)).params["radius_cm"]
+    assert 100.0 < mid_radius < 150.0
+    assert _record(scene, item, date(2070, 1, 1)).params["radius_cm"] == pytest.approx(150.0, abs=1.0)
     assert item.metadata["plant_instance"]["current_spread_cm"] == 70
     assert item.radius == 80
 

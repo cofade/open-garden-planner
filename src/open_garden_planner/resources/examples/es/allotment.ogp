@@ -10517,7 +10517,7 @@
       "item_id": "e19bcad1-4984-53f3-a6cd-e3215adc750a",
       "center_x": 185.0,
       "center_y": 1245.0,
-      "radius": 60.0,
+      "radius": 90.0,
       "object_type": "SHRUB",
       "name": "Ruibarbo",
       "metadata": {
@@ -10581,7 +10581,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rhubarb",
-      "spacing_radius_cm": 59.0,
+      "spacing_radius_cm": 89.0,
       "parent_bed_id": "cd1c064a-f46e-5d21-abd3-5fd099169dec",
       "stack_order": 171008
     },
@@ -10590,7 +10590,7 @@
       "item_id": "3dd3b7dd-a127-5f7e-b311-c01dbadc7177",
       "center_x": 365.0,
       "center_y": 1245.0,
-      "radius": 60.0,
+      "radius": 90.0,
       "object_type": "SHRUB",
       "name": "Ruibarbo",
       "metadata": {
@@ -10654,7 +10654,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rhubarb",
-      "spacing_radius_cm": 59.0,
+      "spacing_radius_cm": 89.0,
       "parent_bed_id": "cd1c064a-f46e-5d21-abd3-5fd099169dec",
       "stack_order": 172032
     },
@@ -14986,7 +14986,7 @@
       "item_id": "561392ff-1932-5280-8a0c-39adac7923a2",
       "center_x": 1080.0,
       "center_y": 1315.0,
-      "radius": 30.0,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Salvia",
       "metadata": {
@@ -15051,7 +15051,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Sage",
-      "spacing_radius_cm": 29.0,
       "parent_bed_id": "7900a11e-01ad-5e5e-9682-707863ca2611",
       "stack_order": 239616
     },
@@ -15131,7 +15130,7 @@
       "item_id": "09f21003-562f-5b21-8a3f-b0662ebf047b",
       "center_x": 1215.0,
       "center_y": 1315.0,
-      "radius": 25.0,
+      "radius": 30.0,
       "object_type": "PERENNIAL",
       "name": "Or\u00e9gano",
       "metadata": {
@@ -15196,7 +15195,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Oregano",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "7900a11e-01ad-5e5e-9682-707863ca2611",
       "stack_order": 241664
     },
@@ -15779,7 +15777,7 @@
       "item_id": "fc304c3c-3bd8-5a5b-af19-d83853fb0cd2",
       "center_x": 1010.0,
       "center_y": 775.0,
-      "radius": 100.0,
+      "radius": 180.0,
       "object_type": "PERENNIAL",
       "name": "Calabaza de invierno",
       "metadata": {
@@ -15866,7 +15864,7 @@
       "item_id": "7bcdf032-e665-5713-bdf3-9ab31368d1ca",
       "center_x": 1395.0,
       "center_y": 300.0,
-      "radius": 20.0,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Frambuesa",
       "metadata": {
@@ -15919,7 +15917,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Raspberry",
-      "spacing_radius_cm": 19.0,
       "stack_order": 251904
     },
     {
@@ -15927,7 +15924,7 @@
       "item_id": "97903572-9ed6-501f-8a23-42a191ef3507",
       "center_x": 1395.0,
       "center_y": 420.0,
-      "radius": 20.0,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Frambuesa",
       "metadata": {
@@ -15980,7 +15977,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Raspberry",
-      "spacing_radius_cm": 19.0,
       "stack_order": 252928
     },
     {
@@ -15988,7 +15984,7 @@
       "item_id": "e966b4bf-9ab0-59b1-866a-abbaefbf3c6f",
       "center_x": 1395.0,
       "center_y": 540.0,
-      "radius": 20.0,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Frambuesa",
       "metadata": {
@@ -16041,7 +16037,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Raspberry",
-      "spacing_radius_cm": 19.0,
       "stack_order": 253952
     },
     {
@@ -16049,7 +16044,7 @@
       "item_id": "4e3e8ba1-2a42-5b98-92ac-06c0d27c8aa0",
       "center_x": 1395.0,
       "center_y": 680.0,
-      "radius": 20.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Grosellero",
       "metadata": {
@@ -16102,7 +16097,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Currant",
-      "spacing_radius_cm": 19.0,
+      "spacing_radius_cm": 59.0,
       "stack_order": 254976
     },
     {
@@ -16110,7 +16105,7 @@
       "item_id": "9255581a-d62a-51e5-9823-694b66c682b5",
       "center_x": 1395.0,
       "center_y": 800.0,
-      "radius": 20.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Grosellero",
       "metadata": {
@@ -16163,7 +16158,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Currant",
-      "spacing_radius_cm": 19.0,
+      "spacing_radius_cm": 59.0,
       "stack_order": 256000
     },
     {
@@ -16171,7 +16166,7 @@
       "item_id": "4e20c116-3080-51b1-a632-c20f3bf6553f",
       "center_x": 1395.0,
       "center_y": 920.0,
-      "radius": 20.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Grosella espinosa",
       "metadata": {
@@ -16224,7 +16219,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Gooseberry",
-      "spacing_radius_cm": 19.0,
+      "spacing_radius_cm": 59.0,
       "stack_order": 257024
     },
     {
@@ -16232,7 +16227,7 @@
       "item_id": "e7aa0b87-57a7-59c8-84f5-f1218f7448bb",
       "center_x": 1395.0,
       "center_y": 1040.0,
-      "radius": 20.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Grosella espinosa",
       "metadata": {
@@ -16285,7 +16280,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Gooseberry",
-      "spacing_radius_cm": 19.0,
+      "spacing_radius_cm": 59.0,
       "stack_order": 258048
     },
     {
@@ -16293,7 +16288,7 @@
       "item_id": "3a770565-cf6e-5170-b4a4-7c5eb8dfb9c6",
       "center_x": 1000.0,
       "center_y": 335.0,
-      "radius": 50.0,
+      "radius": 300.0,
       "object_type": "TREE",
       "name": "Ciruelo",
       "metadata": {
@@ -16346,7 +16341,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Plum Tree",
-      "spacing_radius_cm": 49.0,
       "stack_order": 259072
     },
     {
@@ -16372,7 +16366,7 @@
       "item_id": "155d9240-fcbb-57f1-929d-f8554ffc8161",
       "center_x": 1225.0,
       "center_y": 217.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Girasol",
       "metadata": {
@@ -16438,7 +16432,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 44.0,
       "parent_bed_id": "3a7d5b3c-a762-550f-86ad-251762b913aa",
       "stack_order": 262144
     },
@@ -16447,7 +16441,7 @@
       "item_id": "25940039-1774-55d5-b5ae-1483a307e829",
       "center_x": 1315.0,
       "center_y": 217.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Girasol",
       "metadata": {
@@ -16513,7 +16507,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 44.0,
       "parent_bed_id": "3a7d5b3c-a762-550f-86ad-251762b913aa",
       "stack_order": 263168
     },
@@ -16522,7 +16516,7 @@
       "item_id": "93f8f8cc-eb51-5f35-8304-60f106a99570",
       "center_x": 1405.0,
       "center_y": 217.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Girasol",
       "metadata": {
@@ -16588,7 +16582,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Sunflower",
-      "spacing_radius_cm": 4.0,
+      "spacing_radius_cm": 44.0,
       "parent_bed_id": "3a7d5b3c-a762-550f-86ad-251762b913aa",
       "stack_order": 264192
     },

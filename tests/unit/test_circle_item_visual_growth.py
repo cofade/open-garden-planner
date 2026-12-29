@@ -1,11 +1,12 @@
-"""Unit tests for CircleItem's growth-aware icon rendering (issue #299).
+"""Unit tests for CircleItem's growth-aware canopy, selection and spacing visuals (#299, #1309).
 
-The plant's SVG icon size is decoupled from the drawn footprint: the
-footprint (``rect()``/``radius``) stays at the mature ``max_spread_cm`` for
-spacing/overlap correctness (see ``core/plant_sizing.py``'s "three
-legitimate sizes" note), while the ICON reflects the growth-model
-current size when both a planting date and a measured current spread are
-set -- matching the shadow, which already did this via US-E8.
+The plant's stored footprint (``rect()``/``radius``) is preserved across date
+scrubbing so scrubbing never mutates saved geometry, while the rendered canopy,
+clickable ``shape()``, selection ellipse and ``⌀`` label all follow the unified
+growth-curve resolver (``core/growth_model.py::resolve_plant_display_size``) at
+the active plan date. The dashed spacing ring follows ``core/plant_sizing.py``
+(user override > pruning cap > species max spread) and stays visible whenever
+its radius exceeds the currently rendered canopy.
 """
 
 from __future__ import annotations
@@ -87,16 +88,16 @@ class TestVisualPlantDiameter:
         assert diameter == pytest.approx(50.0, abs=1.0)
         assert diameter < 600.0
 
-    def test_mature_tree_renders_at_footprint_size(self, qtbot) -> None:
+    def test_mature_tree_renders_near_footprint_size(self, qtbot) -> None:
         item = _tree(qtbot)
         item.metadata["plant_instance"] = {
-            "planting_date": (date.today() - timedelta(days=365 * 30)).isoformat(),
+            "planting_date": (date.today() - timedelta(days=365 * 45)).isoformat(),
             "current_spread_cm": 50.0,
         }
 
         diameter = item._visual_plant_diameter_cm(600.0)
 
-        assert diameter == pytest.approx(600.0, abs=1.0)
+        assert diameter == pytest.approx(600.0, abs=2.0)
 
     def test_oversized_current_measurement_exceeds_footprint(self, qtbot) -> None:
         """A current size recorded larger than the species max is returned
@@ -214,3 +215,113 @@ class TestFootprintUnaffected:
 
         assert item.radius == 300.0
         assert item.rect().width() == 600.0
+
+
+class TestVisualSelectionHitShapeAndHandles:
+    """#1309: hit shape, selection annotation and resize handles track visible growth."""
+
+    def test_sapling_shape_does_not_steal_distant_clicks(self, qtbot) -> None:
+        from PyQt6.QtCore import QPointF
+
+        item = _tree(qtbot, radius=1500.0)  # 30 m oak footprint
+        item.metadata["plant_species"] = {"max_spread_cm": 3000.0, "growth_rate": "slow"}
+        item.metadata["plant_instance"] = {
+            "planting_date": date.today().isoformat(),
+            "current_spread_cm": 15.0,
+        }
+        center = item.rect().center()
+        assert item.shape().contains(center)
+        # 500 cm away is inside the 1500 cm footprint, but must NOT hit a 15 cm sapling.
+        assert not item.shape().contains(QPointF(center.x() + 500.0, center.y()))
+
+    def test_seedling_16cm_hit_target_is_reachable_via_scene_queries(self, qtbot) -> None:
+        """P0-8: boundingRect must include the 16 cm minimum hit ellipse so scene.itemAt finds it."""
+        from PyQt6.QtCore import QPointF
+        from PyQt6.QtGui import QTransform
+
+        from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+        scene = CanvasScene(1000.0, 1000.0)
+        item = _tree(qtbot, radius=2.0)  # 4 cm seedling
+        item.metadata["plant_species"] = {"max_spread_cm": 4.0}
+        item.metadata["plant_instance"] = {
+            "planting_date": date.today().isoformat(),
+            "current_spread_cm": 4.0,
+        }
+        scene.addItem(item)
+        center = item.mapToScene(item.rect().center())
+        # At 6.5 cm and 7.0 cm from centre (inside 8 cm min hit radius), real scene queries must hit.
+        assert scene.itemAt(QPointF(center.x() + 6.5, center.y()), QTransform()) is item
+        assert item in scene.items(QPointF(center.x() + 7.0, center.y()))
+
+    def test_grown_canopy_annotations_and_hidden_resize_handles(self, qtbot) -> None:
+        from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+        scene = CanvasScene(4000.0, 4000.0)
+        item = _tree(qtbot, radius=50.0)  # small stored footprint (100 cm)
+        item.metadata["plant_instance"] = {
+            "planting_date": "2021-11-06",
+            "current_height_cm": 170.0,
+            "current_spread_cm": 100.0,
+        }
+        scene.addItem(item)
+        item.setSelected(True)
+
+        assert item._is_growth_driven() is True
+        # Resize handles stay hidden while timeline growth drives the canopy.
+        assert all(not h.isVisible() for h in getattr(item, "_resize_handles", []))
+        # Diameter annotation reflects the grown canopy (> 2 m), not the 1.00 m rect.
+        assert item._diameter_label is not None
+        label_text = item._diameter_label._text
+        assert "1,00 m" not in label_text and "1.00 m" not in label_text
+
+        # Clearing growth observations restores resize handles immediately.
+        item.metadata["plant_instance"] = {"planting_date": "2021-11-06"}
+        item.refresh_growth_visuals()
+        assert item._is_growth_driven() is False
+        assert any(h.isVisible() for h in getattr(item, "_resize_handles", []))
+
+    def test_selected_plant_paints_selection_ellipse_at_grown_canopy_diameter(self, qtbot) -> None:
+        """P1-3: painted blue selection ring tracks grown canopy diameter, not stored rect()."""
+        from PyQt6.QtGui import QImage, QPainter
+        from PyQt6.QtWidgets import QStyle, QStyleOptionGraphicsItem
+
+        from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+        scene = CanvasScene(2000.0, 2000.0)
+        # Stored footprint is 600 cm diameter, while grown canopy on plan date is 120 cm.
+        item = _tree(qtbot, radius=300.0)
+        item.shadows_enabled = False
+        today_iso = date.today().isoformat()
+        item.metadata["plant_instance"] = {
+            "planting_date": today_iso,
+            "size_observations": [{"date": today_iso, "spread_cm": 120.0}],
+        }
+        scene.addItem(item)
+        item.setSelected(True)
+        visual_d = item._visual_plant_diameter_cm(600.0)
+        assert visual_d == pytest.approx(120.0)
+
+        # Hide diagnostic spacing rings so ONLY the selection ellipse contributes blue pixels.
+        scene.set_diagnostic_overlays_visible(False)
+
+        # Render the selected item onto an image and check blue selection pixels appear
+        # near radius 60 cm (grown canopy) and NOT near radius 300 cm (stored rect).
+        img = QImage(700, 700, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(0)
+        painter = QPainter(img)
+        painter.translate(350.0 - item.rect().center().x(), 350.0 - item.rect().center().y())
+        opt = QStyleOptionGraphicsItem()
+        opt.state |= QStyle.StateFlag.State_Selected
+        item.paint(painter, opt, None)
+        painter.end()
+
+        def _has_selection_blue_in_annulus(r_lo: float, r_hi: float) -> bool:
+            for dx in range(int(r_lo), int(r_hi) + 1):
+                c = img.pixelColor(350 + dx, 350)
+                if c.alpha() > 80 and c.blue() > c.red() + 60 and c.blue() > 140:
+                    return True
+            return False
+
+        assert _has_selection_blue_in_annulus(54, 66), "selection ring missing at grown radius 60 cm"
+        assert not _has_selection_blue_in_annulus(290, 310), "selection ring painted at stale 300 cm footprint"

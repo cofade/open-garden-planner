@@ -91,7 +91,7 @@ _IS_CI = os.environ.get("CI") == "true" or os.environ.get("GITHUB_ACTIONS") == "
 #: plan → (plants, plants that grow June → December, triangles in June,
 #:         budgets in REFERENCE UNITS: first build, warm daily tick, cold daily tick)
 BUDGETS = {
-    "bench_small.ogp": (61, 29, 68_402, 4.0, 0.12, 2.2),
+    "bench_small.ogp": (61, 31, 68_402, 4.0, 0.12, 2.2),
     "bench_large.ogp": (320, 80, 291_652, 22.0, 0.28, 6.5),
 }
 _REFERENCE = np.random.Generator(np.random.PCG64(0)).random((4000, 3))

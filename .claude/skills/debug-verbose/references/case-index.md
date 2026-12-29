@@ -324,3 +324,4 @@
 | Case study: the Welcome dialog closed when New Project or Open Project was cancelled (#1278, 2026-12-21) | [Read](324-case-study-welcome-dialog-closed-on-cancelled-action-1278.md) |
 | Case study: locked followers moved with an unlocked selection (#826) | [Read](325-case-study-locked-followers-826.md) |
 | Case study: a bare tree in a green report (#839) | [Read](326-case-study-seasonal-sprite-pixels-839.md) |
+| Case study: seedling `shape()` hit target unreachable in `scene.itemAt()` and stale growth annotations (#1309) | [Read](327-case-study-seedling-hit-shape-outside-bounding-rect-and-growth-sync-1309.md) |

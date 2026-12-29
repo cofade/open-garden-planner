@@ -225,7 +225,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 40.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -237,7 +239,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "5856c761-a923-50c9-a92f-d0dd0f40290a",
       "stack_order": 6144
     },
@@ -299,7 +300,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 40.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -311,7 +314,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "5856c761-a923-50c9-a92f-d0dd0f40290a",
       "stack_order": 7168
     },
@@ -373,7 +375,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 40.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -385,7 +389,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "5856c761-a923-50c9-a92f-d0dd0f40290a",
       "stack_order": 8192
     },
@@ -474,7 +477,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 55.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 55.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -486,7 +491,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rosemary",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "a80a9128-9861-59a6-b77a-08d13d1d00f9",
       "stack_order": 10240
     },
@@ -548,7 +552,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 55.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 55.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -560,7 +566,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rosemary",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "a80a9128-9861-59a6-b77a-08d13d1d00f9",
       "stack_order": 11264
     },
@@ -622,7 +627,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 55.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 55.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -634,7 +641,6 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rosemary",
-      "spacing_radius_cm": 24.0,
       "parent_bed_id": "a80a9128-9861-59a6-b77a-08d13d1d00f9",
       "stack_order": 12288
     },
@@ -1272,7 +1278,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 170.0,
-          "current_spread_cm": 110.0
+          "current_spread_cm": 110.0,
+          "target_height_cm": 170.0,
+          "target_spread_cm": 110.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -1284,7 +1292,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Olive Tree",
-      "spacing_radius_cm": 54.0,
       "parent_bed_id": "0ddb0703-4aa0-50d5-810b-e53e7f24093f",
       "stack_order": 23552
     },
@@ -1356,7 +1363,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 150.0,
-          "current_spread_cm": 110.0
+          "current_spread_cm": 110.0,
+          "target_height_cm": 150.0,
+          "target_spread_cm": 110.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -1368,7 +1377,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Fig Tree",
-      "spacing_radius_cm": 54.0,
       "parent_bed_id": "256eaf9e-5570-5ac1-8d9f-3cb3d82f17be",
       "stack_order": 25600
     },
@@ -1406,7 +1414,7 @@
       "item_id": "ba76334c-22d2-5e59-9cd2-e70947d53878",
       "center_x": 745.0,
       "center_y": 480.0,
-      "radius": 27.5,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Tomate",
       "metadata": {
@@ -1481,7 +1489,7 @@
       "item_id": "ce2e89c4-cd5e-5d5e-b437-8f20eae90e08",
       "center_x": 885.0,
       "center_y": 480.0,
-      "radius": 27.5,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Tomate",
       "metadata": {
@@ -2618,7 +2626,7 @@
       "item_id": "b2fbeb4e-e134-5978-bbf9-acf797984a95",
       "center_x": 965.0,
       "center_y": 310.0,
-      "radius": 30.0,
+      "radius": 100.0,
       "object_type": "TREE",
       "name": "Clem\u00e1tide",
       "metadata": {
@@ -2669,7 +2677,7 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Clematis",
-      "spacing_radius_cm": 29.0,
+      "spacing_radius_cm": 69.0,
       "parent_bed_id": "0f75c73e-8cc9-5313-968e-a0a69b33503b",
       "stack_order": 47104
     },
@@ -2678,7 +2686,7 @@
       "item_id": "1dfafb08-e7f3-5f35-8d8f-244a0e84b9db",
       "center_x": 965.0,
       "center_y": 450.0,
-      "radius": 30.0,
+      "radius": 100.0,
       "object_type": "TREE",
       "name": "Clem\u00e1tide",
       "metadata": {
@@ -2729,7 +2737,7 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Clematis",
-      "spacing_radius_cm": 29.0,
+      "spacing_radius_cm": 69.0,
       "parent_bed_id": "0f75c73e-8cc9-5313-968e-a0a69b33503b",
       "stack_order": 48128
     },
@@ -2932,7 +2940,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 35.0,
-          "current_spread_cm": 40.0
+          "current_spread_cm": 40.0,
+          "target_height_cm": 35.0,
+          "target_spread_cm": 40.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -2944,7 +2954,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Geranium",
-      "spacing_radius_cm": 19.0,
       "parent_bed_id": "dc45e248-4d65-51de-9b61-15e5c8a71ab4",
       "stack_order": 57344
     },
@@ -3015,7 +3024,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 35.0,
-          "current_spread_cm": 40.0
+          "current_spread_cm": 40.0,
+          "target_height_cm": 35.0,
+          "target_spread_cm": 40.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -3027,7 +3038,6 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Geranium",
-      "spacing_radius_cm": 19.0,
       "parent_bed_id": "793353d5-3cd6-533f-a1f9-93fdbd60e895",
       "stack_order": 59392
     },

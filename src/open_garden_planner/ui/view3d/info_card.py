@@ -79,6 +79,7 @@ from open_garden_planner.core.object_height import (
     SOURCE_DEFAULT,
     SOURCE_GROWN,
     SOURCE_SPECIES,
+    SOURCE_TARGET,
     height_source_at,
 )
 from open_garden_planner.core.object_types import ObjectType, get_translated_display_name
@@ -441,6 +442,7 @@ class View3DInfoCard(QFrame):
         texts = {
             SOURCE_GROWN: self.tr("grown to the plan date"),
             SOURCE_CURRENT: self.tr("as measured"),
+            SOURCE_TARGET: self.tr("pruned / target height"),
             SOURCE_SPECIES: self.tr("species maximum"),
             SOURCE_CUSTOM: self.tr("set on the object"),
             SOURCE_CONTAINER: self.tr("fill height"),

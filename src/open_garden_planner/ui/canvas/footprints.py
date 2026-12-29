@@ -130,32 +130,17 @@ def plant_canopy_radius_cm(item: Any, at_date: date | None) -> float | None:
     None means "no measurement" — callers keep the drawn radius. Display
     only; the stored item geometry is never touched (#218/#219).
     """
-    from open_garden_planner.core.growth_model import (
-        current_spread_from_metadata,
-        effective_current_spread_cm,
-        grown_spread_cm,
-    )
+    from open_garden_planner.core.growth_model import resolve_plant_display_size
 
     metadata = getattr(item, "metadata", None)
     species = (metadata or {}).get("plant_species")
-    if at_date is not None and isinstance(species, dict):
-        object_type = getattr(item, "object_type", None)
-        grown = grown_spread_cm(
-            species, metadata, at_date, getattr(object_type, "name", "")
-        )
-        if grown is not None:
-            return grown / 2.0
-    # Works with no species attached too (an unknown/custom name is a
-    # supported state) — same rule as the height resolver. With a species,
-    # a measured HEIGHT alone also implies a spread, so a plant measured in
-    # one dimension does not render as a pancake.
-    current = (
-        effective_current_spread_cm(species, metadata)
-        if isinstance(species, dict)
-        else current_spread_from_metadata(metadata)
+    species_dict = species if isinstance(species, dict) else None
+    object_type = getattr(item, "object_type", None)
+    resolved = resolve_plant_display_size(
+        species_dict, metadata, at_date, getattr(object_type, "name", "")
     )
-    if current is not None:
-        return current / 2.0
+    if resolved.spread_locked_by_details and resolved.spread_cm is not None:
+        return resolved.spread_cm / 2.0
     return None
 
 

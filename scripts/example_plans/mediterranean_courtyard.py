@@ -102,7 +102,7 @@ def build():
     plan.row("rosmarinus officinalis", (1151, 645), (1151, 755), 3, parent=east, size=(60, 55))
     south = plan.rect(330, 300, 250, 70, T.GARDEN_BED, text("Herb bed", "Kräuterbeet", "Bancal de hierbas"),
                       fill=FillPattern.GRAVEL)
-    plan.row("salvia officinalis", (365, 335), (455, 335), 2, parent=south, size=(45, 50))
+    plan.row("salvia officinalis", (365, 335), (455, 335), 2, parent=south, size=(45, 50), apart=68)
     plan.row("thymus vulgaris", (510, 335), (550, 335), 2, parent=south, planted="2024-04-20")
     plan.rect(330, 215, 150, 50, T.BENCH, text("Bench", "Sitzbank", "Banco"))
 

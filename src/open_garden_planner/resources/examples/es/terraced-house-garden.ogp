@@ -522,7 +522,7 @@
       "item_id": "b136afe1-9995-5a1d-a91d-698ca92f084d",
       "center_x": 78.0,
       "center_y": 390.0,
-      "radius": 35.0,
+      "radius": 125.0,
       "object_type": "SHRUB",
       "name": "Hortensia",
       "metadata": {
@@ -573,7 +573,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Hydrangea",
-      "spacing_radius_cm": 34.0,
+      "spacing_radius_cm": 51.5,
       "parent_bed_id": "e4d1f7da-3b98-5298-846e-a36f9ad38145",
       "stack_order": 18432
     },
@@ -582,7 +582,7 @@
       "item_id": "699885ae-fb0b-5cd0-aff9-35d3909f194d",
       "center_x": 78.0,
       "center_y": 495.0,
-      "radius": 35.0,
+      "radius": 125.0,
       "object_type": "SHRUB",
       "name": "Hortensia",
       "metadata": {
@@ -633,7 +633,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Hydrangea",
-      "spacing_radius_cm": 34.0,
+      "spacing_radius_cm": 51.5,
       "parent_bed_id": "e4d1f7da-3b98-5298-846e-a36f9ad38145",
       "stack_order": 19456
     },
@@ -642,7 +642,7 @@
       "item_id": "bbe5bb9e-a74e-5173-8913-3ba233abd21b",
       "center_x": 78.0,
       "center_y": 600.0,
-      "radius": 35.0,
+      "radius": 125.0,
       "object_type": "SHRUB",
       "name": "Hortensia",
       "metadata": {
@@ -693,7 +693,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Hydrangea",
-      "spacing_radius_cm": 34.0,
+      "spacing_radius_cm": 51.5,
       "parent_bed_id": "e4d1f7da-3b98-5298-846e-a36f9ad38145",
       "stack_order": 20480
     },
@@ -740,7 +740,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 100.0,
-          "current_spread_cm": 70.0
+          "current_spread_cm": 70.0,
+          "target_height_cm": 100.0,
+          "target_spread_cm": 70.0
         }
       },
       "layer_id": "600b9015-a34f-5fd3-bba1-cbe9d8cd8413",
@@ -752,7 +754,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Rhododendron",
-      "spacing_radius_cm": 34.0,
       "parent_bed_id": "e4d1f7da-3b98-5298-846e-a36f9ad38145",
       "stack_order": 21504
     },
@@ -761,7 +762,7 @@
       "item_id": "b9f42ced-604e-52a5-9442-a0b14d7b92d5",
       "center_x": 522.0,
       "center_y": 380.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavanda",
       "metadata": {
@@ -826,7 +827,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 29.0,
       "parent_bed_id": "58902132-16db-534b-a921-662a3527cb7b",
       "stack_order": 23552
     },
@@ -835,7 +836,7 @@
       "item_id": "07dcdaba-44ca-5ea9-986d-c209c381ef9c",
       "center_x": 522.0,
       "center_y": 440.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavanda",
       "metadata": {
@@ -900,7 +901,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 29.0,
       "parent_bed_id": "58902132-16db-534b-a921-662a3527cb7b",
       "stack_order": 24576
     },
@@ -909,7 +910,7 @@
       "item_id": "9fe3fbbe-4a0b-564e-affd-17c05cbd62af",
       "center_x": 522.0,
       "center_y": 500.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavanda",
       "metadata": {
@@ -974,7 +975,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 29.0,
       "parent_bed_id": "58902132-16db-534b-a921-662a3527cb7b",
       "stack_order": 25600
     },
@@ -983,7 +984,7 @@
       "item_id": "6be22906-284a-5409-b855-ad8f888a15bb",
       "center_x": 522.0,
       "center_y": 560.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavanda",
       "metadata": {
@@ -1048,7 +1049,7 @@
       "stroke_style": "SOLID",
       "plant_category": "FLOWERING_PERENNIAL",
       "plant_species": "Lavender",
-      "spacing_radius_cm": 24.0,
+      "spacing_radius_cm": 29.0,
       "parent_bed_id": "58902132-16db-534b-a921-662a3527cb7b",
       "stack_order": 26624
     },
@@ -1057,7 +1058,7 @@
       "item_id": "4545e549-3b9d-577f-9de7-89f40de71b77",
       "center_x": 522.0,
       "center_y": 660.0,
-      "radius": 35.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Rosal",
       "metadata": {
@@ -1110,7 +1111,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rose",
-      "spacing_radius_cm": 34.0,
+      "spacing_radius_cm": 59.0,
       "parent_bed_id": "58902132-16db-534b-a921-662a3527cb7b",
       "stack_order": 27648
     },
@@ -1119,7 +1120,7 @@
       "item_id": "8688e296-eae9-5c4c-83f7-a7e162b3b452",
       "center_x": 522.0,
       "center_y": 780.0,
-      "radius": 35.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Rosal",
       "metadata": {
@@ -1172,7 +1173,7 @@
       "stroke_style": "SOLID",
       "plant_category": "SPREADING_SHRUB",
       "plant_species": "Rose",
-      "spacing_radius_cm": 34.0,
+      "spacing_radius_cm": 59.0,
       "parent_bed_id": "58902132-16db-534b-a921-662a3527cb7b",
       "stack_order": 28672
     },
@@ -1181,7 +1182,7 @@
       "item_id": "6a71a8e6-5060-581f-92e1-cb55df427e7e",
       "center_x": 522.0,
       "center_y": 870.0,
-      "radius": 22.5,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Salvia",
       "metadata": {
@@ -1255,7 +1256,7 @@
       "item_id": "c2fbeedd-0eae-58c2-990f-811f2acfd642",
       "center_x": 522.0,
       "center_y": 915.0,
-      "radius": 22.5,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Salvia",
       "metadata": {
@@ -1368,7 +1369,7 @@
       "item_id": "7080cdd5-1fad-5594-91be-aa1f3263770a",
       "center_x": 205.0,
       "center_y": 560.0,
-      "radius": 45.0,
+      "radius": 300.0,
       "object_type": "TREE",
       "name": "Manzano",
       "metadata": {
@@ -1421,7 +1422,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Apple Tree",
-      "spacing_radius_cm": 44.0,
       "stack_order": 34816
     },
     {

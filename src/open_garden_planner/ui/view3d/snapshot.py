@@ -1206,27 +1206,58 @@ def snapshot_records(
 def growth_heights_cm(
     scene: QGraphicsScene, start: date, end: date
 ) -> dict[str, tuple[float, float]]:
-    """Each plant's (shortest, tallest) height at either end of a date range, by item id.
+    """Each plant's (shortest, tallest) height across ``[start, end]``, by item id.
 
     A date tour regrows its plants under fixed eyes; selecting the LOD from each frame's
     grown height would swap a mesh mid-recording even though the camera never moved
-    (#1225 review). ``core.growth_model`` grows a plant linearly from its current to its
-    mature height, so the range's two ends bound every frame. The flight uses the tallest
-    for the LOD reach and clamps each eye's height into the midpoint span for the
-    distance (``ForgeWorker.fly_path(heights_cm=...)``). Only plant kinds are read; a
+    (#1225 review). Because a plant's growth curve may include interior pruning drops
+    or growth peaks (#1309), every observation date inside ``(start, end)`` is sampled
+    alongside both endpoints so the span bounds every frame of the tour. The flight uses
+    the tallest for the LOD reach and clamps each eye's height into the midpoint span for
+    the distance (``ForgeWorker.fly_path(heights_cm=...)``). Only plant kinds are read; a
     plant without a resolvable height is left to the record's own estimate."""
+    from open_garden_planner.core.growth_model import (
+        SAMPLE_NONE,
+        prepare_growth_curve,
+    )
+    from open_garden_planner.core.object_height import (
+        DEFAULT_HEIGHTS_CM,
+        explicit_height_cm,
+    )
+
+    lo_day, hi_day = (start, end) if start <= end else (end, start)
     heights: dict[str, tuple[float, float]] = {}
     for item in scene.items():
         object_type = getattr(item, "object_type", None)
         item_uuid = getattr(item, "item_id", None)
         if object_type is None or item_uuid is None:
             continue
-        if str(getattr(object_type, "name", object_type)) not in PLANT_KINDS:
+        type_name = str(getattr(object_type, "name", object_type))
+        if type_name not in PLANT_KINDS:
             continue
         metadata = getattr(item, "metadata", None)
+        # Explicit override is constant across all tour dates.
+        explicit = explicit_height_cm(metadata)
+        if explicit is not None:
+            if math.isfinite(explicit) and explicit > 0.0:
+                heights[str(item_uuid)] = (float(explicit), float(explicit))
+            continue
+        species = (metadata or {}).get("plant_species") if isinstance(metadata, dict) else None
+        curve = prepare_growth_curve(
+            species if isinstance(species, dict) else None,
+            metadata,
+            "height",
+            type_name,
+        )
+        sample_days: list[date] = [lo_day, hi_day]
+        for obs_d in curve.dates:
+            if lo_day < obs_d < hi_day:
+                sample_days.append(obs_d)
         ends: list[float] = []
-        for day in (start, end):
-            height = effective_height_cm(object_type, metadata, at_date=day)
+        default_h = DEFAULT_HEIGHTS_CM.get(type_name)
+        for day in sample_days:
+            sample = curve.evaluate(day)
+            height = sample.value_cm if sample.source != SAMPLE_NONE else default_h
             if height is not None:
                 value = float(height)
                 if math.isfinite(value) and value > 0.0:

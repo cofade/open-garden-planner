@@ -49,6 +49,10 @@ from open_garden_planner.core.commands import (
     CompoundCommand,
 )
 from open_garden_planner.core.fill_patterns import FillPattern, FillTransform, create_pattern_brush
+from open_garden_planner.core.growth_model import (
+    normalize_plant_instance_growth,
+    planting_date_from_metadata,
+)
 from open_garden_planner.core.item_look import (
     apply_line_look,
     capture_line_look,
@@ -1035,8 +1039,8 @@ def instance_state(metadata: Mapping[str, Any]) -> str:
     return "dict" if isinstance(metadata["plant_instance"], dict) else "other"
 
 
-def _apply_date(item: Any, value: str | None, *, field: str, was: str = "dict") -> None:
-    """Write one lifetime date; ``None`` removes it.
+def _apply_date(item: Any, value: Any, *, field: str, was: str = "dict") -> None:
+    """Write one lifetime date; ``None`` removes it (or apply a normalized instance dict).
 
     ``was``: how ``plant_instance`` was stored when the command was built
     (:func:`instance_state`). A removal that leaves the dict empty restores an
@@ -1047,7 +1051,10 @@ def _apply_date(item: Any, value: str | None, *, field: str, was: str = "dict") 
     instance = item.metadata.get("plant_instance")
     if not isinstance(instance, dict):
         instance = item.metadata["plant_instance"] = {}
-    if value is None:
+    if isinstance(value, dict):
+        instance.clear()
+        instance.update(deepcopy(value))
+    elif value is None:
         instance.pop(field, None)
         if not instance and was == "absent":
             item.metadata.pop("plant_instance", None)
@@ -1058,7 +1065,11 @@ def _apply_date(item: Any, value: str | None, *, field: str, was: str = "dict") 
     scene = item.scene()
     if scene is not None and hasattr(scene, "refresh_timeline"):
         scene.refresh_timeline()
-    item.update()
+    refresh = getattr(item, "refresh_growth_visuals", None)
+    if callable(refresh):
+        refresh()
+    else:
+        item.update()
 
 
 def lifetime_date_command(
@@ -1108,8 +1119,25 @@ def lifetime_date_command(
         )
     if old == value:
         return None
+    old_arg: Any = old
+    new_arg: Any = value
+    if field == "planting_date" and instance is None:
+        raw_inst = plant_instance(item.metadata)
+        if isinstance(raw_inst.get("size_observations"), list):
+            old_arg = deepcopy(raw_inst)
+            candidate_inst = deepcopy(raw_inst)
+            if value is None:
+                candidate_inst.pop("planting_date", None)
+            else:
+                candidate_inst["planting_date"] = value
+            new_arg = normalize_plant_instance_growth(
+                candidate_inst,
+                planting_date_changed=True,
+                previous_planting_date=planting_date_from_metadata(item.metadata),
+                previous_instance=raw_inst,
+            )
     return ChangePropertyCommand(
-        item, DATE_LABELS[field], old, value,
+        item, DATE_LABELS[field], old_arg, new_arg,
         partial(_apply_date, field=field, was=instance_state(item.metadata)),
     )
 

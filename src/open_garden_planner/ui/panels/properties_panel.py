@@ -3,6 +3,7 @@
 import contextlib
 import logging
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -412,6 +413,11 @@ class PropertiesPanel(QWidget):
         # for derived labels: it protects the focused editor and never has to
         # destroy a form whose focus was just restored by Preferences.
         QTimer.singleShot(0, self._refresh_field_values)
+
+    def refresh_plan_date(self) -> None:
+        """Refresh plan-date-dependent plant size fields (height, canopy diameter)."""
+        if self._current_items:
+            self._refresh_field_values()
 
     def _rebuild_for_theme(self) -> None:
         if not self._current_items:
@@ -1438,7 +1444,7 @@ class PropertiesPanel(QWidget):
             y_spin, lambda s=y_spin, it=item: s.setValue(self._position_xy(it)[1])
         )
 
-        # Type-specific geometry (editable)
+        # Type-specific geometry (editable — read-only when timeline growth governs a plant)
         if isinstance(item, CircleItem):
             diameter_spin = LengthSpinBox(LengthStyle.PLANT_SIZE if is_plant_type(item.object_type) else LengthStyle.AUTO)
             diameter_spin.setRange(1.0, 100000.0)
@@ -1448,16 +1454,45 @@ class PropertiesPanel(QWidget):
             _style_numeric_field(diameter_spin)
             diameter_spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.UpDownArrows)
             diameter_spin.setAlignment(Qt.AlignmentFlag.AlignRight)
-            diameter_spin.setValue(item.radius * 2)
+
+            growth_diameter_tip = self.tr(
+                "Controlled by the growth curve at the plan date — edit in Plant Details."
+            )
+
+            def refresh_diameter(s: QDoubleSpinBox = diameter_spin, it: CircleItem = item) -> None:
+                from open_garden_planner.core.growth_model import decimals_for_display_cm
+
+                size_locked = is_plant_type(it.object_type) and it._is_size_locked_by_details()
+                s.setReadOnly(size_locked)
+                s.setButtonSymbols(
+                    QDoubleSpinBox.ButtonSymbols.NoButtons
+                    if size_locked
+                    else QDoubleSpinBox.ButtonSymbols.UpDownArrows
+                )
+                s.setToolTip(growth_diameter_tip if size_locked else "")
+                if is_plant_type(it.object_type):
+                    disp_d = it._visual_plant_diameter_cm(it.radius * 2)
+                    s.setMinimum(min(1.0, disp_d / 2.0) if (size_locked and disp_d > 0.0) else 1.0)
+                    s.setDecimals(decimals_for_display_cm(disp_d, default=1))
+                    s.setValue(disp_d)
+                else:
+                    s.setMinimum(1.0)
+                    s.setDecimals(1)
+                    s.setValue(it.radius * 2)
+
+            def on_diameter_changed(val: float, it: CircleItem = item) -> None:
+                if is_plant_type(it.object_type) and it._is_size_locked_by_details():
+                    return
+                self._on_dimension_changed(it, 'circle_diameter', val)
+
+            refresh_diameter()
             bind_signal(
                 diameter_spin.valueChanged,
-                lambda val: self._on_dimension_changed(item, 'circle_diameter', val),
+                on_diameter_changed,
                 op="resize_object",
             )
             self._form_layout.addRow(self.tr("Diameter:"), diameter_spin)
-            self._register_refresh(
-                diameter_spin, lambda s=diameter_spin, it=item: s.setValue(it.radius * 2)
-            )
+            self._register_refresh(diameter_spin, refresh_diameter)
         elif isinstance(item, RectangleItem):
             rect = item.rect()
             size_layout = QHBoxLayout()
@@ -1858,6 +1893,9 @@ class PropertiesPanel(QWidget):
         height_spin.setDecimals(0)
         height_spin.setSingleStep(10.0)
         height_spin.setSuffix(" cm")
+        # Commit typed values once on Return/focus-out so typing >5,000 cm
+        # (e.g. "6000") never writes intermediate prefixes ("6", "60", "600").
+        height_spin.setKeyboardTracking(False)
         # Non-empty special-value text — an empty string DISABLES the feature
         # (the #231/#232 Qt trap).
         height_spin.setSpecialValueText(self.tr("Auto"))
@@ -1866,25 +1904,59 @@ class PropertiesPanel(QWidget):
         source_texts = {
             oh.SOURCE_CUSTOM: self.tr("Custom height (0 = back to automatic)"),
             oh.SOURCE_CONTAINER: self.tr("From container fill height"),
+            oh.SOURCE_GROWN: self.tr("Grown to the plan date (0 = back to automatic)"),
             oh.SOURCE_CURRENT: self.tr("From measured current height"),
+            oh.SOURCE_TARGET: self.tr("From pruned / target height"),
             oh.SOURCE_SPECIES: self.tr("From assigned species (max height)"),
             oh.SOURCE_DEFAULT: self.tr("Default for this object type"),
             # a plant without species data: 3D builds it at an estimated height (#557)
             oh.SOURCE_NONE: self.tr("No height — no shadow on the 2D plan"),
         }
 
+        def _plan_day_for(it: QGraphicsItem) -> date | None:
+            from open_garden_planner.core.sim_clock import plan_day_of
+
+            scene = it.scene()
+            return plan_day_of(scene) if scene is not None else None
+
         def refresh_height(s: QDoubleSpinBox = height_spin, it: QGraphicsItem = item) -> None:
-            effective = oh.effective_height_cm(it.object_type, it.metadata)
+            from open_garden_planner.core.growth_model import decimals_for_display_cm
+
+            day = _plan_day_for(it)
+            effective, src = oh.resolve_height(it.object_type, it.metadata, at_date=day)
+            # Keep display range wide enough for tall species/pruned targets
+            # (up to 10,000 cm) while user-entered overrides stay validated at
+            # MAX_EXPLICIT_HEIGHT_CM (5,000 cm) (#1309).
+            display_max = (
+                max(oh.MAX_EXPLICIT_HEIGHT_CM, float(effective))
+                if effective is not None and src != oh.SOURCE_CUSTOM
+                else oh.MAX_EXPLICIT_HEIGHT_CM
+            )
+            if s.maximum() != display_max:
+                s.setMaximum(display_max)
+            s.setDecimals(decimals_for_display_cm(effective, default=0))
             s.setValue(effective if effective is not None else 0.0)
-            s.setToolTip(source_texts[oh.height_source(it.object_type, it.metadata)])
+            s.setToolTip(source_texts.get(src, ""))
 
         def update_height_source() -> None:
+            day = _plan_day_for(item)
             height_spin.setToolTip(
-                source_texts[oh.height_source(item.object_type, item.metadata)]
+                source_texts.get(oh.height_source_at(item.object_type, item.metadata, day), "")
             )
 
         def on_height_changed(val: float) -> None:
-            self._on_object_height_changed(item, val)
+            changed = self._on_object_height_changed(item, val)
+            if not changed and val > oh.MAX_EXPLICIT_HEIGHT_CM:
+                # Explicit overrides are capped at MAX_EXPLICIT_HEIGHT_CM (5,000 cm);
+                # snap the readout back to the real effective height and explain why.
+                with QSignalBlocker(height_spin):
+                    refresh_height()
+                height_spin.setToolTip(
+                    self.tr("Custom height override cannot exceed {limit}").format(
+                        limit=length_text(oh.MAX_EXPLICIT_HEIGHT_CM, style=LengthStyle.PLANT_SIZE)
+                    )
+                )
+                return
             update_height_source()
 
         refresh_height()
@@ -1892,15 +1964,15 @@ class PropertiesPanel(QWidget):
         self._form_layout.addRow(self.tr("Object height:"), height_spin)
         self._register_refresh(height_spin, refresh_height)
 
-    def _on_object_height_changed(self, item: QGraphicsItem, value: float) -> None:
+    def _on_object_height_changed(self, item: QGraphicsItem, value: float) -> bool:
         """Handle object height change with undo support (US-E2)."""
         if self._updating:
-            return
+            return False
 
         # 0 means "no override" → clear the key (reverts to the resolver chain).
         # The table's ``object_height_cm`` row, the write ``set_object_height`` makes
         # too; ``set_object_properties`` takes the panel's 0 as "Auto" (None).
-        self._run_properties(
+        return self._run_properties(
             item, {"object_height_cm": float(value) if value > 0.0 else None}
         )
 

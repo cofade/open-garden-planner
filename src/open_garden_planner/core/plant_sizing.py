@@ -6,40 +6,30 @@ their precedence re-encoded in three places (``garden_item`` resolver,
 helper). This module collapses that into one documented value object so the
 rules live in exactly one file (issue #218).
 
-The three quantities:
+The four quantities:
 
 * **footprint** — the drawn circle radius (``CircleItem._radius``).
 * **spacing override** — a user-set planting distance (``spacing_radius_cm``),
-  or ``None`` for "use the database".
-* **max_spread_cm** — the database value from ``metadata["plant_species"]``.
+  or ``None`` for "use the target/database".
+* **target_spread_cm** — an optional per-plant pruning/training spread cap
+  from ``metadata["plant_instance"]`` (#1309).
+* **max_spread_cm** — the database mature spread from ``metadata["plant_species"]``.
 
-Precedence (unchanged behaviour, see ``PlantSizing.effective_spacing_radius_cm``):
-the manual override wins; otherwise the database ``max_spread_cm / 2``; otherwise
-there is no spacing data. The spacing ring is drawn only when the effective
-spacing radius exceeds the drawn footprint (a ring that would sit inside the
-footprint conveys nothing — the footprint already shows that size).
+Precedence (see ``PlantSizing.effective_spacing_radius_cm``):
+``spacing_override_cm`` > ``target_spread_cm / 2`` > ``max_spread_cm / 2`` >
+``None``. The spacing ring is drawn only when the effective spacing radius
+exceeds the currently visible canopy radius (``spacing_ring_radius_for_visual_cm``).
 
 This module is intentionally Qt-free so the precedence can be unit-tested in
 isolation.
 
-US-E8 note — a fourth size input this module deliberately does NOT own: the
-plant's measured ``plant_instance["current_spread_cm"]``, read by
-``core/growth_model`` and the shadow/3D canopy. It does **not** affect the
-spacing ring or the spacing-overlap diagnostic, which stay on the MATURE
-``max_spread_cm`` — spacing is a planning-for-maturity rule, so shrinking it
-to a sapling's current canopy would let the user plant too densely.
-
-Update (issue #299): the drawn circle's own SVG icon is no longer part of
-this module's "stays mature" guarantee either — ``CircleItem`` renders it at
-the growth-model size when available (``_visual_plant_diameter_cm``), while
-``rect()``/``radius`` (what THIS module reads) stay exactly as documented
-above. One plant can therefore legitimately show FOUR different sizes at
-once: the drawn circle's *geometry* (selection/snapping/spacing, still owned
-by this module), a mature spacing ring (also this module), a
-growth-sized icon (owned by ``CircleItem``, cosmetic only — never read by
-anything in this module), and a growth-sized shadow canopy (owned by
-``core/growth_model`` + the sun/shade views). The four are independent by
-design; this module's job is only ever the first two.
+Growth note (#299, #1309): the visible canopy diameter at the active plan date
+is resolved once by ``core/growth_model.resolve_plant_display_size`` and shared
+by 2D ``CircleItem`` (sprite, hit ``shape()``, selection ellipse, annotations),
+2D shadows and 3D ``snapshot.py``, while ``rect()``/``radius`` and the dashed
+spacing ring stay on the planned final footprint (pruned target or mature
+species spread) so scrubbing the timeline never mutates CAD geometry or hides
+mature spacing conflicts.
 """
 
 from __future__ import annotations
@@ -77,32 +67,45 @@ class _SizedPlant(Protocol):
 
 @dataclass(frozen=True)
 class PlantSizing:
-    """Resolved view of a plant's three sizing quantities and their precedence."""
+    """Resolved view of a plant's sizing quantities and their precedence."""
 
     footprint_radius_cm: float
     spacing_override_cm: float | None
     db_max_spread_cm: float | None
+    target_spread_cm: float | None = None
 
     @property
     def effective_spacing_radius_cm(self) -> float | None:
         """The planting-distance radius in cm, or ``None`` when no data exists.
 
-        Precedence: user override > ``max_spread_cm / 2`` > ``None`` — identical
-        to the historical ``GardenItemMixin.effective_spacing_radius()``.
+        Precedence: user spacing override > per-plant pruning/target spread / 2
+        > database ``max_spread_cm / 2`` > ``None``.
         """
         if self.spacing_override_cm is not None:
             return self.spacing_override_cm
+        target = _positive_number(self.target_spread_cm)
+        if target is not None:
+            return target / 2.0
         db = _positive_number(self.db_max_spread_cm)
         return db / 2.0 if db is not None else None
 
     @property
     def spacing_source(self) -> str:
-        """Where the effective spacing radius comes from: ``override``/``database``/``none``."""
+        """Where the effective spacing radius comes from: ``override``/``target``/``database``/``none``."""
         if self.spacing_override_cm is not None:
             return "override"
+        if _positive_number(self.target_spread_cm) is not None:
+            return "target"
         if _positive_number(self.db_max_spread_cm) is not None:
             return "database"
         return "none"
+
+    def spacing_ring_radius_for_visual_cm(self, visual_radius_cm: float) -> float | None:
+        """Radius of the dashed spacing ring given the drawn canopy radius."""
+        effective = self.effective_spacing_radius_cm
+        if effective is not None and effective > visual_radius_cm:
+            return effective
+        return None
 
     @property
     def spacing_ring_radius_cm(self) -> float | None:
@@ -113,10 +116,7 @@ class PlantSizing:
         adds nothing (the footprint already conveys that size, #213). Returning
         the radius (not a bool) lets callers type-narrow in one step.
         """
-        effective = self.effective_spacing_radius_cm
-        if effective is not None and effective > self.footprint_radius_cm:
-            return effective
-        return None
+        return self.spacing_ring_radius_for_visual_cm(self.footprint_radius_cm)
 
     @property
     def shows_spacing_ring(self) -> bool:
@@ -289,8 +289,13 @@ def sizing_for_item(item: _SizedPlant) -> PlantSizing:
     meta = getattr(item, "metadata", None) or {}
     species = meta.get("plant_species")
     db_max_spread = species.get("max_spread_cm") if isinstance(species, dict) else None
+    instance = meta.get("plant_instance")
+    target_spread = (
+        instance.get("target_spread_cm") if isinstance(instance, dict) else None
+    )
     return PlantSizing(
         footprint_radius_cm=footprint,
         spacing_override_cm=override,
         db_max_spread_cm=db_max_spread,
+        target_spread_cm=target_spread,
     )
