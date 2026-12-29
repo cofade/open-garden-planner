@@ -610,15 +610,9 @@ def test_round2_regressions_date_sync_annotation_legacy_1960_and_sparse_click(qt
     assert dlg_height_only.canvas._pick_dimension_for_click(mid) == "height"
 
 
-def test_round3_regressions_legacy_alias_undated_reset_fabrication_bounds_tall_and_tour(
-    qtbot, monkeypatch
-) -> None:
-    """Pins Round 3 P0-2, P0-3, P0-4, P0-5, P0-6, P0-7 and P1-1 end-to-end."""
-    from datetime import timedelta
-
+def test_legacy_current_diameter_alias_survives_dialog_and_panel_edits(qtbot) -> None:
+    """Legacy current_diameter_cm on a dated plant survives untouched OK, cap edit, and 1960 height edit."""
     from open_garden_planner.core import growth_model as gm
-    from open_garden_planner.core.object_properties import PropertyRefused
-    from open_garden_planner.ui.plant_details_apply import plant_details_command, read_plant_details
 
     win = GardenPlannerApp()
     qtbot.addWidget(win)
@@ -626,7 +620,6 @@ def test_round3_regressions_legacy_alias_undated_reset_fabrication_bounds_tall_a
     win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
     plan_day = date(2026, 4, 18)
 
-    # P0-2: legacy current_diameter_cm on a dated plant survives untouched OK, cap edit, and 1960 height edit.
     legacy_dia = CircleItem(
         400.0,
         400.0,
@@ -661,7 +654,16 @@ def test_round3_regressions_legacy_alias_undated_reset_fabrication_bounds_tall_a
     win.plant_database_panel.current_height_spin.setValue(210.0)
     assert gm.current_spread_from_metadata(legacy_dia.metadata) == 100.0
 
-    # P0-3: undated panel edit + reset preserves pre-existing independent static spread 100.
+
+def test_undated_panel_edit_and_clear_preserves_independent_static_even_when_numeric_equal(
+    qtbot,
+) -> None:
+    """Undated static spread 100 survives entering 75, matching 100, and clicking Clear (with undo/redo)."""
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+
     undated_pair = CircleItem(
         700.0,
         400.0,
@@ -678,17 +680,38 @@ def test_round3_regressions_legacy_alias_undated_reset_fabrication_bounds_tall_a
     win.canvas_scene.clearSelection()
     undated_pair.setSelected(True)
     win._update_plant_database_panel()
+
     win.plant_database_panel.current_spread_spin.setValue(75.0)
     assert undated_pair.metadata["plant_instance"]["current_spread_cm"] == 100.0
     assert undated_pair.metadata["plant_instance"]["size_observations"] == [
         {"date": "2026-04-18", "spread_cm": 75.0}
+    ]
+    # Change observation to numerically match static 100.0, then Clear -> static 100.0 stays intact.
+    win.plant_database_panel.current_spread_spin.setValue(100.0)
+    assert undated_pair.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 100.0}
     ]
     win.plant_database_panel.clear_current_spread_btn.click()
     assert undated_pair.metadata["plant_instance"]["current_height_cm"] == 170.0
     assert undated_pair.metadata["plant_instance"]["current_spread_cm"] == 100.0
     assert "size_observations" not in undated_pair.metadata["plant_instance"]
 
-    # P0-4: combined planting_date + current_height_cm + explicit size_observations never fabricates 2020 row.
+    win.canvas_view.command_manager.undo()
+    assert undated_pair.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 100.0}
+    ]
+    win.canvas_view.command_manager.redo()
+    assert undated_pair.metadata["plant_instance"]["current_spread_cm"] == 100.0
+    assert "size_observations" not in undated_pair.metadata["plant_instance"]
+
+
+def test_combined_planting_date_and_explicit_observations_never_fabricate_old_row(qtbot) -> None:
+    """Combined planting_date + current_height_cm + explicit size_observations keeps exact rows across undo/redo."""
+    from open_garden_planner.ui.plant_details_apply import plant_details_command, read_plant_details
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
     comb = CircleItem(
         1000.0,
         400.0,
@@ -722,15 +745,137 @@ def test_round3_regressions_legacy_alias_undated_reset_fabrication_bounds_tall_a
         {"date": "2026-04-18", "height_cm": 287.0}
     ]
 
-    # P0-5: submitting a NEW out-of-range 1960 observation on a 1960 plant is refused.
+
+def test_adding_planting_date_to_undated_plant_preserves_legacy_spread(qtbot) -> None:
+    """Adding planting_date to an undated plant with a height observation preserves current_spread_cm."""
+    from open_garden_planner.ui.plant_details_apply import plant_details_command, read_plant_details
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    item = CircleItem(
+        600.0,
+        400.0,
+        120.0,
+        object_type=ObjectType.TREE,
+        name="Undated Legacy Spread",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {
+                "current_spread_cm": 100.0,
+                "size_observations": [{"date": "2026-04-18", "height_cm": 70.0}],
+            },
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(item)
+    cmd = plant_details_command(item, {"planting_date": "2026-03-01"})
+    win.canvas_view.command_manager.execute(cmd)
+    inst = read_plant_details(item)["instance"]
+    assert inst["current_spread_cm"] == 100.0
+    assert inst["size_observations"] == [{"date": "2026-04-18", "height_cm": 70.0}]
+    from open_garden_planner.core.growth_model import observations_for_dimension
+
+    assert observations_for_dimension(item.metadata, "spread") == [(date(2026, 3, 1), 100.0)]
+    win.canvas_view.command_manager.undo()
+    assert read_plant_details(item)["dates"]["planting_date"] is None
+    assert read_plant_details(item)["instance"]["current_spread_cm"] == 100.0
+    win.canvas_view.command_manager.redo()
+    assert read_plant_details(item)["instance"]["current_spread_cm"] == 100.0
+
+
+def test_dialog_partial_planting_row_preserves_legacy_diameter_and_1960_reset_commits(
+    qtbot,
+) -> None:
+    """Partial planting-date row keeps legacy current_diameter_cm; Reset on 1960 plant commits & undoes."""
+    from open_garden_planner.core.object_properties import PropertyRefused
+    from open_garden_planner.ui.plant_details_apply import plant_details_command
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    plan_day = date(2026, 4, 18)
+
+    # Partial planting row (height only) + legacy current_diameter_cm=100 -> untouched OK keeps 100.
+    dlg_partial = GrowthCurveDialog(
+        plant_name="Partial Planting Row",
+        species=PLUM_SPECIES,
+        instance={
+            "planting_date": "2021-11-06",
+            "current_diameter_cm": 100.0,
+            "size_observations": [{"date": "2021-11-06", "height_cm": 170.0}],
+        },
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_partial)
+    assert dlg_partial.result_details()["current_spread_cm"] == 100.0
+
+    # Submitting a NEW out-of-range 1960 observation is still refused.
+    old_tree = CircleItem(
+        400.0,
+        400.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Old Tree 1960",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {
+                "planting_date": "1960-05-01",
+                "current_height_cm": 170.0,
+                "current_spread_cm": 110.0,
+                "target_height_cm": 350.0,
+                "size_observations": [{"date": "2026-04-18", "height_cm": 290.0}],
+            },
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(old_tree)
     with pytest.raises(PropertyRefused) as exc_info:
         plant_details_command(
-            legacy_dia,
+            old_tree,
             {"size_observations": [{"date": "1960-05-01", "height_cm": 999.0}]},
         )
     assert exc_info.value.code == "out_of_range"
 
-    # P0-6: Properties Object height readout displays 7,000 cm target without truncating to 5,000.
+    # Dialog Reset on 1960 plant keeps legacy 1960 anchor out of size_observations and commits cleanly.
+    dlg_1960 = GrowthCurveDialog(
+        plant_name="Old Tree 1960",
+        species=PLUM_SPECIES,
+        instance=old_tree.metadata["plant_instance"],
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_1960)
+    dlg_1960._on_reset_curve()
+    res = dlg_1960.result_details()
+    assert res["size_observations"] is None
+    assert res["current_height_cm"] == 170.0
+    assert res["current_spread_cm"] == 110.0
+    assert res["target_height_cm"] is None
+    cmd = plant_details_command(old_tree, res)
+    win.canvas_view.command_manager.execute(cmd)
+    assert "size_observations" not in old_tree.metadata["plant_instance"]
+    assert old_tree.metadata["plant_instance"]["current_height_cm"] == 170.0
+    win.canvas_view.command_manager.undo()
+    assert old_tree.metadata["plant_instance"]["target_height_cm"] == 350.0
+    assert old_tree.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "height_cm": 290.0}
+    ]
+
+
+def test_properties_tall_height_override_cap_and_plant_details_override_notice(qtbot) -> None:
+    """Properties displays 7,000 cm target, snaps >5,000 cm typed override back; Plant Details shows override notice."""
+    from open_garden_planner.core.object_height import explicit_height_cm
+    from open_garden_planner.ui.canvas.sun_shadow_controller import collect_shadow_casters
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    plan_day = date(2026, 4, 18)
+
+    # 7,000 cm target displays without truncation, and typing 6,000 cm snaps back with explanation.
     tall = CircleItem(
         1300.0,
         400.0,
@@ -747,10 +892,88 @@ def test_round3_regressions_legacy_alias_undated_reset_fabrication_bounds_tall_a
     win.canvas_scene.clearSelection()
     tall.setSelected(True)
     win._update_properties_panel()
-    assert _find_properties_spin(win, "Object height").value() == pytest.approx(7000.0)
+    h_spin = _find_properties_spin(win, "Object height")
+    assert h_spin.value() == pytest.approx(7000.0)
+    h_spin.setValue(6000.0)
+    assert explicit_height_cm(tall.metadata) is None
+    assert h_spin.value() == pytest.approx(7000.0)
+    assert "cannot exceed" in h_spin.toolTip().lower()
 
-    # P0-7: manually shrunk 150 cm oak (3000 cm species spread) plots 150 cm active curve & 3000 cm reference.
-    oak_sp = {"common_name": "Oak", "max_height_cm": 2500.0, "max_spread_cm": 3000.0}
+    # Explicit 500 cm override on plum surfaces notice in Plant Details and stays consistent with shadows.
+    plum = CircleItem(
+        500.0,
+        400.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Overridden Plum",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {"planting_date": "2021-11-06", "current_height_cm": 170.0},
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(plum)
+    win.canvas_scene.clearSelection()
+    plum.setSelected(True)
+    win._update_properties_panel()
+    win._update_plant_database_panel()
+    assert win.plant_database_panel.height_override_notice.isHidden() is True
+
+    plum_h_spin = _find_properties_spin(win, "Object height")
+    plum_h_spin.setValue(500.0)
+    win._update_plant_database_panel()
+    assert win.plant_database_panel.height_override_notice.isHidden() is False
+    assert "5" in win.plant_database_panel.height_override_notice.text()
+    casters = [h for _fp, h, _b in collect_shadow_casters(win.canvas_scene, plan_day)]
+    assert any(abs(h - 500.0) < 1e-3 for h in casters)
+
+    win.canvas_view.command_manager.undo()
+    win._update_plant_database_panel()
+    assert win.plant_database_panel.height_override_notice.isHidden() is True
+
+
+def test_same_selection_static_circle_resize_refreshes_plant_details_and_dialog_reference(
+    qtbot,
+) -> None:
+    """Resizing a selected static oak circle refreshes PlantDatabasePanel readout and preview in place."""
+    from open_garden_planner.core import growth_model as gm
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    plan_day = date(2026, 4, 18)
+
+    oak_sp = {
+        "common_name": "Oak",
+        "scientific_name": "Quercus robur",
+        "max_height_cm": 2500.0,
+        "max_spread_cm": 3000.0,
+    }
+    oak = CircleItem(
+        900.0,
+        400.0,
+        75.0,
+        object_type=ObjectType.TREE,
+        name="Shrunk Oak",
+        metadata={"plant_species": dict(oak_sp), "plant_instance": {}},
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(oak)
+    win.canvas_scene.clearSelection()
+    oak.setSelected(True)
+    win._update_plant_database_panel()
+    assert win.plant_database_panel.growth_curve_preview._fallback_spread_cm == pytest.approx(150.0)
+
+    # Live same-selection resize (radius 75 -> 120) must refresh preview & Auto spread without re-selecting.
+    oak.set_radius_centered(120.0)
+    win.plant_database_panel.set_selected_items([oak])
+    assert win.plant_database_panel.growth_curve_preview._fallback_spread_cm == pytest.approx(240.0)
+    assert "240" in win.plant_database_panel.current_spread_spin.specialValueText() or (
+        "2.4" in win.plant_database_panel.current_spread_spin.specialValueText()
+    )
+
+    # Dialog still plots active static curve at 150 cm and natural reference at 3000 cm.
     dlg_oak = GrowthCurveDialog(
         plant_name="Shrunk Oak",
         species=oak_sp,
@@ -772,7 +995,47 @@ def test_round3_regressions_legacy_alias_undated_reset_fabrication_bounds_tall_a
     )
     assert ref_pts and all(v == pytest.approx(3000.0) for _, v in ref_pts)
 
-    # P1-1: growth_heights_cm prepares the height curve ONCE per plant (O(N log N), not O(N^2)).
+
+@pytest.mark.parametrize("system", ["metric", "imperial"])
+def test_dialog_date_edit_preserves_fractional_observation_value(qtbot, system: str) -> None:
+    """Changing only a selected point's date preserves exact fractional cm in metric and imperial."""
+    from PyQt6.QtCore import QDate
+
+    from open_garden_planner.core.unit_preference import get_unit_preference
+    from open_garden_planner.core.units import UnitSystem
+
+    pref = get_unit_preference()
+    prev = pref.profile
+    try:
+        pref.set_system(UnitSystem.IMPERIAL if system == "imperial" else UnitSystem.METRIC)
+        dlg = GrowthCurveDialog(
+            plant_name="Precision Tree",
+            species=PLUM_SPECIES,
+            instance={
+                "planting_date": "2021-11-06",
+                "size_observations": [{"date": "2024-06-15", "height_cm": 123.6}],
+            },
+            plan_date=date(2026, 4, 18),
+            object_type_name="TREE",
+        )
+        qtbot.addWidget(dlg)
+        dlg.canvas.set_selected_point(("height", date(2024, 6, 15)))
+        dlg.point_date_edit.setDate(QDate(2024, 6, 16))
+        obs = dlg.result_details()["size_observations"]
+        assert obs == [{"date": "2024-06-16", "height_cm": pytest.approx(123.6)}]
+    finally:
+        pref.set_profile(prev)
+
+
+def test_growth_heights_cm_prepares_curve_once_per_plant(qtbot, monkeypatch) -> None:
+    """growth_heights_cm prepares the height curve ONCE per plant (O(N log N), not O(N^2))."""
+    from datetime import timedelta
+
+    from open_garden_planner.core import growth_model as gm
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
     start = date(2020, 1, 1)
     many_obs = [
         {"date": (start + timedelta(days=i * 3)).isoformat(), "height_cm": 100.0 + (i % 50) * 5.0}

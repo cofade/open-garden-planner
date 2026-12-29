@@ -1104,20 +1104,23 @@ def normalize_plant_instance_growth(
         # Mirror the planting-date observation back into legacy current_* so
         # legacy readers and curve readers always agree. When planting_date is
         # an out-of-range legacy date (e.g. 1960) and absent from
-        # size_observations, keep its legacy current_* intact.
+        # size_observations, or when a planting_date is newly added to an
+        # undated plant (previous_planting_date is None), preserve untouched
+        # legacy current_* dimensions instead of discarding them.
         planted_row = by_date.get(planted)
+        moved_between_dates = planting_date_changed and previous_planting_date is not None
         if planted_row is not None:
             if "height_cm" in planted_row:
                 result["current_height_cm"] = planted_row["height_cm"]
-            elif (explicit_observations or planting_date_changed) and not explicit_current_height:
+            elif (explicit_observations or moved_between_dates) and not explicit_current_height:
                 result.pop("current_height_cm", None)
             if "spread_cm" in planted_row:
                 result["current_spread_cm"] = planted_row["spread_cm"]
                 result.pop("current_diameter_cm", None)
-            elif (explicit_observations or planting_date_changed) and not explicit_current_spread:
+            elif (explicit_observations or moved_between_dates) and not explicit_current_spread:
                 result.pop("current_spread_cm", None)
                 result.pop("current_diameter_cm", None)
-        elif in_range and (explicit_observations or planting_date_changed):
+        elif in_range and (explicit_observations or moved_between_dates):
             if not explicit_current_height:
                 result.pop("current_height_cm", None)
             if not explicit_current_spread:
@@ -1437,3 +1440,39 @@ def remove_observation(
         set_height=(dimension in (None, "height")),
         set_spread=(dimension in (None, "spread")),
     )
+
+
+def reset_growth_curve(instance: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Return a fresh ``plant_instance`` cleared of pruning caps and extra observations.
+
+    Preserves an in-range planting-date anchor as one ``size_observations`` row,
+    keeps an out-of-range legacy planting anchor (e.g. 1960) in legacy
+    ``current_*`` fields without synthesizing an out-of-range observation, and
+    clears static measurements on undated plants.
+    """
+    result = deepcopy(dict(instance or {}))
+    meta = {"plant_instance": result}
+    planted = planting_date_from_metadata(meta)
+    h0 = current_height_from_metadata(meta)
+    w0 = current_spread_from_metadata(meta)
+    result.pop("target_height_cm", None)
+    result.pop("target_spread_cm", None)
+    result.pop("size_observations", None)
+    if planted is not None:
+        if h0 is not None:
+            result["current_height_cm"] = h0
+        if w0 is not None:
+            result["current_spread_cm"] = w0
+            result.pop("current_diameter_cm", None)
+        if _date_in_plan_range(planted) and (h0 is not None or w0 is not None):
+            entry: dict[str, Any] = {"date": planted.isoformat()}
+            if h0 is not None:
+                entry["height_cm"] = h0
+            if w0 is not None:
+                entry["spread_cm"] = w0
+            result["size_observations"] = [entry]
+    else:
+        result.pop("current_height_cm", None)
+        result.pop("current_spread_cm", None)
+        result.pop("current_diameter_cm", None)
+    return result

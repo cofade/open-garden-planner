@@ -2738,10 +2738,11 @@ class PlantSpeciesEditCommand(Command):
 class PlantInstanceEditCommand(Command):
     """One committed Plant Details instance edit as a single undo step (#559).
 
-    Captures the ``metadata['plant_instance']`` dict. Geometry-affecting keys
-    (``current_spread_cm``, ``current_height_cm``, ``planting_date``) trigger
-    ``prepareGeometryChange`` before the write so the scene index does not
-    keep the old rect.
+    Captures the ``metadata['plant_instance']`` dict. Geometry- and
+    timeline-affecting keys (``_GEOMETRY_KEYS``) trigger
+    ``prepareGeometryChange`` and visual/timeline refreshes so the scene index
+    does not keep a stale rect or annotation while pure text edits (e.g. notes)
+    skip geometry refreshes.
 
     ``old_instance`` is ``None`` when the plant had no ``plant_instance`` key: the
     undo then removes the key again, so a save after the undo is the save before
@@ -2752,8 +2753,10 @@ class PlantInstanceEditCommand(Command):
     _GEOMETRY_KEYS = frozenset(
         {
             "current_spread_cm",
+            "current_diameter_cm",
             "current_height_cm",
             "planting_date",
+            "removal_date",
             "target_spread_cm",
             "target_height_cm",
             "size_observations",
@@ -2786,8 +2789,7 @@ class PlantInstanceEditCommand(Command):
     def _affects_geometry(self) -> bool:
         old = self._old_instance or {}
         new = self._new_instance or {}
-        watched = self._GEOMETRY_KEYS | {"planting_date", "removal_date"}
-        return any(old.get(k) != new.get(k) for k in watched)
+        return any(old.get(k) != new.get(k) for k in self._GEOMETRY_KEYS)
 
     def _apply(self, instance: dict[str, Any] | None) -> None:
         metadata = self._item.metadata  # type: ignore[attr-defined]

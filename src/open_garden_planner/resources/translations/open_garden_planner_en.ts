@@ -1642,12 +1642,12 @@
     <context>
         <name>CircleItem</name>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1353" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1380" />
             <source>Array Along Path...</source>
             <translation>Array Along Path...</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1343" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1370" />
             <source>Boolean</source>
             <translation>Boolean</translation>
         </message>
@@ -1667,7 +1667,7 @@
             <translation>Create Linear Array...</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1316" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1343" />
             <location filename="../../ui/reference_points.py" line="457" />
             <source>Delete</source>
             <translation>Delete</translation>
@@ -1679,32 +1679,32 @@
             <translation>Duplicate</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1347" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1374" />
             <source>Intersect</source>
             <translation>Intersect</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1299" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1326" />
             <source>Log Harvest…</source>
             <translation>Log Harvest…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1293" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1320" />
             <source>Log Pest/Disease…</source>
             <translation>Log Pest/Disease…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1307" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1334" />
             <source>Show Area</source>
             <translation>Show Area</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1349" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1376" />
             <source>Subtract</source>
             <translation>Subtract</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/circle_item.py" line="1344" />
+            <location filename="../../ui/canvas/items/circle_item.py" line="1371" />
             <source>Union</source>
             <translation>Union</translation>
         </message>
@@ -1824,47 +1824,47 @@
     <context>
         <name>Commands</name>
         <message>
-            <location filename="../../core/commands.py" line="3406" />
+            <location filename="../../core/commands.py" line="3421" />
             <source>Add constraint</source>
             <translation>Add constraint</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5858" />
+            <location filename="../../core/commands.py" line="5873" />
             <source>Add garden journal note</source>
             <translation>Add garden journal note</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5497" />
+            <location filename="../../core/commands.py" line="5512" />
             <source>Add harvest entry</source>
             <translation>Add harvest entry</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4598" />
+            <location filename="../../core/commands.py" line="4613" />
             <source>Add imported layers</source>
             <translation>Add imported layers</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4544" />
+            <location filename="../../core/commands.py" line="4559" />
             <source>Add layer '{name}'</source>
             <translation>Add layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5350" />
+            <location filename="../../core/commands.py" line="5365" />
             <source>Add pest/disease log</source>
             <translation>Add pest/disease log</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5222" />
+            <location filename="../../core/commands.py" line="5237" />
             <source>Add soil test</source>
             <translation>Add soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5965" />
+            <location filename="../../core/commands.py" line="5980" />
             <source>Add task</source>
             <translation>Add task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2941" />
+            <location filename="../../core/commands.py" line="2956" />
             <source>Add vertex</source>
             <translation>Add vertex</translation>
         </message>
@@ -1884,7 +1884,7 @@
             <translation>Align center vertically</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3012" />
+            <location filename="../../core/commands.py" line="3027" />
             <location filename="../../ui/operations/selection.py" line="369" />
             <source>Align items</source>
             <translation>Align items</translation>
@@ -1910,12 +1910,12 @@
             <translation>Apply species data</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4337" />
+            <location filename="../../core/commands.py" line="4352" />
             <source>Array along path ({count} copies)</source>
             <translation>Array along path ({count} copies)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3983" />
+            <location filename="../../core/commands.py" line="3998" />
             <source>Attach plant to bed</source>
             <translation>Attach plant to bed</translation>
         </message>
@@ -1925,7 +1925,7 @@
             <translation>Bezier curve</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4231" />
+            <location filename="../../core/commands.py" line="4246" />
             <source>Boolean {operation}</source>
             <translation>Boolean {operation}</translation>
         </message>
@@ -1945,12 +1945,12 @@
             <translation>Calibrate background image</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5184" />
+            <location filename="../../core/commands.py" line="5199" />
             <source>Chamfer corner</source>
             <translation>Chamfer corner</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6288" />
+            <location filename="../../core/commands.py" line="6303" />
             <source>Change amendment preferences</source>
             <translation>Change amendment preferences</translation>
         </message>
@@ -1975,7 +1975,7 @@
             <translation>Change guild membership</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="852" />
+            <location filename="../../ui/object_property_apply.py" line="856" />
             <source>Change properties</source>
             <translation>Change properties</translation>
         </message>
@@ -1995,17 +1995,17 @@
             <translation>Clear garden location</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5740" />
+            <location filename="../../core/commands.py" line="5755" />
             <source>Clear plan georeference</source>
             <translation>Clear plan georeference</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6148" />
+            <location filename="../../core/commands.py" line="6163" />
             <source>Complete task</source>
             <translation>Complete task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3709" />
+            <location filename="../../core/commands.py" line="3724" />
             <source>Create circular array ({count} items)</source>
             <translation>Create circular array ({count} items)</translation>
         </message>
@@ -2015,12 +2015,12 @@
             <translation>Create food-forest layer set</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3630" />
+            <location filename="../../core/commands.py" line="3645" />
             <source>Create grid array ({count} items)</source>
             <translation>Create grid array ({count} items)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3539" />
+            <location filename="../../core/commands.py" line="3554" />
             <source>Create linear array ({count} items)</source>
             <translation>Create linear array ({count} items)</translation>
         </message>
@@ -2036,17 +2036,17 @@
             <translation>Create {item_type}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6096" />
+            <location filename="../../core/commands.py" line="6111" />
             <source>Delete camera tour</source>
             <translation>Delete camera tour</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5934" />
+            <location filename="../../core/commands.py" line="5949" />
             <source>Delete garden journal note</source>
             <translation>Delete garden journal note</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5617" />
+            <location filename="../../core/commands.py" line="5632" />
             <source>Delete harvest entry</source>
             <translation>Delete harvest entry</translation>
         </message>
@@ -2056,27 +2056,27 @@
             <translation>Delete item</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4670" />
+            <location filename="../../core/commands.py" line="4685" />
             <source>Delete layer '{name}'</source>
             <translation>Delete layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5430" />
+            <location filename="../../core/commands.py" line="5445" />
             <source>Delete pest/disease log</source>
             <translation>Delete pest/disease log</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5310" />
+            <location filename="../../core/commands.py" line="5325" />
             <source>Delete soil test</source>
             <translation>Delete soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6009" />
+            <location filename="../../core/commands.py" line="6024" />
             <source>Delete task</source>
             <translation>Delete task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3057" />
+            <location filename="../../core/commands.py" line="3072" />
             <source>Delete vertex</source>
             <translation>Delete vertex</translation>
         </message>
@@ -2086,12 +2086,12 @@
             <translation>Delete {count} items</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3982" />
+            <location filename="../../core/commands.py" line="3997" />
             <source>Detach plant from bed</source>
             <translation>Detach plant from bed</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6149" />
+            <location filename="../../core/commands.py" line="6164" />
             <source>Dismiss task</source>
             <translation>Dismiss task</translation>
         </message>
@@ -2111,68 +2111,68 @@
             <translation>Distribute vertically</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3926" />
+            <location filename="../../core/commands.py" line="3941" />
             <source>Edit constraint distance</source>
             <translation>Edit constraint distance</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6253" />
+            <location filename="../../core/commands.py" line="6268" />
             <source>Edit crop rotation records</source>
             <translation>Edit crop rotation records</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5893" />
+            <location filename="../../core/commands.py" line="5908" />
             <source>Edit garden journal note</source>
             <translation>Edit garden journal note</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5551" />
+            <location filename="../../core/commands.py" line="5566" />
             <source>Edit harvest entry</source>
             <translation>Edit harvest entry</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5390" />
+            <location filename="../../core/commands.py" line="5405" />
             <source>Edit pest/disease log</source>
             <translation>Edit pest/disease log</translation>
         </message>
         <message>
             <location filename="../../core/commands.py" line="2683" />
-            <location filename="../../core/commands.py" line="2784" />
+            <location filename="../../core/commands.py" line="2787" />
             <source>Edit plant details</source>
             <translation>Edit plant details</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6335" />
+            <location filename="../../core/commands.py" line="6350" />
             <source>Edit shopping list item</source>
             <translation>Edit shopping list item</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5266" />
+            <location filename="../../core/commands.py" line="5281" />
             <source>Edit soil test</source>
             <translation>Edit soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5987" />
+            <location filename="../../core/commands.py" line="6002" />
             <source>Edit task</source>
             <translation>Edit task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5061" />
+            <location filename="../../core/commands.py" line="5076" />
             <source>Extend polyline</source>
             <translation>Extend polyline</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5173" />
+            <location filename="../../core/commands.py" line="5188" />
             <source>Fillet corner</source>
             <translation>Fillet corner</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4015" />
+            <location filename="../../core/commands.py" line="4030" />
             <source>Group {count} items</source>
             <translation>Group {count} items</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4911" />
+            <location filename="../../core/commands.py" line="4926" />
             <source>Hide layer '{name}'</source>
             <translation>Hide layer '{name}'</translation>
         </message>
@@ -2192,27 +2192,27 @@
             <translation>Lock background image</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4916" />
+            <location filename="../../core/commands.py" line="4931" />
             <source>Lock layer '{name}'</source>
             <translation>Lock layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6334" />
+            <location filename="../../core/commands.py" line="6349" />
             <source>Mark shopping item as needed</source>
             <translation>Mark shopping item as needed</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6333" />
+            <location filename="../../core/commands.py" line="6348" />
             <source>Mark shopping item as owned</source>
             <translation>Mark shopping item as owned</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3792" />
+            <location filename="../../core/commands.py" line="3807" />
             <source>Mirror {count} item(s) (copy)</source>
             <translation>Mirror {count} item(s) (copy)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3795" />
+            <location filename="../../core/commands.py" line="3810" />
             <source>Mirror {count} item(s) (move)</source>
             <translation>Mirror {count} item(s) (move)</translation>
         </message>
@@ -2228,19 +2228,19 @@
             <translation type="vanished">Move item (constrained)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3236" />
+            <location filename="../../core/commands.py" line="3251" />
             <location filename="../../ui/canvas/canvas_view.py" line="4608" />
             <source>Move items (constrained)</source>
             <translation>Move items (constrained)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2861" />
-            <location filename="../../core/commands.py" line="3126" />
+            <location filename="../../core/commands.py" line="2876" />
+            <location filename="../../core/commands.py" line="3141" />
             <source>Move vertex</source>
             <translation>Move vertex</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4450" />
+            <location filename="../../core/commands.py" line="4465" />
             <source>Move {count} item(s) to layer '{name}'</source>
             <translation>Move {count} item(s) to layer '{name}'</translation>
         </message>
@@ -2256,42 +2256,42 @@
             <translation>Re-link plants to beds</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="1121" />
+            <location filename="../../ui/object_property_apply.py" line="1149" />
             <source>Reference point</source>
             <translation>Reference point</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3473" />
+            <location filename="../../core/commands.py" line="3488" />
             <source>Remove constraint</source>
             <translation>Remove constraint</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6079" />
+            <location filename="../../core/commands.py" line="6094" />
             <source>Rename camera tour</source>
             <translation>Rename camera tour</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4733" />
+            <location filename="../../core/commands.py" line="4748" />
             <source>Rename layer to '{name}'</source>
             <translation>Rename layer to '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6144" />
+            <location filename="../../core/commands.py" line="6159" />
             <source>Reopen task</source>
             <translation>Reopen task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4770" />
+            <location filename="../../core/commands.py" line="4785" />
             <source>Reorder layers</source>
             <translation>Reorder layers</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6217" />
+            <location filename="../../core/commands.py" line="6232" />
             <source>Reset propagation dates</source>
             <translation>Reset propagation dates</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2895" />
+            <location filename="../../core/commands.py" line="2910" />
             <source>Reshape curve</source>
             <translation>Reshape curve</translation>
         </message>
@@ -2311,7 +2311,7 @@
             <translation>Rotate item</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6062" />
+            <location filename="../../core/commands.py" line="6077" />
             <source>Save camera tour</source>
             <translation>Save camera tour</translation>
         </message>
@@ -2336,33 +2336,33 @@
             <translation>Set garden location</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5696" />
+            <location filename="../../core/commands.py" line="5711" />
             <source>Set north orientation</source>
             <translation>Set north orientation</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4922" />
+            <location filename="../../core/commands.py" line="4937" />
             <source>Set opacity of layer '{name}' to {pct}%</source>
             <translation>Set opacity of layer '{name}' to {pct}%</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5741" />
+            <location filename="../../core/commands.py" line="5756" />
             <source>Set plan georeference</source>
             <translation>Set plan georeference</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5799" />
+            <location filename="../../core/commands.py" line="5814" />
             <location filename="../../ui/operations/recipes.py" line="170" />
             <source>Set plant 3D recipe</source>
             <translation>Set plant 3D recipe</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6218" />
+            <location filename="../../core/commands.py" line="6233" />
             <source>Set propagation dates</source>
             <translation>Set propagation dates</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5664" />
+            <location filename="../../core/commands.py" line="5679" />
             <source>Set succession plan</source>
             <translation>Set succession plan</translation>
         </message>
@@ -2372,37 +2372,37 @@
             <translation>Set surroundings</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4908" />
+            <location filename="../../core/commands.py" line="4923" />
             <source>Show layer '{name}'</source>
             <translation>Show layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="6146" />
+            <location filename="../../core/commands.py" line="6161" />
             <source>Snooze task</source>
             <translation>Snooze task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4284" />
+            <location filename="../../core/commands.py" line="4299" />
             <source>Split shape</source>
             <translation>Split shape</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5007" />
+            <location filename="../../core/commands.py" line="5022" />
             <source>Trim polygon edge</source>
             <translation>Trim polygon edge</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4961" />
+            <location filename="../../core/commands.py" line="4976" />
             <source>Trim polyline</source>
             <translation>Trim polyline</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5035" />
+            <location filename="../../core/commands.py" line="5050" />
             <source>Trim rectangle edge</source>
             <translation>Trim rectangle edge</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4154" />
+            <location filename="../../core/commands.py" line="4169" />
             <source>Ungroup</source>
             <translation>Ungroup</translation>
         </message>
@@ -2412,7 +2412,7 @@
             <translation>Unlock background image</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4919" />
+            <location filename="../../core/commands.py" line="4934" />
             <source>Unlock layer '{name}'</source>
             <translation>Unlock layer '{name}'</translation>
         </message>
@@ -2496,7 +2496,7 @@
             <translation>frost protection</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1923" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2063" />
             <source>functions</source>
             <translation>functions</translation>
         </message>
@@ -2556,12 +2556,12 @@
             <translation>path/fence style</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1914" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2054" />
             <source>permaculture_layer</source>
             <translation>permaculture_layer</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="980" />
+            <location filename="../../ui/object_property_apply.py" line="984" />
             <source>planting date</source>
             <translation>planting date</translation>
         </message>
@@ -2575,7 +2575,7 @@
             <translation>reference point</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="980" />
+            <location filename="../../ui/object_property_apply.py" line="984" />
             <source>removal date</source>
             <translation>removal date</translation>
         </message>
@@ -2639,7 +2639,7 @@
             <translation>text content</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="939" />
+            <location filename="../../ui/object_property_apply.py" line="943" />
             <source>type</source>
             <translation>type</translation>
         </message>
@@ -8043,7 +8043,7 @@ Open the new season now?</translation>
         <message>
             <location filename="../../app/application.py" line="6083" />
             <location filename="../../app/application.py" line="6097" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="2661" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2816" />
             <source>Select a plant object (tree, shrub, or perennial) to assign species data</source>
             <translation>Select a plant object (tree, shrub, or perennial) to assign species data</translation>
         </message>
@@ -8339,7 +8339,7 @@ Details: {error}</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="6104" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="2674" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2829" />
             <source>The custom plant no longer exists</source>
             <translation>The custom plant no longer exists</translation>
         </message>
@@ -8475,7 +8475,7 @@ Details: {error}</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="6101" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="2665" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2820" />
             <source>The plant already has this species data</source>
             <translation>The plant already has this species data</translation>
         </message>
@@ -8492,8 +8492,8 @@ Details: {error}</translation>
         <message>
             <location filename="../../app/application.py" line="6102" />
             <location filename="../../app/application.py" line="6103" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="2668" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="2671" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2823" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2826" />
             <source>The species record is incomplete</source>
             <translation>The species record is incomplete</translation>
         </message>
@@ -9079,170 +9079,170 @@ Please save your project to a permanent location.</translation>
     <context>
         <name>GrowthCurveDialog</name>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="930" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1037" />
             <source>1 yr</source>
             <translation>1 yr</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="932" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1039" />
             <source>10 yr</source>
             <translation>10 yr</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="933" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1040" />
             <source>20 yr</source>
             <translation>20 yr</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="934" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1041" />
             <source>30 yr</source>
             <translation>30 yr</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="931" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1038" />
             <source>5 yr</source>
             <translation>5 yr</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1223" />
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1230" />
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="929" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1036" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1354" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1361" />
             <source>Auto</source>
             <translation>Auto</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1219" />
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1226" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1350" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1357" />
             <source>Auto ({size})</source>
             <translation>Auto ({size})</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="896" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1001" />
             <source>Both</source>
             <translation>Both</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1262" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1389" />
             <source>Calibrated growth pace: {parts} of species rate</source>
             <translation>Calibrated growth pace: {parts} of species rate</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1078" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1188" />
             <source>Clear extra control points and pruning caps to restore the species curve</source>
             <translation>Clear extra control points and pruning caps to restore the species curve</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="894" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="999" />
             <source>Curve:</source>
             <translation>Curve:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="970" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1078" />
             <source>Date:</source>
             <translation>Date:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="882" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="987" />
             <source>Growth Curve</source>
             <translation>Growth Curve</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="880" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="985" />
             <source>Growth Curve — {name}</source>
             <translation>Growth Curve — {name}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1159" />
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="897" />
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="906" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1002" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1011" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1291" />
             <source>Height</source>
             <translation>Height</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1250" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1377" />
             <source>Height {pct}%</source>
             <translation>Height {pct}%</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1011" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1122" />
             <source>Height:</source>
             <translation>Height:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="927" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1034" />
             <source>Horizon:</source>
             <translation>Horizon:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1147" />
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1156" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1277" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1287" />
             <source>None</source>
             <translation>None</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1009" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1120" />
             <source>Pruning cap:</source>
             <translation>Pruning cap:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="996" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1107" />
             <source>Remove</source>
             <translation>Remove</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1076" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1186" />
             <source>Reset</source>
             <translation>Reset</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1026" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1136" />
             <source>Reset height cap to species maximum</source>
             <translation>Reset height cap to species maximum</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1050" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1159" />
             <source>Reset spread cap to species maximum</source>
             <translation>Reset spread cap to species maximum</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="964" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1072" />
             <source>Selected point:</source>
             <translation>Selected point:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="982" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1093" />
             <source>Size:</source>
             <translation>Size:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1159" />
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="898" />
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="916" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1003" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1023" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1291" />
             <source>Spread</source>
             <translation>Spread</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1256" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1383" />
             <source>Spread {pct}%</source>
             <translation>Spread {pct}%</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1035" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1145" />
             <source>Spread:</source>
             <translation>Spread:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1268" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1395" />
             <source>Static size — click inside the graph to add a measurement point.</source>
             <translation>Static size — click inside the graph to add a measurement point.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1066" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1176" />
             <source>Tip: Left-click to add or drag control points (hold Shift to snap); right-click a point to remove it.</source>
             <translation>Tip: Left-click to add or drag control points (hold Shift to snap); right-click a point to remove it.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="967" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="1075" />
             <source>—</source>
             <translation>—</translation>
         </message>
@@ -9250,7 +9250,7 @@ Please save your project to a permanent location.</translation>
     <context>
         <name>GrowthCurvePreviewWidget</name>
         <message>
-            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="184" />
+            <location filename="../../ui/dialogs/growth_curve_dialog.py" line="221" />
             <source>Click to open the interactive growth curve editor</source>
             <translation>Click to open the interactive growth curve editor</translation>
         </message>
@@ -9687,12 +9687,12 @@ Please save your project to a permanent location.</translation>
     <context>
         <name>HarvestJournal</name>
         <message>
-            <location filename="../../core/commands.py" line="5450" />
+            <location filename="../../core/commands.py" line="5465" />
             <source>Harvested {qty} {unit}</source>
             <translation>Harvested {qty} {unit}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5447" />
+            <location filename="../../core/commands.py" line="5462" />
             <source>Harvested {qty} {unit} of {name}</source>
             <translation>Harvested {qty} {unit} of {name}</translation>
         </message>
@@ -12377,48 +12377,48 @@ You can capture the satellite view directly from the map below instead.</transla
     <context>
         <name>PlantDatabasePanel</name>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2377" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2532" />
             <source> (ID: {id})</source>
             <translation> (ID: {id})</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1319" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1337" />
             <source>(future)</source>
             <translation>(future)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1327" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1345" />
             <source>({days} days)</source>
             <translation>({days} days)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1330" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1348" />
             <source>({months} mo)</source>
             <translation>({months} mo)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1335" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1353" />
             <source>({years}y {remaining_months}mo)</source>
             <translation>({years}y {remaining_months}mo)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1337" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1355" />
             <source>({years}y)</source>
             <translation>({years}y)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="976" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="994" />
             <source>+ Add Field</source>
             <translation>+ Add Field</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="977" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="995" />
             <source>Add a custom metadata field</source>
             <translation>Add a custom metadata field</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2612" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="357" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2767" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="362" />
             <source>Add to Favorites</source>
             <translation>Add to Favorites</translation>
         </message>
@@ -12437,21 +12437,22 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Apply database values</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1419" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="1432" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="736" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="763" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1499" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1512" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="755" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="781" />
             <source>Auto</source>
             <translation>Auto</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1415" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="1428" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1455" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1495" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1508" />
             <source>Auto ({size})</source>
             <translation>Auto ({size})</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1377" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1425" />
             <source>Auto (~{size})</source>
             <translation>Auto (~{size})</translation>
         </message>
@@ -12465,37 +12466,37 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Bundled</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1887" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2027" />
             <source>Centre</source>
             <translation>Centre</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1275" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1293" />
             <source>Choose dates between {min} and {max}. Removal must be after planting.</source>
             <translation>Choose dates between {min} and {max}. Removal must be after planting.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="948" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="966" />
             <source>Clear</source>
             <translation>Clear</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1702" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1842" />
             <source>Cold stratification</source>
             <translation>Cold stratification</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="521" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="526" />
             <source>Common Name:</source>
             <translation>Common Name:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="403" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="408" />
             <source>Create Custom</source>
             <translation>Create Custom</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="404" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="409" />
             <source>Create a custom plant species entry</source>
             <translation>Create a custom plant species entry</translation>
         </message>
@@ -12513,22 +12514,22 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Custom Plant</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2743" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2898" />
             <source>Custom Species</source>
             <translation>Custom Species</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="985" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1003" />
             <source>Custom:</source>
             <translation>Custom:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="560" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="565" />
             <source>Cycle:</source>
             <translation>Cycle:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2373" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2528" />
             <source>Data Source: {source}</source>
             <translation>Data Source: {source}</translation>
         </message>
@@ -12548,148 +12549,153 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Data: {source} · free for personal/commercial use</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1383" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1431" />
             <source>Derived proportionally from the other dimension. Enter a value to set an explicit measurement.</source>
             <translation>Derived proportionally from the other dimension. Enter a value to set an explicit measurement.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="570" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="575" />
             <source>Dioecious Female (♀ only)</source>
             <translation>Dioecious Female (♀ only)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="569" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="574" />
             <source>Dioecious Male (♂ only)</source>
             <translation>Dioecious Male (♂ only)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="815" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="833" />
             <source>Edible Parts:</source>
             <translation>Edible Parts:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="808" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="826" />
             <source>Edible:</source>
             <translation>Edible:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="794" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="812" />
             <source>Edit Growth Curve...</source>
             <translation>Edit Growth Curve...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="518" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1481" />
+            <source>Effective height: {size} (custom override in Properties)</source>
+            <translation>Effective height: {size} (custom override in Properties)</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/plant_database_panel.py" line="523" />
             <source>Enter common name...</source>
             <translation>Enter common name...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="532" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="537" />
             <source>Enter plant family...</source>
             <translation>Enter plant family...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="525" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="530" />
             <source>Enter scientific name...</source>
             <translation>Enter scientific name...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="539" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="544" />
             <source>Enter variety or cultivar...</source>
             <translation>Enter variety or cultivar...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="535" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="540" />
             <source>Family:</source>
             <translation>Family:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1730" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1870" />
             <source>Field name</source>
             <translation>Field name</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1017" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1035" />
             <source>Fixer</source>
             <translation>Fixer</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="905" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="923" />
             <source>Fixer (legume)</source>
             <translation>Fixer (legume)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="579" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="584" />
             <source>Flower Type:</source>
             <translation>Flower Type:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="493" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="498" />
             <source>Food-forest layer:</source>
             <translation>Food-forest layer:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="606" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="611" />
             <source>Full Shade</source>
             <translation>Full Shade</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="603" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="608" />
             <source>Full Sun</source>
             <translation>Full Sun</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1694" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1834" />
             <source>Germination: %1 days</source>
             <translation>Germination: %1 days</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="801" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="819" />
             <source>Growth Curve:</source>
             <translation>Growth Curve:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="512" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="517" />
             <source>Guild:</source>
             <translation>Guild:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="851" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="869" />
             <source>Hardiness:</source>
             <translation>Hardiness:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="902" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="920" />
             <source>Heavy feeder</source>
             <translation>Heavy feeder</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="693" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="702" />
             <source>Height:</source>
             <translation>Height:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="567" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="572" />
             <source>Hermaphrodite (perfect flowers)</source>
             <translation>Hermaphrodite (perfect flowers)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1014" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="621" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1032" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="626" />
             <source>High</source>
             <translation>High</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1274" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1292" />
             <source>Invalid plant dates</source>
             <translation>Invalid plant dates</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1887" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2027" />
             <source>Invalid role</source>
             <translation>Invalid role</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="894" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="912" />
             <source>K demand:</source>
             <translation>K demand:</translation>
         </message>
@@ -12699,102 +12705,103 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Keep custom values</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="904" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="922" />
             <source>Light feeder</source>
             <translation>Light feeder</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="413" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="418" />
             <source>Load Custom</source>
             <translation>Load Custom</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="414" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="419" />
             <source>Load a plant from your custom library</source>
             <translation>Load a plant from your custom library</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1016" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="619" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1034" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="624" />
             <source>Low</source>
             <translation>Low</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="644" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="649" />
             <source>Max Height:</source>
             <translation>Max Height:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="655" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="660" />
             <source>Max Spread:</source>
             <translation>Max Spread:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="838" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="872" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="856" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="890" />
             <source>Max:</source>
             <translation>Max:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1391" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1444" />
             <source>Measured on this date.</source>
             <translation>Measured on this date.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1400" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1442" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1446" />
             <source>Measured static size.</source>
             <translation>Measured static size.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1015" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="620" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1033" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="625" />
             <source>Medium</source>
             <translation>Medium</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="903" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="921" />
             <source>Medium feeder</source>
             <translation>Medium feeder</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="824" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="859" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="842" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="877" />
             <source>Min:</source>
             <translation>Min:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="568" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="573" />
             <source>Monoecious (separate ♂/♀ flowers)</source>
             <translation>Monoecious (separate ♂/♀ flowers)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2744" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2899" />
             <source>My Custom Plant</source>
             <translation>My Custom Plant</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="890" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="908" />
             <source>N demand:</source>
             <translation>N demand:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2707" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2862" />
             <source>No Custom Plants</source>
             <translation>No Custom Plants</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2695" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="2736" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2850" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2891" />
             <source>No Plant Selected</source>
             <translation>No Plant Selected</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1898" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2038" />
             <source>No guild</source>
             <translation>No guild</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2146" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2301" />
             <source>No species data.
 
 Click 'Search' to find species online,
@@ -12805,22 +12812,23 @@ Click 'Search' to find species online,
 or 'Create Custom' to define your own.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1404" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1460" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1464" />
             <source>Not measured yet (uses species/target size).</source>
             <translation>Not measured yet (uses species/target size).</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="939" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="957" />
             <source>Not removed</source>
             <translation>Not removed</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="961" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="979" />
             <source>Notes about this plant...</source>
             <translation>Notes about this plant...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="965" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="983" />
             <source>Notes:</source>
             <translation>Notes:</translation>
         </message>
@@ -12829,32 +12837,32 @@ or 'Create Custom' to define your own.</translation>
             <translation type="vanished">Opt. temp: %1°C</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1697" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1837" />
             <source>Opt. temp: {temp}</source>
             <translation>Opt. temp: {temp}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="910" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="928" />
             <source>Overall demand:</source>
             <translation>Overall demand:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="892" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="910" />
             <source>P demand:</source>
             <translation>P demand:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="605" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="610" />
             <source>Partial Shade</source>
             <translation>Partial Shade</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="604" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="609" />
             <source>Partial Sun</source>
             <translation>Partial Sun</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="585" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="590" />
             <source>Partially self-fertile</source>
             <translation>Partially self-fertile</translation>
         </message>
@@ -12863,38 +12871,38 @@ or 'Create Custom' to define your own.</translation>
             <translation type="vanished">Perennial</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="935" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="953" />
             <source>Planted:</source>
             <translation>Planted:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2696" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="2737" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2851" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2892" />
             <source>Please select a plant object (tree, shrub, or perennial) first.</source>
             <translation>Please select a plant object (tree, shrub, or perennial) first.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="596" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="601" />
             <source>Pollination:</source>
             <translation>Pollination:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1393" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1449" />
             <source>Projected by the growth curve for this date. Edit to record a measurement on this date.</source>
             <translation>Projected by the growth curve for this date. Edit to record a measurement on this date.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="753" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="771" />
             <source>Pruning Max H:</source>
             <translation>Pruning Max H:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="780" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="798" />
             <source>Pruning Max W:</source>
             <translation>Pruning Max W:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="507" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="512" />
             <source>Recorded functions:</source>
             <translation>Recorded functions:</translation>
         </message>
@@ -12903,98 +12911,98 @@ or 'Create Custom' to define your own.</translation>
             <translation type="vanished">Removal date must be after planting date.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2612" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2767" />
             <source>Remove from Favorites</source>
             <translation>Remove from Favorites</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="685" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="694" />
             <source>Remove height measurement on this date / revert to automatic</source>
             <translation>Remove height measurement on this date / revert to automatic</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="718" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="737" />
             <source>Remove spread measurement on this date / revert to automatic</source>
             <translation>Remove spread measurement on this date / revert to automatic</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1754" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1894" />
             <source>Remove this field</source>
             <translation>Remove this field</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="955" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="973" />
             <source>Removed on:</source>
             <translation>Removed on:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="746" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="764" />
             <source>Reset height cap to species maximum</source>
             <translation>Reset height cap to species maximum</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="773" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="790" />
             <source>Reset spread cap to species maximum</source>
             <translation>Reset spread cap to species maximum</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="528" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="533" />
             <source>Scientific Name:</source>
             <translation>Scientific Name:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="398" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="403" />
             <source>Search</source>
             <translation>Search</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="399" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="404" />
             <source>Search for plant species in online databases</source>
             <translation>Search for plant species in online databases</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1007" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1025" />
             <source>Seed Packet:</source>
             <translation>Seed Packet:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2720" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2875" />
             <source>Select Custom Plant</source>
             <translation>Select Custom Plant</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2096" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="441" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2251" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="446" />
             <source>Select a plant to view details</source>
             <translation>Select a plant to view details</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="584" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="589" />
             <source>Self-fertile (no partner needed)</source>
             <translation>Self-fertile (no partner needed)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="586" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="591" />
             <source>Self-sterile (needs partner)</source>
             <translation>Self-sterile (needs partner)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="658" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="663" />
             <source>Size at plan date:</source>
             <translation>Size at plan date:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1350" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1368" />
             <source>Size on {date}:</source>
             <translation>Size on {date}:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="726" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="745" />
             <source>Spread:</source>
             <translation>Spread:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="614" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="619" />
             <source>Sun:</source>
             <translation>Sun:</translation>
         </message>
@@ -13004,7 +13012,7 @@ or 'Create Custom' to define your own.</translation>
             <translation>This plant has custom values that differ from the database. Apply the database values?</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="587" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="592" />
             <source>Triploid (sterile pollen)</source>
             <translation>Triploid (sterile pollen)</translation>
         </message>
@@ -13014,22 +13022,22 @@ or 'Create Custom' to define your own.</translation>
             <translation>Unknown source</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1742" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1882" />
             <source>Value</source>
             <translation>Value</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="546" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="551" />
             <source>Variety:</source>
             <translation>Variety:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="629" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="634" />
             <source>Water:</source>
             <translation>Water:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="2708" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2863" />
             <source>Your custom plant library is empty.
 
 Use 'Create Custom' to add plants, or use the Plants menu to manage your custom plant library.</source>
@@ -13038,64 +13046,64 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
 Use 'Create Custom' to add plants, or use the Plants menu to manage your custom plant library.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1357" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1376" />
             <source>auto</source>
             <translation>auto</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1355" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1374" />
             <source>curve</source>
             <translation>curve</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="812" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="830" />
             <source>e.g., fruit, leaves, roots...</source>
             <translation>e.g., fruit, leaves, roots...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1356" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1375" />
             <source>forecast</source>
             <translation>forecast</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1354" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1372" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1373" />
             <source>measured</source>
             <translation>measured</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="885" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="903" />
             <source>pH range:</source>
             <translation>pH range:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1896" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="2036" />
             <source>{name} — {role}</source>
             <translation>{name} — {role}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1013" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="1388" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="1398" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="1402" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="554" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="572" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="589" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="608" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="623" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="641" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="652" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="670" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="703" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="831" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="845" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="864" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="877" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="901" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1031" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1439" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1462" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="559" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="577" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="594" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="613" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="628" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="646" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="657" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="675" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="718" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="849" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="863" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="882" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="895" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="919" />
             <source>—</source>
             <translation>—</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="1640" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="1780" />
             <source>— No packet linked —</source>
             <translation>— No packet linked —</translation>
         </message>
@@ -14776,7 +14784,7 @@ to assign species data.</translation>
             <translation>0 = auto-compute from footprint × height; set a value to override</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2187" />
+            <location filename="../../ui/panels/properties_panel.py" line="2208" />
             <source>3D Recipe</source>
             <translation>3D Recipe</translation>
         </message>
@@ -14788,7 +14796,7 @@ to assign species data.</translation>
             <translation>A group member stays on its group's layer</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2207" />
+            <location filename="../../ui/panels/properties_panel.py" line="2228" />
             <source>Allium (round flower head)</source>
             <translation>Allium (round flower head)</translation>
         </message>
@@ -14800,39 +14808,39 @@ to assign species data.</translation>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1753" />
             <location filename="../../ui/panels/properties_panel.py" line="1891" />
-            <location filename="../../ui/panels/properties_panel.py" line="1993" />
-            <location filename="../../ui/panels/properties_panel.py" line="2016" />
+            <location filename="../../ui/panels/properties_panel.py" line="2014" />
+            <location filename="../../ui/panels/properties_panel.py" line="2037" />
             <source>Auto</source>
             <translation>Auto</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="1966" />
+            <location filename="../../ui/panels/properties_panel.py" line="1987" />
             <source>Automatic</source>
             <translation>Automatic</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2695" />
-            <location filename="../../ui/panels/properties_panel.py" line="3411" />
+            <location filename="../../ui/panels/properties_panel.py" line="2716" />
+            <location filename="../../ui/panels/properties_panel.py" line="3432" />
             <source>Bark</source>
             <translation>Bark</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2238" />
+            <location filename="../../ui/panels/properties_panel.py" line="2259" />
             <source>Basal stems:</source>
             <translation>Basal stems:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3412" />
+            <location filename="../../ui/panels/properties_panel.py" line="3433" />
             <source>Black</source>
             <translation>Black</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2467" />
+            <location filename="../../ui/panels/properties_panel.py" line="2488" />
             <source>Bold</source>
             <translation>Bold</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2694" />
+            <location filename="../../ui/panels/properties_panel.py" line="2715" />
             <source>Brick</source>
             <translation>Brick</translation>
         </message>
@@ -14847,27 +14855,27 @@ to assign species data.</translation>
             <translation>Bring to Front</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2217" />
+            <location filename="../../ui/panels/properties_panel.py" line="2238" />
             <source>Bush (mound)</source>
             <translation>Bush (mound)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3154" />
+            <location filename="../../ui/panels/properties_panel.py" line="3175" />
             <source>Cannot resize this shape: its edge length is constrained. Remove the constraint first.</source>
             <translation>Cannot resize this shape: its edge length is constrained. Remove the constraint first.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2272" />
+            <location filename="../../ui/panels/properties_panel.py" line="2293" />
             <source>Canopy lean direction:</source>
             <translation>Canopy lean direction:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2278" />
+            <location filename="../../ui/panels/properties_panel.py" line="2299" />
             <source>Canopy lean:</source>
             <translation>Canopy lean:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3411" />
+            <location filename="../../ui/panels/properties_panel.py" line="3432" />
             <source>Cedar</source>
             <translation>Cedar</translation>
         </message>
@@ -14877,32 +14885,32 @@ to assign species data.</translation>
             <translation>Cells:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2703" />
+            <location filename="../../ui/panels/properties_panel.py" line="2724" />
             <source>Clay</source>
             <translation>Clay</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2209" />
+            <location filename="../../ui/panels/properties_panel.py" line="2230" />
             <source>Climber</source>
             <translation>Climber</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2495" />
+            <location filename="../../ui/panels/properties_panel.py" line="2516" />
             <source>Color:</source>
             <translation>Color:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2701" />
+            <location filename="../../ui/panels/properties_panel.py" line="2722" />
             <source>Compost</source>
             <translation>Compost</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2684" />
+            <location filename="../../ui/panels/properties_panel.py" line="2705" />
             <source>Concrete</source>
             <translation>Concrete</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2210" />
+            <location filename="../../ui/panels/properties_panel.py" line="2231" />
             <source>Conifer</source>
             <translation>Conifer</translation>
         </message>
@@ -14917,7 +14925,7 @@ to assign species data.</translation>
             <translation>Container</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2401" />
+            <location filename="../../ui/panels/properties_panel.py" line="2422" />
             <source>Content:</source>
             <translation>Content:</translation>
         </message>
@@ -14927,7 +14935,7 @@ to assign species data.</translation>
             <translation>Controlled by the growth curve at the plan date — edit in Plant Details.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2705" />
+            <location filename="../../ui/panels/properties_panel.py" line="2726" />
             <source>Corten steel</source>
             <translation>Corten steel</translation>
         </message>
@@ -14937,8 +14945,8 @@ to assign species data.</translation>
             <translation>Ctrl+Shift+G to ungroup</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3372" />
-            <location filename="../../ui/panels/properties_panel.py" line="3413" />
+            <location filename="../../ui/panels/properties_panel.py" line="3393" />
+            <location filename="../../ui/panels/properties_panel.py" line="3434" />
             <source>Custom</source>
             <translation>Custom</translation>
         </message>
@@ -14948,22 +14956,27 @@ to assign species data.</translation>
             <translation>Custom height (0 = back to automatic)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2197" />
+            <location filename="../../ui/panels/properties_panel.py" line="1942" />
+            <source>Custom height override cannot exceed {limit}</source>
+            <translation>Custom height override cannot exceed {limit}</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/properties_panel.py" line="2218" />
             <source>Custom recipe for this plant</source>
             <translation>Custom recipe for this plant</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2793" />
+            <location filename="../../ui/panels/properties_panel.py" line="2814" />
             <source>Dash Dot</source>
             <translation>Dash Dot</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2791" />
+            <location filename="../../ui/panels/properties_panel.py" line="2812" />
             <source>Dashed</source>
             <translation>Dashed</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2704" />
+            <location filename="../../ui/panels/properties_panel.py" line="2725" />
             <source>Decking</source>
             <translation>Decking</translation>
         </message>
@@ -14978,12 +14991,12 @@ to assign species data.</translation>
             <translation>Diameter:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2268" />
+            <location filename="../../ui/panels/properties_panel.py" line="2289" />
             <source>Direction the canopy leans towards (0° = plan up, clockwise)</source>
             <translation>Direction the canopy leans towards (0° = plan up, clockwise)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2792" />
+            <location filename="../../ui/panels/properties_panel.py" line="2813" />
             <source>Dotted</source>
             <translation>Dotted</translation>
         </message>
@@ -15002,17 +15015,17 @@ to assign species data.</translation>
             <translation>Effective:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2211" />
+            <location filename="../../ui/panels/properties_panel.py" line="2232" />
             <source>Feathery plant</source>
             <translation>Feathery plant</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2674" />
+            <location filename="../../ui/panels/properties_panel.py" line="2695" />
             <source>Fill Color:</source>
             <translation>Fill Color:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2722" />
+            <location filename="../../ui/panels/properties_panel.py" line="2743" />
             <source>Fill Pattern:</source>
             <translation>Fill Pattern:</translation>
         </message>
@@ -15022,37 +15035,37 @@ to assign species data.</translation>
             <translation>Fill depth used to calculate soil volume in the Shopping List</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2702" />
+            <location filename="../../ui/panels/properties_panel.py" line="2723" />
             <source>Flagstone</source>
             <translation>Flagstone</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="1968" />
+            <location filename="../../ui/panels/properties_panel.py" line="1989" />
             <source>Flat</source>
             <translation>Flat</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2212" />
+            <location filename="../../ui/panels/properties_panel.py" line="2233" />
             <source>Flower</source>
             <translation>Flower</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2215" />
+            <location filename="../../ui/panels/properties_panel.py" line="2236" />
             <source>Flower head</source>
             <translation>Flower head</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2448" />
+            <location filename="../../ui/panels/properties_panel.py" line="2469" />
             <source>Font height on the plan. Capital letters are about 70 % as tall. The text takes the nearest available size.</source>
             <translation>Font height on the plan. Capital letters are about 70 % as tall. The text takes the nearest available size.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2430" />
+            <location filename="../../ui/panels/properties_panel.py" line="2451" />
             <source>Font:</source>
             <translation>Font:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2257" />
+            <location filename="../../ui/panels/properties_panel.py" line="2278" />
             <source>Fork height:</source>
             <translation>Fork height:</translation>
         </message>
@@ -15077,33 +15090,33 @@ to assign species data.</translation>
             <translation>From pruned / target height</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2149" />
+            <location filename="../../ui/panels/properties_panel.py" line="2170" />
             <source>Frost protection:</source>
             <translation>Frost protection:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="1966" />
+            <location filename="../../ui/panels/properties_panel.py" line="1987" />
             <source>Gable</source>
             <translation>Gable</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2692" />
+            <location filename="../../ui/panels/properties_panel.py" line="2713" />
             <source>Glass</source>
             <translation>Glass</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2213" />
-            <location filename="../../ui/panels/properties_panel.py" line="2682" />
+            <location filename="../../ui/panels/properties_panel.py" line="2234" />
+            <location filename="../../ui/panels/properties_panel.py" line="2703" />
             <source>Grass</source>
             <translation>Grass</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2683" />
+            <location filename="../../ui/panels/properties_panel.py" line="2704" />
             <source>Gravel</source>
             <translation>Gravel</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3376" />
+            <location filename="../../ui/panels/properties_panel.py" line="3397" />
             <source>Gravel Color:</source>
             <translation>Gravel Color:</translation>
         </message>
@@ -15123,7 +15136,7 @@ to assign species data.</translation>
             <translation>Grid:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2214" />
+            <location filename="../../ui/panels/properties_panel.py" line="2235" />
             <source>Ground cover</source>
             <translation>Ground cover</translation>
         </message>
@@ -15138,7 +15151,7 @@ to assign species data.</translation>
             <translation>Grown to the plan date (0 = back to automatic)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2228" />
+            <location filename="../../ui/panels/properties_panel.py" line="2249" />
             <source>Growth form:</source>
             <translation>Growth form:</translation>
         </message>
@@ -15153,13 +15166,13 @@ to assign species data.</translation>
             <translation>Has drainage holes</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2216" />
-            <location filename="../../ui/panels/properties_panel.py" line="2693" />
+            <location filename="../../ui/panels/properties_panel.py" line="2237" />
+            <location filename="../../ui/panels/properties_panel.py" line="2714" />
             <source>Hedge</source>
             <translation>Hedge</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2255" />
+            <location filename="../../ui/panels/properties_panel.py" line="2276" />
             <source>Height of the first fork, as a share of the plant height (0 = at the soil)</source>
             <translation>Height of the first fork, as a share of the plant height (0 = at the soil)</translation>
         </message>
@@ -15169,17 +15182,17 @@ to assign species data.</translation>
             <translation>Height:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="1967" />
+            <location filename="../../ui/panels/properties_panel.py" line="1988" />
             <source>Hip</source>
             <translation>Hip</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2276" />
+            <location filename="../../ui/panels/properties_panel.py" line="2297" />
             <source>How strongly the canopy leans (0 = symmetric)</source>
             <translation>How strongly the canopy leans (0 = symmetric)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2474" />
+            <location filename="../../ui/panels/properties_panel.py" line="2495" />
             <source>Italic</source>
             <translation>Italic</translation>
         </message>
@@ -15189,7 +15202,7 @@ to assign species data.</translation>
             <translation>Label:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2700" />
+            <location filename="../../ui/panels/properties_panel.py" line="2721" />
             <source>Lattice</source>
             <translation>Lattice</translation>
         </message>
@@ -15201,12 +15214,12 @@ to assign species data.</translation>
             <translation>Layer:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2038" />
+            <location filename="../../ui/panels/properties_panel.py" line="2059" />
             <source>Lit at night</source>
             <translation>Lit at night</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3045" />
+            <location filename="../../ui/panels/properties_panel.py" line="3066" />
             <source>Locked in place: unlock to move (Fix in place constraint).</source>
             <translation>Locked in place: unlock to move (Fix in place constraint).</translation>
         </message>
@@ -15221,17 +15234,17 @@ to assign species data.</translation>
             <translation>Metal</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2706" />
+            <location filename="../../ui/panels/properties_panel.py" line="2727" />
             <source>Moss</source>
             <translation>Moss</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2688" />
+            <location filename="../../ui/panels/properties_panel.py" line="2709" />
             <source>Mulch</source>
             <translation>Mulch</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3417" />
+            <location filename="../../ui/panels/properties_panel.py" line="3438" />
             <source>Mulch Type:</source>
             <translation>Mulch Type:</translation>
         </message>
@@ -15248,7 +15261,7 @@ not yet implemented</translation>
             <translation>Name:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2124" />
+            <location filename="../../ui/panels/properties_panel.py" line="2145" />
             <source>Needs frost protection</source>
             <translation>Needs frost protection</translation>
         </message>
@@ -15272,34 +15285,34 @@ not yet implemented</translation>
             <translation>No plants in this bed</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2235" />
+            <location filename="../../ui/panels/properties_panel.py" line="2256" />
             <source>Number of main stems from the base (1 = single trunk)</source>
             <translation>Number of main stems from the base (1 = single trunk)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="1930" />
+            <location filename="../../ui/panels/properties_panel.py" line="1951" />
             <source>Object height:</source>
             <translation>Object height:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2287" />
+            <location filename="../../ui/panels/properties_panel.py" line="2308" />
             <source>Only the Tree (canopy) form uses this setting.</source>
             <translation>Only the Tree (canopy) form uses this setting.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2223" />
+            <location filename="../../ui/panels/properties_panel.py" line="2244" />
             <source>Overall growth form of the plant in the 3D view</source>
             <translation>Overall growth form of the plant in the 3D view</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2138" />
+            <location filename="../../ui/panels/properties_panel.py" line="2159" />
             <source>Override frost sensitivity:
 checked = always protect, unchecked = never protect, indeterminate = use the plant database default</source>
             <translation>Override frost sensitivity:
 checked = always protect, unchecked = never protect, indeterminate = use the plant database default</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2218" />
+            <location filename="../../ui/panels/properties_panel.py" line="2239" />
             <source>Palm</source>
             <translation>Palm</translation>
         </message>
@@ -15309,27 +15322,27 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Parent Bed</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2836" />
+            <location filename="../../ui/panels/properties_panel.py" line="2857" />
             <source>Pattern Angle:</source>
             <translation>Pattern Angle:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2866" />
+            <location filename="../../ui/panels/properties_panel.py" line="2887" />
             <source>Pattern Offset:</source>
             <translation>Pattern Offset:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2843" />
+            <location filename="../../ui/panels/properties_panel.py" line="2864" />
             <source>Pattern Scale:</source>
             <translation>Pattern Scale:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2698" />
+            <location filename="../../ui/panels/properties_panel.py" line="2719" />
             <source>Pebbles</source>
             <translation>Pebbles</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3412" />
+            <location filename="../../ui/panels/properties_panel.py" line="3433" />
             <source>Pine</source>
             <translation>Pine</translation>
         </message>
@@ -15344,57 +15357,57 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Position:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2109" />
+            <location filename="../../ui/panels/properties_panel.py" line="2130" />
             <source>Recommended spacing radius (half of plant spread)</source>
             <translation>Recommended spacing radius (half of plant spread)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2282" />
+            <location filename="../../ui/panels/properties_panel.py" line="2303" />
             <source>Remove this plant's own recipe and use the species recipe</source>
             <translation>Remove this plant's own recipe and use the species recipe</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2502" />
+            <location filename="../../ui/panels/properties_panel.py" line="2523" />
             <source>Replace full value</source>
             <translation>Replace full value</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2888" />
+            <location filename="../../ui/panels/properties_panel.py" line="2909" />
             <source>Reset Pattern</source>
             <translation>Reset Pattern</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2280" />
+            <location filename="../../ui/panels/properties_panel.py" line="2301" />
             <source>Reset to species default</source>
             <translation>Reset to species default</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2890" />
+            <location filename="../../ui/panels/properties_panel.py" line="2911" />
             <source>Restore the pattern's original angle, scale and offset</source>
             <translation>Restore the pattern's original angle, scale and offset</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2689" />
+            <location filename="../../ui/panels/properties_panel.py" line="2710" />
             <source>Roof Tiles</source>
             <translation>Roof Tiles</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2031" />
+            <location filename="../../ui/panels/properties_panel.py" line="2052" />
             <source>Roof overhang:</source>
             <translation>Roof overhang:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2007" />
+            <location filename="../../ui/panels/properties_panel.py" line="2028" />
             <source>Roof pitch:</source>
             <translation>Roof pitch:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="1981" />
+            <location filename="../../ui/panels/properties_panel.py" line="2002" />
             <source>Roof style:</source>
             <translation>Roof style:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2219" />
+            <location filename="../../ui/panels/properties_panel.py" line="2240" />
             <source>Rosette</source>
             <translation>Rosette</translation>
         </message>
@@ -15404,7 +15417,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Rust</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2690" />
+            <location filename="../../ui/panels/properties_panel.py" line="2711" />
             <source>Sand</source>
             <translation>Sand</translation>
         </message>
@@ -15434,23 +15447,23 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Show label on canvas</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="1967" />
+            <location filename="../../ui/panels/properties_panel.py" line="1988" />
             <source>Single slope</source>
             <translation>Single slope</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1532" />
-            <location filename="../../ui/panels/properties_panel.py" line="2460" />
+            <location filename="../../ui/panels/properties_panel.py" line="2481" />
             <source>Size:</source>
             <translation>Size:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2699" />
+            <location filename="../../ui/panels/properties_panel.py" line="2720" />
             <source>Slate</source>
             <translation>Slate</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2687" />
+            <location filename="../../ui/panels/properties_panel.py" line="2708" />
             <source>Soil</source>
             <translation>Soil</translation>
         </message>
@@ -15470,13 +15483,13 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Soil volume:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2681" />
-            <location filename="../../ui/panels/properties_panel.py" line="2790" />
+            <location filename="../../ui/panels/properties_panel.py" line="2702" />
+            <location filename="../../ui/panels/properties_panel.py" line="2811" />
             <source>Solid</source>
             <translation>Solid</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2115" />
+            <location filename="../../ui/panels/properties_panel.py" line="2136" />
             <source>Spacing radius:</source>
             <translation>Spacing radius:</translation>
         </message>
@@ -15486,38 +15499,38 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Spacing:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2200" />
+            <location filename="../../ui/panels/properties_panel.py" line="2221" />
             <source>Species default</source>
             <translation>Species default</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2199" />
+            <location filename="../../ui/panels/properties_panel.py" line="2220" />
             <source>Species recipe</source>
             <translation>Species recipe</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2691" />
+            <location filename="../../ui/panels/properties_panel.py" line="2712" />
             <source>Stone</source>
             <translation>Stone</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2748" />
+            <location filename="../../ui/panels/properties_panel.py" line="2769" />
             <source>Stroke Color:</source>
             <translation>Stroke Color:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2809" />
+            <location filename="../../ui/panels/properties_panel.py" line="2830" />
             <source>Stroke Style:</source>
             <translation>Stroke Style:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2778" />
+            <location filename="../../ui/panels/properties_panel.py" line="2799" />
             <source>Stroke Width:</source>
             <translation>Stroke Width:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2484" />
-            <location filename="../../ui/panels/properties_panel.py" line="2645" />
+            <location filename="../../ui/panels/properties_panel.py" line="2505" />
+            <location filename="../../ui/panels/properties_panel.py" line="2666" />
             <source>Style:</source>
             <translation>Style:</translation>
         </message>
@@ -15533,22 +15546,22 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1721" />
-            <location filename="../../ui/panels/properties_panel.py" line="2697" />
+            <location filename="../../ui/panels/properties_panel.py" line="2718" />
             <source>Terracotta</source>
             <translation>Terracotta</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2390" />
+            <location filename="../../ui/panels/properties_panel.py" line="2411" />
             <source>Text</source>
             <translation>Text</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="1960" />
+            <location filename="../../ui/panels/properties_panel.py" line="1981" />
             <source>The 2D plan draws the roof style. The sun study and 3D view also use pitch and overhang.</source>
             <translation>The 2D plan draws the roof style. The sun study and 3D view also use pitch and overhang.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2039" />
+            <location filename="../../ui/panels/properties_panel.py" line="2060" />
             <source>The 3D view shows this building's windows glowing warm at night, when the garden lights come on.</source>
             <translation>The 3D view shows this building's windows glowing warm at night, when the garden lights come on.</translation>
         </message>
@@ -15558,12 +15571,12 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Total: {count} plant(s)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2208" />
+            <location filename="../../ui/panels/properties_panel.py" line="2229" />
             <source>Tree (canopy)</source>
             <translation>Tree (canopy)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2830" />
+            <location filename="../../ui/panels/properties_panel.py" line="2851" />
             <source>Turns the 2D texture only; the object's geometry and measurements stay unchanged</source>
             <translation>Turns the 2D texture only; the object's geometry and measurements stay unchanged</translation>
         </message>
@@ -15583,23 +15596,23 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>W: </translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2686" />
+            <location filename="../../ui/panels/properties_panel.py" line="2707" />
             <source>Water</source>
             <translation>Water</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2696" />
+            <location filename="../../ui/panels/properties_panel.py" line="2717" />
             <source>Wildflower Meadow</source>
             <translation>Wildflower Meadow</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2055" />
+            <location filename="../../ui/panels/properties_panel.py" line="2076" />
             <source>Windows:</source>
             <translation>Windows:</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1723" />
-            <location filename="../../ui/panels/properties_panel.py" line="2685" />
+            <location filename="../../ui/panels/properties_panel.py" line="2706" />
             <source>Wood</source>
             <translation>Wood</translation>
         </message>
@@ -15618,17 +15631,17 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation type="vanished">{litres:.1f} L</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2105" />
+            <location filename="../../ui/panels/properties_panel.py" line="2126" />
             <source>—</source>
             <translation>—</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2624" />
+            <location filename="../../ui/panels/properties_panel.py" line="2645" />
             <source>── Fences ──</source>
             <translation>── Fences ──</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2613" />
+            <location filename="../../ui/panels/properties_panel.py" line="2634" />
             <source>── Paths ──</source>
             <translation>── Paths ──</translation>
         </message>

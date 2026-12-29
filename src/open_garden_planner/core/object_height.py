@@ -530,9 +530,9 @@ def height_source(object_type: Any, metadata: dict[str, Any] | None) -> str:
     """Which precedence rule produced ``effective_height_cm``.
 
     Returns one of SOURCE_CUSTOM / SOURCE_CONTAINER / SOURCE_CURRENT /
-    SOURCE_SPECIES / SOURCE_DEFAULT / SOURCE_NONE — drives the properties-panel
-    tooltip. A projection of :func:`resolve_height`'s static (date-independent)
-    precedence (#581).
+    SOURCE_TARGET / SOURCE_SPECIES / SOURCE_DEFAULT / SOURCE_NONE — drives the
+    properties-panel tooltip. A projection of :func:`resolve_height`'s static
+    (date-independent) precedence (#581, #1309).
     """
     return resolve_height(object_type, metadata)[1]
 

@@ -700,6 +700,12 @@ class PlantDatabasePanel(QWidget):
         )
         height_row.addWidget(self.clear_current_height_btn)
         self.details_form.addRow(self.tr("Height:"), height_row)
+        self.height_override_notice = QLabel("")
+        self.height_override_notice.setProperty("secondary", True)
+        self.height_override_notice.setStyleSheet("font-size: 8pt;")
+        self.height_override_notice.setWordWrap(True)
+        self.height_override_notice.setVisible(False)
+        self.details_form.addRow("", self.height_override_notice)
 
         # Current Spread (at plan date)
         spread_row = QHBoxLayout()
@@ -1467,6 +1473,20 @@ class PlantDatabasePanel(QWidget):
             )
             clear_btn.setEnabled(can_clear)
 
+        from open_garden_planner.core.object_height import explicit_height_cm
+
+        explicit_h = explicit_height_cm(meta_dict)
+        if explicit_h is not None:
+            self.height_override_notice.setText(
+                self.tr("Effective height: {size} (custom override in Properties)").format(
+                    size=length_text(explicit_h, style=LengthStyle.PLANT_SIZE)
+                )
+            )
+            self.height_override_notice.setVisible(True)
+        else:
+            self.height_override_notice.setText("")
+            self.height_override_notice.setVisible(False)
+
         # Pruning / target caps
         sp_h = species_dict.get("max_height_cm")
         sp_w = species_dict.get("max_spread_cm")
@@ -1552,7 +1572,6 @@ class PlantDatabasePanel(QWidget):
         if planted is not None and day == planted and not inst_dict.get("size_observations"):
             details[key] = clean_val
         else:
-            prev_dim_obs = observations_for_dimension(meta_dict, dimension)
             prev_static = (
                 current_height_from_metadata(meta_dict)
                 if dimension == "height"
@@ -1576,16 +1595,29 @@ class PlantDatabasePanel(QWidget):
                 details["current_height_cm"] = current_height_from_metadata(norm_meta)
                 details["current_spread_cm"] = current_spread_from_metadata(norm_meta)
             else:
-                # Undated plant: mirror onto legacy current_* ONLY when no
-                # independent pre-existing static measurement exists (i.e.
-                # started empty or continuing a single-date spin drag), never
-                # overwriting an independent static measurement (#1309).
-                was_same_day_mirror = (
-                    len(prev_dim_obs) == 1
-                    and prev_dim_obs[0][0] == day
-                    and prev_static == prev_dim_obs[0][1]
+                # Undated plant: mirror onto legacy current_* ONLY when this
+                # edit gesture started with NO pre-existing static measurement
+                # for this dimension (never overwriting an independent static
+                # value, and never inferring ownership from numeric equality).
+                active_cmd = self._last_spin_cmd
+                in_empty_spin_drag = (
+                    self._last_spin_widget is spin
+                    and active_cmd is not None
+                    and getattr(active_cmd, "_item", None) is item
+                    and (
+                        (
+                            current_height_from_metadata(
+                                {"plant_instance": active_cmd._old_instance or {}}
+                            )
+                            if dimension == "height"
+                            else current_spread_from_metadata(
+                                {"plant_instance": active_cmd._old_instance or {}}
+                            )
+                        )
+                        is None
+                    )
                 )
-                if prev_static is None or was_same_day_mirror:
+                if prev_static is None or in_empty_spin_drag:
                     details[key] = clean_val
 
         self._update_instance_fields(details, spin_widget=spin)
@@ -1629,12 +1661,6 @@ class PlantDatabasePanel(QWidget):
         key = "current_height_cm" if dimension == "height" else "current_spread_cm"
 
         if day in obs:
-            removed_val = obs[day]
-            prev_static = (
-                current_height_from_metadata(meta_dict)
-                if dimension == "height"
-                else current_spread_from_metadata(meta_dict)
-            )
             updated = remove_observation(inst_dict, day, dimension=dimension)
             normalized = normalize_plant_instance_growth(
                 updated,
@@ -1647,14 +1673,6 @@ class PlantDatabasePanel(QWidget):
             if planted is not None:
                 details["current_height_cm"] = current_height_from_metadata(norm_meta)
                 details["current_spread_cm"] = current_spread_from_metadata(norm_meta)
-            elif (
-                not observations_for_dimension(norm_meta, dimension)
-                and prev_static == removed_val
-            ):
-                # Undated plant: clear the legacy mirror ONLY when it actually
-                # mirrored the removed single-date observation, preserving any
-                # independent pre-existing static measurement (#1309).
-                details[key] = None
             self._update_instance_fields(details)
         elif planted is None and not obs:
             self._update_instance_fields({key: None})
@@ -2087,6 +2105,17 @@ class PlantDatabasePanel(QWidget):
                         after.pop(field, None)
                     if (before == after and not history and
                             getattr(self, "_shown_instance", None) == getattr(items[0], "metadata", {}).get("plant_instance", {})):
+                        from open_garden_planner.core.object_height import explicit_height_cm
+
+                        cur_radius = getattr(items[0], "radius", None)
+                        cur_explicit_h = explicit_height_cm(getattr(items[0], "metadata", None))
+                        if (
+                            cur_radius != getattr(self, "_shown_radius", None)
+                            or cur_explicit_h != getattr(self, "_shown_explicit_height", None)
+                        ):
+                            self._shown_radius = cur_radius
+                            self._shown_explicit_height = cur_explicit_h
+                            self._refresh_growth_section(items[0])
                         self._current_plant_data = data
                         return
         restore_editor = self._capture_active_editor() if (
@@ -2148,6 +2177,10 @@ class PlantDatabasePanel(QWidget):
             else:
                 self._show_no_metadata()
             self._shown_instance = deepcopy(item.metadata.get("plant_instance", {}))
+            from open_garden_planner.core.object_height import explicit_height_cm
+
+            self._shown_radius = getattr(item, "radius", None)
+            self._shown_explicit_height = explicit_height_cm(getattr(item, "metadata", None))
         except Exception:
             self._show_no_metadata()
         finally:

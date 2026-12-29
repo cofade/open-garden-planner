@@ -61,6 +61,7 @@ from open_garden_planner.core.growth_model import (
     prepare_growth_curve,
     raw_observations_from_metadata,
     remove_observation,
+    reset_growth_curve,
     sample_growth_curve,
     target_height_from_metadata,
     target_spread_from_metadata,
@@ -978,6 +979,7 @@ class GrowthCurveDialog(QDialog):
         self._plan_date = plan_date
         self._object_type_name = object_type_name
         self._syncing_controls = False
+        self._selected_point_exact_value: float | None = None
 
         title = (
             self.tr("Growth Curve — {name}").format(name=plant_name)
@@ -1083,7 +1085,7 @@ class GrowthCurveDialog(QDialog):
         )
         bind_signal(
             self.point_date_edit.dateChanged,
-            self._on_point_editor_changed,
+            self._on_point_date_changed,
             view_only="Edits the selected draft point date; OK commits via set_plant_details.",
         )
         point_row.addWidget(self.point_date_edit)
@@ -1096,7 +1098,7 @@ class GrowthCurveDialog(QDialog):
         self.point_size_spin.setSuffix(" cm")
         bind_signal(
             self.point_size_spin.valueChanged,
-            self._on_point_editor_changed,
+            self._on_point_size_changed,
             view_only="Edits the selected draft point size; OK commits via set_plant_details.",
         )
         point_row.addWidget(self.point_size_spin)
@@ -1271,17 +1273,20 @@ class GrowthCurveDialog(QDialog):
             self.point_size_spin.setEnabled(has_sel)
             self.remove_point_btn.setEnabled(has_sel)
             if not has_sel:
+                self._selected_point_exact_value = None
                 self.point_dim_label.setText(self.tr("None"))
                 return
             dim, obs_date = selection
             pts = dict(observations_for_dimension({"plant_instance": self.canvas.instance_dict()}, dim))
             val = pts.get(obs_date)
             if val is None:
+                self._selected_point_exact_value = None
                 self.point_date_edit.setEnabled(False)
                 self.point_size_spin.setEnabled(False)
                 self.remove_point_btn.setEnabled(False)
                 self.point_dim_label.setText(self.tr("None"))
                 return
+            self._selected_point_exact_value = float(val)
             self.point_dim_label.setText(
                 self.tr("Height") if dim == "height" else self.tr("Spread")
             )
@@ -1290,14 +1295,28 @@ class GrowthCurveDialog(QDialog):
         finally:
             self._syncing_controls = False
 
-    def _on_point_editor_changed(self) -> None:
+    def _on_point_date_changed(self) -> None:
+        """Move selected point's date while preserving its exact fractional value."""
         if self._syncing_controls or self.canvas.selected_point() is None:
             return
         qd = self.point_date_edit.date()
         new_date = date(qd.year(), qd.month(), qd.day())
-        new_val = self.point_size_spin.value()
+        exact_val = (
+            self._selected_point_exact_value
+            if self._selected_point_exact_value is not None
+            else self.point_size_spin.value()
+        )
+        if not self.canvas.update_selected_point(new_date, exact_val):
+            self._sync_selected_point_controls(self.canvas.selected_point())
+
+    def _on_point_size_changed(self) -> None:
+        if self._syncing_controls or self.canvas.selected_point() is None:
+            return
+        qd = self.point_date_edit.date()
+        new_date = date(qd.year(), qd.month(), qd.day())
+        new_val = float(self.point_size_spin.value())
+        self._selected_point_exact_value = new_val
         if not self.canvas.update_selected_point(new_date, new_val):
-            # Re-sync if date collided with another control point.
             self._sync_selected_point_controls(self.canvas.selected_point())
 
     def _on_remove_selected_point(self) -> None:
@@ -1316,28 +1335,8 @@ class GrowthCurveDialog(QDialog):
         self.canvas.set_target_cap("spread", value if value > 0 else None)
 
     def _on_reset_curve(self) -> None:
-        """Keep only the planting-date anchor (if any) and clear caps + extra points."""
-        inst = self.canvas.instance_dict()
-        planted = planting_date_from_metadata({"plant_instance": inst})
-        inst.pop("target_height_cm", None)
-        inst.pop("target_spread_cm", None)
-        inst.pop("size_observations", None)
-        if planted is not None:
-            h0 = inst.get("current_height_cm")
-            w0 = inst.get("current_spread_cm") or inst.get("current_diameter_cm")
-            if h0 or w0:
-                entry: dict[str, Any] = {"date": planted.isoformat()}
-                if h0:
-                    entry["height_cm"] = float(h0)
-                if w0:
-                    entry["spread_cm"] = float(w0)
-                inst["size_observations"] = [entry]
-        else:
-            # Undated plant: Reset explicitly clears static measurements back to species defaults.
-            inst.pop("current_height_cm", None)
-            inst.pop("current_spread_cm", None)
-            inst.pop("current_diameter_cm", None)
-        self.canvas.set_instance_dict(inst)
+        """Clear caps and extra points while keeping in-range or legacy planting anchors."""
+        self.canvas.set_instance_dict(reset_growth_curve(self.canvas.instance_dict()))
 
     def _sync_summary_and_caps(self) -> None:
         self._syncing_controls = True
@@ -1414,13 +1413,13 @@ class GrowthCurveDialog(QDialog):
         if planted is not None:
             planted_entry = next((e for e in obs if e.get("date") == planted.isoformat()), None)
             cur_h = (
-                planted_entry.get("height_cm")
-                if planted_entry
+                planted_entry["height_cm"]
+                if planted_entry is not None and "height_cm" in planted_entry
                 else current_height_from_metadata(inst_meta)
             )
             cur_w = (
-                planted_entry.get("spread_cm")
-                if planted_entry
+                planted_entry["spread_cm"]
+                if planted_entry is not None and "spread_cm" in planted_entry
                 else current_spread_from_metadata(inst_meta)
             )
         else:

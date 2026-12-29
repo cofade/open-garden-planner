@@ -1932,7 +1932,18 @@ class PropertiesPanel(QWidget):
             )
 
         def on_height_changed(val: float) -> None:
-            self._on_object_height_changed(item, val)
+            changed = self._on_object_height_changed(item, val)
+            if not changed and val > oh.MAX_EXPLICIT_HEIGHT_CM:
+                # Explicit overrides are capped at MAX_EXPLICIT_HEIGHT_CM (5,000 cm);
+                # snap the readout back to the real effective height and explain why.
+                with QSignalBlocker(height_spin):
+                    refresh_height()
+                height_spin.setToolTip(
+                    self.tr("Custom height override cannot exceed {limit}").format(
+                        limit=length_text(oh.MAX_EXPLICIT_HEIGHT_CM, style=LengthStyle.PLANT_SIZE)
+                    )
+                )
+                return
             update_height_source()
 
         refresh_height()
@@ -1940,15 +1951,15 @@ class PropertiesPanel(QWidget):
         self._form_layout.addRow(self.tr("Object height:"), height_spin)
         self._register_refresh(height_spin, refresh_height)
 
-    def _on_object_height_changed(self, item: QGraphicsItem, value: float) -> None:
+    def _on_object_height_changed(self, item: QGraphicsItem, value: float) -> bool:
         """Handle object height change with undo support (US-E2)."""
         if self._updating:
-            return
+            return False
 
         # 0 means "no override" → clear the key (reverts to the resolver chain).
         # The table's ``object_height_cm`` row, the write ``set_object_height`` makes
         # too; ``set_object_properties`` takes the panel's 0 as "Auto" (None).
-        self._run_properties(
+        return self._run_properties(
             item, {"object_height_cm": float(value) if value > 0.0 else None}
         )
 
