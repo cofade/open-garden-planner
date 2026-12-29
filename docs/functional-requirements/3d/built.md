@@ -141,7 +141,12 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   top (the height gates measure the solid, not the blades). This covers the kinds a
   height was newly reachable for (a lawn, path, terrace, driveway, generic shape, and
   a garden bed whose soil cap is its "Boden-Substrat", not a builder's palette soil
-  colour); a raised DECK keeps its boards instead, and a raised pond its water — the
+  colour); since #1322 a raised bed's soil also carries its own fill (its frame is
+  the separate `raised_bed_frame_material` property, FR-EDIT-28). Since #1320 the
+  fill pattern's angle, scale and offset reach 3D (ADR-071 addendum): the ground
+  bake, raised fill caps and patterned surfaces sample the same transform as the
+  canvas, and the custom fill shaders apply it through `uFillTransform`. A raised
+  DECK keeps its boards instead, and a raised pond its water — the
   plan's water picture, sampled by the water shader, lit and reflecting as water, with
   ripples and a soft sky/cloud reflection; a ground pond shows the same (#1273).
   The picture is cached per (pattern, colour) and shared, so a recolour is a material

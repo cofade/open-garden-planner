@@ -349,6 +349,16 @@
     "state": "OPEN",
     "title": "Constrained polygons can't be edited anymore"
   },
+  "1320": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Pattern angle not reflected in 3D"
+  },
+  "1322": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Raised bed soil texture missing"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",

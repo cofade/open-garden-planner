@@ -591,3 +591,23 @@ Symptom: the render-tier driver `view3d_control_driver.py` died with `0xC0000005
 - **Legacy:** none (new entry)
 
 Symptom: handing an embedded `Quick3DHost` over to unseen presentation (`container() -> show_unseen()`) and closing it crashed the child with a Windows access violation; the fake host in the workspace tests only swapped a plain widget. `QWindowContainer` owns the embedded window, so `container.setParent(None)`, `sip.delete(container)` and a pending `DeferredDelete` left the reused view dangling. Fix: detach the view before retiring the container, flush the deferred deletion synchronously, and prove both transition orders through `close()` in a subprocess on the real host (exit 0); the old sequence fails with exit -1073741819.
+
+### PF-E3D-44
+
+- **Rule:** A 2D fill-pattern transform reaches 3D through one sampling contract, never by transforming geometry: the ground bake paints with the raw brush transform, a fill cap or patterned surface uses the effective `mesh_fill_transform` in the record's UV frame (a circle's `Paint.rotation_deg` about `paint_origin` folded in), Qt's `Texture` UV mapping uses `rotationUV=-angle`, `scaleUV=1/scale`, `positionU/V`, and the custom fill shaders apply the same formula to `UV0` via `uFillTransform`. A transform-only edit is material data (`SceneDiff(material=...)`) with no geometry rebuild or picture upload; sanitise non-finite values to identity before they reach a shader.
+- **Pinned by:** `tests/unit/test_fill_transform.py::test_texture_mapping_reproduces_the_canvas_sampling_formula`; `tests/integration/test_scene3d_fill_phase.py::test_a_pattern_transform_reaches_the_bake_and_the_cap_mapping`; `tests/integration/test_scene3d_snapshot.py`
+- **Source:** #1320; ADR-071 addendum; debug-verbose case study 333
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The 2D brush composes `translate(offset) * rotate(angle) * scale(scale)`, so a point `p` samples `R(-angle) * (p - offset) / (scale * 256)`. The first 3D attempt either rotated the object (changing measurements) or sampled raw `UV0`; a circle's turn was doubly missing because its record footprint is a disc and the turn lives in `Paint.rotation_deg`. The ground bake already turns a circle's item frame, so it takes the raw transform while caps take the folded one. Testing the texture mapping alone is insufficient: the integration gate compares sampled cap pixels with the baked 2D picture under angle, scale and offset.
+
+### PF-E3D-45
+
+- **Rule:** A raised bed's soil fill and frame material are two independent facts: `fill_pattern`/`fill_color`/`fill_transform` is the 3D soil (`fill_texture` cap, default `SOIL` for new beds), while `metadata["raised_bed_frame_material"]` selects the frame (absent/`null` = wood). Migrate a legacy frame-named fill pattern to that frame key plus `SOIL`, and when saving a new unset-frame bed whose soil pattern is frame-named write an explicit `null` marker so reload does not migrate it.
+- **Pinned by:** `tests/integration/test_raised_bed_frame_and_soil.py`; `tests/unit/test_raised_bed_frame.py::test_an_absent_null_or_unknown_frame_material_is_the_wooden_default`
+- **Source:** #1322; ADR-065 addendum; debug-verbose case study 333
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Before #1322 `RAISED_BED_FILL_FRAMES` chose the frame from the 2D fill pattern (#957) and the soil kept a palette brown, so a raised bed's texture/colour edits had no 3D effect and the bed read as a uniform brown box. A naive migration that treats every `CORTEN`/`STONE` fill as a frame would silently change a new wooden-frame bed whose user chose that texture for soil on reload; the explicit `null` marker keeps the two spellings distinct without changing ordinary files.

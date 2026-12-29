@@ -227,7 +227,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 - 256×256 px RGB, **1 px = 1 cm** on the canvas; strictly top-down, no directional light; seamless by construction on a torus, gated by `scripts/check_texture_tileability.py` for every file
 - Each texture also ships a **detail tile** `resources/textures/x2/<name>.png` (512×512, 2 px per cm): the generator's own canvas before the box downsample that makes the 256-px tile, under the same pixel gate. The canvas paints a fill with it above 100 % zoom (`brush_for_painter`, §8.9.14); at 100 % and below the 256-px tile is used unchanged
 - Loaded as `QPixmap` by `core/fill_patterns.py`, recoloured to the user's fill colour by a luminance map (except the patterns listed in `HUE_KEEP`, which keep their stones' own hues, ADR-058 addendum; `_tint_texture`: every pixel becomes the chosen colour scaled by the texture's relative luminance, so the colour reads and the detail survives - #502) and applied via `QBrush` texture pattern; the tint-readability band is gated
-- A filled object may **turn, scale and shift its own texture** without touching its geometry: `FillTransform` (`core/fill_patterns.py`) is an additive per-object `fill_transform` block applied as a brush transform (ADR-071, FR-EDIT-23). The identity is never saved; roof tiles compose the transform inside the canonical ridge frame. `core/item_look.fill_brush` / `restore_stored_look` / `_LOOK_ATTRIBUTES` are the one copy/restore path for it
+- A filled object may **turn, scale and shift its own texture** without touching its geometry: `FillTransform` (`core/scene3d/fill_transform.py`, re-exported by `core/fill_patterns.py`) is an additive per-object `fill_transform` block applied as a brush transform (ADR-071, FR-EDIT-23) and, since #1320, as the same sampling transform on 3D ground/face fills and fill shaders (ADR-071 addendum). The identity is never saved; roof tiles compose the transform inside the canonical ridge frame. `core/item_look.fill_brush` / `restore_stored_look` / `_LOOK_ATTRIBUTES` are the one copy/restore path for it
 - Provenance: `resources/textures/PROVENANCE.md` (generator = provenance, one register row per file)
 
 ### Object SVGs (`resources/objects/`, ADR-042 / #308)
@@ -8975,7 +8975,7 @@ takes a raised bed and two real plants through both).
 | `GARAGE_SHED`, `TOOL_SHED` | `buildings`, `roofs` | `walls`: vc · `roof`: roof | walls tinted, roof = shingle |
 | `FENCE` | `lines` → `fences` / `walls` | `fence`: vc — or `hedge`: foliage (hedge style), `wall`: vc (stone style) | tinted (the item's stroke) |
 | `WALL` | `lines` → `walls` / `fences` | `wall`: vc — or the fence of its style | tinted |
-| `RAISED_BED` | `beds` | `bed`: vc (default/wood) · `walls` + `soil`: vc (architectural fill, #957) | baked oak planks + soil by default; tinted frame (`corten`/`masonry`/`concrete_wall`/`terracotta`) + baked soil for architectural 2D fills |
+| `RAISED_BED` | `beds` | `walls`: vc · `soil`: vc (`fill_texture`, #1322) | baked oak planks (default) or a tinted frame from `raised_bed_frame_material` (`corten`/`masonry`/`concrete_wall`/`terracotta`); soil = the item's own fill |
 | `CONTAINER`, `WALL_PLANTER`, `CONTAINER_ROUND` | `beds` | `walls`: vc · `soil`: vc | walls tinted, soil baked (the palette's soil) |
 | a `GARDEN_BED` with a height | `beds` | `walls`: vc · `soil`: vc | walls tinted, soil = the item's own fill (`fill_texture`: its "Boden-Substrat") |
 | `HEDGE_SECTION`, `HEDGE_POLYGON` | `hedges` | `hedge`: foliage (the dark core and the leaf shell in one mesh) | baked: the hedge texture's greens |
@@ -8991,7 +8991,7 @@ brush uses, RGBA8, opaque, its mean the fill colour) through `vcPart`'s `baseCol
 (`patternMap`). One picture per (pattern, fill colour), shared and refcounted by the sink
 (`release_fill` with the last Model), so a recolour is a material update and a removed object
 leaves nothing behind. A SOLID fill has no picture and shows its colour through the same call.
-UVs are (position + paint_origin) / 256 on the CAP — the canvas's phase, the record's footprint being centred on its anchor (the forge's 256 px at 1 px = 1 cm, pinned against every texture). The SIDES are the item's tint, not the picture: the canvas paints no texture down an edge, and one fill prism smeared a lawn's grass and a bed's soil down the walls (the owner's second pass). A raised flat item keeps its RELIEF too — a lawn's blades ride the new top, and the height gates (`top_cm`/`fit_scale`, `verify_builder`) ignore `ground_detail` so they are not squashed under the requested height. A raised pool's water takes the same picture WITH plan UVs — without them `texture(uFill, UV0)` read one texel (the committed gate measures luma std 0.000 without the UVs — one value over 194,304 pixels — against 17.25 with them, on a 300 × 220 cm pond at 40 cm): `water.frag` samples it through `uFill` (linearised) and keeps its hue rule and reflection; since #1273 ground ponds do the same (fill_texture on their water part, natural ponds olive-weighted) and add ripples, tone and the soft sky/cloud reflection. Measured, Direct3D 11,
+UVs are (position + paint_origin) / 256 on the CAP — the canvas's phase, the record's footprint being centred on its anchor (the forge's 256 px at 1 px = 1 cm, pinned against every texture). Since #1320 the item's `fill_transform` is applied to the sampling too (`Material.mesh_fill_transform`, a circle's turn about its paint origin folded in, ADR-071 addendum): the principled path gets a mapped `Texture` wrapper (`rotationUV`/`scaleUV`/`positionU/V` from `FillTransform.texture_mapping`) over the shared picture data, and the custom shaders (`water.frag`, `water_door.frag`, `built_snow.frag`) apply the identical formula to `UV0` through `uFillTransform`. The ground bake paints with the raw brush transform (`Material.fill_transform`). The SIDES are the item's tint, not the picture: the canvas paints no texture down an edge, and one fill prism smeared a lawn's grass and a bed's soil down the walls (the owner's second pass). A raised flat item keeps its RELIEF too — a lawn's blades ride the new top, and the height gates (`top_cm`/`fit_scale`, `verify_builder`) ignore `ground_detail` so they are not squashed under the requested height. A raised pool's water takes the same picture WITH plan UVs — without them `texture(uFill, UV0)` read one texel (the committed gate measures luma std 0.000 without the UVs — one value over 194,304 pixels — against 17.25 with them, on a 300 × 220 cm pond at 40 cm): `water.frag` samples it through `uFill` (linearised) and keeps its hue rule and reflection; since #1273 ground ponds do the same (fill_texture on their water part, natural ponds olive-weighted) and add ripples, tone and the soft sky/cloud reflection. Measured, Direct3D 11,
 1000 × 400 top-down, two 300 cm squares at 40 cm: GRASS reads luma std 26.0, SOLID 0.0, at the
 same mean (121.3 / 120.8). The X-ray screen door does not sample the map, so a ghosted solid keeps
 its fill colour; PF-L3D-17 holds the two engine traps — a `var` map must bind as
@@ -10959,7 +10959,7 @@ not shimmer (#883). ONE path carries
 it: a palette entry names its surface (`builders/palette.py`, `SURFACE_BY_COLOUR`), a tinted
 part names its own in its builder (a house's walls `plaster`, a shed's `wood_cladding`, a
 garden wall `masonry`, a flat roof `flat_roof`, a ridge cap `roof_cap`, a raised bed frame by
-its 2D `FillPattern` such as `corten`/`masonry`/`concrete_wall`/`terracotta`, a fence by its style,
+its `raised_bed_frame_material` property (#1322) such as `corten`/`masonry`/`concrete_wall`/`terracotta`, a fence by its style,
 a container by its material, a deck `wood`),
 `builders.common.with_surfaces` writes a part's `surface` or — a trampoline is a rubber mat,
 a plastic pad and a steel frame — its `surface_runs` (its triangles grouped run by run; it
@@ -11028,6 +11028,35 @@ it too. Pinned by `tests/integration/test_house_roof_ridge.py`,
 `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
 `tests/integration/test_l4_built_world.py`,
 `tests/integration/test_open_frame_shade.py` and `tests/unit/test_shadow_geometry.py`.
+
+**Fill transforms in 3D and a raised bed's own soil (#1320, #1322; ADR-071/065 addenda).**
+`core/scene3d/fill_transform.py` is the Qt-free `FillTransform` (the canvas brush
+builder registers into it from `core/fill_patterns.py`). The snapshot writes two
+material values: `Material.fill_transform` (raw, for the ground bake's brush) and
+`Material.mesh_fill_transform` (the transform in the record's UV frame; a circle's
+`Paint.rotation_deg` about `paint_origin` is folded in). Both are material data,
+so a transform-only edit is a `SceneDiff(material=...)` with no mesh rebuild.
+`FillTransform.texture_mapping` maps to Qt's `Texture` UV mapping
+(`rotationUV=-angle`, `scaleUV=1/scale`, `positionU/V`) and `glsl_uniform` gives
+`uFillTransform` for the custom fill shaders. The host creates a fresh mapped
+`Texture` wrapper over the shared picture data only for a non-identity transform
+and updates it or the uniform without a picture upload. A `RAISED_BED`'s fill
+(colour, pattern, transform) is its 3D soil again: the builder emits a
+`fill_texture` `soil` cap plus either the baked plank frame or the tinted frame
+from `metadata["raised_bed_frame_material"]` (`core/raised_bed_frame.py`, absent
+or `null` = wood), whose token reaches the builder as `params["surface_pattern"]`.
+`core/object_properties.py` exposes the nullable choice to the panel and the
+agent API, `object_types` defaults a new raised bed to `SOIL`, and the loader
+migrates a legacy architectural-pattern raised bed (frame material plus `SOIL`,
+colour kept) while an unset-frame bed with an architectural-named soil saves an
+explicit `null` marker so reload does not migrate it. The bundled examples were
+regenerated. Pinned by `tests/unit/test_fill_transform.py`,
+`tests/unit/test_raised_bed_frame.py`,
+`tests/integration/test_scene3d_fill_phase.py`,
+`tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
+`tests/integration/test_raised_bed_frame_and_soil.py`,
+`tests/unit/test_quick3d_adapter.py`, `tests/unit/test_quick3d_qml.py` and
+`tests/ui/test_quick3d_host.py`.
 
 ### 8.29.13 The living garden — playback, weather, particles, garden lights (L5, #389, ADR-070)
 

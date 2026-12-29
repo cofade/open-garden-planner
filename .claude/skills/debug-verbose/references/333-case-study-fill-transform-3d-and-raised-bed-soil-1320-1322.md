@@ -1,0 +1,44 @@
+# Case study: pattern transforms stopped at the 3D border, and a raised bed's soil was baked brown (#1320, #1322)
+
+- **Symptom:** Turning, scaling or shifting a fill pattern in 2D (for example a
+  wooden terrace) changed only the 2D picture; the 3D view kept the authored
+  board direction and phase. Separately, a raised bed showed a uniform brown
+  surface in 3D and its fill texture/colour edits in the Properties panel had
+  no effect, while a garden bed showed its soil texture correctly.
+- **Wrong theories:** The 3D engine ignored texture maps; the lock file or
+  render cache was stale; the raised-bed builder needed a new soil texture
+  asset; the fix was to rotate the item's 3D geometry.
+- **Key evidence:** `ground_bake._brush` called `create_pattern_brush` without
+  the item's transform; `Material` carried no transform fields; the custom fill
+  shaders (`water.frag`, `water_door.frag`, `built_snow.frag`) sampled raw
+  `UV0`; `builders/beds.py` chose `RAISED_BED_FILL_FRAMES` from
+  `params["surface_pattern"]` (written from the item's `fill_pattern`) and built
+  a baked palette-brown soil; a circle's record has no turn (`transform.rotation_deg
+  == 0`) because its footprint is a disc — the turn lives in `Paint.rotation_deg`.
+  A migrated `CORTEN` bed reloaded with the new property showed that a new
+  wooden-frame bed deliberately using `CORTEN` as its soil pattern would be
+  mis-migrated without a saved marker.
+- **Root cause:** ADR-071 deliberately kept 3D sampling on the untransformed
+  tile and called the transform a 2D-only value, so two coordinate/sampling
+  contracts drifted apart. For raised beds, the fill pattern was overloaded as
+  the frame selector (#957) before the item's own fill was wired into 3D soil;
+  the 2D sprite hid the fill, so nothing exposed the contradiction until 3D.
+- **Fix:** `core/scene3d/fill_transform.py` holds the Qt-free `FillTransform`
+  with one sampling formula (`t = R(-angle) * (p - offset) / (scale * 256)`),
+  `texture_mapping()` for Qt's `Texture` UV mapping and `glsl_uniform()` for the
+  custom shaders. The snapshot writes `Material.fill_transform` (raw, for the
+  ground bake) and `Material.mesh_fill_transform` (folded with a circle's turn
+  about `paint_origin`); both are material data, so transform edits rebuild no
+  mesh. The Quick3D host wraps the shared picture in a fresh mapped `Texture`
+  per Model only when non-identity, and writes `uFillTransform` for custom
+  shaders. A raised bed's own fill is its 3D `fill_texture` soil (default
+  `SOIL`), its frame comes from the new nullable `raised_bed_frame_material`
+  property (`core/raised_bed_frame.py`), the loader migrates legacy
+  architectural patterns to frame + `SOIL`, and an unset-frame bed with an
+  architectural-named soil saves an explicit `null` marker.
+- **Lesson:** A display attribute that stops at a renderer boundary is a
+  promise half kept; move the value into a renderer-neutral module and pin the
+  2D-versus-3D sampling with numeric image comparison, not a flag test. When a
+  new property replaces a meaning previously encoded in another field, write
+  the compatibility marker at save time and prove both legacy and deliberate
+  new spellings round-trip.

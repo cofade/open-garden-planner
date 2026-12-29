@@ -829,3 +829,62 @@ step each. `tests/integration/test_parametric_structures.py::TestGreenhouseRoofS
 pins 2D/3D style parity and the fixed overhang; `test_l4_built_world.py` pins
 the panel rows, pitch geometry and undo; `test_open_frame_shade.py` pins the
 rewired shadow caster. FR-3D-BUILT-01b, FR-3D-BUILT-02 and FR-SUN-16 follow.
+
+## ADR-065 addendum: a raised bed's frame material and its soil fill (#1322)
+
+**Context:** Issue #1322 reports that a raised bed shows a uniform brown soil in
+3D, and changing its fill colour or texture in the Properties panel has no
+effect. The cause was the #957 shortcut: before the frame had its own property,
+an architectural fill pattern (`RAISED_BED_FILL_FRAMES`) chose the 3D frame and
+the soil stayed the builder's palette brown, while the raised bed's 2D sprite
+painted its own art and hid the fill entirely. A garden bed's soil already showed
+its fill (`fill_texture=True`, #628); a raised bed's did not.
+
+**Decision:** A raised bed is a frame around soil, with two independent pieces:
+
+* The item's own fill colour, fill pattern and pattern transform describe its
+  **3D soil**. The `RAISED_BED` type default fill becomes `FillPattern.SOIL`
+  (instead of `SOLID`), and the raised-bed builder always emits a `soil`
+  `fill_texture` cap with the record's plan-phase UVs and material transform
+  (ADR-071 addendum), whether the frame is wood or architectural.
+* The frame material is its own additive metadata key,
+  `raised_bed_frame_material` (`core/raised_bed_frame.py`: `FRAME_MATERIALS` =
+  CORTEN, STONE, BRICK, FLAGSTONE, SLATE, CONCRETE, CLAY, TERRACOTTA; absent or
+  `null` means the default baked oak plank frame). The snapshot writes the
+  chosen token as `params["surface_pattern"]` for the builder, which emits the
+  tinted `walls` part with the material's surface and thickness, or the baked
+  plank frame. The Properties panel offers a **Frame Material** combo and keeps
+  the pattern rows for a raised bed (the 2D sprite still ignores the brush but
+  the 3D soil uses it); the property table exposes the same nullable choice to
+  the Agent API.
+
+**Legacy migration and the marker.** Before #1322 an architectural fill pattern
+meant "frame material"; after #1322 a user may deliberately choose CORTEN as the
+*soil* pattern with a wooden frame. The loader migrates a stored `RAISED_BED`
+with a frame-named fill pattern and no frame key to that frame material plus a
+`SOIL` fill (preserving the fill colour). Saving a new raised bed whose soil
+pattern is frame-named and whose frame is unset writes an explicit
+`"raised_bed_frame_material": null` marker, so reload does not mistake that
+deliberate soil pattern for a legacy plan. Ordinary beds write no marker, so old
+files stay byte-for-byte unchanged. No `FILE_VERSION` bump: the key is additive
+metadata, and an older release ignores it (a legacy architectural bed saved by
+a new release opens there with a wooden frame and its SOIL fill).
+
+**Consequences:** `RAISED_BED_FILL_FRAMES` is replaced by
+`core/raised_bed_frame.py`; the 3D builder's `soil_mesh(fill_texture=True)`
+serves both a raised bed and a garden bed. Panel edits are one undo step and
+reach the 3D material without a geometry rebuild; frame edits change only the
+walls. Bundled examples were regenerated with `raised_bed_frame_material:
+"CORTEN"` on the modern garden's Corten beds. Pinned by
+`tests/unit/test_raised_bed_frame.py`,
+`tests/integration/test_raised_bed_frame_and_soil.py` (defaults, migration,
+marker round trip, panel-to-3D, Clipboard), `tests/unit/test_object_properties.py`,
+`tests/parity/scenarios/properties.py` and the example-plan `--check`. FR-EDIT-28
+and FR-3D-BUILT-09 follow.
+
+**Alternatives rejected:** deriving the frame from the fill pattern and painting
+the soil from a second hidden pattern (one control, two meanings); storing the
+frame as an enum on the item class (would miss the generic property path and old
+files); skipping the migration and treating CORTEN as soil for legacy plans
+(would change existing raised beds' 3D frames); a separate FILE_VERSION bump for
+one additive metadata key.

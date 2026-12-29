@@ -76,7 +76,7 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   persisted field. Acceptance: `tests/integration/test_group_context_menu.py` (13 item types, real
   `contextMenuEvent`, menu matrix, the just-grouped state, nested one-level rule, one-step
   multi-group undo, selection normalisation and group-delete subtree cleanup).
-- **FR-EDIT-23** *(issue #665)*: A filled object's texture can be **turned, scaled and shifted**
+- **FR-EDIT-23** *(issues #665, #1320)*: A filled object's texture can be **turned, scaled and shifted**
   independently of its geometry from the Properties panel: **Pattern Angle** (degrees clockwise,
   0 = as authored), **Pattern Scale** (multiplier, 1.0 = authored tile), and **Pattern Offset X/Y**
   (centimetres, negative allowed), plus one **Reset Pattern** button. The values live in an
@@ -88,8 +88,15 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   Acceptance: `tests/unit/test_fill_transform.py` (model round-trip, malformed-file leniency,
   composition order, rendered clockwise sign and tile period) and
   `tests/integration/test_fill_transform.py` (panel spins + Reset, one command per change, geometry
-  unchanged, save/reload, copy appearance, roof composition). The 3D ground/faces keep their
-  existing untransformed sampling; the control is a 2D display property (ADR-071). A textured
+  unchanged, save/reload, copy appearance, roof composition). Since #1320 the same angle, scale
+  and offset reach 3D: the ground bake paints with the item's raw brush transform, a raised solid's
+  fill cap and every patterned surface sample the effective transform in the record's UV frame
+  (a circle's turn about its paint origin is folded in), and the custom fill shaders apply the
+  same mapping through `uFillTransform` (ADR-071 addendum). A transform-only edit is a material
+  update, never a geometry rebuild or texture-picture upload; identity keeps the old sampling
+  byte-for-byte. Pinned by `tests/integration/test_scene3d_fill_phase.py`,
+  `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
+  `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
   path/fence (gravel path, dirt path) exposes the same four controls, because its pattern stroke
   carries the same transform.
 - **FR-EDIT-24** *(issue #690)*: Converting a rectangle or polygon to **HOUSE** through the
@@ -239,3 +246,16 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   and agent path (FR-3D-BUILT-02). Acceptance: `tests/integration/test_house_roof_ridge.py`,
   `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
   `tests/unit/test_shadow_geometry.py`.
+- **FR-EDIT-28** *(issue #1322)*: A raised bed's 3D soil and its frame are edited separately.
+  The item's fill colour, fill pattern and pattern transform show on its 3D soil; a new raised
+  bed defaults to the `SOIL` fill. The frame material is its own nullable property
+  (`raised_bed_frame_material`: `CORTEN`, `STONE`, `BRICK`, `FLAGSTONE`, `SLATE`, `CONCRETE`,
+  `CLAY`, `TERRACOTTA`, or `null` for the default wooden planks), offered as **Frame Material**
+  in the Properties panel and through `set_object_properties`/`list_object_properties`. Either
+  edit is one undo step and a material update without a geometry rebuild. A legacy raised bed
+  whose stored fill pattern named a frame material and has no frame key loads with that frame
+  material and a `SOIL` fill (its colour kept); a new unset-frame bed with such a soil pattern
+  saves an explicit `null` marker so a reload does not migrate it. No `FILE_VERSION` change.
+  Acceptance: `tests/integration/test_raised_bed_frame_and_soil.py`,
+  `tests/unit/test_raised_bed_frame.py`, `tests/unit/test_object_properties.py`,
+  `tests/parity/scenarios/properties.py`.

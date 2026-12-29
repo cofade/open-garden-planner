@@ -66,3 +66,69 @@ measurements); *bake one texture per angle/scale* (combinatorial and still not
 user-adjustable); *do nothing* (the status quo the issue documents). A per-object
 key inside `metadata` was also rejected: this is appearance, and the existing
 appearance seams all operate on typed attributes, not free-form metadata.
+
+## ADR-071 addendum: the pattern transform reaches 3D materials (#1320)
+
+**Context:** The original decision kept 3D sampling on the untransformed tile
+ruler and called the transform a 2D display property. Issue #1320 shows the cost:
+a terrace whose boards were turned, scaled or shifted in 2D kept the authored
+board direction in 3D. The same omission affects every 3D fill: the ground bake
+painted the item untransformed, a raised solid's `fill_texture` cap ignored the
+pattern controls (#628 follow-up), and the custom fill shaders (`water.frag`,
+`water_door.frag`, `built_snow.frag`) sampled `UV0` directly.
+
+**Decision:** The value moves to the Qt-free
+`core/scene3d/fill_transform.py` (re-exported by `core/fill_patterns.py` so
+every existing import keeps working). The canvas builds its `QTransform` through
+a builder registered by `core/fill_patterns.py`, keeping `core/scene3d` free of
+Qt. One sampling contract connects the two worlds:
+
+```text
+t = R(-angle) * (p - offset) / (scale * 256 cm)
+```
+
+with `R(a)` the counter-clockwise rotation in the y-up plane. A record carries
+two plain values, both material data (never geometry identity):
+
+* `Material.fill_transform`: the item's raw transform. The ground bake paints
+  the item with `create_pattern_brush(pattern, colour, fill_transform)`, matching
+  the 2D canvas directly.
+* `Material.mesh_fill_transform`: the same transform folded into the record's
+  UV frame. Every shape except a circle has the same transform; a circle's
+  record has no turn because its footprint is a disc, and the turn lives in
+  `Paint.rotation_deg` about `paint_origin`. Folding it gives
+  `angle_eff = angle + turn` and `offset_eff = origin + R(turn) * (offset - origin)`.
+
+`FillTransform.texture_mapping()` converts the effective transform into Qt's
+`Texture` UV mapping (`rotationUV = -angle_deg`, `scaleUV = 1/scale`,
+`positionU/V` matching the formula above) for the principled material. The
+same values become the `uFillTransform` vec4 uniform for the custom fill
+shaders, whose `fillUV()` function applies the identical formula; ripples and
+normals stay in plan-space `UV0`. The Quick3D host shares the picture data per
+(pattern, colour) as before, creates a fresh mapped `Texture` wrapper per Model
+only when the effective transform is non-identity, and updates the wrapper or
+uniform on a transform-only material change with no picture upload and no
+geometry rebuild. Sanitising at the snapshot boundary uses the existing lenient
+`FillTransform.from_dict(to_dict())` round trip, so a NaN or non-finite value
+becomes the identity before it can reach a shader. Identity keeps the exact old
+picture, texture and uniform default.
+
+**Consequences:** A transform-only edit is a material diff for every shape,
+including a circle whose turn changed (`SceneDiff(material=...)`); no mesh is
+rebuilt. The 2D brush, the ground bake, raised caps, terraces, ponds and the
+snow-covered fill path all sample the same texel. FR-EDIT-23's 2D-only wording
+is superseded; no `FILE_VERSION` change and no new persisted field. Pinned by
+`tests/unit/test_fill_transform.py` (Qt-free model, UV mapping formula, circle
+turn folding, material data), `tests/integration/test_scene3d_fill_phase.py`
+(the ground bake and a raised cap agree with 2D under angle, scale and offset),
+`tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
+`tests/unit/test_quick3d_adapter.py`,
+`tests/unit/test_quick3d_qml.py::test_a_pattern_transform_reaches_both_render_paths`
+and `tests/ui/test_quick3d_host.py`.
+
+**Alternatives rejected:** rotating the record transform (a circle's footprint
+still needs its own turn and every non-circular turn is geometry); baking one
+picture per transform (combinatorial and defeats per-object edits); applying the
+mapping only in the shaders (the principled `vcPart` path shares the same
+`patternMap`); keeping a second 3D-only transform format (two sources of truth
+for one user control).
