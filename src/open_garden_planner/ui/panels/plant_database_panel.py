@@ -43,7 +43,6 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.growth_model import (
-    SAMPLE_CURRENT,
     SAMPLE_DERIVED,
     SAMPLE_FORECAST,
     SAMPLE_INTERPOLATED,
@@ -1369,7 +1368,6 @@ class PlantDatabasePanel(QWidget):
         )
 
         status_labels = {
-            SAMPLE_CURRENT: self.tr("measured"),
             SAMPLE_OBSERVED: self.tr("measured"),
             SAMPLE_INTERPOLATED: self.tr("curve"),
             SAMPLE_FORECAST: self.tr("forecast"),
@@ -1433,7 +1431,7 @@ class PlantDatabasePanel(QWidget):
                     )
                 )
             elif (
-                res_src in (SAMPLE_CURRENT, SAMPLE_OBSERVED, SAMPLE_INTERPOLATED, SAMPLE_FORECAST)
+                res_src in (SAMPLE_OBSERVED, SAMPLE_INTERPOLATED, SAMPLE_FORECAST)
                 and res_val is not None
             ):
                 spin.setSpecialValueText(self.tr("—"))
@@ -1441,9 +1439,11 @@ class PlantDatabasePanel(QWidget):
                 if not has_dated_curve and legacy_val is not None:
                     spin.setToolTip(self.tr("Measured static size."))
                 elif res_src == SAMPLE_OBSERVED:
-                    spin.setToolTip(self.tr("Measured on this date."))
-                elif res_src == SAMPLE_CURRENT:
-                    spin.setToolTip(self.tr("Measured static size."))
+                    spin.setToolTip(
+                        self.tr("Measured on this date.")
+                        if has_direct_on_day
+                        else self.tr("Measured static size.")
+                    )
                 else:
                     spin.setToolTip(
                         self.tr(
@@ -1572,11 +1572,6 @@ class PlantDatabasePanel(QWidget):
         if planted is not None and day == planted and not inst_dict.get("size_observations"):
             details[key] = clean_val
         else:
-            prev_static = (
-                current_height_from_metadata(meta_dict)
-                if dimension == "height"
-                else current_spread_from_metadata(meta_dict)
-            )
             updated = upsert_observation(
                 inst_dict,
                 day,
@@ -1594,31 +1589,6 @@ class PlantDatabasePanel(QWidget):
             if planted is not None:
                 details["current_height_cm"] = current_height_from_metadata(norm_meta)
                 details["current_spread_cm"] = current_spread_from_metadata(norm_meta)
-            else:
-                # Undated plant: mirror onto legacy current_* ONLY when this
-                # edit gesture started with NO pre-existing static measurement
-                # for this dimension (never overwriting an independent static
-                # value, and never inferring ownership from numeric equality).
-                active_cmd = self._last_spin_cmd
-                in_empty_spin_drag = (
-                    self._last_spin_widget is spin
-                    and active_cmd is not None
-                    and getattr(active_cmd, "_item", None) is item
-                    and (
-                        (
-                            current_height_from_metadata(
-                                {"plant_instance": active_cmd._old_instance or {}}
-                            )
-                            if dimension == "height"
-                            else current_spread_from_metadata(
-                                {"plant_instance": active_cmd._old_instance or {}}
-                            )
-                        )
-                        is None
-                    )
-                )
-                if prev_static is None or in_empty_spin_drag:
-                    details[key] = clean_val
 
         self._update_instance_fields(details, spin_widget=spin)
         self._refresh_growth_section(item)

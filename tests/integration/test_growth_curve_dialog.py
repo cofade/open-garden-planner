@@ -783,6 +783,23 @@ def test_adding_planting_date_to_undated_plant_preserves_legacy_spread(qtbot) ->
     win.canvas_view.command_manager.redo()
     assert read_plant_details(item)["instance"]["current_spread_cm"] == 100.0
 
+    # Repeating the identical planting_date write refuses as unchanged (never deletes legacy spread).
+    from open_garden_planner.core.object_properties import PropertyRefused
+
+    with pytest.raises(PropertyRefused) as exc_info:
+        plant_details_command(item, {"planting_date": "2026-03-01"})
+    assert exc_info.value.code == "unchanged"
+    assert read_plant_details(item)["instance"]["current_spread_cm"] == 100.0
+
+    # Repeating unchanged planting_date alongside a notes edit preserves legacy dimensions.
+    cmd_notes = plant_details_command(item, {"planting_date": "2026-03-01", "notes": "kept"})
+    win.canvas_view.command_manager.execute(cmd_notes)
+    assert read_plant_details(item)["instance"]["current_spread_cm"] == 100.0
+    assert read_plant_details(item)["instance"]["notes"] == "kept"
+    win.canvas_view.command_manager.undo()
+    assert read_plant_details(item)["instance"]["current_spread_cm"] == 100.0
+    assert read_plant_details(item)["instance"]["notes"] is None
+
 
 def test_dialog_partial_planting_row_preserves_legacy_diameter_and_1960_reset_commits(
     qtbot,
@@ -894,10 +911,27 @@ def test_properties_tall_height_override_cap_and_plant_details_override_notice(q
     win._update_properties_panel()
     h_spin = _find_properties_spin(win, "Object height")
     assert h_spin.value() == pytest.approx(7000.0)
-    h_spin.setValue(6000.0)
+    depth_before = win.canvas_view.command_manager.undo_depth
+    # Real keyboard entry ("6000" + Return) must NOT commit intermediate "6"/"60"/"600".
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+
+    le = h_spin.lineEdit()
+    assert le is not None
+    le.selectAll()
+    QTest.keyClicks(le, "6000")
+    QTest.keyClick(le, Qt.Key.Key_Return)
     assert explicit_height_cm(tall.metadata) is None
+    assert win.canvas_view.command_manager.undo_depth == depth_before
     assert h_spin.value() == pytest.approx(7000.0)
     assert "cannot exceed" in h_spin.toolTip().lower()
+
+    # Paste + focus loss also refuses without writing intermediate overrides.
+    le.setText("6000")
+    h_spin.interpretText()
+    assert explicit_height_cm(tall.metadata) is None
+    assert win.canvas_view.command_manager.undo_depth == depth_before
+    assert h_spin.value() == pytest.approx(7000.0)
 
     # Explicit 500 cm override on plum surfaces notice in Plant Details and stays consistent with shadows.
     plum = CircleItem(
@@ -1068,3 +1102,175 @@ def test_growth_heights_cm_prepares_curve_once_per_plant(qtbot, monkeypatch) -> 
     bounds = growth_heights_cm(win.canvas_scene, start, last_obs_day)
     assert calls == 1
     assert bounds[str(dense_tree.item_id)] == pytest.approx((100.0, 345.0))
+
+
+def test_species_max_edit_refreshes_selected_diameter_annotation_and_undo(qtbot) -> None:
+    """Editing species max_spread_cm refreshes a selected plant's diameter annotation on execute/undo/redo."""
+    from open_garden_planner.ui.operations.libraries import custom_species_edit_command
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    plum = CircleItem(
+        500.0,
+        500.0,
+        300.0,
+        object_type=ObjectType.TREE,
+        name="Plum",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {
+                "planting_date": "2021-11-06",
+                "current_height_cm": 170.0,
+                "current_spread_cm": 120.0,
+            },
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(plum)
+    plum.setSelected(True)
+    qtbot.wait(20)
+    assert plum._diameter_label is not None
+    before_text = plum._diameter_label._text
+    before_w = plum._visual_plant_diameter_cm(plum.rect().width())
+    assert f"{before_w / 100.0:.2f}" in before_text
+
+    wider_species = dict(PLUM_SPECIES, max_spread_cm=1200.0)
+    cmd = custom_species_edit_command(plum, dict(PLUM_SPECIES), wider_species)
+    win.canvas_view.command_manager.execute(cmd)
+    qtbot.wait(20)
+    assert plum.radius == pytest.approx(300.0)  # footprint preserved; only grown canopy changed
+    after_text = plum._diameter_label._text
+    after_w = plum._visual_plant_diameter_cm(plum.rect().width())
+    assert after_w > before_w + 50.0
+    assert after_text != before_text
+    assert f"{after_w / 100.0:.2f}" in after_text
+
+    win.canvas_view.command_manager.undo()
+    qtbot.wait(20)
+    assert plum._diameter_label._text == before_text
+
+    win.canvas_view.command_manager.redo()
+    qtbot.wait(20)
+    assert plum._diameter_label._text == after_text
+
+
+def test_empty_undated_plant_first_edit_and_single_clear_restores_auto_with_undo(qtbot) -> None:
+    """Empty undated plant: enter 123 cm -> single Clear reverts cleanly to auto + unlocks handles."""
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    plant = CircleItem(
+        600.0,
+        600.0,
+        300.0,
+        object_type=ObjectType.TREE,
+        name="Empty Undated Plum",
+        metadata={"plant_species": dict(PLUM_SPECIES), "plant_instance": {}},
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(plant)
+    plant.setSelected(True)
+    win._update_plant_database_panel()
+    assert [c for c in plant.childItems() if isinstance(c, ResizeHandle) and c.isVisible()]
+
+    win.plant_database_panel.current_spread_spin.setValue(123.0)
+    assert "current_spread_cm" not in plant.metadata["plant_instance"]
+    assert plant.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 123.0}
+    ]
+    assert [c for c in plant.childItems() if isinstance(c, ResizeHandle) and c.isVisible()] == []
+
+    # One click of Clear removes the observation and returns immediately to unlocked Auto (600 cm).
+    win.plant_database_panel.clear_current_spread_btn.click()
+    assert plant.metadata.get("plant_instance", {}) == {}
+    assert [c for c in plant.childItems() if isinstance(c, ResizeHandle) and c.isVisible()]
+    assert win.plant_database_panel.clear_current_spread_btn.isEnabled() is False
+
+    win.canvas_view.command_manager.undo()
+    assert plant.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 123.0}
+    ]
+    win.canvas_view.command_manager.redo()
+    assert plant.metadata.get("plant_instance", {}) == {}
+
+
+def test_dialog_legacy_out_of_range_point_edit_sub_cm_date_move_and_extreme_bounds(qtbot) -> None:
+    """Covers legacy 1960/2150 anchor size-only edit, refused out-of-range move, 0.4 cm date move, and 9999-12-31 bounds."""
+    from PyQt6.QtCore import QDate
+
+    from open_garden_planner.core.sim_clock import MAX_PLAN_DATE
+    from open_garden_planner.ui.dialogs.growth_curve_dialog import (
+        GrowthCurvePreviewWidget,
+        _chart_date_bounds,
+    )
+
+    plan_day = date(2026, 4, 18)
+
+    # 1. Pre-1971 legacy anchor (1960-05-01): shows actual date, size-only edit keeps 1960 in current_height_cm.
+    dlg_1960 = GrowthCurveDialog(
+        plant_name="Old Tree 1960",
+        species=PLUM_SPECIES,
+        instance={"planting_date": "1960-05-01", "current_height_cm": 170.0},
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_1960)
+    dlg_1960.canvas.set_selected_point(("height", date(1960, 5, 1)))
+    assert dlg_1960.point_date_edit.date() == QDate(1960, 5, 1)
+    dlg_1960.point_size_spin.setValue(180.0)
+    res_1960 = dlg_1960.result_details()
+    assert res_1960["current_height_cm"] == 180.0
+    assert res_1960["size_observations"] is None
+    # Moving to another out-of-range date (1965-05-01) is explicitly refused.
+    assert dlg_1960.canvas.update_selected_point(date(1965, 5, 1), 180.0) is False
+
+    # 2. Post-MAX_PLAN_DATE (2999-12-31) legacy anchor (3050-05-01): shows actual date,
+    # size-only edit keeps legacy field, out-of-range move refused.
+    dlg_3050 = GrowthCurveDialog(
+        plant_name="Future Tree 3050",
+        species=PLUM_SPECIES,
+        instance={"planting_date": "3050-05-01", "current_height_cm": 170.0},
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_3050)
+    dlg_3050.canvas.set_selected_point(("height", date(3050, 5, 1)))
+    assert dlg_3050.point_date_edit.date() == QDate(3050, 5, 1)
+    dlg_3050.point_size_spin.setValue(195.0)
+    assert dlg_3050.result_details()["current_height_cm"] == 195.0
+    assert dlg_3050.result_details()["size_observations"] is None
+    assert dlg_3050.canvas.update_selected_point(date(3055, 5, 1), 195.0) is False
+
+    # 3. Sub-1 cm observation (0.4 cm): date-only move preserves exact 0.4 cm without clamping to 1.0 cm.
+    dlg_sub = GrowthCurveDialog(
+        plant_name="Seedling",
+        species=PLUM_SPECIES,
+        instance={
+            "planting_date": "2024-05-01",
+            "size_observations": [{"date": "2024-06-15", "height_cm": 0.4}],
+        },
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_sub)
+    dlg_sub.canvas.set_selected_point(("height", date(2024, 6, 15)))
+    dlg_sub.point_date_edit.setDate(QDate(2024, 6, 16))
+    assert dlg_sub.result_details()["size_observations"] == [
+        {"date": "2024-06-16", "height_cm": pytest.approx(0.4)}
+    ]
+
+    # 4. Extreme calendar dates (9999-12-31, 0001-01-01, MAX_PLAN_DATE) never overflow during painting.
+    for extreme_day in (date(9999, 12, 31), date(1, 1, 1), MAX_PLAN_DATE):
+        meta = {"plant_instance": {"planting_date": extreme_day.isoformat(), "current_height_cm": 150.0}}
+        start, end = _chart_date_bounds(PLUM_SPECIES, meta, plan_day, "TREE")
+        assert start < end
+        start_max, end_max = _chart_date_bounds(PLUM_SPECIES, meta, MAX_PLAN_DATE, "TREE")
+        assert start_max < end_max
+        preview = GrowthCurvePreviewWidget()
+        qtbot.addWidget(preview)
+        preview.set_plant_state(PLUM_SPECIES, meta, plan_day, "TREE")
+        preview.resize(180, 64)
+        preview.grab()

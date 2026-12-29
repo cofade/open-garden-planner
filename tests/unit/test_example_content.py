@@ -623,8 +623,8 @@ def test_the_showcases_cherry_is_a_tree_of_several_years_with_the_crown_it_had()
     day, species = date(2026, 6, 21), shipped["metadata"]["plant_species"]
     now_w = grown_spread_cm(species, shipped["metadata"], day, "TREE")
     now_h = grown_height_cm(species, shipped["metadata"], day, "TREE")
-    assert now_w is not None and 250.0 < now_w < 350.0
-    assert now_h is not None and 450.0 < now_h < 550.0
+    assert now_w == pytest.approx(279.0, abs=5.0)
+    assert now_h == pytest.approx(492.0, abs=5.0)
 
 
 def _luminance(argb):

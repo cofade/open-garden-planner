@@ -263,7 +263,6 @@ def _instance_with(
     item: Any,
     changes: Mapping[str, Any],
     *,
-    effective_planting_date: Any = ...,
     include_dates: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """The instance before (``None`` when the plant has no dict there, so the undo
@@ -285,24 +284,13 @@ def _instance_with(
             else:
                 new[key] = value
 
-    planting_changed = (
-        (include_dates is not None and "planting_date" in include_dates)
-        or effective_planting_date is not ...
-    )
+    new_planted = planting_date_from_metadata({"plant_instance": new})
+    planting_changed = new_planted != prev_planted
     should_normalize = planting_changed or any(
         k in changes
         for k in ("size_observations", "current_height_cm", "current_spread_cm")
     )
     if should_normalize:
-        original_planted = new.get("planting_date")
-        had_planted = "planting_date" in new
-        if effective_planting_date is not ... and not (
-            include_dates and "planting_date" in include_dates
-        ):
-            if effective_planting_date is None:
-                new.pop("planting_date", None)
-            else:
-                new["planting_date"] = effective_planting_date
         new = normalize_plant_instance_growth(
             new,
             explicit_observations=("size_observations" in changes),
@@ -312,15 +300,6 @@ def _instance_with(
             previous_planting_date=prev_planted,
             previous_instance=old,
         )
-        # Restore planting_date ownership to lifetime_date_command when dates
-        # are applied separately rather than inside this snapshot.
-        if effective_planting_date is not ... and not (
-            include_dates and "planting_date" in include_dates
-        ):
-            if had_planted:
-                new["planting_date"] = original_planted
-            else:
-                new.pop("planting_date", None)
     return old, new
 
 
@@ -328,7 +307,6 @@ def _instance_edit(
     item: Any,
     changes: Mapping[str, Any],
     *,
-    effective_planting_date: Any = ...,
     include_dates: Mapping[str, Any] | None = None,
 ) -> tuple[Command | None, dict[str, Any]]:
     """The one ``PlantInstanceEditCommand`` builder (``None`` when nothing changes),
@@ -336,7 +314,6 @@ def _instance_edit(
     old, new = _instance_with(
         item,
         changes,
-        effective_planting_date=effective_planting_date,
         include_dates=include_dates,
     )
     if new == (old or {}):

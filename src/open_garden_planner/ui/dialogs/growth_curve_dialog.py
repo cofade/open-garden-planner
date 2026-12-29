@@ -103,6 +103,13 @@ def series_color_for_palette(role: str, palette: QPalette) -> QColor:
     )
 
 
+def _safe_add_days(base: date, days: int) -> date:
+    """Add ``days`` to ``base`` without raising ``OverflowError`` near calendar limits."""
+    if days >= 0:
+        return base + timedelta(days=min(days, (date.max - base).days))
+    return base - timedelta(days=min(-days, (base - date.min).days))
+
+
 def _chart_date_bounds(
     species: Mapping[str, Any] | None,
     metadata: Mapping[str, Any] | None,
@@ -124,13 +131,20 @@ def _chart_date_bounds(
         if horizon_years is not None and horizon_years > 0
         else default_horizon_years(species, object_type_name)
     )
-    end = start + timedelta(days=max(30, round(years * 365.0)))
+    span_days = max(30, round(years * 365.0))
+    end = _safe_add_days(start, span_days)
     latest = max([plan_date, *obs_dates])
     if latest >= end:
-        end = latest + timedelta(days=max(30, round(years * 365.0 * 0.25)))
+        pad_days = max(30, round(years * 365.0 * 0.25))
+        end = _safe_add_days(latest, pad_days)
     end = min(end, MAX_PLAN_DATE)
-    if end <= start:
-        end = min(MAX_PLAN_DATE, start + timedelta(days=365))
+    if start >= MAX_PLAN_DATE:
+        start = _safe_add_days(MAX_PLAN_DATE, -365)
+        end = MAX_PLAN_DATE
+    elif end <= start:
+        end = min(MAX_PLAN_DATE, _safe_add_days(start, 365))
+        if end <= start:
+            start = _safe_add_days(end, -365)
     return start, end
 
 
@@ -465,10 +479,62 @@ class GrowthCurveCanvas(QWidget):
         new_value_cm: float,
         *,
         keep_old_on_collision: bool = False,
+        preserve_exact_value: bool = False,
     ) -> tuple[bool, date]:
         """Single path for inserting or moving a control point with collision checks."""
+        if preserve_exact_value:
+            val_f = float(new_value_cm)
+            if not (0.0 < val_f <= MAX_GROWTH_SIZE_CM):
+                return False, old_date or new_date
+            clamped_val = val_f
+        else:
+            clamped_val = max(_MIN_CM, min(MAX_GROWTH_SIZE_CM, float(new_value_cm)))
+
+        in_range = MIN_PLAN_DATE <= new_date <= MAX_PLAN_DATE
+        old_out_of_range = old_date is not None and not (MIN_PLAN_DATE <= old_date <= MAX_PLAN_DATE)
+
+        # Legacy out-of-range anchor (e.g. 1960 planting date or >2100 date):
+        # size-only edits stay on the original legacy date without fabricating
+        # an out-of-range observation; unsupported moves to an out-of-range
+        # target date are explicitly refused.
+        if not in_range:
+            if old_date is not None and (
+                new_date == old_date or (keep_old_on_collision and old_out_of_range)
+            ):
+                planted = planting_date_from_metadata(self._metadata())
+                key = "height_cm" if dim == "height" else "spread_cm"
+                has_raw_on_old = any(
+                    entry.get("date") == old_date.isoformat() and key in entry
+                    for entry in self._instance.get("size_observations", [])
+                    if isinstance(entry, Mapping)
+                )
+                if planted == old_date and not has_raw_on_old:
+                    inst = dict(self._instance)
+                    if dim == "height":
+                        inst["current_height_cm"] = clamped_val
+                    else:
+                        inst["current_spread_cm"] = clamped_val
+                        inst.pop("current_diameter_cm", None)
+                else:
+                    inst = upsert_observation(
+                        self._instance,
+                        old_date,
+                        height_cm=clamped_val if dim == "height" else None,
+                        spread_cm=clamped_val if dim == "spread" else None,
+                        set_height=(dim == "height"),
+                        set_spread=(dim == "spread"),
+                    )
+                self._instance = inst
+                self._rebuild_prepared_curves()
+                self._selected_point = (dim, old_date)
+                self.update()
+                self.state_changed.emit()
+                self.selection_changed.emit(self._selected_point)
+                return True, old_date
+            if not keep_old_on_collision:
+                return False, old_date or max(MIN_PLAN_DATE, min(MAX_PLAN_DATE, new_date))
+
         clamped_date = max(MIN_PLAN_DATE, min(MAX_PLAN_DATE, new_date))
-        clamped_val = max(_MIN_CM, min(MAX_GROWTH_SIZE_CM, float(new_value_cm)))
         existing = dict(observations_for_dimension(self._metadata(), dim))
         if clamped_date != old_date and clamped_date in existing:
             if keep_old_on_collision and old_date is not None:
@@ -495,12 +561,24 @@ class GrowthCurveCanvas(QWidget):
         self.selection_changed.emit(self._selected_point)
         return True, clamped_date
 
-    def update_selected_point(self, new_date: date, new_value_cm: float) -> bool:
+    def update_selected_point(
+        self,
+        new_date: date,
+        new_value_cm: float,
+        *,
+        preserve_exact_value: bool = False,
+    ) -> bool:
         """Move/edit the currently selected control point to exact ``(new_date, new_value_cm)``."""
         if self._selected_point is None:
             return False
         dim, old_date = self._selected_point
-        ok, _final_date = self._apply_point_edit(dim, old_date, new_date, new_value_cm)
+        ok, _final_date = self._apply_point_edit(
+            dim,
+            old_date,
+            new_date,
+            new_value_cm,
+            preserve_exact_value=preserve_exact_value,
+        )
         return ok
 
     def remove_point(self, dim: Dimension, obs_date: date) -> None:
@@ -1274,6 +1352,12 @@ class GrowthCurveDialog(QDialog):
             self.remove_point_btn.setEnabled(has_sel)
             if not has_sel:
                 self._selected_point_exact_value = None
+                self.point_date_edit.setMinimumDate(
+                    QDate(MIN_PLAN_DATE.year, MIN_PLAN_DATE.month, MIN_PLAN_DATE.day)
+                )
+                self.point_date_edit.setMaximumDate(
+                    QDate(MAX_PLAN_DATE.year, MAX_PLAN_DATE.month, MAX_PLAN_DATE.day)
+                )
                 self.point_dim_label.setText(self.tr("None"))
                 return
             dim, obs_date = selection
@@ -1290,7 +1374,11 @@ class GrowthCurveDialog(QDialog):
             self.point_dim_label.setText(
                 self.tr("Height") if dim == "height" else self.tr("Spread")
             )
-            self.point_date_edit.setDate(QDate(obs_date))
+            min_d = min(MIN_PLAN_DATE, obs_date)
+            max_d = max(MAX_PLAN_DATE, obs_date)
+            self.point_date_edit.setMinimumDate(QDate(min_d.year, min_d.month, min_d.day))
+            self.point_date_edit.setMaximumDate(QDate(max_d.year, max_d.month, max_d.day))
+            self.point_date_edit.setDate(QDate(obs_date.year, obs_date.month, obs_date.day))
             self.point_size_spin.setValue(val)
         finally:
             self._syncing_controls = False
@@ -1306,17 +1394,19 @@ class GrowthCurveDialog(QDialog):
             if self._selected_point_exact_value is not None
             else self.point_size_spin.value()
         )
-        if not self.canvas.update_selected_point(new_date, exact_val):
+        if not self.canvas.update_selected_point(
+            new_date, exact_val, preserve_exact_value=True
+        ):
             self._sync_selected_point_controls(self.canvas.selected_point())
 
     def _on_point_size_changed(self) -> None:
-        if self._syncing_controls or self.canvas.selected_point() is None:
+        sel = self.canvas.selected_point()
+        if self._syncing_controls or sel is None:
             return
-        qd = self.point_date_edit.date()
-        new_date = date(qd.year(), qd.month(), qd.day())
+        _dim, old_date = sel
         new_val = float(self.point_size_spin.value())
         self._selected_point_exact_value = new_val
-        if not self.canvas.update_selected_point(new_date, new_val):
+        if not self.canvas.update_selected_point(old_date, new_val):
             self._sync_selected_point_controls(self.canvas.selected_point())
 
     def _on_remove_selected_point(self) -> None:

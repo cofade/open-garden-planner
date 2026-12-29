@@ -82,15 +82,26 @@ _PRIOR_TAU_ANNUAL = 30.0 / 365.0
 #: of full size at ``days_to_maturity``.
 _ANNUAL_KT = 3.9
 
-#: ``GrowthSample.source`` identifiers.
+#: ``GrowthSample.source`` identifiers (closed public contract — #1309).
 SAMPLE_OBSERVED = "observed"
 SAMPLE_INTERPOLATED = "interpolated"
 SAMPLE_FORECAST = "forecast"
-SAMPLE_CURRENT = "current"
 SAMPLE_DERIVED = "derived"
 SAMPLE_TARGET = "target"
 SAMPLE_SPECIES = "species"
 SAMPLE_NONE = "none"
+
+VALID_SAMPLE_SOURCES: frozenset[str] = frozenset(
+    {
+        SAMPLE_OBSERVED,
+        SAMPLE_INTERPOLATED,
+        SAMPLE_FORECAST,
+        SAMPLE_DERIVED,
+        SAMPLE_TARGET,
+        SAMPLE_SPECIES,
+        SAMPLE_NONE,
+    }
+)
 
 Dimension = Literal["height", "spread"]
 
@@ -792,7 +803,7 @@ def prepare_growth_curve(
             else current_spread_from_metadata(metadata)
         )
         if direct_static is not None:
-            static_src = SAMPLE_CURRENT
+            static_src = SAMPLE_OBSERVED
         elif static_val is not None:
             static_src = SAMPLE_DERIVED
         elif (
@@ -941,7 +952,7 @@ def resolve_plant_display_size(
         if static_h is not None:
             height_cm = static_h
             height_source = (
-                SAMPLE_CURRENT
+                SAMPLE_OBSERVED
                 if (
                     observations_for_dimension(metadata, "height")
                     or current_height_from_metadata(metadata) is not None
@@ -977,7 +988,7 @@ def resolve_plant_display_size(
         if static_w is not None:
             spread_cm = static_w
             spread_source = (
-                SAMPLE_CURRENT
+                SAMPLE_OBSERVED
                 if (
                     observations_for_dimension(metadata, "spread")
                     or current_spread_from_metadata(metadata) is not None

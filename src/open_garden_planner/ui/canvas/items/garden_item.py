@@ -1417,11 +1417,11 @@ class GardenItemMixin(PositionLockMixin):
     def effective_spacing_radius(self) -> float | None:
         """Return the spacing radius in cm, or None if no data available.
 
-        Priority: user override > max_spread_cm/2 from plant database.
-        Returns None when no real spacing data exists (no circle drawn).
+        Priority: user override > target_spread_cm/2 (pruning cap) > max_spread_cm/2
+        from plant database. Returns None when no real spacing data exists (no circle drawn).
 
         Delegates to the single sizing resolver (``core.plant_sizing``) so the
-        precedence lives in one place (#218).
+        precedence lives in one place (#218, #1309).
         """
         from open_garden_planner.core.plant_sizing import sizing_for_item
 

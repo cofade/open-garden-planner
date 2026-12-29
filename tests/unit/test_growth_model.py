@@ -756,3 +756,78 @@ class TestReviewRegressions1309:
         elapsed = time.perf_counter() - t0
         assert len(pts) >= 500
         assert elapsed < 0.25
+
+    def test_growth_sample_source_vocabulary_matches_public_contract(self) -> None:
+        """All GrowthSample.source values belong to the closed 7-value public contract."""
+        from open_garden_planner.core.growth_model import (
+            VALID_SAMPLE_SOURCES,
+            evaluate_growth_dimension,
+            resolve_plant_display_size,
+        )
+
+        expected_vocab = {
+            "observed",
+            "interpolated",
+            "forecast",
+            "derived",
+            "target",
+            "species",
+            "none",
+        }
+        assert expected_vocab == VALID_SAMPLE_SOURCES
+        sp = {"max_height_cm": 500.0, "max_spread_cm": 400.0, "growth_rate": "medium"}
+        day = date(2026, 4, 18)
+        cases = [
+            # Undated static current measurement -> "observed" (never "current")
+            evaluate_growth_dimension(sp, {"plant_instance": {"current_height_cm": 170.0}}, day, "height", "TREE"),
+            # Derived from other dimension -> "derived"
+            evaluate_growth_dimension(sp, {"plant_instance": {"current_height_cm": 170.0}}, day, "spread", "TREE"),
+            # Dated exact observation -> "observed"
+            evaluate_growth_dimension(
+                sp,
+                {"plant_instance": {"planting_date": "2024-04-18", "current_height_cm": 100.0}},
+                date(2024, 4, 18),
+                "height",
+                "TREE",
+            ),
+            # Between observations -> "interpolated"
+            evaluate_growth_dimension(
+                sp,
+                {
+                    "plant_instance": {
+                        "planting_date": "2024-01-01",
+                        "size_observations": [
+                            {"date": "2024-01-01", "height_cm": 100.0},
+                            {"date": "2026-01-01", "height_cm": 220.0},
+                        ],
+                    }
+                },
+                date(2025, 1, 1),
+                "height",
+                "TREE",
+            ),
+            # Beyond last observation -> "forecast"
+            evaluate_growth_dimension(
+                sp,
+                {"plant_instance": {"planting_date": "2024-01-01", "current_height_cm": 100.0}},
+                date(2026, 4, 18),
+                "height",
+                "TREE",
+            ),
+            # Pruning cap only -> "target"
+            evaluate_growth_dimension(sp, {"plant_instance": {"target_height_cm": 300.0}}, day, "height", "TREE"),
+            # Species fallback -> "species"
+            evaluate_growth_dimension(sp, {"plant_instance": {}}, day, "height", "TREE"),
+            # No data -> "none"
+            evaluate_growth_dimension({}, {"plant_instance": {}}, day, "height", "TREE"),
+        ]
+        seen = {s.source for s in cases}
+        assert seen == expected_vocab
+        # Also verify resolve_plant_display_size with at_date=None returns only contract sources.
+        undated_res = resolve_plant_display_size(
+            sp, {"plant_instance": {"current_height_cm": 170.0}}, None, "TREE"
+        )
+        assert undated_res.height_source == "observed"
+        assert undated_res.spread_source == "derived"
+        assert undated_res.height_source in VALID_SAMPLE_SOURCES
+        assert undated_res.spread_source in VALID_SAMPLE_SOURCES

@@ -52,6 +52,7 @@ class _UnitSpinBox(QDoubleSpinBox):
         self._metric_decimals = 2
         self._metric_suffix = ""
         self._metric_step = 1.0
+        self._metric_keyboard_tracking = True
         self._exact = 0.0
         super().__init__(parent)
         bind_signal(
@@ -85,6 +86,10 @@ class _UnitSpinBox(QDoubleSpinBox):
         self._metric_step = val
         super().setSingleStep(val)
 
+    def setKeyboardTracking(self, kt: bool) -> None:
+        self._metric_keyboard_tracking = bool(kt)
+        super().setKeyboardTracking(bool(kt) if self._system == UnitSystem.METRIC else False)
+
     def setValue(self, val: float) -> None:
         value = min(self.maximum(), max(self.minimum(), val))
         self._exact = value
@@ -106,7 +111,9 @@ class _UnitSpinBox(QDoubleSpinBox):
             super().setSuffix(self._metric_suffix if system == UnitSystem.METRIC else "")
             # One edit reaches the model once, on acceptance, not as each
             # intermediate unit token becomes a temporarily valid number.
-            self.setKeyboardTracking(system == UnitSystem.METRIC)
+            super().setKeyboardTracking(
+                self._metric_keyboard_tracking if system == UnitSystem.METRIC else False
+            )
             super().setValue(exact)
         self._exact = exact
 

@@ -429,8 +429,9 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         The ring is shown for a plant that is too close to a neighbour (the
         warning) and for the selected plant (the planning aid). A plant whose
         spacing is fine and that is not selected shows nothing: a good state
-        needs no mark on the plan (#786). ``core.plant_sizing`` decides the
-        radius and hides a ring that would sit inside the drawn footprint.
+        needs no mark on the plan (#786). ``core.plant_sizing`` resolves the
+        radius (override > pruning cap > species max) and hides a ring only
+        when it would sit inside the currently visible canopy (#1309).
         """
         if not self._spacing_circles_visible or not is_plant_type(self.object_type):
             return None

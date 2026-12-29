@@ -2367,6 +2367,9 @@ class ApplySpeciesCommand(Command):
         # ``metadata`` is a read-only property returning the item's live dict, so
         # mutate it in place (a plant item always has one; a non-plant item would
         # — correctly — raise rather than silently no-op).
+        prepare = getattr(self._item, "prepareGeometryChange", None)
+        if callable(prepare):
+            prepare()
         metadata = self._item.metadata  # type: ignore[attr-defined]
         if species is None:
             metadata.pop("plant_species", None)
@@ -2388,6 +2391,9 @@ class ApplySpeciesCommand(Command):
         # (no-op when radius is None or unchanged).
         if radius is not None and hasattr(self._item, "set_radius_centered"):
             self._item.set_radius_centered(radius)
+        refresh = getattr(self._item, "refresh_growth_visuals", None)
+        if callable(refresh):
+            refresh()
 
     def execute(self) -> None:
         """Apply the new species + spacing override + footprint radius."""
@@ -2689,6 +2695,9 @@ class PlantSpeciesEditCommand(Command):
         spacing_override: float | None,
         name: str | None,
     ) -> None:
+        prepare = getattr(self._item, "prepareGeometryChange", None)
+        if callable(prepare):
+            prepare()
         if radius is not None:
             self._item.set_radius_centered(radius)  # type: ignore[attr-defined]
         metadata = self._item.metadata  # type: ignore[attr-defined]
@@ -2702,7 +2711,10 @@ class PlantSpeciesEditCommand(Command):
         if hasattr(self._item, "spacing_radius_cm"):
             self._item.spacing_radius_cm = spacing_override
         with suppress(Exception):
-            if hasattr(self._item, "update"):
+            refresh = getattr(self._item, "refresh_growth_visuals", None)
+            if callable(refresh):
+                refresh()
+            elif hasattr(self._item, "update"):
                 self._item.update()
 
     def execute(self) -> None:

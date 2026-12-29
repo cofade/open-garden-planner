@@ -1886,6 +1886,9 @@ class PropertiesPanel(QWidget):
         height_spin.setDecimals(0)
         height_spin.setSingleStep(10.0)
         height_spin.setSuffix(" cm")
+        # Commit typed values once on Return/focus-out so typing >5,000 cm
+        # (e.g. "6000") never writes intermediate prefixes ("6", "60", "600").
+        height_spin.setKeyboardTracking(False)
         # Non-empty special-value text — an empty string DISABLES the feature
         # (the #231/#232 Qt trap).
         height_spin.setSpecialValueText(self.tr("Auto"))
