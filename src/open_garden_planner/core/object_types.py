@@ -461,7 +461,9 @@ OBJECT_STYLES: dict[ObjectType, ObjectStyle] = {
         stroke_color=QColor(100, 60, 20),  # Dark wood
         stroke_width=2.0,
         display_name=QT_TR_NOOP("Raised Bed"),
-        fill_pattern=FillPattern.SOLID,
+        # #1322: the bed's soil shows this fill in 3D; the frame material is its own
+        # property (raised_bed_frame_material). A textured soil by default.
+        fill_pattern=FillPattern.SOIL,
     ),
     ObjectType.COMPOST_BIN: ObjectStyle(
         fill_color=QColor(90, 70, 40, 255),  # Dark brown

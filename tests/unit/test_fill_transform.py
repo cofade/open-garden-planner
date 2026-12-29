@@ -99,6 +99,100 @@ def test_nan_is_never_written_to_json() -> None:
     assert FillTransform(angle_deg=float("nan")).to_dict() is None
 
 
+def _rotate(x: float, y: float, degrees: float) -> tuple[float, float]:
+    """Counter-clockwise rotation in the y-up plane, as the module documents it."""
+    radians = math.radians(degrees)
+    c, s = math.cos(radians), math.sin(radians)
+    return (c * x - s * y, s * x + c * y)
+
+
+@pytest.mark.parametrize(
+    "transform",
+    [
+        FillTransform(angle_deg=30.0),
+        FillTransform(scale=2.0),
+        FillTransform(offset_x_cm=17.0, offset_y_cm=-9.0),
+        FillTransform(angle_deg=-45.0, scale=0.75, offset_x_cm=3.0, offset_y_cm=4.0),
+    ],
+)
+def test_texture_mapping_reproduces_the_canvas_sampling_formula(
+    transform: FillTransform,
+) -> None:
+    """#1320: Qt's Texture mapping must sample the same texel as the 2D brush.
+
+    The canvas samples ``R(-angle) * (p - offset) / (scale * 256)``. Qt maps a raw
+    UV as ``position + R(rotationUV) * scaleUV * uv``; with
+    ``rotationUV = -angle`` and ``scaleUV = 1 / scale`` the two agree at every
+    sample point.
+    """
+    from open_garden_planner.core.scene3d.fill_transform import PATTERN_TILE_CM
+
+    rotation_uv, scale_uv, position_u, position_v = transform.texture_mapping()
+    for u, v in ((0.0, 0.0), (0.25, 0.5), (0.9, 0.1), (-0.3, 1.7)):
+        # The 2D canvas's brush formula, in centimetres (p = uv * 256).
+        px, py = u * PATTERN_TILE_CM, v * PATTERN_TILE_CM
+        canvas = _rotate(px - transform.offset_x_cm,
+                         py - transform.offset_y_cm, -transform.angle_deg)
+        expected = (canvas[0] / (transform.scale * PATTERN_TILE_CM),
+                    canvas[1] / (transform.scale * PATTERN_TILE_CM))
+        # Qt's Texture mapping: t = position + R(rotationUV) * scaleUV * uv.
+        mapped = _rotate(scale_uv * u, scale_uv * v, rotation_uv)
+        assert (position_u + mapped[0], position_v + mapped[1]) == pytest.approx(
+            expected, abs=1e-12)
+
+
+def test_glsl_uniform_is_the_effective_transform() -> None:
+    transform = FillTransform(angle_deg=37.5, scale=1.7, offset_x_cm=12.5, offset_y_cm=-4.0)
+    assert transform.glsl_uniform() == (37.5, 1.7, 12.5, -4.0)
+
+
+def test_a_circles_turn_folds_about_its_paint_origin_into_the_effective_transform() -> None:
+    """#1320: a turned circle's raw transform is applied in item coordinates while
+    its record frame is turned; ``effective`` matches the same canvas texel."""
+    raw = FillTransform(angle_deg=15.0, scale=2.0, offset_x_cm=30.0, offset_y_cm=40.0)
+    turn_deg = 90.0
+    origin_x, origin_y = 10.0, 20.0
+    folded = raw.effective(turn_deg, origin_x, origin_y)
+    assert (folded.angle_deg, folded.scale) == (105.0, 2.0)
+    assert (folded.offset_x_cm, folded.offset_y_cm) == pytest.approx((-10.0, 40.0))
+
+    tile = 256.0
+    for lx, ly in ((0.0, 0.0), (50.0, -20.0), (-33.0, 71.0)):
+        # Record local point l -> item point p = C + R(-turn) * l.
+        rx, ry = _rotate(lx, ly, -turn_deg)
+        px, py = origin_x + rx, origin_y + ry
+        # The 2D canvas's texture sample at item point p.
+        canvas = _rotate(px - raw.offset_x_cm, py - raw.offset_y_cm, -raw.angle_deg)
+        canvas = (canvas[0] / (raw.scale * tile), canvas[1] / (raw.scale * tile))
+        # The 3D mesh UV is (l + C) / 256; sample it with the folded transform.
+        u, v = (lx + origin_x) / tile, (ly + origin_y) / tile
+        folded_sample = _rotate(u * tile - folded.offset_x_cm,
+                                v * tile - folded.offset_y_cm, -folded.angle_deg)
+        folded_sample = (folded_sample[0] / (folded.scale * tile),
+                         folded_sample[1] / (folded.scale * tile))
+        assert folded_sample == pytest.approx(canvas, abs=1e-12)
+
+
+def test_a_material_treats_a_pattern_transform_as_material_data() -> None:
+    """#1320: Material equality/hash include both transforms, and the type is checked."""
+    from open_garden_planner.core.scene3d import Material
+
+    plain = Material("GARDEN_BED", fill_rgba=(120, 80, 40, 255), pattern="SOIL")
+    raw = FillTransform(angle_deg=20.0)
+    turned = Material("GARDEN_BED", fill_rgba=(120, 80, 40, 255), pattern="SOIL",
+                      fill_transform=raw, mesh_fill_transform=raw)
+    folded = Material("GARDEN_BED", fill_rgba=(120, 80, 40, 255), pattern="SOIL",
+                      mesh_fill_transform=raw)
+    assert len({plain, turned, folded}) == 3
+    assert turned == Material("GARDEN_BED", fill_rgba=(120, 80, 40, 255), pattern="SOIL",
+                              fill_transform=FillTransform(20.0),
+                              mesh_fill_transform=FillTransform(20.0))
+    with pytest.raises(TypeError, match="fill_transform"):
+        Material("GARDEN_BED", pattern="SOIL", fill_transform={"angle_deg": 20})
+    with pytest.raises(TypeError, match="mesh_fill_transform"):
+        Material("GARDEN_BED", pattern="SOIL", mesh_fill_transform=None)  # type: ignore[arg-type]
+
+
 def _probe_texture(pattern: FillPattern = FillPattern.WOOD) -> QPixmap:
     """A 64 x 64 texture whose left half is black and right half white."""
     image = QImage(64, 64, QImage.Format.Format_RGB32)

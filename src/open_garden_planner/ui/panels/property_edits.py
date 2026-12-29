@@ -60,6 +60,7 @@ class PropertyEdits:
             "layer_id": self._change_layer_id,
             "fill_pattern": self._change_fill_pattern,
             "fill_transform": self._change_fill_transform,
+            "raised_bed_frame_material": self._change_raised_bed_frame_material,
             "stroke_width": self._change_stroke_width,
             "stroke_style": self._change_stroke_style,
         }
@@ -136,6 +137,11 @@ class PropertyEdits:
         if not hasattr(item, 'fill_transform'):
             return
         self._run(item, transform_values(value))
+
+
+    def _change_raised_bed_frame_material(self, item: Any, value: Any) -> None:
+        """Apply a raised bed frame-material choice (None = default wooden planks)."""
+        self._run(item, {'raised_bed_frame_material': value})
 
 
     def _change_stroke_width(self, item: Any, value: Any) -> None:

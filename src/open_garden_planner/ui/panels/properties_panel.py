@@ -2773,9 +2773,51 @@ class PropertiesPanel(QWidget):
                 ),
             )
 
+            # #1322: a raised bed's frame is its own material; its fill (colour,
+            # pattern, transform) is the soil shown in 3D.
+            if getattr(item, "object_type", None) == ObjectType.RAISED_BED:
+                from open_garden_planner.core import raised_bed_frame as rbf
+
+                frame_labels = {
+                    "CORTEN": self.tr("Corten steel"),
+                    "STONE": self.tr("Stone"),
+                    "BRICK": self.tr("Brick"),
+                    "FLAGSTONE": self.tr("Flagstone"),
+                    "SLATE": self.tr("Slate"),
+                    "CONCRETE": self.tr("Concrete"),
+                    "CLAY": self.tr("Clay"),
+                    "TERRACOTTA": self.tr("Terracotta"),
+                }
+                frame_combo = QComboBox()
+                _style_combo(frame_combo)
+                frame_combo.addItem(self.tr("Wood"), None)
+                for material in rbf.FRAME_MATERIALS:
+                    frame_combo.addItem(frame_labels[material], material)
+                frame_combo.setCurrentIndex(
+                    max(0, frame_combo.findData(rbf.frame_material(item.metadata)))
+                )
+                bind_signal(
+                    frame_combo.currentIndexChanged,
+                    lambda *_args: self._on_property_changed(
+                        item, "raised_bed_frame_material", frame_combo.currentData()
+                    ),
+                    op="set_object_properties",
+                )
+                self._form_layout.addRow(self.tr("Frame Material:"), frame_combo)
+                self._register_refresh(
+                    frame_combo,
+                    lambda c=frame_combo, it=item: c.setCurrentIndex(
+                        max(0, c.findData(rbf.frame_material(it.metadata)))
+                    ),
+                )
+
             # A sprite paints its own art and ignores the brush, so the four
-            # pattern controls are inert there (round-8 review P2).
-            if not getattr(item, "paints_sprite", False):
+            # pattern controls are inert there (round-8 review P2). A raised
+            # bed is the exception (#1322): its 3D soil shows the item's fill.
+            if (
+                not getattr(item, "paints_sprite", False)
+                or getattr(item, "object_type", None) == ObjectType.RAISED_BED
+            ):
                 self._add_pattern_transform_rows(item)
 
         # Stroke color

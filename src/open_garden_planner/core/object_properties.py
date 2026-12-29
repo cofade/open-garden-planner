@@ -37,7 +37,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
-from open_garden_planner.core import container_model, object_height, roof_style
+from open_garden_planner.core import container_model, object_height, raised_bed_frame, roof_style
 from open_garden_planner.core.operations import OperationRefused
 
 #: The kinds of canvas object the rules distinguish.
@@ -315,7 +315,11 @@ def _has_pattern_transform(f: ItemFacts) -> bool:
         return False
     if f.kind == "polyline":
         return f.path_fence_style in TEXTURED_PATH_STYLES
-    return f.kind in SHAPE_KINDS and not f.paints_sprite
+    if f.kind not in SHAPE_KINDS:
+        return False
+    # A sprite-painted shape ignores the 2D brush, so its pattern controls are
+    # inert — except a raised bed (#1322): its 3D soil shows the item's fill.
+    return not f.paints_sprite or f.object_type == "RAISED_BED"
 
 
 def _has_path_fence_style(f: ItemFacts) -> bool:
@@ -334,6 +338,10 @@ def _is_bed(f: ItemFacts) -> bool:
 
 def _is_soil_bed(f: ItemFacts) -> bool:
     return f.generic and f.is_bed and not f.is_container and f.has_metadata
+
+
+def _is_raised_bed(f: ItemFacts) -> bool:
+    return f.generic and f.has_metadata and f.object_type == "RAISED_BED"
 
 
 def _is_container(f: ItemFacts) -> bool:
@@ -406,6 +414,10 @@ PROPERTIES: Final[tuple[PropertySpec, ...]] = (
     PropertySpec("soil_depth_cm", "soil depth", "number", _is_soil_bed,
                  "The bed's soil fill depth in cm (soil volume in the shopping list).",
                  minimum=1.0, maximum=200.0),
+    PropertySpec("raised_bed_frame_material", "raised bed frame material", "choice",
+                 _is_raised_bed,
+                 "The raised bed frame's material; null is the default wooden planks.",
+                 choices=(None, *raised_bed_frame.FRAME_MATERIALS), nullable=True),
     PropertySpec("container_material", "container material", "choice", _is_container,
                  "The container's material.", choices=container_model.MATERIALS),
     PropertySpec("container_drainage", "container drainage", "bool", _is_container,

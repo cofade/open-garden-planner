@@ -26,6 +26,7 @@ from open_garden_planner.core.scene3d import (
     EngineBuffers,
     EnginePose,
     EngineSink,
+    FillTransform,
     GroundSpec,
     Material,
     Mesh,
@@ -62,6 +63,7 @@ class FakePart:
     tint: tuple[int, int, int, int]
     alive: bool = True
     fill: tuple[str | None, tuple[int, int, int, int]] | None = None
+    fill_transform: FillTransform | None = None
 
 
 class EngineGone(RuntimeError):
@@ -157,10 +159,12 @@ class FakeScene:
         self.calls.append(("tint", handle.spec.item_id))
 
     def set_part_fill(self, handle: object, pattern: str | None,
-                      tint_rgba: tuple[int, int, int, int]) -> None:
+                      tint_rgba: tuple[int, int, int, int],
+                      transform: FillTransform = FillTransform()) -> None:
         self._alive("set_part_fill")
         assert isinstance(handle, FakePart) and handle.alive
         handle.fill = (pattern, tint_rgba)
+        handle.fill_transform = transform
         self.calls.append(("fill", handle.spec.item_id, pattern))
 
     def release_fill(self, pattern: str | None, tint_rgba: tuple[int, int, int, int]) -> None:
@@ -513,6 +517,55 @@ class TestTheItemsOwnFill:
             ("release_fill", "SOIL", (120, 80, 40, 255)),
         ]
         assert sink.fill_pictures() == (("GRASS", (90, 160, 60, 255)),)
+
+    def test_a_pattern_transform_change_updates_the_mapping_without_a_rebuild(
+            self, rig: tuple[Quick3DSink, FakeScene]) -> None:
+        """#1320: the effective transform reaches ``set_part_fill`` on add, on
+        transform-only edits (no picture/geometry upload), and on picture swaps;
+        a raw-only change has nothing for the 3D mesh to do."""
+        sink, scene = rig
+        first = FillTransform(angle_deg=25.0, scale=1.5, offset_x_cm=12.0)
+        second = FillTransform(angle_deg=-40.0, scale=0.8, offset_y_cm=-9.0)
+        third = FillTransform(angle_deg=90.0)
+        soil = Material("GARDEN_BED", fill_rgba=(120, 80, 40, 255), pattern="SOIL",
+                        fill_transform=first, mesh_fill_transform=first)
+        sink.begin()
+        sink.add("bed", (_prism(fill=True, tinted=False),), Transform(), soil)
+        (part,) = scene.of("bed")
+        assert part.fill == ("SOIL", (120, 80, 40, 255))
+        assert part.fill_transform == first
+
+        uploads, models = sink.geometry_uploads, list(scene.of("bed"))
+        pictures = sink.fill_pictures()
+        scene.calls.clear()
+        turned = Material("GARDEN_BED", fill_rgba=(120, 80, 40, 255), pattern="SOIL",
+                          fill_transform=second, mesh_fill_transform=second)
+        sink.update_material("bed", turned)
+        assert scene.of("bed") == models and sink.geometry_uploads == uploads
+        assert scene.calls == [("fill", "bed", "SOIL")]
+        assert part.fill_transform == second
+        assert sink.fill_pictures() == pictures  # same picture, no acquire/release
+
+        # Only the raw (2D canvas / ground bake) transform changed: the mesh
+        # transform is the same, so the engine is not told anything.
+        scene.calls.clear()
+        raw_only = Material("GARDEN_BED", fill_rgba=(120, 80, 40, 255), pattern="SOIL",
+                            fill_transform=FillTransform(angle_deg=70.0),
+                            mesh_fill_transform=second)
+        sink.update_material("bed", raw_only)
+        assert scene.calls == []
+        assert part.fill_transform == second and sink.fill_pictures() == pictures
+
+        # A new picture carries its own transform in the same call.
+        grass = Material("GARDEN_BED", fill_rgba=(120, 80, 40, 255), pattern="GRASS",
+                         fill_transform=third, mesh_fill_transform=third)
+        sink.update_material("bed", grass)
+        assert part.fill == ("GRASS", (120, 80, 40, 255))
+        assert part.fill_transform == third
+        assert scene.calls == [
+            ("fill", "bed", "GRASS"),
+            ("release_fill", "SOIL", (120, 80, 40, 255)),
+        ]
 
     def test_one_picture_is_shared_and_released_with_its_last_user(
             self, rig: tuple[Quick3DSink, FakeScene]) -> None:

@@ -1330,6 +1330,11 @@ class TestSoilRule:
         assert soil.name == "soil" and soil.fill_texture and not soil.tinted
         assert walls.name == "walls" and walls.tinted and not walls.fill_texture
         assert np.all(soil.mesh.colors == 1.0)
+        raised_walls, raised_soil = built(
+            polygon_record("RAISED_BED", rectangle(120.0, 80.0), 30.0))
+        assert raised_walls.name == "walls" and not raised_walls.tinted
+        assert raised_soil.name == "soil" and raised_soil.fill_texture and not raised_soil.tinted
+        assert np.all(raised_soil.mesh.colors == 1.0)
         container_walls, container_soil = built(
             polygon_record("CONTAINER", rectangle(80.0, 40.0), 30.0))
         assert container_walls.tinted and not container_walls.fill_texture
@@ -1367,16 +1372,18 @@ class TestSoilRule:
             soil_level(parts)
 
     def test_raised_bed_is_planks_and_soil_inside_the_footprint(self) -> None:
-        (bed,) = built(polygon_record("RAISED_BED", rectangle(300.0, 120.0), 40.0))
-        assert (bed.name, bed.material_kind, bed.tinted) == ("bed", "vc", False)
-        points = bed.mesh.positions.astype(np.float64)
+        walls_part, soil_part = built(polygon_record("RAISED_BED", rectangle(300.0, 120.0), 40.0))
+        assert (walls_part.name, walls_part.material_kind, walls_part.tinted) == (
+            "walls", "vc", False)
+        assert (soil_part.name, soil_part.material_kind, soil_part.tinted) == ("soil", "vc", False)
+        assert soil_part.fill_texture is True and np.all(soil_part.mesh.colors == 1.0)
+        points = walls_part.mesh.positions.astype(np.float64)
         assert float(np.abs(points[:, 0]).max()) == 150.0 and float(np.abs(points[:, 1]).max()) == 60.0
-        soil = np.isclose(bed.mesh.colors, np.asarray(palette.SOIL.linear, np.float32),
-                          atol=1e-6).all(axis=1)
-        inner = points[soil]
+        inner = soil_part.mesh.positions.astype(np.float64)
         assert float(np.abs(inner[:, 0]).max()) == 145.0 and float(np.abs(inner[:, 1]).max()) == 55.0
         assert beds.plank_rows(40.0) == 3 and beds.plank_rows(90.0) == 6 and beds.plank_rows(5.0) == 1
-        groove = np.isclose(bed.mesh.colors, np.asarray(palette.PLANK_GROOVE.linear, np.float32),
+        groove = np.isclose(walls_part.mesh.colors,
+                            np.asarray(palette.PLANK_GROOVE.linear, np.float32),
                             atol=1e-6).all(axis=1)
         assert set(np.round(points[groove][:, 2], 2)) >= {12.53, 13.33, 14.13, 25.87, 26.67, 27.47}
 
@@ -1612,7 +1619,7 @@ def test_which_colours_each_kind_uses() -> None:
     assert used(polygon_record("TOOL_SHED", rectangle(200.0, 150.0), 250.0)) == {
         "TINT", "SHINGLE", "SHINGLE_CAP", "TIMBER", "PLANK"} | facade
     assert used(polygon_record("RAISED_BED", rectangle(300.0, 120.0), 40.0)) == {
-        "PLANK", "PLANK_GROOVE", "SOIL"}
+        "PLANK", "PLANK_GROOVE"}
     assert used(circle_record("CONTAINER_ROUND", 25.0, 30.0)) == {"TINT", "SOIL"}
     assert used(line_record("FENCE", BENT_PATH, 120.0)) == {"TINT"}
     assert used(line_record("WALL", BENT_PATH, 200.0)) == {"TINT"}

@@ -61,6 +61,8 @@ from typing import Final, TypeAlias
 
 from ..object_height import casts_2d_shadow
 from .color import Rgba, srgb8_to_linear
+from .fill_transform import PATTERN_TILE_CM as PATTERN_TILE_CM  # re-exported for builders
+from .fill_transform import FillTransform
 from .polygon import (
     Point as Point,  # re-exported: `from .record import Point, Ring` predates polygon.py
 )
@@ -92,7 +94,8 @@ SHAPES: Final[tuple[str, ...]] = (
 #: canvas's item coordinate is ``position + paint_origin``, the phase it gives the
 #: fill. Every shipped texture is 256 x 256 (a test pins it), so a resized texture
 #: cannot silently stretch the 3D pattern.
-PATTERN_TILE_CM: Final = 256.0
+#: Re-exported from ``fill_transform`` (the single definition shared with the
+#: fill-transform helpers; pinned by the fill-pattern tests).
 
 
 def pattern_texture_name(name: str | None) -> str | None:
@@ -367,6 +370,11 @@ class Material:
     ``pattern`` its fill-pattern name (``FillPattern`` member) when it has one.
     ``paint`` (L1.5) is the rest of how the canvas paints the item's surface —
     present on a record the ground bake can show, None on every other.
+    ``fill_transform`` (#1320) is the item's own pattern angle/scale/offset in
+    its own frame (what the 2D canvas brush applies); ``mesh_fill_transform`` is
+    the same transform folded with a circle's ``Paint.rotation_deg`` — what a 3D
+    fill mesh samples in the record's UV frame. Both are identity by default, so
+    a record without pattern customisation keeps the exact old value.
     A change of any of them is a material change and never rebuilds a mesh —
     which is why a builder must not read this class (``build.verify_builder``).
     """
@@ -376,12 +384,19 @@ class Material:
     stroke_rgba: Rgba | None = None
     pattern: str | None = None
     paint: Paint | None = None
+    fill_transform: FillTransform = field(default_factory=FillTransform)
+    mesh_fill_transform: FillTransform = field(default_factory=FillTransform)
 
     def __post_init__(self) -> None:
         _check_rgba("fill_rgba", self.fill_rgba)
         _check_rgba("stroke_rgba", self.stroke_rgba)
         if self.paint is not None and not isinstance(self.paint, Paint):
             raise TypeError(f"Material.paint is a Paint or None, got {type(self.paint).__name__}")
+        for name in ("fill_transform", "mesh_fill_transform"):
+            value = getattr(self, name)
+            if not isinstance(value, FillTransform):
+                raise TypeError(
+                    f"Material.{name} is a FillTransform, got {type(value).__name__}")
 
     @property
     def tint_rgba(self) -> Rgba:

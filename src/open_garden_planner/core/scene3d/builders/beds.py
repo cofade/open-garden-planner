@@ -1,9 +1,9 @@
 """Beds and containers: a frame and the soil in it (Phase 17 L1.6).
 
-``RAISED_BED`` (a plank box), ``CONTAINER`` / ``WALL_PLANTER`` (a box),
-``CONTAINER_ROUND`` (a turned pot or tub) and a ``GARDEN_BED`` the user gave a
-height (an edged bed). An in-ground ``GARDEN_BED`` — no height — has no solid:
-it is ground, painted by the ground bake.
+``RAISED_BED`` (a plank or architectural-material box), ``CONTAINER`` /
+``WALL_PLANTER`` (a box), ``CONTAINER_ROUND`` (a turned pot or tub) and a
+``GARDEN_BED`` the user gave a height (an edged bed). An in-ground ``GARDEN_BED``
+— no height — has no solid: it is ground, painted by the ground bake.
 
 **The soil rule, once.** The soil surface is ``object_height.soil_surface_cm``
 of the item's kind and height: ``SOIL_DROP_CM`` (2 cm) below the rim of a BED —
@@ -22,14 +22,16 @@ level by 2 cm for the look of it.
 **Footprint.** The frame's OUTER face is the footprint; a round container's rim
 is the footprint's own 24-gon (``lathe``).
 
-**Colour.** A default/wood raised bed is SVG-rendered in 2D: its sprite's oak and soil are
-its colours, baked; a raised bed with an architectural fill pattern (corten, stone, brick,
-concrete, terracotta; ``RAISED_BED_FILL_FRAMES``, #957) renders its frame tinted in that
-fill's material while keeping its soil baked. A container, a wall planter and a garden bed
-are filled in the item's own colour in 2D, so their walls are ``tinted``; their soil is baked.
-``params["container_material"]`` (terracotta / plastic / wood / metal) shapes
-the pot — a rolled rim, thin walls, planks — and never picks a colour: the 2D
-canvas does not either.
+**Colour.** A raised bed's frame is either the default baked oak planks or an
+architectural material chosen by its own property (``raised_bed_frame_material``,
+passed as ``params["surface_pattern"]``, #1322/#957: corten, stone, brick,
+flagstone, slate, concrete, clay, terracotta), rendered tinted in that material.
+Its soil cap always shows the item's own fill — colour, pattern and pattern
+transform — as a ``fill_texture`` part (#1322), like a garden bed's substrate. A
+container, a wall planter and a garden bed are filled in the item's own colour in
+2D, so their walls are ``tinted``; their soil is baked. ``params["container_material"]``
+(terracotta / plastic / wood / metal) shapes the pot — a rolled rim, thin walls,
+planks — and never picks a colour: the 2D canvas does not either.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ from ...container_model import (
     container_material,
 )
 from ...object_height import soil_surface_cm
+from ...raised_bed_frame import frame_material_spec
 from ..build import BuilderRegistry, uv_origin_of
 from ..materials import STEEL_SURFACE
 from ..mesh import Mesh, MeshPart
@@ -138,9 +141,10 @@ def soil_mesh(ring: F64, thickness: float, soil_cm: float, *,
     """The soil: the footprint drawn in by the frame, at the soil surface ``soil_cm``.
 
     ``fill_texture``: the cap shows the item's own fill (a GARDEN_BED's soil
-    substrate, #628) — its UVs are the plan coordinates less ``uv_origin`` and its
-    vertex colours are white, so the sink's picture supplies the colour; otherwise
-    the cap is the builder's soil colour (a raised bed's or container's soil).
+    substrate, #628, or a RAISED_BED's soil, #1322) — its UVs are the plan
+    coordinates less ``uv_origin`` and its vertex colours are white, so the sink's
+    picture supplies the colour; otherwise the cap is the builder's soil colour
+    (a container's soil).
     """
     if soil_cm < MIN_SOIL_CM:
         return Mesh.empty()
@@ -159,42 +163,31 @@ def _frame(ring: F64, height_cm: float, thickness: float, soil_cm: float, *, row
     return sweep(profile, ring, colors, closed=True, profile_closed=False)
 
 
-#: Non-timber architectural fills that override a raised bed's default oak plank frame
-#: (#957): FillPattern name -> (nominal frame thickness cm, surface name in SURFACES).
-#: Note: container material constants (TERRACOTTA) are imported from container_model
-#: rather than retyped as string literals (pinned by test_scene3d_builders_palette.py).
-RAISED_BED_FILL_FRAMES: Final[dict[str, tuple[float, str]]] = {
-    "CORTEN": (1.5, "corten"),
-    "STONE": (8.0, "masonry"),
-    "BRICK": (8.0, "masonry"),
-    "FLAGSTONE": (8.0, "masonry"),
-    "SLATE": (8.0, "masonry"),
-    "CONCRETE": (6.0, "concrete_wall"),
-    "CLAY": (6.0, "concrete_wall"),
-    "TERRACOTTA": (4.0, TERRACOTTA),
-}
-
-
 def _raised_bed(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     ring = ccw_ring(footprint_of(record))
     if len(ring) < 3:
         return ()
     soil = soil_surface_cm(record.kind, height_cm)
-    pattern = record.params.get(PARAM_SURFACE_PATTERN)
-    override = RAISED_BED_FILL_FRAMES.get(pattern) if isinstance(pattern, str) else None
-    if override is not None:
-        nominal_thickness, surface = override
+    # #1322: the frame material is its own property (snapshot writes its token as
+    # surface_pattern); null/unknown/wood is the default baked oak plank frame.
+    material = record.params.get(PARAM_SURFACE_PATTERN)
+    spec = frame_material_spec(material if isinstance(material, str) else None)
+    if spec is not None:
+        nominal_thickness, surface = spec
         thickness = thickness_cm(ring, nominal_thickness)
         frame = _frame(ring, height_cm, thickness, soil, rows=1, foot_inset_cm=0.0,
                        face=palette.TINT, groove=palette.TINT)
-        soil_part = soil_mesh(ring, thickness, soil)
-        return (MeshPart(frame, "vc", tinted=True, name="walls", surface=surface),
-                MeshPart(soil_part, "vc", name="soil"))
-    thickness = thickness_cm(ring, PLANK_THICKNESS_CM)
-    frame = _frame(ring, height_cm, thickness, soil, rows=plank_rows(height_cm), foot_inset_cm=0.0,
-                   face=palette.PLANK.linear, groove=palette.PLANK_GROOVE.linear)
-    bed = Mesh.merge([frame, soil_mesh(ring, thickness, soil)])
-    return (MeshPart(bed, "vc", name="bed"),)
+        walls = MeshPart(frame, "vc", tinted=True, name="walls", surface=surface)
+    else:
+        thickness = thickness_cm(ring, PLANK_THICKNESS_CM)
+        frame = _frame(ring, height_cm, thickness, soil, rows=plank_rows(height_cm),
+                       foot_inset_cm=0.0,
+                       face=palette.PLANK.linear, groove=palette.PLANK_GROOVE.linear)
+        walls = MeshPart(frame, "vc", name="walls")
+    soil_cap = soil_mesh(ring, thickness, soil, fill_texture=True,
+                         uv_origin=uv_origin_of(record))
+    soil_part = MeshPart(soil_cap, "vc", fill_texture=True, name="soil")
+    return (walls, soil_part)
 
 
 #: What a container's walls are made of (#803): the surface of the container model's own

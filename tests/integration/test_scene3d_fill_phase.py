@@ -15,6 +15,7 @@ two signs coincide whenever ``2 * paint_origin`` is a multiple of 256.
 from __future__ import annotations
 
 import dataclasses
+import math
 
 import numpy as np
 import pytest
@@ -23,6 +24,7 @@ from PyQt6.QtGui import QColor, QImage, QPainter
 
 from open_garden_planner.core.fill_patterns import (
     FillPattern,
+    FillTransform,
     create_pattern_brush,
     tinted_pattern_pixels,
 )
@@ -120,6 +122,93 @@ def test_the_cap_uvs_are_the_bakes_phase(qtbot, pattern: FillPattern,
     score = _ncc(np.asarray(seen), np.asarray(truth))
     print(f"\n{pattern.name}: mesh UVs vs the bake, NCC {score:.4f}")
     assert score >= 0.98, "the raised fill is not in the canvas's phase"
+
+
+@pytest.mark.parametrize(
+    ("pattern", "colour", "transform"),
+    [
+        (FillPattern.BRICK, (90, 140, 210, 255),
+         FillTransform(angle_deg=37.0, scale=1.7, offset_x_cm=43.0, offset_y_cm=-29.0)),
+        (FillPattern.MULCH, (200, 30, 120, 255),
+         FillTransform(angle_deg=-25.0, scale=1.35, offset_x_cm=-17.0, offset_y_cm=31.0)),
+    ],
+)
+def test_a_pattern_transform_reaches_the_bake_and_the_cap_mapping(
+    qtbot, pattern: FillPattern, colour: tuple[int, int, int, int],
+    transform: FillTransform,
+) -> None:
+    """#1320: angle, scale and offset reach both 3D fill paths.
+
+    The ground bake paints the flat item with the item's raw brush transform, and
+    a raised cap is sampled through ``Material.mesh_fill_transform`` mapped by
+    Qt's Texture mapping (the same formula as ``FillTransform.texture_mapping``).
+    Both must reproduce the 2D canvas's texel at every sampled point.
+    """
+    scene = CanvasScene(2000.0, 2000.0)
+    item = RectangleItem(610.0, 380.0, 300.0, 200.0, object_type=ObjectType.TERRACE_PATIO,
+                         layer_id=scene.active_layer.id)
+    item.fill_pattern = pattern
+    item.fill_color = QColor(*colour)
+    item.fill_transform = transform
+    item.setBrush(create_pattern_brush(pattern, QColor(*colour), transform))
+    scene.addItem(item)
+    record = dataclasses.replace(snapshot_records(scene)[str(item.item_id)], height_cm=40.0)
+    assert record.material.fill_transform == transform
+    assert record.material.mesh_fill_transform == transform
+
+    (sides, part) = production_registry().build(record)
+    assert part.fill_texture and part.name == "platform"
+    top = part.mesh.normals[:, 2] > 0.999
+    cap = [(part.mesh.positions[index], part.mesh.uvs[index])
+           for index in range(len(part.mesh.positions)) if top[index]]
+    assert len(cap) == 6
+
+    rotation_uv, scale_uv, position_u, position_v = transform.texture_mapping()
+    radians = math.radians(rotation_uv)
+    cos, sin = math.cos(radians), math.sin(radians)
+
+    def bilinear(tile: np.ndarray, mu: float, mv: float) -> np.ndarray:
+        """Pixel-centre bilinear sample with wrap (the renderer's smooth scaling)."""
+        width, height = tile.shape[1], tile.shape[0]
+        fx = mu * width - 0.5
+        fy = mv * height - 0.5
+        x0 = math.floor(fx)
+        y0 = math.floor(fy)
+        tx, ty = fx - x0, fy - y0
+        rows = []
+        for dy in (0, 1):
+            cols = [tile[(y0 + dy) % height, (x0 + dx) % width].astype(np.float64)
+                    for dx in (0, 1)]
+            rows.append((1.0 - tx) * cols[0] + tx * cols[1])
+        return (1.0 - ty) * rows[0] + ty * rows[1]
+
+    def mapped_sample(uv: tuple[float, float], tile: np.ndarray) -> np.ndarray:
+        u, v = uv
+        mu = position_u + scale_uv * (cos * u - sin * v)
+        mv = position_v + scale_uv * (sin * u + cos * v)
+        return bilinear(tile, mu, mv)
+
+    baked = _pixels(_bake(record))
+    texture = _texture(pattern, QColor(*colour))
+    seen, identity_seen, truth = [], [], []
+    for x in range(630, 891, 7):
+        for y in range(400, 561, 7):
+            r = (x - record.transform.east_cm, y - record.transform.north_cm)
+            uv = _uv_at(cap, r)
+            if uv is None:
+                continue
+            seen.append(mapped_sample(uv, texture))
+            identity_seen.append(bilinear(texture, uv[0], uv[1]))
+            truth.append(baked[HEIGHT_CM - 1 - y, x])
+    assert len(seen) > 500
+    score = _ncc(np.asarray(seen), np.asarray(truth))
+    identity_score = _ncc(np.asarray(identity_seen), np.asarray(truth))
+    print(f"\n{pattern.name} {transform}: transformed NCC {score:.4f}, "
+          f"identity NCC {identity_score:.4f}")
+    # 0.97 rather than the untransformed test's 0.98: the 2D raster brush filters
+    # a turned/scaled pattern slightly differently from a bilinear sample.
+    assert score >= 0.97, "the transformed fill is not in the canvas's phase"
+    assert identity_score < score - 0.15, "the test must distinguish the untransformed mapping"
 
 
 def _uv_at(cap: list[tuple[np.ndarray, np.ndarray]], point: tuple[float, float]) -> tuple[float, float] | None:

@@ -52,6 +52,7 @@ from .build import (
     verify_builder,
 )
 from .color import Rgba, srgb8_to_linear, srgb_channel_to_linear, srgb_to_linear
+from .fill_transform import FillTransform
 from .frame import (
     ENGINE_TO_SCENE,
     SCENE_TO_ENGINE,
@@ -218,6 +219,7 @@ __all__ = [
     "EngineBuffers",
     "EnginePose",
     "EngineSink",
+    "FillTransform",
     "GroundSpec",
     "LocalFrame",
     "Material",

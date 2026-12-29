@@ -457,6 +457,21 @@ Item {
         return patternTexture.createObject(view.scene, {"textureData": data})
     }
 
+    // #1320: a per-Model Texture over the SAME shared picture data, mapped with
+    // the item's pattern angle/scale/offset (Qt Texture UV mapping is
+    // t = position + R(rotationUV) * scaleUV * uv; see FillTransform.texture_mapping).
+    // A wrapper is created fresh for each (picture, transform) and never re-pointed.
+    function createMappedPatternTexture(data, rotationUV, scaleUV, positionU, positionV) {
+        return patternTexture.createObject(view.scene, {
+            "textureData": data,
+            "rotationUV": rotationUV,
+            "scaleU": scaleUV,
+            "scaleV": scaleUV,
+            "positionU": positionU,
+            "positionV": positionV
+        })
+    }
+
     // Plant Forge: material state only. A date scrub keeps every Model and buffer.
     //
     // #598: a date step is ONE call of setPlantSeasons - 85 % of the step's callback
@@ -820,6 +835,7 @@ Item {
             property color tint: "#ffffff"
             property vector3d tintLinear: Qt.vector3d(1, 1, 1)
             property var patternMap: null  // #628: the item's own fill picture, or null
+            property vector4d fillTransform: Qt.vector4d(0, 1, 0, 0)  // #1320: custom-shader fill mapping
             property bool retired: false   // set by destroyPart(); never a reason to hide
             property real fade: 1.0        // X-ray (L2.4)
             property bool groundDetail: false   // L4: relief on painted ground — never picked
@@ -954,6 +970,7 @@ Item {
                     texture: patternMap ? patternMap : null
                 }
                 property real uHasFill: patternMap ? 1.0 : 0.0
+                property vector4d uFillTransform: fillTransform
                 property real uRough: surfaceRough
                 property real uSpecular: surfaceSpecular
                 property real uSnowCover: root.builtSnow
@@ -973,6 +990,7 @@ Item {
                     texture: patternMap ? patternMap : null
                 }
                 property real uHasFill: patternMap ? 1.0 : 0.0
+                property vector4d uFillTransform: fillTransform
                 property real uRough: surfaceRough
                 property real uSpecular: surfaceSpecular
                 property real uSnowCover: root.builtSnow
@@ -1011,6 +1029,7 @@ Item {
             property real surfaceAlbedo: 1.0
             property real surfaceAlbedoSrgb: 1.0
             property var patternMap: null   // an explicit flat roof's plan fill
+            property vector4d fillTransform: Qt.vector4d(0, 1, 0, 0)  // #1320: custom-shader fill mapping
             property var detailMap: null
             property real detailMode: 0
             property real detailTile: 256
@@ -1074,6 +1093,7 @@ Item {
                 property real uAlbedo: surfaceAlbedo
                 property TextureInput uFill: TextureInput { texture: patternMap ? patternMap : null }
                 property real uHasFill: patternMap ? 1.0 : 0.0
+                property vector4d uFillTransform: fillTransform
                 property real uRough: surfaceRough
                 property real uSpecular: surfaceSpecular
                 property real uSnowCover: root.builtSnow
@@ -1133,6 +1153,7 @@ Item {
             property real fade: 1.0        // X-ray (L2.4)
             property bool groundDetail: false   // L4: relief on painted ground — never picked
             property var patternMap: null  // #627: the item's own water picture, or null
+            property vector4d fillTransform: Qt.vector4d(0, 1, 0, 0)  // #1320: custom-shader fill mapping
             receivesShadows: true
             pickable: fade >= 1.0 && !groundDetail
             // a custom shader keeps the water's hue in every mood; see water.frag for why
@@ -1146,6 +1167,7 @@ Item {
                     texture: patternMap ? patternMap : null
                 }
                 property real uHasFill: patternMap ? 1.0 : 0.0
+                property vector4d uFillTransform: fillTransform
                 property vector3d uTint: tintLinear
                 property real uBody: 0.5      // = the principled diffuse's (1 - specularAmount)
                 // #1273: a visible sky/cloud reflection at ordinary viewing angles
@@ -1177,6 +1199,7 @@ Item {
                     texture: patternMap ? patternMap : null
                 }
                 property real uHasFill: patternMap ? 1.0 : 0.0
+                property vector4d uFillTransform: fillTransform
                 property vector3d uTint: tintLinear
                 property real uBody: 0.5
                 property real uReflect: 0.25
@@ -2015,6 +2038,7 @@ Item {
                     property real uAlbedo: 1.0
                     property TextureInput uFill: TextureInput { texture: null }
                     property real uHasFill: 0.0
+                    property vector4d uFillTransform: Qt.vector4d(0, 1, 0, 0)
                     property real uRough: 0.78
                     property real uSpecular: 0.35
                     property real uSnowCover: 0.0
@@ -2057,6 +2081,7 @@ Item {
                     property real uAlbedo: 1.0
                     property TextureInput uFill: TextureInput { texture: null }
                     property real uHasFill: 0.0
+                    property vector4d uFillTransform: Qt.vector4d(0, 1, 0, 0)
                     property real uRough: 0.78
                     property real uSpecular: 0.35
                     property real uSnowCover: 0.0
@@ -2172,6 +2197,7 @@ Item {
                 materials: CustomMaterial {
                     property TextureInput uFill: TextureInput { texture: null }
                     property real uHasFill: 0.0
+                    property vector4d uFillTransform: Qt.vector4d(0, 1, 0, 0)
                     property vector3d uTint: Qt.vector3d(1, 1, 1)
                     property real uBody: 0.5
                     property real uReflect: 0.25

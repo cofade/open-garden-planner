@@ -195,7 +195,8 @@ class TestRaisedBedFillFrames:
     def test_raised_bed_frame_takes_architectural_fill_material(
         self, pattern: str, expected_surface: str
     ) -> None:
-        """#957: architectural fills build a tinted frame in the matching surface + soil."""
+        """#957/#1322: architectural frame materials build a tinted frame in the matching
+        surface; the soil always shows the item's own fill texture."""
         record = polygon_record(
             "RAISED_BED", rectangle(300.0, 120.0), 50.0,
             params={"surface_pattern": pattern},
@@ -205,7 +206,8 @@ class TestRaisedBedFillFrames:
         walls_part, soil_part = parts
         assert walls_part.tinted is True
         assert walls_part.surface == expected_surface
-        assert soil_part.tinted is False
+        assert soil_part.tinted is False and soil_part.fill_texture is True
+        assert np.all(soil_part.mesh.colors == 1.0)
         assert float(soil_part.mesh.positions[:, 2].max()) == pytest.approx(
             soil_surface_cm("RAISED_BED", 50.0)
         )
@@ -216,8 +218,11 @@ class TestRaisedBedFillFrames:
         params = {} if pattern is None else {"surface_pattern": pattern}
         record = polygon_record("RAISED_BED", rectangle(300.0, 120.0), 50.0, params=params)
         parts = verify_builder(REGISTRY.builder_for("RAISED_BED"), record, height_tolerance_cm=0.5)
-        assert [part.name for part in parts] == ["bed"]
-        assert parts[0].tinted is False
+        assert [part.name for part in parts] == ["walls", "soil"]
+        walls_part, soil_part = parts
+        assert walls_part.tinted is False and not walls_part.fill_texture
+        assert soil_part.tinted is False and soil_part.fill_texture is True
+        assert np.all(soil_part.mesh.colors == 1.0)
 
 
 class TestFlatRoofHouseAndFacade:

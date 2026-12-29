@@ -302,7 +302,7 @@ def test_kinds_builders_heights_and_bases(garden: Garden) -> None:
 
     assert names(garden.house) == ["walls", "roof", "facade", "floor"]  # L4.1: windows and a door
     assert names(garden.shed) == ["walls", "roof", "facade", "floor"]
-    assert names(garden.bed) == ["bed"]
+    assert names(garden.bed) == ["walls", "soil"]
     assert names(garden.pot) == ["walls", "soil"]
     assert names(garden.hedge) == names(garden.hedge_polygon) == ["hedge"]
     assert names(garden.wall) == ["wall"]
@@ -343,6 +343,8 @@ def test_kinds_builders_heights_and_bases(garden: Garden) -> None:
 
     def soil_level(item: Any) -> float:
         for part in pipeline.sink.item(Garden.id(item)).parts:
+            if part.fill_texture and part.name == "soil":
+                return float(part.mesh.positions[:, 2].max())
             mine = np.isclose(part.mesh.colors, soil, atol=1e-6).all(axis=1)
             if mine.any():
                 return float(part.mesh.positions[mine][:, 2].max())
@@ -404,12 +406,11 @@ def test_a_raised_bed_with_two_real_plants_through_the_production_registry(
 
     # the bed: this story's builder, its soil where the plants stand
     assert production.builder_for(records[bed_id].kind) is beds.build_raised_bed
-    assert [part.name for part in pipeline.sink.item(bed_id).parts] == ["bed"]
+    walls_part, soil_part = pipeline.sink.item(bed_id).parts
+    assert [walls_part.name, soil_part.name] == ["walls", "soil"]
+    assert walls_part.tinted is False and soil_part.fill_texture is True
     assert pipeline.top(bed_id) == 40.0 and pipeline.bottom(bed_id) == 0.0
-    soil = np.asarray(palette.SOIL.linear, dtype=np.float32)
-    (bed_part,) = pipeline.sink.item(bed_id).parts
-    is_soil = np.isclose(bed_part.mesh.colors, soil, atol=1e-6).all(axis=1)
-    assert float(bed_part.mesh.positions[is_soil][:, 2].max()) == 38.0
+    assert float(soil_part.mesh.positions[:, 2].max()) == 38.0
 
     # the plants: the plant story's builder, a silhouette each, on the soil
     for plant_id, archetype in ((tomato_id, "mound"), (lettuce_id, "rosette")):
@@ -870,6 +871,9 @@ class TestTheEdgeCasePlan:
         soil = np.asarray(palette.SOIL.linear, dtype=np.float32)
         for parent, level in ((bed, 38.0), (pot, 30.0)):
             for part in registry.build(parent):
+                if part.fill_texture and part.name == "soil":
+                    assert float(part.mesh.positions[:, 2].max()) == level
+                    continue
                 mine = np.isclose(part.mesh.colors, soil, atol=1e-6).all(axis=1)
                 if mine.any():
                     assert float(part.mesh.positions[mine][:, 2].max()) == level

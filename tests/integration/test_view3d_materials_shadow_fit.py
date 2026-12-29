@@ -103,19 +103,21 @@ class TestLiveShadowFitAtRest:
 
 
 class TestCanvasTo3DPipelinePolish:
-    @pytest.mark.parametrize(("pattern", "expected_surface"), [
-        (FillPattern.CORTEN, "corten"),
-        (FillPattern.STONE, "masonry"),
-        (FillPattern.CONCRETE, "concrete_wall"),
-        (FillPattern.TERRACOTTA, "terracotta"),
+    @pytest.mark.parametrize(("material", "expected_surface"), [
+        ("CORTEN", "corten"),
+        ("STONE", "masonry"),
+        ("CONCRETE", "concrete_wall"),
+        ("TERRACOTTA", "terracotta"),
     ])
-    def test_raised_bed_fill_pattern_flows_from_canvas_to_3d_frame(
-        self, qtbot, pattern: FillPattern, expected_surface: str
+    def test_raised_bed_frame_material_flows_from_canvas_to_3d_frame(
+        self, qtbot, material: str, expected_surface: str
     ) -> None:
-        """#957: changing a RAISED_BED's 2D FillPattern updates its 3D frame material."""
+        """#957/#1322: a RAISED_BED's frame material metadata updates its 3D frame
+        surface while the item's fill colour/pattern is its soil."""
         scene = CanvasScene(width_cm=1000, height_cm=1000)
         bed = RectangleItem(100, 100, 240, 100, object_type=ObjectType.RAISED_BED)
-        bed.fill_pattern = pattern
+        bed.metadata["raised_bed_frame_material"] = material
+        bed.fill_pattern = FillPattern.SOIL
         bed.fill_color = QColor(156, 78, 44)
         bed.setBrush(fill_brush(bed, bed.fill_color))
         bed.metadata["object_height_cm"] = 50.0
@@ -128,6 +130,9 @@ class TestCanvasTo3DPipelinePolish:
         walls_part, soil_part = item.parts
         assert walls_part.tinted is True
         assert walls_part.surface == expected_surface
+        assert soil_part.fill_texture is True
+        assert item.material.pattern == "SOIL"
+        assert item.material.fill_rgba == (156, 78, 44, 255)
         assert float(soil_part.mesh.positions[:, 2].max()) == pytest.approx(
             soil_surface_cm("RAISED_BED", 50.0)
         )

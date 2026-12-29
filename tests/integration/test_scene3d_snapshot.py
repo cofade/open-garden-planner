@@ -49,11 +49,12 @@ from open_garden_planner.core.commands import (
     RotateItemCommand,
 )
 from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_brush
-from open_garden_planner.core.item_look import adopt_pen
+from open_garden_planner.core.item_look import adopt_pen, fill_brush
 from open_garden_planner.core.object_height import METADATA_KEY, effective_height_cm, lies_on_ground
 from open_garden_planner.core.object_types import ObjectType, PathFenceStyle
 from open_garden_planner.core.scene3d import (
     SHAPES,
+    FillTransform,
     Material,
     Mesh,
     MeshPart,
@@ -778,7 +779,7 @@ def _plain(value: Any) -> bool:
         return all(_plain(v) for v in value)
     if isinstance(value, Params):
         return all(_plain(v) for v in value.values())
-    if isinstance(value, Transform | Material | Paint):  # Paint: the material's own part (L1.5)
+    if isinstance(value, Transform | Material | Paint | FillTransform):  # Paint/FillTransform: material parts
         return all(_plain(getattr(value, f)) for f in value.__dataclass_fields__)
     return False
 
@@ -3647,3 +3648,154 @@ class TestForgettingEverything:
         clear_outline_cache()
         clear_outline_cache()  # with nothing held: nothing happens
         assert snapshot_with_report(scene) == first
+
+
+class TestFillTransformAndRaisedBedFrame:
+    """#1320 / #1322: pattern transforms, and a raised bed's frame vs its soil fill."""
+
+    def test_a_pattern_transform_is_material_data_and_changes_no_geometry(
+        self, canvas: CanvasView
+    ) -> None:
+        """#1320: angle/scale/offset reach the record as material data only."""
+        item = RectangleItem(100.0, 100.0, 240.0, 100.0, object_type=ObjectType.TERRACE_PATIO,
+                             layer_id=canvas.scene().active_layer.id)
+        item.fill_pattern = FillPattern.BRICK
+        item.fill_color = QColor(160, 120, 90)
+        item.setBrush(fill_brush(item, item.fill_color))
+        canvas.scene().addItem(item)
+        item_id = str(item.item_id)
+        before = snapshot_records(canvas.scene())
+        assert before[item_id].material.fill_transform == FillTransform()
+        assert before[item_id].material.mesh_fill_transform == FillTransform()
+
+        transform = FillTransform(angle_deg=30.0, scale=1.5,
+                                  offset_x_cm=12.5, offset_y_cm=-7.0)
+        item.fill_transform = transform
+        item.setBrush(fill_brush(item, item.fill_color))
+        after = snapshot_records(canvas.scene())
+        material = after[item_id].material
+        assert material.fill_transform == transform
+        assert material.mesh_fill_transform == transform
+        assert diff(before, after) == SceneDiff(material=(item_id,))
+
+        item.fill_transform = FillTransform(angle_deg=-45.0, scale=0.75,
+                                            offset_x_cm=3.0, offset_y_cm=4.0)
+        item.setBrush(fill_brush(item, item.fill_color))
+        final = snapshot_records(canvas.scene())
+        assert diff(after, final) == SceneDiff(material=(item_id,))
+
+    def test_a_rotated_circles_turn_is_folded_into_the_mesh_fill_transform(
+        self, canvas: CanvasView
+    ) -> None:
+        """#1320: a circle's record carries no turn; the fill turn lives in Paint."""
+        circle = CircleItem(300.0, 200.0, 50.0, object_type=ObjectType.TERRACE_PATIO,
+                            layer_id=canvas.scene().active_layer.id)
+        circle.fill_pattern = FillPattern.BRICK
+        circle.fill_color = QColor(160, 120, 90)
+        raw = FillTransform(angle_deg=15.0, scale=2.0,
+                            offset_x_cm=30.0, offset_y_cm=40.0)
+        circle.fill_transform = raw
+        circle.setBrush(fill_brush(circle, circle.fill_color))
+        canvas.scene().addItem(circle)
+        apply_rotation(circle, 90.0)
+        item_id = str(circle.item_id)
+        record = snapshot_records(canvas.scene())[item_id]
+        assert record.transform.rotation_deg == 0.0
+        assert record.material.paint is not None
+        assert record.material.paint.rotation_deg == 90.0
+        assert record.material.fill_transform == raw
+        origin = record.params["paint_origin"]
+        expected = raw.effective(90.0, float(origin[0]), float(origin[1]))
+        mesh = record.material.mesh_fill_transform
+        assert mesh.angle_deg == pytest.approx(expected.angle_deg, abs=1e-3)
+        assert mesh.scale == expected.scale
+        assert mesh.offset_x_cm == pytest.approx(expected.offset_x_cm, abs=1e-3)
+        assert mesh.offset_y_cm == pytest.approx(expected.offset_y_cm, abs=1e-3)
+        assert mesh != raw  # the turn really was folded in
+
+        # Re-turning the item changes only the material, never a mesh.
+        apply_rotation(circle, 180.0)
+        turned = snapshot_records(canvas.scene())[item_id]
+        assert diff({item_id: record}, {item_id: turned}) == SceneDiff(material=(item_id,))
+        origin = record.params["paint_origin"]
+        expected = raw.effective(180.0, float(origin[0]), float(origin[1]))
+        mesh = turned.material.mesh_fill_transform
+        assert mesh.angle_deg == pytest.approx(expected.angle_deg, abs=1e-3)
+        assert mesh.offset_x_cm == pytest.approx(expected.offset_x_cm, abs=1e-3)
+        assert mesh.offset_y_cm == pytest.approx(expected.offset_y_cm, abs=1e-3)
+
+    def test_a_non_finite_pattern_transform_is_dropped_to_the_identity(
+        self, canvas: CanvasView
+    ) -> None:
+        """#1320: a NaN/overflow transform never reaches a record (nor the shader)."""
+        item = RectangleItem(100.0, 100.0, 240.0, 100.0,
+                             object_type=ObjectType.TERRACE_PATIO,
+                             layer_id=canvas.scene().active_layer.id)
+        item.fill_pattern = FillPattern.BRICK
+        item.fill_color = QColor(160, 120, 90)
+        item.setBrush(fill_brush(item, item.fill_color))
+        canvas.scene().addItem(item)
+        item.fill_transform = FillTransform(angle_deg=float("nan"), scale=2.0)
+        material = snapshot_records(canvas.scene())[str(item.item_id)].material
+        assert material.fill_transform == FillTransform()
+        assert material.mesh_fill_transform == FillTransform()
+        item.fill_transform = FillTransform()  # leave a comparable brush for teardown
+
+    def test_raised_bed_frame_material_is_separate_from_the_soil_fill(
+        self, canvas: CanvasView
+    ) -> None:
+        """#1322: metadata chooses the frame; fill colour/pattern/transform is soil."""
+        bed = RectangleItem(100.0, 100.0, 300.0, 120.0, object_type=ObjectType.RAISED_BED,
+                            layer_id=canvas.scene().active_layer.id)
+        bed.fill_pattern = FillPattern.SOIL
+        bed.fill_color = QColor(139, 90, 43)
+        bed.setBrush(fill_brush(bed, bed.fill_color))
+        canvas.scene().addItem(bed)
+        item_id = str(bed.item_id)
+        before = snapshot_records(canvas.scene())[item_id]
+        assert before.material.pattern == "SOIL"
+        assert "surface_pattern" not in before.params  # default wooden frame
+
+        bed.metadata["raised_bed_frame_material"] = "CORTEN"
+        wooden = snapshot_records(canvas.scene())[item_id]
+        assert wooden.material.pattern == "SOIL"
+        assert wooden.params["surface_pattern"] == "CORTEN"
+
+        before_fill = {item_id: wooden}
+        bed.fill_pattern = FillPattern.GRAVEL
+        bed.fill_color = QColor(156, 78, 44)
+        bed.fill_transform = FillTransform(angle_deg=25.0, scale=1.5)
+        bed.setBrush(fill_brush(bed, bed.fill_color))
+        soil_changed = snapshot_records(canvas.scene())[item_id]
+        assert soil_changed.params["surface_pattern"] == "CORTEN"
+        assert soil_changed.material.pattern == "GRAVEL"
+        assert soil_changed.material.fill_rgba == (156, 78, 44, 255)
+        assert soil_changed.material.mesh_fill_transform.angle_deg == 25.0
+        assert diff(before_fill, {item_id: soil_changed}) == SceneDiff(material=(item_id,))
+
+        # A frame change is geometry (the builder reads surface_pattern), not material.
+        bed.metadata["raised_bed_frame_material"] = "STONE"
+        frame_changed = snapshot_records(canvas.scene())[item_id]
+        assert diff({item_id: soil_changed}, {item_id: frame_changed}) == SceneDiff(
+            geometry=(item_id,))
+
+        # Wood again: the param is absent, still a geometry change.
+        bed.metadata["raised_bed_frame_material"] = None
+        back_to_wood = snapshot_records(canvas.scene())[item_id]
+        assert "surface_pattern" not in back_to_wood.params
+        assert diff({item_id: frame_changed}, {item_id: back_to_wood}) == SceneDiff(
+            geometry=(item_id,))
+
+    def test_soil_pattern_named_like_a_frame_material_is_not_the_frame(
+        self, canvas: CanvasView
+    ) -> None:
+        """#1322: without a frame property, a CORTEN fill is soil CORTEN, not a frame."""
+        bed = RectangleItem(100.0, 100.0, 300.0, 120.0, object_type=ObjectType.RAISED_BED,
+                            layer_id=canvas.scene().active_layer.id)
+        bed.fill_pattern = FillPattern.CORTEN
+        bed.fill_color = QColor(139, 90, 43)
+        bed.setBrush(fill_brush(bed, bed.fill_color))
+        canvas.scene().addItem(bed)
+        record = snapshot_records(canvas.scene())[str(bed.item_id)]
+        assert record.material.pattern == "CORTEN"
+        assert "surface_pattern" not in record.params

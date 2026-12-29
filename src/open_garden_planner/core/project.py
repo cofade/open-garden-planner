@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import QGraphicsItem, QGraphicsScene
 
 from open_garden_planner.config.settings import active_language, get_settings
 from open_garden_planner.core import camera_tours as plan_tours
+from open_garden_planner.core import raised_bed_frame
 from open_garden_planner.core.fill_patterns import FillPattern
 from open_garden_planner.core.georeference import (
     GeoreferenceError,
@@ -1924,6 +1925,30 @@ class ProjectManager(QObject):
         return transform.to_dict()
 
     @staticmethod
+    def _serialized_metadata(item: Any) -> dict[str, Any] | None:
+        """The item's metadata for saving, or ``None`` when there is none to save.
+
+        A raised bed whose soil fill pattern is named like an architectural frame
+        material (CORTEN, STONE, ...) writes the ``raised_bed_frame_material`` key
+        as ``None`` when the item has no frame material set (#1322): loading must
+        not mistake that deliberate soil pattern for a legacy plan's #957 frame
+        pattern and migrate it. The default wooden frame with an ordinary soil
+        pattern writes no marker, so old plans stay byte-for-byte unchanged.
+        """
+        metadata = getattr(item, "metadata", None)
+        if not isinstance(metadata, dict):
+            return None
+        if (
+            getattr(getattr(item, "object_type", None), "name", None) == "RAISED_BED"
+            and raised_bed_frame.FRAME_MATERIAL_KEY not in metadata
+        ):
+            pattern = getattr(item, "fill_pattern", None)
+            if raised_bed_frame.is_frame_material(getattr(pattern, "name", None)):
+                metadata = dict(metadata)
+                metadata[raised_bed_frame.FRAME_MATERIAL_KEY] = None
+        return metadata or None
+
+    @staticmethod
     def _serialize_item_core(item: QGraphicsItem) -> dict[str, Any] | None:
         """Core serialization logic for a single graphics item."""
         for field_name, value in (("x", item.pos().x()), ("y", item.pos().y()),
@@ -1973,8 +1998,9 @@ class ProjectManager(QObject):
                 data["object_type"] = item.object_type.name
             if hasattr(item, "name") and item.name:
                 data["name"] = item.name
-            if hasattr(item, "metadata") and item.metadata:
-                data["metadata"] = item.metadata
+            metadata = ProjectManager._serialized_metadata(item)
+            if metadata:
+                data["metadata"] = metadata
             if hasattr(item, "layer_id") and item.layer_id:
                 data["layer_id"] = str(item.layer_id)
             if hasattr(item, "label_visible") and not item.label_visible:
@@ -2978,6 +3004,21 @@ class ProjectManager(QObject):
                 if "rotation_angle" in obj:
                     hedge_item._apply_rotation(obj["rotation_angle"])
                 return hedge_item
+
+            if (
+                object_type == ObjectType.RAISED_BED
+                and isinstance(metadata, dict)
+                and raised_bed_frame.FRAME_MATERIAL_KEY not in metadata
+                and fill_pattern is not None
+                and raised_bed_frame.is_frame_material(fill_pattern.name)
+            ):
+                # #1322: before the frame material had its own property, an
+                # architectural fill pattern drove the 3D frame (#957) and the
+                # soil was baked. Migrate: the pattern becomes the frame material
+                # and the soil becomes SOIL.
+                metadata = dict(metadata)
+                metadata[raised_bed_frame.FRAME_MATERIAL_KEY] = fill_pattern.name
+                fill_pattern = FillPattern.SOIL
 
             item = RectangleItem(
                 obj["x"],

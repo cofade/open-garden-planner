@@ -25,11 +25,23 @@ vec3 engineLinear(vec3 c)
     return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
+// #1320: the item's effective pattern transform (angle_deg, scale, offset_x, offset_y):
+// matches the 2D canvas brush and the Texture UV mapping of the principled path.
+// Identity (0, 1, 0, 0) is exactly the raw UV0.
+vec2 fillUV(vec2 uv)
+{
+    float angle = radians(uFillTransform.x);
+    float c = cos(angle);
+    float s = sin(angle);
+    vec2 p = uv * 256.0 - uFillTransform.zw;
+    return vec2(c * p.x + s * p.y, -s * p.x + c * p.y) / (max(uFillTransform.y, 1e-6) * 256.0);
+}
+
 void MAIN()
 {
     vec3 albedo = vColor.rgb * engineLinear(uTintSrgb) * uAlbedo;
     if (uHasFill > 0.5)
-        albedo *= engineLinear(texture(uFill, UV0).rgb);
+        albedo *= engineLinear(texture(uFill, fillUV(UV0)).rgb);
     float lying = uSnowCover * smoothstep(0.35, 0.75, NORMAL.y);
     BASE_COLOR = vec4(mix(albedo, vec3(0.80, 0.84, 0.89), lying), 1.0);
     ROUGHNESS = mix(uRough, uSnowRough, lying);
