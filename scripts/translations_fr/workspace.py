@@ -660,6 +660,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Le plan 2D dessine le style de toit. L’étude d’ensoleillement et la vue 3D "
             "utilisent aussi la pente et le débord."
         ),
+        "The 2D plan draws the roof style. The sun study and 3D view also use pitch.": (
+            "Le plan 2D dessine le style de toit. L’étude d’ensoleillement et la vue 3D "
+            "utilisent aussi la pente."
+        ),
         "Turns the 2D texture only; the object's geometry and measurements stay unchanged": (
             "Ne fait tourner que la texture 2D ; la géométrie et les mesures de l’objet "
             "restent inchangées"
