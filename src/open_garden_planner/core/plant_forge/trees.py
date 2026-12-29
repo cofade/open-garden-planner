@@ -655,7 +655,7 @@ def _build_forged_tree_with_allocation_and_anchors(
     )
     wood_budget = (
         canopy_crop_wood_budget(traits, height_cm, budget_radius, lod=lod)
-        if habit.name == "apple" else None
+        if not uses_neutral_layout and habit.name == "apple" else None
     )
     skeleton = grow_skeleton(
         height_cm,

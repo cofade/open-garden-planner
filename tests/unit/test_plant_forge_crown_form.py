@@ -867,6 +867,21 @@ def test_multistem_override_resolves_to_the_neutral_layout_frame() -> None:
     assert effective_layout_aspect(habit, multi_stem) == (
         _NEUTRAL_LAYOUT_ASPECT, True,
     )
+    override = override_signature(validate_traits3d_override(
+        {"branching": {"basal_stems": 3}}
+    ))
+    height, radius = 240.0, 150.0
+    base_parts = _forge("japanese_maple", height, radius, 303, LOD0, override)
+    base = _part(base_parts, PART_WOOD)
+    base_pos = np.asarray(base.positions, dtype=np.float64) / np.array(
+        [radius, radius, height])
+    for h2, r2 in ((height * 1.02, radius), (height, radius * 1.02),
+                   (height * 1.02, radius * 1.02)):
+        wood = _part(_forge("japanese_maple", h2, r2, 303, LOD0, override), PART_WOOD)
+        assert (wood.vertex_count, wood.triangle_count) == (
+            base.vertex_count, base.triangle_count), (h2, r2)
+        pos = np.asarray(wood.positions, dtype=np.float64) / np.array([r2, r2, h2])
+        assert float(np.abs(pos - base_pos).max()) < 0.08, (h2, r2)
 
 
 def _visible_crown_mask(mesh, height: float, radius: float, azimuth: float,

@@ -537,7 +537,8 @@ def _cycle_hold_end(
     """
     if next_start is None or after_end >= next_start:
         return None
-    if fall_mmdd:
+    hold_end: datetime.date | None
+    if fall_mmdd and parse_frost(fall_mmdd, 2000) is not None:
         anchor_frost = parse_frost(frost_mmdd, anchor_year)
         fall = (_own_fall_frost(anchor_frost, fall_mmdd)
                 if anchor_frost is not None else None)

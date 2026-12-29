@@ -599,6 +599,13 @@ class TestL35PhenologyAndHemispheres:
                                   frost_dates=only_spring).ripeness == 1.0
         assert evaluate_phenology(tomato, datetime.date(2026, 10, 1), latitude_deg=52.52,
                                   frost_dates=only_spring).ripeness == 0.0
+        # A malformed non-empty first_fall_frost is unreadable, not an instruction to
+        # drop the hold entirely: fall back to the same fruit-month run as unset.
+        malformed = {"last_spring_frost": "04-17", "first_fall_frost": "02-30"}
+        assert evaluate_phenology(tomato, datetime.date(2026, 9, 21), latitude_deg=52.52,
+                                  frost_dates=malformed).ripeness == 1.0
+        assert evaluate_phenology(tomato, datetime.date(2026, 10, 1), latitude_deg=52.52,
+                                  frost_dates=malformed).ripeness == 0.0
 
     def test_no_fall_frost_hold_stays_in_its_own_fruit_month_run(self) -> None:
         """#1311 review 2: a spring-only plan's hold ends at the last consecutive fruit

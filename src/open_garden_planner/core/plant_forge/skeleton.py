@@ -1968,6 +1968,7 @@ def grow_skeleton(
     """Grow a space-colonisation skeleton for a tree or woody shrub."""
     layout_aspect, uses_neutral_path = effective_layout_aspect(habit, branching)
     if not uses_neutral_path:
+        assert habit is not None
         return _grow_habit_skeleton(
             height_cm,
             radius_cm,
