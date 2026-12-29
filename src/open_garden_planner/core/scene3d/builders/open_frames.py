@@ -39,6 +39,8 @@ from ..mesh import Mesh
 from ..record import (
     PARAM_RADIUS_CM,
     PARAM_RIDGE,
+    PARAM_ROOF_PITCH,
+    PARAM_ROOF_STYLE,
     SHAPE_CIRCLE,
     Material,
     Params,
@@ -101,12 +103,18 @@ def _record_of(
     height_cm: float,
     radius_cm: float | None,
     ridge: tuple[tuple[float, float], tuple[float, float]] | None = None,
+    style: str | None = None,
+    pitch: float | None = None,
 ) -> Record:
     params: dict[str, ParamValue] = {}
     if shape == SHAPE_CIRCLE and radius_cm is not None:
         params[PARAM_RADIUS_CM] = radius_cm
     if ridge is not None:
         params[PARAM_RIDGE] = ridge
+    if style is not None:
+        params[PARAM_ROOF_STYLE] = style
+    if pitch is not None:
+        params[PARAM_ROOF_PITCH] = pitch
     return Record(
         item_id="shade-frame",
         kind=kind,
@@ -171,15 +179,20 @@ def glasshouse_frame_triangles(
     *,
     radius_cm: float | None = None,
     ridge: tuple[tuple[float, float], tuple[float, float]] | None = None,
+    style: str | None = None,
+    pitch: float | None = None,
 ) -> tuple[FrameTriangle, ...] | None:
     """``glasshouse_frame_triangles_for_record`` of a local record made of these.
 
     ``ridge`` is the plan's own ridge in the item's local frame (#830 review): the
     3D builder builds a framed box only while the live ridge is the box's natural
     one, and a glass gable roof (no shadow-casting frame) otherwise. With no ridge
-    the builder keeps its box frame.
+    the builder keeps its box frame. ``style`` and ``pitch`` are the roof style and
+    pitch metadata (#1316): explicit styles/pitches cast the shared roof's frame.
     """
     if kind != "GREENHOUSE" or len(local_footprint) < 3 or not height_cm > 0.0:
         return None
-    record = _record_of(kind, shape, local_footprint, height_cm, radius_cm, ridge)
+    record = _record_of(
+        kind, shape, local_footprint, height_cm, radius_cm, ridge, style, pitch
+    )
     return glasshouse_frame_triangles_for_record(record)

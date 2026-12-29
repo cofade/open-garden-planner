@@ -2179,6 +2179,7 @@ class ChangeObjectTypeCommand(Command):
             apply_ridge_look,
             build_linked_ridge,
             linked_ridge,
+            update_linked_ridge,
         )
 
         scene = self._item.scene() or self._scene
@@ -2196,6 +2197,10 @@ class ChangeObjectTypeCommand(Command):
                 apply_ridge_look(self._item, ridge)
                 if ridge.scene() is None and scene is not None:
                     scene.addItem(ridge)
+                # A ridge kept across a type change must follow the new kind's
+                # rule (a rectangle TOOL_SHED's sprite ridge differs from a
+                # garage's long axis; an irregular garage differs from a house).
+                update_linked_ridge(self._item, ridge)
             return
         if was_ridge_bearing:
             ridge = linked_ridge(self._item) or self._created_ridge or self._removed_ridge
@@ -2221,6 +2226,7 @@ class ChangeObjectTypeCommand(Command):
         from open_garden_planner.ui.canvas.roof_ridge_link import (
             apply_ridge_look,
             linked_ridge,
+            update_linked_ridge,
         )
 
         scene = self._item.scene() or self._scene
@@ -2239,6 +2245,7 @@ class ChangeObjectTypeCommand(Command):
                 scene.addItem(self._removed_ridge)
             self._link(self._removed_ridge)
             apply_ridge_look(self._item, self._removed_ridge)  # brown vs aluminium
+            update_linked_ridge(self._item, self._removed_ridge)
             _restore_constraints(self._ridge_constraints)
             return
         if self._created_ridge is not None:
@@ -2255,6 +2262,11 @@ class ChangeObjectTypeCommand(Command):
             apply_ridge_look(self._item, linked_ridge(self._item))
         # A HOUSE whose link predates this command: restore exactly that key.
         self._restore_old_link()
+        if self._created_ridge is None:
+            # Switching between ridge-bearing kinds can change the ridge rule
+            # (a TOOL_SHED's sprite ridge, an irregular garage's auto line): put
+            # the restored kind's geometry back.
+            update_linked_ridge(self._item)
 
 
 class ApplySpeciesCommand(Command):

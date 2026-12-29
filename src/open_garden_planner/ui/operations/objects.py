@@ -192,7 +192,7 @@ def create_object(
     linked_items: list[Any] = []
     from open_garden_planner.core.roof_style import is_ridge_bearing_kind
 
-    if is_ridge_bearing_kind(object_type):  # HOUSE, GREENHOUSE (#768)
+    if is_ridge_bearing_kind(object_type):  # HOUSE, GARAGE_SHED, TOOL_SHED, GREENHOUSE (#768, #1318)
         from open_garden_planner.ui.canvas.roof_ridge_link import (
             build_linked_ridge,
         )

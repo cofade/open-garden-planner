@@ -26,6 +26,7 @@ while its glass casts no shadow here (``ogp-lush-cinematic`` §4).
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Final
 
@@ -34,6 +35,7 @@ import numpy as np
 from ...greenhouse import bay_count
 from ...pergola import PergolaLayout
 from ...pergola import layout as pergola_layout
+from ...roof_style import FLAT, GABLE, HIP, SHED, roof_pitch_deg, roof_style
 from ..build import BuilderRegistry
 from ..mesh import Mesh, MeshPart
 from ..record import PARAM_RIDGE, Record
@@ -51,7 +53,17 @@ from .kit import (
     turned_mesh,
 )
 from .primitives import F64, flat_mesh, quad_triangles
-from .roofs import Ridge, RoofStyle, bounding_box_ridge, gable_roof, ridge_of
+from .roofs import (
+    GableRoof,
+    Ridge,
+    RoofStyle,
+    bounding_box_ridge,
+    flat_roof,
+    gable_roof,
+    hip_roof,
+    ridge_of,
+    shed_roof,
+)
 
 #: The kinds this module builds.
 KINDS: Final[tuple[str, ...]] = ("PERGOLA", "TRELLIS", "GREENHOUSE")
@@ -299,30 +311,53 @@ def _greenhouse_box(box: ObjectBox, h: float) -> tuple[MeshPart, ...]:
             MeshPart(placed([glass], box), "glass", casts_shadow=False, tinted=True, name="glass"))
 
 
+def _greenhouse_roof(
+    footprint: tuple[tuple[float, float], ...], live: Ridge | None,
+    height_cm: float, chosen: str | None, style: RoofStyle,
+) -> GableRoof | None:
+    """The glasshouse roof the record asks for, through the shared roof builders."""
+    if chosen == FLAT:
+        return flat_roof(footprint, height_cm, style)
+    if chosen == HIP:
+        built = hip_roof(footprint, height_cm, style)
+        if built is not None:
+            return built
+    if chosen == SHED:
+        return shed_roof(footprint, height_cm, style)
+    ridge = live if live is not None else bounding_box_ridge(footprint)
+    return gable_roof(footprint, ridge, height_cm, style) if ridge is not None else None
+
+
 def _greenhouse(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     """The glasshouse (#768): the framed house where its live ridge is the box's
-    natural long axis, else the plan's own ridge under a glass gable roof."""
+    natural long axis and no roof style/pitch is set, else the plan's own roof
+    through the shared roof builders (#1316)."""
     box = object_box(record)
     live = ridge_of(record.params.get(PARAM_RIDGE))
-    if box is not None and not box.round and (
+    chosen = roof_style(record.params)
+    pitch = roof_pitch_deg(record.params)
+    natural = box is not None and not box.round and (
         live is None or _same_ridge(live, _box_ridge(box))
-    ):
+    )
+    if natural and chosen in (None, GABLE) and pitch is None:
         return _greenhouse_box(box, height_cm)
     if not has_one_plain_ring(record):
         return plain_block(record, height_cm)
     footprint = footprint_of(record)
-    ridge = live if live is not None else bounding_box_ridge(footprint)
-    built = gable_roof(footprint, ridge, height_cm, GLASS_ROOF) if ridge is not None else None
+    style = GLASS_ROOF if pitch is None else dataclasses.replace(GLASS_ROOF, pitch_deg=pitch)
+    explicit = chosen is not None or pitch is not None
+    built = _greenhouse_roof(footprint, live, height_cm, chosen, style)
     if built is None:
         return plain_block(record, height_cm)
     # Walls in the item's glass tint; the roof's glass tiles take the same tint,
-    # while its aluminium cap/fascia stays grey (#768).
+    # while its aluminium cap/fascia stays grey (#768). Explicit styles/pitches
+    # cast their frame; the automatic off-axis glass gable keeps the old picture.
     glass_roof, frame_roof = _roof_glass_and_frame(built.roof)
     parts = [MeshPart(built.walls, "glass", casts_shadow=False, tinted=True, name="glass")]
     if glass_roof.vertex_count:
         parts.append(MeshPart(glass_roof, "glass", casts_shadow=False, tinted=True, name="glass"))
     if frame_roof.vertex_count:
-        parts.append(MeshPart(frame_roof, "roof", casts_shadow=False, name="roof"))
+        parts.append(MeshPart(frame_roof, "roof", casts_shadow=explicit, name="roof"))
     return tuple(parts)
 
 

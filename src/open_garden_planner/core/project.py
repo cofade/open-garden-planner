@@ -2376,6 +2376,11 @@ class ProjectManager(QObject):
 
         # Sanitise legacy/stale roof ridge links (issue #712)
         self._sanitise_roof_ridge_links(deserialized_items)
+        # Legacy sheds predate editable ridges: materialise their linked ridge in
+        # the dry-run list, so saving persists it and 3D keeps its auto geometry (#1318).
+        from open_garden_planner.ui.canvas.roof_ridge_link import materialize_linked_ridges
+
+        deserialized_items.extend(materialize_linked_ridges(deserialized_items))
 
         # Parse and validate layers
         parsed_layers: list[Layer] | None = None
@@ -2450,10 +2455,11 @@ class ProjectManager(QObject):
 
         Plans written before type-change lifecycles can leave ``ridge_item_id``
         on items that are no longer ridge-bearing, or point to missing or dead
-        items. Drop ``ridge_item_id`` when the item is not a HOUSE or GREENHOUSE
-        (#768), or the named item is missing, not a ROOF_RIDGE, or owned by
-        someone else. Also clear stale ``owner_polygon_id`` on ROOF_RIDGE items
-        whose owner is dead or not ridge-bearing.
+        items. Drop ``ridge_item_id`` when the item is not ridge-bearing (a HOUSE,
+        GARAGE_SHED, TOOL_SHED or GREENHOUSE; #768, #1318), or the named item is
+        missing, not a ROOF_RIDGE, or owned by someone else. Also clear stale
+        ``owner_polygon_id`` on ROOF_RIDGE items whose owner is dead or not
+        ridge-bearing.
         """
         from open_garden_planner.core.object_types import ObjectType, is_ridge_bearing_type
         from open_garden_planner.ui.canvas.items.group_item import selection_tree

@@ -344,7 +344,13 @@ def _shows_height(f: ItemFacts) -> bool:
     return f.generic and f.has_metadata and f.object_type is not None and f.shows_height_field
 
 
+def _is_roof_styled(f: ItemFacts) -> bool:
+    """A HOUSE, garage/shed or greenhouse: roof style and pitch apply to all (#1316)."""
+    return f.generic and f.has_metadata and f.object_type in roof_style.ROOF_STYLE_KINDS
+
+
 def _is_building(f: ItemFacts) -> bool:
+    """The opaque buildings: overhang and lit windows apply to these only (#1316)."""
     return f.generic and f.has_metadata and f.object_type in roof_style.BUILDING_KINDS
 
 
@@ -412,10 +418,10 @@ PROPERTIES: Final[tuple[PropertySpec, ...]] = (
     PropertySpec("object_height_cm", "object height", "number", _shows_height,
                  "The height above ground in cm, for 3D and shadows; null (or 0) is automatic.",
                  minimum=0.0, maximum=object_height.MAX_EXPLICIT_HEIGHT_CM, nullable=True, zero_is_null=True),
-    PropertySpec("roof_style", "roof style", "choice", _is_building,
+    PropertySpec("roof_style", "roof style", "choice", _is_roof_styled,
                  "The roof style; null is the building's automatic style.",
                  choices=(None, *roof_style.ROOF_STYLES), nullable=True),
-    PropertySpec("roof_pitch_deg", "roof pitch", "number", _is_building,
+    PropertySpec("roof_pitch_deg", "roof pitch", "number", _is_roof_styled,
                  "The roof pitch in degrees; null is automatic.",
                  minimum=roof_style.MIN_PITCH_DEG, maximum=roof_style.MAX_PITCH_DEG, nullable=True),
     PropertySpec("roof_overhang_cm", "roof overhang", "number", _is_building,

@@ -1979,20 +1979,28 @@ class PropertiesPanel(QWidget):
     def _add_roof_properties(self, item: QGraphicsItem) -> None:
         """Add a building's roof style, pitch and overhang (Phase 17 L4.1, #388).
 
-        The 3D view and sun study use the three optional ``core/roof_style`` keys.
-        The 2D plan uses the style to draw the roof within the building outline.
-        "Automatic" (style) and "Auto" (pitch, overhang) remove the key, so the
-        building falls back to the style's own value. Each edit is one
-        ``ChangePropertyCommand`` (#530: ``_commit_edit``).
+        The 3D view and sun study use the optional ``core/roof_style`` keys. The
+        2D plan uses the style to draw the roof within the building outline. A
+        greenhouse gets style and pitch only (#1316: no overhang row, no windows
+        switch). "Automatic" (style) and "Auto" (pitch, overhang) remove the
+        key, so the building falls back to the style's own value. Each edit is
+        one ``ChangePropertyCommand`` (#530: ``_commit_edit``).
         """
         from open_garden_planner.core import roof_style as rs
 
         object_type = getattr(item, "object_type", None)
-        if object_type is None or object_type.name not in rs.BUILDING_KINDS or not hasattr(item, "metadata"):
+        if object_type is None or object_type.name not in rs.ROOF_STYLE_KINDS or not hasattr(item, "metadata"):
             return
         building: Any = item  # a building item: its ``metadata`` dict is the roof's home
-        hint = self.tr(
-            "The 2D plan draws the roof style. The sun study and 3D view also use pitch and overhang."
+        has_overhang = object_type.name in rs.OVERHANG_KINDS
+        hint = (
+            self.tr(
+                "The 2D plan draws the roof style. The sun study and 3D view also use pitch and overhang."
+            )
+            if has_overhang
+            else self.tr(
+                "The 2D plan draws the roof style. The sun study and 3D view also use pitch."
+            )
         )
 
         style_combo = QComboBox()
@@ -2042,53 +2050,54 @@ class PropertiesPanel(QWidget):
         self._explain_row(pitch_spin, hint)
         self._register_refresh(pitch_spin, refresh_pitch)
 
-        overhang_spin = LengthSpinBox(LengthStyle.AUTO)
-        overhang_spin.setRange(-1.0, rs.MAX_OVERHANG_CM)  # -1: "Auto" (0 is a real overhang)
-        overhang_spin.setDecimals(0)
-        overhang_spin.setSingleStep(5.0)
-        overhang_spin.setSuffix(" cm")
-        overhang_spin.setSpecialValueText(self.tr("Auto"))
-        overhang_spin.setToolTip(hint)
-        _style_numeric_field(overhang_spin)
+        if has_overhang:
+            overhang_spin = LengthSpinBox(LengthStyle.AUTO)
+            overhang_spin.setRange(-1.0, rs.MAX_OVERHANG_CM)  # -1: "Auto" (0 is a real overhang)
+            overhang_spin.setDecimals(0)
+            overhang_spin.setSingleStep(5.0)
+            overhang_spin.setSuffix(" cm")
+            overhang_spin.setSpecialValueText(self.tr("Auto"))
+            overhang_spin.setToolTip(hint)
+            _style_numeric_field(overhang_spin)
 
-        def refresh_overhang(s: QDoubleSpinBox = overhang_spin, it: Any = building) -> None:
-            overhang = rs.roof_overhang_cm(it.metadata)
-            s.setValue(-1.0 if overhang is None else overhang)
+            def refresh_overhang(s: QDoubleSpinBox = overhang_spin, it: Any = building) -> None:
+                overhang = rs.roof_overhang_cm(it.metadata)
+                s.setValue(-1.0 if overhang is None else overhang)
 
-        refresh_overhang()
-        bind_signal(
-            overhang_spin.valueChanged,
-            lambda value,
-            it=item: self._on_roof_overhang_changed(it, value),
-            op="set_object_properties",
-        )
-        self._form_layout.addRow(self.tr("Roof overhang:"), overhang_spin)
-        self._explain_row(overhang_spin, hint)
-        self._register_refresh(overhang_spin, refresh_overhang)
+            refresh_overhang()
+            bind_signal(
+                overhang_spin.valueChanged,
+                lambda value,
+                it=item: self._on_roof_overhang_changed(it, value),
+                op="set_object_properties",
+            )
+            self._form_layout.addRow(self.tr("Roof overhang:"), overhang_spin)
+            self._explain_row(overhang_spin, hint)
+            self._register_refresh(overhang_spin, refresh_overhang)
 
-        # #806: lit windows at night (3D view) - off unless the user says so
-        from open_garden_planner.core.building_lights import windows_lit
+            # #806: lit windows at night (3D view) - off unless the user says so
+            from open_garden_planner.core.building_lights import windows_lit
 
-        lit_check = QCheckBox(self.tr("Lit at night"))
-        lit_hint = self.tr(
-            "The 3D view shows this building's windows glowing warm at night, "
-            "when the garden lights come on."
-        )
-        lit_check.setToolTip(lit_hint)
+            lit_check = QCheckBox(self.tr("Lit at night"))
+            lit_hint = self.tr(
+                "The 3D view shows this building's windows glowing warm at night, "
+                "when the garden lights come on."
+            )
+            lit_check.setToolTip(lit_hint)
 
-        def refresh_lit(c: QCheckBox = lit_check, it: Any = building) -> None:
-            c.setChecked(windows_lit(it.metadata))
+            def refresh_lit(c: QCheckBox = lit_check, it: Any = building) -> None:
+                c.setChecked(windows_lit(it.metadata))
 
-        refresh_lit()
-        bind_signal(
-            lit_check.toggled,
-            lambda checked,
-            it=item: self._on_windows_lit_changed(it, checked),
-            op="set_object_properties",
-        )
-        self._form_layout.addRow(self.tr("Windows:"), lit_check)
-        self._explain_row(lit_check, lit_hint)
-        self._register_refresh(lit_check, refresh_lit)
+            refresh_lit()
+            bind_signal(
+                lit_check.toggled,
+                lambda checked,
+                it=item: self._on_windows_lit_changed(it, checked),
+                op="set_object_properties",
+            )
+            self._form_layout.addRow(self.tr("Windows:"), lit_check)
+            self._explain_row(lit_check, lit_hint)
+            self._register_refresh(lit_check, refresh_lit)
 
     def _explain_row(self, field: QWidget, hint: str) -> None:
         """Put ``hint`` on the row label Qt made for ``field`` (its buddy) and on the

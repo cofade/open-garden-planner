@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter
 from PyQt6.QtWidgets import QStyleOptionGraphicsItem
 
@@ -25,6 +25,7 @@ from open_garden_planner.core.scene3d.builders import production_registry
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import PolylineItem
+from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
 from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
 from open_garden_planner.ui.canvas.roof_ridge_link import (
     GREENHOUSE_RIDGE_COLOUR,
@@ -32,6 +33,7 @@ from open_garden_planner.ui.canvas.roof_ridge_link import (
     linked_ridge,
 )
 from open_garden_planner.ui.panels.properties_panel import PropertiesPanel
+from open_garden_planner.ui.view3d.snapshot import snapshot_records
 from open_garden_planner.ui.widgets.gallery_data import _structure_items
 from tests.unit.scene3d_builder_cases import covers, polygon_record, rectangle
 
@@ -155,6 +157,144 @@ class TestGreenhouseRidge:
         assert _coverage(image) > 0.5  # the glass fill
         # the glazing bars and ridge cap are #B0B5B9
         assert _count_colour(image, GREENHOUSE_RIDGE_COLOUR) > 50
+
+
+def _paint_greenhouse(item, width: int = 300, height: int = 200) -> QImage:
+    item.shadows_enabled = False
+    image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    item.paint(painter, QStyleOptionGraphicsItem(), None)
+    painter.end()
+    return image
+
+
+class TestGreenhouseRoofShape:
+    """#1316: a greenhouse's roof style and pitch, in 2D and 3D."""
+
+    def test_default_and_explicit_gable_keep_the_framed_house(self) -> None:
+        registry = production_registry()
+        ridge = ((-150.0, 0.0), (150.0, 0.0))
+        natural = polygon_record(
+            "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape="rectangle",
+            params={"ridge": ridge},
+        )
+        explicit = polygon_record(
+            "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape="rectangle",
+            params={"ridge": ridge, "roof_style": "gable"},
+        )
+        natural_parts = registry.build(natural)
+        explicit_parts = registry.build(explicit)
+        assert [part.name for part in natural_parts] == ["frame", "glass"]
+        assert [part.name for part in explicit_parts] == ["frame", "glass"]
+        for first, second in zip(natural_parts, explicit_parts, strict=True):
+            assert np.array_equal(first.mesh.positions, second.mesh.positions)
+            assert np.array_equal(first.mesh.indices, second.mesh.indices)
+
+    @pytest.mark.parametrize("shape", ("rectangle", "polygon"))
+    @pytest.mark.parametrize("style", ("gable", "hip", "shed", "flat"))
+    def test_explicit_style_and_pitch_build_the_glass_roof_at_height(
+        self, style: str, shape: str
+    ) -> None:
+        registry = production_registry()
+        params = {
+            "ridge": ((-150.0, 0.0), (150.0, 0.0)),
+            "roof_style": style,
+            "roof_pitch_deg": 35.0,
+            "roof_overhang_cm": 90.0,
+        }
+        record = polygon_record(
+            "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape=shape, params=params
+        )
+        parts = registry.build(record)
+        assert {part.name for part in parts} == {"glass", "roof"}
+        assert sum(part.tinted for part in parts) == 2
+        assert [part.name for part in parts if not part.tinted] == ["roof"]
+        for part in parts:
+            if part.tinted:
+                assert np.allclose(part.mesh.colors[:, :3], 1.0)
+        top = max(float(part.mesh.positions[:, 2].max()) for part in parts)
+        assert top == pytest.approx(220.0, rel=1e-4)
+
+        # The glasshouse keeps its fixed overhang: a stored overhang is ignored.
+        stripped = dict(params)
+        stripped.pop("roof_overhang_cm")
+        same = registry.build(
+            polygon_record("GREENHOUSE", rectangle(300.0, 200.0), 220.0,
+                           shape=shape, params=stripped)
+        )
+        assert [(part.name, part.mesh.positions.tolist()) for part in parts] == [
+            (part.name, part.mesh.positions.tolist()) for part in same
+        ]
+
+    def test_style_and_pitch_change_the_glasshouse_roof_silhouette(self) -> None:
+        registry = production_registry()
+
+        def roof_positions(style: str, pitch: float) -> np.ndarray:
+            record = polygon_record(
+                "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape="rectangle",
+                params={
+                    "ridge": ((-150.0, 0.0), (150.0, 0.0)),
+                    "roof_style": style,
+                    "roof_pitch_deg": pitch,
+                },
+            )
+            parts = registry.build(record)
+            return next(part.mesh.positions for part in parts if part.name == "roof")
+
+        gable = roof_positions("gable", 35.0)
+        hip = roof_positions("hip", 35.0)
+        shed = roof_positions("shed", 35.0)
+        flat = roof_positions("flat", 35.0)
+        assert not np.array_equal(gable, hip)
+        assert not np.array_equal(gable, shed)
+        assert not np.array_equal(gable, flat)
+        assert not np.array_equal(roof_positions("gable", 10.0), roof_positions("gable", 55.0))
+        assert not np.array_equal(roof_positions("hip", 10.0), roof_positions("hip", 55.0))
+
+    def test_greenhouse_snapshot_keeps_style_and_pitch_only(self, qtbot) -> None:
+        scene, _view = _scene_view(qtbot)
+        item = RectangleItem(100, 50, 300, 200, object_type=ObjectType.GREENHOUSE,
+                             layer_id=scene.active_layer.id)
+        scene.addItem(item)
+        item.metadata.update({
+            "roof_style": "hip",
+            "roof_pitch_deg": 40.0,
+            "roof_overhang_cm": 80.0,
+            "windows_lit_at_night": True,
+        })
+        record = snapshot_records(scene)[str(item.item_id)]
+        assert record.params["roof_style"] == "hip"
+        assert record.params["roof_pitch_deg"] == 40.0
+        assert "roof_overhang_cm" not in record.params
+        assert "windows_lit" not in record.params
+
+    def test_the_2d_greenhouse_paints_the_same_roof_for_rectangle_and_polygon(self) -> None:
+        def picture(shape: str, style: str | None = None) -> QImage:
+            if shape == "rectangle":
+                item = RectangleItem(0, 0, 300, 200, object_type=ObjectType.GREENHOUSE)
+            else:
+                item = PolygonItem(
+                    [QPointF(0, 0), QPointF(300, 0), QPointF(300, 200), QPointF(0, 200)],
+                    object_type=ObjectType.GREENHOUSE,
+                )
+            if style is not None:
+                item.metadata["roof_style"] = style
+            return _paint_greenhouse(item)
+
+        default_rect = picture("rectangle")
+        default_poly = picture("polygon")
+        assert default_rect == default_poly
+        assert picture("rectangle", "gable") == default_rect
+        assert picture("polygon", "gable") == default_rect
+
+        styles = {style: picture("rectangle", style) for style in ("hip", "shed", "flat")}
+        for style, rect_image in styles.items():
+            assert picture("polygon", style) == rect_image, style
+            assert rect_image != default_rect, f"{style} must change the plan picture"
+        assert styles["hip"] != styles["shed"]
+        assert styles["shed"] != styles["flat"]
+        assert styles["hip"] != styles["flat"]
 
 
 class TestPergola:

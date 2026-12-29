@@ -13,9 +13,11 @@ redo without a new UUID, and go away again when the shape stops being a HOUSE.
 
 from __future__ import annotations
 
+import math
 import uuid
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
 from PyQt6.QtGui import QImage, QPainter
@@ -27,6 +29,7 @@ from open_garden_planner.core.fill_patterns import FillPattern
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.core.roof_ridge import compute_roof_ridge_endpoints
+from open_garden_planner.core.scene3d.builders import production_registry
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import PolylineItem
@@ -38,6 +41,7 @@ from open_garden_planner.ui.canvas.roof_ridge_link import (
     outline_polygon,
 )
 from open_garden_planner.ui.panels.properties_panel import PropertiesPanel
+from open_garden_planner.ui.view3d.snapshot import snapshot_records
 
 
 def _scene_view(qtbot) -> tuple[CanvasScene, CanvasView]:
@@ -118,8 +122,13 @@ def test_roof_style_changes_the_plan_picture_and_undo_restores_it(qtbot, shape, 
     automatic = _roof_picture(scene)
     if kind == ObjectType.GARAGE_SHED:
         assert item.fill_pattern == FillPattern.ROOF_TILES
-        assert automatic.pixelColor(210, 110) == item.pen().color(), (
-            "automatic sheds have a roof seam across the tile planes"
+        garage_ridge = linked_ridge(item)
+        assert garage_ridge is not None and garage_ridge.isVisible(), (
+            "a garage's automatic gable has an editable linked ridge (#1318)"
+        )
+        assert garage_ridge.metadata["owner_polygon_id"] == str(item.item_id)
+        assert automatic.pixelColor(210, 110) != item.pen().color(), (
+            "the linked ridge cap now paints the centre line, not a roof seam"
         )
         panel._on_property_changed(item, "fill_pattern", FillPattern.CONCRETE)
         assert _roof_picture(scene) != automatic, "an explicit concrete fill keeps its own texture"
@@ -141,7 +150,7 @@ def test_roof_style_changes_the_plan_picture_and_undo_restores_it(qtbot, shape, 
         assert _roof_picture(scene) == styles[-1], style
         view.command_manager.undo()
     assert styles[0] != styles[1]
-    assert (linked_ridge(item) is not None) == (kind == ObjectType.HOUSE)
+    assert linked_ridge(item) is not None, "both kinds are ridge-bearing (#768, #1318)"
 
 
 @pytest.mark.parametrize("style", ("gable", "hip", "shed", "flat"))
@@ -206,7 +215,7 @@ def test_legacy_one_way_ridge_does_not_snap_or_select_when_roof_is_flat(qtbot, t
     assert ridge.flags() & ridge.GraphicsItemFlag.ItemIsSelectable
 
 
-def test_flat_house_to_greenhouse_reuses_and_shows_its_ridge_on_redo(qtbot) -> None:
+def test_flat_house_to_greenhouse_reuses_its_ridge_and_honours_flat(qtbot) -> None:
     scene, view = _scene_view(qtbot)
     panel = PropertiesPanel(command_manager=view.command_manager)
     item = _house_rect(scene)
@@ -216,8 +225,11 @@ def test_flat_house_to_greenhouse_reuses_and_shows_its_ridge_on_redo(qtbot) -> N
     assert ridge is not None and not ridge.isVisible()
 
     panel._on_property_changed(item, "object_type", ObjectType.GREENHOUSE)
-    assert _ridge_of(item) is ridge and ridge.isVisible()
+    assert _ridge_of(item) is ridge
     assert ridge.metadata["ridge_finish"] == "aluminium"
+    assert not ridge.isVisible(), "the roof style carries over: a greenhouse can be flat (#1316)"
+    panel._on_roof_style_changed(item, "gable")
+    assert _ridge_of(item) is ridge and ridge.isVisible()
     view.command_manager.undo()
     assert _ridge_of(item) is ridge and not ridge.isVisible()
     view.command_manager.redo()
@@ -921,10 +933,13 @@ def test_a_copied_link_cannot_adopt_the_source_ridge(qtbot) -> None:
     assert linked_ridge(source) is source_ridge
 
 
-def test_duplicating_a_house_gets_its_own_ridge(qtbot) -> None:
+@pytest.mark.parametrize("kind", [
+    ObjectType.HOUSE, ObjectType.GARAGE_SHED, ObjectType.TOOL_SHED, ObjectType.GREENHOUSE,
+])
+def test_duplicating_a_ridge_bearing_building_gets_its_own_ridge(qtbot, kind) -> None:
     scene, view = _scene_view(qtbot)
     original = _house_rect(scene)
-    original._dispatch_change_type(ObjectType.HOUSE)
+    original._dispatch_change_type(kind)
     original_ridge = _ridge_of(original)
     assert original_ridge is not None
 
@@ -1060,3 +1075,288 @@ def test_converted_rectangle_corner_drag_re_derives_the_ridge(qtbot) -> None:
     assert [QPointF(p) for p in ridge.points] != before, (
         "the corner drag did not reach the ridge hook"
     )
+
+
+# ── #1318: garage and tool shed linked ridges ────────────────────────────────
+
+
+@pytest.mark.parametrize("kind", [
+    ObjectType.HOUSE, ObjectType.GARAGE_SHED, ObjectType.TOOL_SHED, ObjectType.GREENHOUSE,
+])
+def test_converting_a_rectangle_to_every_ridge_bearing_kind_gets_its_canonical_ridge(
+    qtbot, kind,
+) -> None:
+    scene, view = _scene_view(qtbot)
+    rect = _house_rect(scene)
+    panel = PropertiesPanel(command_manager=view.command_manager)
+    panel._on_property_changed(rect, "object_type", kind)
+
+    ridge = _ridge_of(rect)
+    assert ridge is not None
+    assert ridge.metadata["owner_polygon_id"] == str(rect.item_id)
+    if kind is ObjectType.TOOL_SHED:
+        # The rectangle tool shed's automatic ridge is its sprite's vertical one.
+        assert [(round(p.x(), 6), round(p.y(), 6)) for p in ridge.points] == [
+            (300.0, 50.0), (300.0, 250.0),
+        ]
+    else:
+        p1, p2 = _expected_ridge_endpoints(rect)
+        assert ridge.points[0] == p1 and ridge.points[-1] == p2
+
+
+def test_switching_between_ridge_bearing_kinds_re_derives_the_same_ridge(qtbot) -> None:
+    """A ridge kept across a type change follows the new kind's rule: a rectangle
+    TOOL_SHED's sprite ridge is vertical, every other kind uses the outline rule."""
+    scene, view = _scene_view(qtbot)
+    rect = _house_rect(scene)
+    panel = PropertiesPanel(command_manager=view.command_manager)
+
+    def expected() -> tuple[QPointF, QPointF]:
+        polygon = outline_polygon(rect)
+        assert polygon is not None
+        if rect.object_type is ObjectType.TOOL_SHED:
+            points = [polygon.at(i) for i in range(polygon.count())]
+            xs = [p.x() for p in points]
+            ys = [p.y() for p in points]
+            middle = (min(xs) + max(xs)) / 2.0
+            return (
+                rect.mapToScene(QPointF(middle, min(ys))),
+                rect.mapToScene(QPointF(middle, max(ys))),
+            )
+        return _expected_ridge_endpoints(rect)
+
+    panel._on_property_changed(rect, "object_type", ObjectType.GARAGE_SHED)
+    ridge = _ridge_of(rect)
+    assert ridge is not None
+    p1, p2 = expected()
+    assert ridge.points[0] == p1 and ridge.points[-1] == p2
+
+    panel._on_property_changed(rect, "object_type", ObjectType.TOOL_SHED)
+    assert _ridge_of(rect) is ridge
+    p1, p2 = expected()
+    assert ridge.points[0] == p1 and ridge.points[-1] == p2
+    assert abs(p1.x() - p2.x()) < 1e-6  # vertical: the sprite's ridge
+
+    panel._on_property_changed(rect, "object_type", ObjectType.GREENHOUSE)
+    assert _ridge_of(rect) is ridge
+    p1, p2 = expected()
+    assert ridge.points[0] == p1 and ridge.points[-1] == p2
+    assert ridge.metadata.get("ridge_finish") == "aluminium"
+
+    view.command_manager.undo()
+    assert rect.object_type is ObjectType.TOOL_SHED
+    assert _ridge_of(rect) is ridge
+    p1, p2 = expected()
+    assert ridge.points[0] == p1 and ridge.points[-1] == p2
+    assert "ridge_finish" not in ridge.metadata
+
+
+@pytest.mark.parametrize("kind", [ObjectType.GARAGE_SHED, ObjectType.TOOL_SHED])
+def test_a_flat_roof_hides_a_shed_s_linked_ridge(qtbot, kind) -> None:
+    scene, view = _scene_view(qtbot)
+    rect = _house_rect(scene)
+    panel = PropertiesPanel(command_manager=view.command_manager)
+    rect._dispatch_change_type(kind)
+    ridge = _ridge_of(rect)
+    assert ridge is not None and ridge.isVisible()
+
+    panel._on_roof_style_changed(rect, "flat")
+    assert not ridge.isVisible()
+    assert linked_ridge(rect) is ridge, "a flat roof hides the cap but keeps the link"
+
+    view.command_manager.undo()
+    assert ridge.isVisible()
+
+
+def test_a_tool_shed_rectangle_ridge_is_its_sprite_ridge_and_follows_its_shape(qtbot) -> None:
+    from open_garden_planner.ui.canvas.geometry_apply import apply_rect_like_geometry
+
+    scene, view = _scene_view(qtbot)
+    rect = _house_rect(scene)
+    panel = PropertiesPanel(command_manager=view.command_manager)
+    panel._on_property_changed(rect, "object_type", ObjectType.TOOL_SHED)
+    ridge = _ridge_of(rect)
+    assert ridge is not None
+
+    def expected() -> tuple[QPointF, QPointF]:
+        polygon = outline_polygon(rect)
+        assert polygon is not None
+        points = [polygon.at(i) for i in range(polygon.count())]
+        xs = [p.x() for p in points]
+        ys = [p.y() for p in points]
+        middle = (min(xs) + max(xs)) / 2.0
+        return (
+            rect.mapToScene(QPointF(middle, min(ys))),
+            rect.mapToScene(QPointF(middle, max(ys))),
+        )
+
+    p1, p2 = expected()
+    assert ridge.points[0] == p1 and ridge.points[-1] == p2
+    assert abs(p1.x() - p2.x()) < 1e-6  # vertical in the item's local frame
+
+    # A hand-dragged endpoint of a rectangle building's ridge snaps to a wall.
+    ridge._move_vertex_to(1, ridge.mapFromScene(QPointF(2000.0, 2000.0)))
+    local = rect.mapFromScene(ridge.mapToScene(ridge.points[-1]))
+    polygon = outline_polygon(rect)
+    assert polygon is not None
+    xs = [polygon.at(i).x() for i in range(polygon.count())]
+    ys = [polygon.at(i).y() for i in range(polygon.count())]
+    assert min(
+        abs(local.x() - min(xs)), abs(local.x() - max(xs)),
+        abs(local.y() - min(ys)), abs(local.y() - max(ys)),
+    ) < 1e-4
+
+    rect.setPos(rect.pos() + QPointF(250.0, 100.0))
+    p1, p2 = expected()
+    assert ridge.points[0] == p1 and ridge.points[-1] == p2
+
+    center = rect.mapToScene(rect.rect().center())
+    apply_rect_like_geometry(
+        rect,
+        {
+            "rect_x": 0.0,
+            "rect_y": 0.0,
+            "width": 600.0,
+            "height": 120.0,
+            "pos_x": center.x() - 300.0,
+            "pos_y": center.y() - 60.0,
+        },
+    )
+    p1, p2 = expected()
+    assert ridge.points[0] == p1 and ridge.points[-1] == p2
+    assert abs(p2.y() - p1.y()) > 100.0
+
+    rect._apply_rotation(90.0)
+    p1, p2 = expected()
+    assert ridge.points[0] == p1 and ridge.points[-1] == p2
+    assert abs(p1.x() - p2.x()) > 100.0  # the sprite axis turns with the item
+
+
+def _built_3d_signature(scene: CanvasScene, item) -> list[tuple[str, list]]:
+    record = snapshot_records(scene)[str(item.item_id)]
+    return [
+        (part.name, np.round(part.mesh.positions, 4).tolist())
+        for part in production_registry().build(record)
+    ]
+
+
+@pytest.mark.parametrize("kind", [ObjectType.GARAGE_SHED, ObjectType.TOOL_SHED])
+@pytest.mark.parametrize("shape", ["rectangle", "polygon"])
+def test_a_legacy_shed_loads_with_a_materialized_ridge_and_the_same_roof(
+    qtbot, tmp_path, kind, shape,
+) -> None:
+    scene = CanvasScene(width_cm=2000, height_cm=2000)
+    if shape == "rectangle":
+        item = RectangleItem(100, 50, 400, 200, object_type=kind,
+                             layer_id=scene.active_layer.id)
+    else:
+        item = PolygonItem(
+            [QPointF(100, 50), QPointF(500, 50), QPointF(500, 250), QPointF(100, 250)],
+            object_type=kind,
+            layer_id=scene.active_layer.id,
+        )
+    scene.addItem(item)
+    assert linked_ridge(item) is None
+    before = _built_3d_signature(scene, item)
+
+    path = tmp_path / f"legacy-{kind.name.lower()}-{shape}.ogp"
+    manager = ProjectManager()
+    manager.save(scene, path)
+    loaded_scene = CanvasScene(width_cm=2000, height_cm=2000)
+    manager.load(loaded_scene, path)
+
+    assert manager.is_dirty is False
+    loaded = loaded_scene.find_item_by_id(item.item_id)
+    assert loaded is not None and loaded.object_type is kind
+    ridge = linked_ridge(loaded)
+    assert isinstance(ridge, PolylineItem)
+    assert ridge.metadata["owner_polygon_id"] == str(loaded.item_id)
+    assert ridge.isVisible()
+    assert "ridge" in snapshot_records(loaded_scene)[str(loaded.item_id)].params
+
+    if kind is ObjectType.TOOL_SHED and shape == "rectangle":
+        assert [(round(p.x(), 6), round(p.y(), 6)) for p in ridge.points] == [
+            (300.0, 50.0), (300.0, 250.0),
+        ]
+    assert _built_3d_signature(loaded_scene, loaded) == before, (
+        "the materialized ridge must not change the automatic 3D roof"
+    )
+
+    # Saving persists the materialized ridge; a second load does not duplicate it.
+    manager.save(loaded_scene, path)
+    again_scene = CanvasScene(width_cm=2000, height_cm=2000)
+    manager.load(again_scene, path)
+    again = again_scene.find_item_by_id(item.item_id)
+    assert linked_ridge(again) is not None
+    ridges = [
+        candidate for candidate in again_scene.items()
+        if getattr(candidate, "object_type", None) is ObjectType.ROOF_RIDGE
+    ]
+    assert len(ridges) == 1
+
+
+@pytest.mark.parametrize("kind", [ObjectType.GARAGE_SHED, ObjectType.TOOL_SHED])
+def test_a_legacy_irregular_shed_keeps_its_automatic_roof_line(
+    qtbot, tmp_path, kind,
+) -> None:
+    """An irregular polygon's auto-gable line differs from the house ridge rule; the
+    materialized shed ridge must keep the line the builder drew (#1318)."""
+    scene = CanvasScene(width_cm=2000, height_cm=2000)
+    points = [(100, 50), (600, 90), (530, 230), (310, 310), (150, 220)]
+    item = PolygonItem([QPointF(x, y) for x, y in points], object_type=kind,
+                       layer_id=scene.active_layer.id)
+    scene.addItem(item)
+    before = _built_3d_signature(scene, item)
+
+    path = tmp_path / f"legacy-irregular-{kind.name.lower()}.ogp"
+    manager = ProjectManager()
+    manager.save(scene, path)
+    loaded_scene = CanvasScene(width_cm=2000, height_cm=2000)
+    manager.load(loaded_scene, path)
+
+    loaded = loaded_scene.find_item_by_id(item.item_id)
+    ridge = linked_ridge(loaded)
+    assert ridge is not None
+    assert _built_3d_signature(loaded_scene, loaded) == before
+    polygon = outline_polygon(loaded)
+    assert polygon is not None
+
+    def boundary_distance(point: QPointF) -> float:
+        best = math.inf
+        for index in range(polygon.count()):
+            a = polygon.at(index)
+            b = polygon.at((index + 1) % polygon.count())
+            dx, dy = b.x() - a.x(), b.y() - a.y()
+            t = max(0.0, min(1.0, (
+                (point.x() - a.x()) * dx + (point.y() - a.y()) * dy
+            ) / max(dx * dx + dy * dy, 1e-12)))
+            best = min(best, math.hypot(point.x() - (a.x() + t * dx), point.y() - (a.y() + t * dy)))
+        return best
+
+    for point in ridge.points:
+        assert boundary_distance(loaded.mapFromScene(point)) < 1e-4, (
+            "the materialized ridge ends on the footprint edge"
+        )
+
+
+@pytest.mark.parametrize("kind", [ObjectType.GARAGE_SHED, ObjectType.TOOL_SHED])
+def test_a_flat_legacy_shed_loads_without_a_ridge(qtbot, tmp_path, kind) -> None:
+    scene = CanvasScene(width_cm=2000, height_cm=2000)
+    item = RectangleItem(100, 50, 400, 200, object_type=kind,
+                         layer_id=scene.active_layer.id)
+    item.metadata["roof_style"] = "flat"
+    scene.addItem(item)
+
+    path = tmp_path / f"flat-{kind.name.lower()}.ogp"
+    manager = ProjectManager()
+    manager.save(scene, path)
+    loaded_scene = CanvasScene(width_cm=2000, height_cm=2000)
+    manager.load(loaded_scene, path)
+
+    loaded = loaded_scene.find_item_by_id(item.item_id)
+    assert loaded is not None and loaded.metadata.get("roof_style") == "flat"
+    assert linked_ridge(loaded) is None
+    assert [
+        candidate for candidate in loaded_scene.items()
+        if getattr(candidate, "object_type", None) is ObjectType.ROOF_RIDGE
+    ] == []

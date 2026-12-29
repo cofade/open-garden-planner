@@ -72,7 +72,9 @@ from open_garden_planner.core.plant_height_estimate import (
     estimated_height_cm,
 )
 from open_garden_planner.core.roof_style import (
-    BUILDING_KINDS,
+    LIT_WINDOW_KINDS,
+    OVERHANG_KINDS,
+    ROOF_STYLE_KINDS,
     is_ridge_bearing_kind,
     roof_overhang_cm,
     roof_pitch_deg,
@@ -1099,17 +1101,18 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
         params[PARAM_PLANT_CATEGORY] = category.name
     if is_container_type(object_type):
         params[PARAM_CONTAINER_MATERIAL] = container_material(metadata)
-    if kind in BUILDING_KINDS:  # the roof the user chose (L4.1, core/roof_style)
+    if kind in ROOF_STYLE_KINDS:  # the roof the user chose (L4.1, #1316, core/roof_style)
         style = roof_style(metadata)
         if style is not None:
             params[PARAM_ROOF_STYLE] = style
         pitch = roof_pitch_deg(metadata)
         if pitch is not None:
             params[PARAM_ROOF_PITCH] = pitch
-        overhang = roof_overhang_cm(metadata)
-        if overhang is not None:
-            params[PARAM_ROOF_OVERHANG] = quantize_cm(overhang)
-        if windows_lit(metadata):  # #806: only when switched on - off adds nothing
+        if kind in OVERHANG_KINDS:
+            overhang = roof_overhang_cm(metadata)
+            if overhang is not None:
+                params[PARAM_ROOF_OVERHANG] = quantize_cm(overhang)
+        if kind in LIT_WINDOW_KINDS and windows_lit(metadata):  # #806: only when switched on
             params[PARAM_WINDOWS_LIT] = True
     if is_ridge_bearing_kind(kind) and not resolved:  # a drawn ridge belongs to the DRAWN outline
         ridge_id = metadata.get("ridge_item_id")

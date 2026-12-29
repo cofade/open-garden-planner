@@ -232,12 +232,61 @@ def test_the_roof_survives_a_save_and_a_load(garden: Garden, tmp_path) -> None:
     assert FILE_VERSION == "1.4"  # additive metadata: no bump
 
 
-@pytest.mark.parametrize("kind", ["TOOL_SHED", "GARAGE_SHED", "TABLE_RECTANGULAR", "LAWN"])
+@pytest.mark.parametrize(
+    "kind", ["TOOL_SHED", "GARAGE_SHED", "GREENHOUSE", "TABLE_RECTANGULAR", "LAWN"]
+)
 def test_only_a_building_has_roof_rows(qtbot, garden: Garden, kind: str) -> None:
     item = RectangleItem(0.0, 0.0, 300.0, 200.0, object_type=ObjectType[kind])
     panel = PropertiesPanel(command_manager=garden.commands)
     panel.set_selected_items([item])
-    assert (_field(panel, "Roof style") is not None) == (kind in rs.BUILDING_KINDS)
+    assert (_field(panel, "Roof style") is not None) == (kind in rs.ROOF_STYLE_KINDS)
+    assert (_field(panel, "Roof overhang") is not None) == (kind in rs.OVERHANG_KINDS)
+    assert (_field(panel, "Windows") is not None) == (kind in rs.LIT_WINDOW_KINDS)
+
+
+def test_a_greenhouse_roof_style_and_pitch_edit_the_3d_roof(garden: Garden) -> None:
+    """#1316: the panel offers style and pitch on a greenhouse, edits the 3D roof
+    in one undo step each, and restores the framed glasshouse on undo."""
+    from open_garden_planner.core.scene3d.builders import production_registry
+    from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
+    def parts(item: Any) -> list[Any]:
+        record = snapshot_records(garden.scene)[Garden.id(item)]
+        return list(production_registry().build(record))
+
+    before = parts(garden.greenhouse)
+    assert {part.name for part in before} == {"frame", "glass"}
+
+    panel = PropertiesPanel(command_manager=garden.commands)
+    panel.set_selected_items([garden.greenhouse])
+    style = _field(panel, "Roof style")
+    pitch = _field(panel, "Roof pitch")
+    assert isinstance(style, QComboBox) and isinstance(pitch, QDoubleSpinBox)
+    assert _field(panel, "Roof overhang") is None
+    assert _field(panel, "Windows") is None
+
+    style.setCurrentIndex(style.findData(rs.HIP))
+    assert garden.greenhouse.metadata[rs.STYLE_KEY] == rs.HIP
+    pitched = parts(garden.greenhouse)
+    assert {part.name for part in pitched} == {"glass", "roof"}
+    top = max(float(part.mesh.positions[:, 2].max()) for part in pitched)
+    assert top == pytest.approx(max(float(p.mesh.positions[:, 2].max()) for p in before))
+
+    low_pitch = [part.mesh.positions.copy() for part in pitched if part.name == "roof"]
+    pitch.setValue(50.0)
+    assert garden.greenhouse.metadata[rs.PITCH_KEY] == 50.0
+    steep = [part.mesh.positions.copy() for part in parts(garden.greenhouse)
+             if part.name == "roof"]
+    assert len(low_pitch) == 1 and len(steep) == 1
+    assert not np.array_equal(low_pitch[0], steep[0])
+
+    garden.commands.undo()
+    panel.set_selected_items([garden.greenhouse])
+    assert rs.PITCH_KEY not in garden.greenhouse.metadata
+    garden.commands.undo()
+    panel.set_selected_items([garden.greenhouse])
+    assert rs.STYLE_KEY not in garden.greenhouse.metadata
+    assert {part.name for part in parts(garden.greenhouse)} == {"frame", "glass"}
 
 
 # ── 2. the door faces the path ───────────────────────────────────────────────

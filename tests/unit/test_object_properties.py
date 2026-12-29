@@ -278,6 +278,8 @@ BED = ItemFacts(kind="rectangle", object_type="RAISED_BED", has_name=True, has_m
 CONTAINER = ItemFacts(kind="circle", object_type="CONTAINER_ROUND", has_name=True,
                       has_metadata=True, is_bed=True, is_container=True)
 HOUSE = ItemFacts(kind="rectangle", object_type="HOUSE", has_name=True, has_metadata=True)
+GREENHOUSE = ItemFacts(kind="rectangle", object_type="GREENHOUSE", has_name=True,
+                       has_metadata=True)
 TREE = ItemFacts(kind="circle", object_type="TREE", has_name=True, has_metadata=True,
                  is_plant=True, paints_sprite=True)
 GRAVEL = ItemFacts(kind="polyline", object_type="PATH", has_name=True,
@@ -304,7 +306,7 @@ POSITIVE: dict[str, ItemFacts] = {
     "path_fence_style": GRAVEL, "grid_enabled": BED, "grid_spacing_cm": CONTAINER,
     "soil_depth_cm": BED, "container_material": CONTAINER, "container_drainage": CONTAINER,
     "container_height_cm": CONTAINER, "container_soil_volume_l": CONTAINER,
-    "object_height_cm": BED, "roof_style": HOUSE, "roof_pitch_deg": HOUSE,
+    "object_height_cm": BED, "roof_style": GREENHOUSE, "roof_pitch_deg": GREENHOUSE,
     "roof_overhang_cm": HOUSE, "windows_lit": HOUSE, "spacing_radius_cm": TREE,
     "frost_protection_needed": TREE, "text_content": CALLOUT, "font_family": TEXT,
     "font_size_cm": TEXT, "bold": TEXT, "italic": TEXT, "text_color": TEXT,
@@ -319,8 +321,8 @@ NEGATIVE: dict[str, ItemFacts] = {
     "grid_spacing_cm": RECT, "soil_depth_cm": CONTAINER, "container_material": BED,
     "container_drainage": HOUSE, "container_height_cm": BED,
     "container_soil_volume_l": TREE, "object_height_cm": REFERENCE,
-    "roof_style": BED, "roof_pitch_deg": GROUP, "roof_overhang_cm": TREE,
-    "windows_lit": RECT, "spacing_radius_cm": CONTAINER,
+    "roof_style": BED, "roof_pitch_deg": GROUP, "roof_overhang_cm": GREENHOUSE,
+    "windows_lit": GREENHOUSE, "spacing_radius_cm": CONTAINER,
     "frost_protection_needed": ItemFacts(kind="rectangle", object_type="TREE", is_plant=True),
     "text_content": RECT, "font_family": CALLOUT, "font_size_cm": RECT, "bold": CALLOUT,
     "italic": GROUP, "text_color": CALLOUT,
@@ -335,6 +337,16 @@ def test_a_callout_has_no_label_switch() -> None:
 
 def test_every_key_has_a_rule_case() -> None:
     assert set(POSITIVE) == set(BY_KEY) == set(NEGATIVE)
+
+
+def test_a_greenhouse_gets_roof_style_and_pitch_but_no_overhang_or_windows() -> None:
+    assert BY_KEY["roof_style"].applies(GREENHOUSE)
+    assert BY_KEY["roof_pitch_deg"].applies(GREENHOUSE)
+    assert not BY_KEY["roof_overhang_cm"].applies(GREENHOUSE)
+    assert not BY_KEY["windows_lit"].applies(GREENHOUSE)
+    # The opaque buildings keep all four.
+    assert all(BY_KEY[key].applies(HOUSE) for key in (
+        "roof_style", "roof_pitch_deg", "roof_overhang_cm", "windows_lit"))
 
 
 @pytest.mark.parametrize("key", list(BY_KEY))

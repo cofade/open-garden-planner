@@ -347,6 +347,31 @@ def test_a_greenhouse_casts_its_frame_and_glass_lets_the_sun_through(qtbot, scen
         plants[identity], abs=0.5)
 
 
+def test_a_greenhouse_explicit_roof_style_and_pitch_rewire_its_shadow(qtbot, scene) -> None:
+    """#1316: a chosen greenhouse style/pitch is the roof the 3D view draws, so
+    the sun-study caster reads it too — never a stale box from before the edit."""
+    house = _make(ObjectType.GREENHOUSE, (300.0, 200.0))
+    scene.addItem(house)
+
+    def frame_of(item):
+        (caster,) = [c for c in collect_identified_casters(scene, SUMMER)
+                     if c.item_id == str(item.item_id)]
+        return caster.frame
+
+    natural = frame_of(house)
+    assert natural is not None and natural.triangles
+    house.metadata["roof_style"] = "hip"
+    house.update()
+    hip = frame_of(house)
+    assert hip is not None and hip.triangles
+    assert hip is not natural and hip.triangles != natural.triangles
+    house.metadata["roof_pitch_deg"] = 55.0
+    house.update()
+    steep = frame_of(house)
+    assert steep is not None and steep.triangles
+    assert steep is not hip and steep.triangles != hip.triangles
+
+
 def test_a_greenhouse_with_an_off_axis_ridge_is_transparent_like_its_3d_gable(qtbot, scene) -> None:
     """#830 review: the 3D builder draws a glass gable roof (no shadow-casting
     frame) once the plan's ridge is off the box's natural axis. The 2D caster must

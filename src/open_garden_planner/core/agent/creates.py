@@ -923,9 +923,9 @@ def list_creatable_types() -> list[dict[str, Any]]:
         )
         if is_ridge_bearing_kind(name):
             notes += (
-                " A HOUSE or GREENHOUSE automatically gets its linked ROOF_RIDGE "
-                "polyline in the same single undo step (reported as "
-                "linked_items_created)."
+                " A ridge-bearing building (HOUSE, GARAGE_SHED, TOOL_SHED or "
+                "GREENHOUSE) automatically gets its linked ROOF_RIDGE polyline in "
+                "the same single undo step (reported as linked_items_created)."
             )
         entries.append(
             _family_entry(name, "polygon", ["points OR x+y+width+height"], ["name"], notes)

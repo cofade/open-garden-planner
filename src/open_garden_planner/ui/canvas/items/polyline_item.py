@@ -279,18 +279,22 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         return owners[0] if len(owners) == 1 else None
 
     def _move_vertex_to(self, index: int, pos: QPointF) -> None:
-        """Move a vertex, constraining ROOF_RIDGE endpoints to the polygon boundary."""
+        """Move a vertex, constraining ROOF_RIDGE endpoints to the outline boundary."""
         if self.object_type == ObjectType.ROOF_RIDGE:
             owner = self._find_owner_polygon()
-            if owner is not None and hasattr(owner, "polygon"):
-                from .polygon_item import _project_to_polygon_boundary
+            if owner is not None:
+                from open_garden_planner.ui.canvas.roof_ridge_link import outline_polygon
 
-                # Convert new position from ridge-local → scene → polygon-local
-                scene_pt = self.mapToScene(pos)
-                local_pt = owner.mapFromScene(scene_pt)
-                projected = _project_to_polygon_boundary(owner.polygon(), local_pt)
-                # Convert back to ridge-local
-                pos = self.mapFromScene(owner.mapToScene(projected))
+                outline = outline_polygon(owner)
+                if outline is not None:
+                    from .polygon_item import _project_to_polygon_boundary
+
+                    # Convert new position from ridge-local → scene → owner-local
+                    scene_pt = self.mapToScene(pos)
+                    local_pt = owner.mapFromScene(scene_pt)
+                    projected = _project_to_polygon_boundary(outline, local_pt)
+                    # Convert back to ridge-local
+                    pos = self.mapFromScene(owner.mapToScene(projected))
 
         super()._move_vertex_to(index, pos)
 
