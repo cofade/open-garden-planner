@@ -10726,13 +10726,17 @@ in the family module, an entry in its `KINDS`, a `DEFAULT_HEIGHTS_CM` row, a row
 orientation against the sprite's top edge = local +y).
 
 **Roofs and facades.** `core/roof_style.py` owns the three optional metadata keys
-(`roof_style`, `roof_pitch_deg`, `roof_overhang_cm`) and their clamping readers; the
-snapshot copies them into the record's params for HOUSE, GARAGE_SHED and TOOL_SHED.
-`builders/roofs.py` builds gable, hip (lower envelope of the eave planes, convex
-footprints only), shed and flat roofs, each returning the walls' top as a function
-so the walls meet the roof. `builders/facade.py` puts windows on every wall that can
-hold one and the door on the wall `params["door_wall"]` names, batched into one mesh.
-The 2D plan, its ridge line and its sun study read none of this.
+(`roof_style`, `roof_pitch_deg`, `roof_overhang_cm`) and their clamping readers;
+`ROOF_STYLE_KINDS` is HOUSE, GARAGE_SHED, TOOL_SHED and GREENHOUSE (style and pitch),
+while `OVERHANG_KINDS` and `LIT_WINDOW_KINDS` stay the three opaque buildings. The
+snapshot copies style/pitch for every roof-styled kind and overhang/lit only for the
+opaque ones. `builders/roofs.py` builds gable, hip (lower envelope of the eave planes,
+convex footprints only), shed and flat roofs, each returning the walls' top as a
+function so the walls meet the roof. `builders/facade.py` puts windows on every wall
+that can hold one and the door on the wall `params["door_wall"]` names, batched into
+one mesh. The 2D plan paints the chosen roof style (ADR-076 addendum; a greenhouse
+through `greenhouse_paint.paint_greenhouse_roof`) and the roof-aware sun study
+(FR-SUN-12) casts the built roof geometry.
 
 **Context params.** `core/scene3d/context.py::with_context` runs once at the end of
 `snapshot_records`: it writes a building's door wall (the wall facing the nearest
@@ -10996,6 +11000,34 @@ hostile input), `tests/integration/test_l4_built_world.py` (panel → undo → s
 context → production registry), the ground-bake and render tiers (the "ground alone"
 gates take the relief off: `ground_bake_render_driver._without_relief`) and the
 frozen self-test, whose High-preset frame compiles `ground.frag` from the bundle.
+
+**A greenhouse roof and editable shed ridges (#1316, #1318; ADR-065/046 addenda).**
+`core/roof_style.effective_roof_style` is the one automatic-style resolver: a stored
+style wins, else a HOUSE is gable with a live ridge and flat without one, and every
+other roof-styled building is a gable. A GREENHOUSE uses `ROOF_STYLE_KINDS` for style
+and pitch only (no overhang row, no lit-window switch; the snapshot drops a stored
+overhang/lit key); automatic and explicit gable with the natural box ridge keep the
+framed glasshouse byte-for-byte, while an explicit style or pitch builds the shared
+glass roof with the fixed 3.0 cm glasshouse overhang (30° default pitch). The 2D
+plan draws the same gable bars, hip seams, single-slope shade or flat glass fill
+through one helper for rectangles and polygons, hides the ridge cap for a styled
+non-gable roof, and the sun-study frame caster is keyed by style and pitch so an
+edit rewires it (the automatic off-axis glass gable remains transparent in both).
+GARAGE_SHED and TOOL_SHED join `RIDGE_BEARING_KINDS`, so their linked `ROOF_RIDGE`
+is created, copied, deleted, type-changed, moved and saved through the same paths as
+a house's. `roof_ridge_link.local_ridge_endpoints` is the one canonical line: a
+rectangle TOOL_SHED keeps its sprite's vertical ridge, a GARAGE_SHED or polygon
+TOOL_SHED keeps `bounding_box_ridge` clipped to its outline, every other kind uses
+`compute_roof_ridge_endpoints`; a dragged endpoint snaps to any owner's
+`outline_polygon`. `materialize_linked_ridges` runs in the loader's dry-run after
+ridge sanitising and gives a legacy non-flat shed its linked ridge without dirtying
+the document or adding undo history; the loaded 3D roof matches the old automatic
+roof, saving persists it, and a second load does not duplicate it. The 3D builders
+prefer the live ridge for garage and tool shed and the pitched-roof sun caster reads
+it too. Pinned by `tests/integration/test_house_roof_ridge.py`,
+`tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
+`tests/integration/test_l4_built_world.py`,
+`tests/integration/test_open_frame_shade.py` and `tests/unit/test_shadow_geometry.py`.
 
 ### 8.29.13 The living garden — playback, weather, particles, garden lights (L5, #389, ADR-070)
 

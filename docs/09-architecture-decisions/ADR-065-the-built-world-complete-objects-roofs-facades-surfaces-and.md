@@ -785,3 +785,47 @@ year (#943). Grass up to 38 cm and heads up to 44 cm hide a plant lower than tha
 in the meadow: a plant does not cut a lawn (`context._NOT_A_CUTOUT`). A meadow costs about
 +22 % of a lawn's triangles of the same area and its first build about 1.6 times the lawn's;
 the plan's blade budget bounds both.
+
+## ADR-065 addendum: a greenhouse roof, with its fixed glasshouse overhang (#1316)
+
+**Context:** Issue #1316 asks for the house's roof shape and slope controls on a
+GREENHOUSE, with the explicit exception of overhang ("I never saw on a greenhouse").
+Until now `roof_style` and `roof_pitch_deg` applied only to `BUILDING_KINDS`
+(HOUSE, GARAGE_SHED, TOOL_SHED); a greenhouse carried no roof metadata, so its 3D
+form was the natural framed glasshouse or the plan's own glass gable, with no
+choice of hip, single slope or flat.
+
+**Decision:** `core/roof_style.py` separates three predicates:
+`ROOF_STYLE_KINDS = BUILDING_KINDS | {"GREENHOUSE"}` (roof style and pitch),
+`OVERHANG_KINDS = BUILDING_KINDS` (roof overhang) and
+`LIT_WINDOW_KINDS = BUILDING_KINDS` (lit at night). A greenhouse's Properties rows
+are Roof style and Roof pitch only; `object_properties` rejects an overhang or
+windows-lit write for it, and the snapshot copies only `roof_style` and
+`roof_pitch_deg` into its record (a hand-edited overhang or lit key is ignored).
+Automatic (no style and no pitch) and explicit gable with the natural box ridge
+keep the framed glasshouse byte-for-byte. Any other style or pitch builds the
+shared `builders/roofs.py` roof in the glasshouse palette: gable on the live
+ridge (or the bounding-box ridge), hip on a convex footprint with the same gable
+fallback as a building, single slope, or flat. The glasshouse keeps its fixed
+3.0 cm overhang; the style's pitch is the glasshouse 30 degrees unless
+`roof_pitch_deg` overrides it. The roof's top stays the item's height. The 2D
+plan paints the same choice through one `greenhouse_paint.paint_greenhouse_roof`
+helper for rectangles and polygons (glazing bars and cap for gable, the shared
+hip seams, the mono-pitch shade, or the plain glass fill for flat), and a style
+without a gable ridge hides the linked ridge cap as it does for an opaque
+building. The roof-aware sun study reads the same explicit roof frame; the
+automatic off-axis glass gable stays transparent in both 2D and 3D as before
+(FR-SUN-16). No FILE_VERSION bump: the keys are the same additive metadata an
+older version ignores (an old app still draws its automatic greenhouse).
+
+**Alternatives rejected:** giving the greenhouse overhang and lit-window rows
+too; a second glass-roof builder or a separate 2D greenhouse painter; reading
+a stored overhang for a greenhouse; smoothing a non-convex hip differently from
+a building.
+
+**Consequences:** Greenhouse style and pitch are editable in the Properties
+panel, through the Agent API property path, saved with the plan and undone one
+step each. `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`
+pins 2D/3D style parity and the fixed overhang; `test_l4_built_world.py` pins
+the panel rows, pitch geometry and undo; `test_open_frame_shade.py` pins the
+rewired shadow caster. FR-3D-BUILT-01b, FR-3D-BUILT-02 and FR-SUN-16 follow.

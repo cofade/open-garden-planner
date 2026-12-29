@@ -73,3 +73,20 @@ transform and `SelectTool` returns `False` for a real handle before any selectio
 logic; `CanvasView` uses the same helper for group drill-down and suppresses the
 constraint-line editor while a vertex edit session is active. Overlay z-order stays
 intact, and ordinary constraint-line editing outside vertex edit is unchanged.
+
+### PF-CAN-87
+
+- **Rule:** A ridge-bearing building's linked ridge must reproduce its automatic roof line in the item's own frame: a rectangle TOOL_SHED keeps its vertical sprite ridge, a GARAGE_SHED or polygon TOOL_SHED keeps `bounding_box_ridge` clipped to the outline, and every other kind uses `compute_roof_ridge_endpoints` (`roof_ridge_link.local_ridge_endpoints`). A legacy non-flat garage/tool shed gets that link materialized in the loader's dry-run after ridge sanitising, without dirtying the document or adding an undo step.
+- **Pinned by:** `tests/integration/test_house_roof_ridge.py::test_a_legacy_shed_loads_with_a_materialized_ridge_and_the_same_roof`; `tests/integration/test_house_roof_ridge.py::test_a_legacy_irregular_shed_keeps_its_automatic_roof_line`; `tests/integration/test_house_roof_ridge.py::test_switching_between_ridge_bearing_kinds_re_derives_the_same_ridge`
+- **Source:** #1318, ADR-046 addendum; debug-verbose case study 332
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Materializing a linked ridge with the house rule changes the 3D roof of an irregular
+garage or a rectangle tool shed on first load: the garage's builder used the clipped
+long-axis bounding-box line and the rectangle tool shed its vertical sprite axis.
+Running `materialize_linked_ridges` after `_sanitise_roof_ridge_links` keeps stale
+links from blocking or duplicating the new ridge, running it on the loader's dry-run
+list keeps load clean (not dirty, no undo entry), and saving persists the materialized
+ridge once. The 3D builders and the pitched-roof sun caster prefer the live ridge for
+sheds, so dragging it changes the same roof the old automatic line used to define.

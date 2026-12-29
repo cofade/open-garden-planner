@@ -296,3 +296,61 @@ Pinned by `tests/integration/test_house_roof_ridge.py`,
 `tests/integration/test_fillet_chamfer.py`,
 `tests/integration/test_mirror_tool.py` and
 `tests/integration/test_agent_api_default_on.py`.
+
+## ADR-046 addendum: garage and tool shed linked ridges, and legacy shed load (#1318)
+
+**Context:** A `GARAGE_SHED` and a `TOOL_SHED` already display a gable roof, but
+until #1318 their ridge was an automatic builder line with no editable
+`ROOF_RIDGE`: the roof could not be dragged to a non-default gable, the canvas
+had no ridge cap handle, and the type change paths treated the sheds as
+ridge-less. Making them ridge-bearing must not change any existing plan's 3D
+roof, must give a legacy shed's automatic line the same geometry it had, and
+must keep load free of dirty state or undo entries.
+
+**Decision:** `RIDGE_BEARING_KINDS` now holds `HOUSE`, `GARAGE_SHED`,
+`TOOL_SHED` and `GREENHOUSE`; `is_ridge_bearing_kind` and
+`is_ridge_bearing_type` remain the one predicates. Every create, convert, copy
+and agent `create_object` path that already builds a house/greenhouse ridge now
+does so for both sheds (`build_copy_ridges`, `create_object`, the polygon tool,
+`ChangeObjectTypeCommand`), `apply_ridge_look` keeps the house brown and the
+greenhouse aluminium, and the linked ridge's cap visibility follows the
+building's resolved roof style (`effective_roof_style`: flat, hip and single
+slope hide it; automatic and gable show it) for every roof-styled kind.
+`update_linked_ridge` uses one geometry rule, `roof_ridge_link.local_ridge_endpoints`:
+
+- a rectangle `TOOL_SHED` keeps its sprite's vertical ridge through the middle
+  of the outline's x bounds, from minimum to maximum y;
+- a `GARAGE_SHED` or a polygon `TOOL_SHED` keeps the builder's automatic
+  `bounding_box_ridge` line, clipped to the outline so the editable segment ends
+  on the footprint boundary;
+- every other ridge-bearing building keeps `compute_roof_ridge_endpoints`.
+
+The same rule runs on build, on every `update_linked_ridge` call (move, resize,
+rotation, corner edit, group move), on both halves of a type change (switching
+between ridge-bearing kinds re-derives the kept ridge, including undo/redo), and
+on legacy load. A ridge endpoint dragged by the user is projected to the owner's
+outline through `outline_polygon`, so rectangles as well as polygons constrain
+the vertex. `roof_ridge_link.materialize_linked_ridges` runs in the project
+loader's dry-run item list after ridge-link sanitising: a legacy `GARAGE_SHED` or
+`TOOL_SHED` without a surviving linked ridge and without an explicit flat roof
+gets its canonical linked `ROOF_RIDGE` (setting both metadata links), while a
+building that already owns a ridge or names a surviving one is left alone and a
+flat one gets none. A legacy roof line is byte-identical to the old automatic
+builder line, save persists the materialized ridge, a second load does not
+duplicate it, and loading does not mark the project dirty or add an undo step.
+The 3D builders prefer the live ridge for garage and tool shed roofs (with the
+old fallbacks for callers without one), and the 2D sun-study pitched-roof caster
+reads the live ridge as well (FR-SUN-12).
+
+**Alternatives rejected:** deriving a legacy shed's ridge with the house rule
+(an irregular garage or a rectangle tool shed would have moved its roof on
+first load); adding a ridge only when the user first edits the shed (saving
+would not persist it and the old line would still be uneditable); dirtying the
+document or pushing an undo step during load.
+
+**Consequences:** No FILE_VERSION bump. Existing sheds open with the same roof
+and a new editable ridge cap; new sheds get the ridge in the same undo step as
+their creation. Pinned by `tests/integration/test_house_roof_ridge.py`
+(conversion, kind switching, flat hiding, rectangle sprite ridge, legacy load
+for rectangle/polygon/irregular/flat sheds, 3D geometry equality and reload
+stability) and `tests/unit/test_shadow_geometry.py` (live-ridge shed casters).

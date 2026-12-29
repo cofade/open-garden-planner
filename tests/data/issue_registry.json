@@ -334,6 +334,16 @@
     "state": "CLOSED",
     "title": "Tomato and sweet pepper: missing blossom stage, tiny 3D fruit, 2D/3D fruit stage mismatch, fruit gone weeks before frost"
   },
+  "1316": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Roof shape missing for greenhouse"
+  },
+  "1318": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Garage is missing ridge"
+  },
   "1319": {
     "is_pr": false,
     "state": "OPEN",

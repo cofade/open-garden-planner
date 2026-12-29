@@ -164,10 +164,11 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   manual-task or task-state project data (`ProjectManager.has_item_references`). A bed,
   raised bed or other plant parent with a polygonal form IS eligible: its linked plants
   are re-homed to the piece that contains their standing point in the same undo step,
-  so no plant is orphaned. A house or a greenhouse is split like a garage: its linked
-  roof ridge leaves with it, every piece gets its own ridge, and undo restores the
-  original building and ridge. A building without a ridge (a flat roof) gives pieces
-  without one. A building whose ridge is constrained or on a locked layer is refused.
+  so no plant is orphaned. Any ridge-bearing building (a house, greenhouse, garage or
+  tool shed) is split through the same path: its linked roof ridge leaves with it,
+  every piece gets its own ridge, and undo restores the original building and ridge.
+  A building without a ridge (a flat roof) gives pieces without one. A building whose
+  ridge is constrained or on a locked layer is refused.
   A cut splits the eligible crossed shapes within its scope and
   reports how many crossed objects could not be split; when nothing can be split, the
   reason is shown to the user.
@@ -225,3 +226,16 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   tool, keeping the panel's anchor and live-constraint solve in one undo step. A lone
   object drag and the drill-down nudge/drag run `move_object`; the drawing tools finish
   through `create_object` (#1256, #1258).
+- **FR-EDIT-27** *(issues #1318, #1316)*: A garage or tool shed is ridge-bearing like a house or greenhouse:
+  drawing, converting, copying and the agent's `create_object` create its linked `ROOF_RIDGE` in the
+  same undo step, and the ridge is editable and draggable (endpoints constrained to the building
+  outline). A rectangle tool shed's automatic ridge is its sprite's vertical line; a garage or
+  polygon tool shed uses the builder's bounding-box long axis clipped to its outline; other
+  ridge-bearing kinds use the house rule. Switching between ridge-bearing kinds re-derives the kept
+  ridge on execute, undo and redo; a flat roof hides the cap but keeps the link. Opening a legacy
+  plan gives a non-flat garage/tool shed its canonical linked ridge without marking the project
+  dirty or adding undo history, and saving persists it once; the loaded 3D roof is identical to the
+  old automatic one. A greenhouse's roof style and pitch are edited through the same properties
+  and agent path (FR-3D-BUILT-02). Acceptance: `tests/integration/test_house_roof_ridge.py`,
+  `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
+  `tests/unit/test_shadow_geometry.py`.
