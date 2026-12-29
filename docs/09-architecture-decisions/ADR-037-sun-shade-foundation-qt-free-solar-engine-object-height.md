@@ -623,7 +623,7 @@ PF-L3D-17 records the traps, FR-3D-BUILT-09 and FR-SUN-02 state the rule, and
 
 ## ADR-037 addendum — biological growth curves, dated observations, pruning caps and 2D/3D consistency (#1309, 2026-12-28)
 
-**Status**: Accepted (issue #1309) | **Context**: issue #1309 (2D/3D/Plant Details size mismatch on grown plants, width-0 jump to height-derived spread, sapling footprint inside grown canopy).
+**Status**: Shipped in v1.55.18 after owner manual test (2026-12-29; issue #1309, PR #1313) | **Context**: issue #1309 (2D/3D/Plant Details size mismatch on grown plants, width-0 jump to height-derived spread, sapling footprint inside grown canopy).
 
 **Decision.**
 
