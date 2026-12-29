@@ -88,11 +88,19 @@ class SelectTool(BaseTool):
                 # group to its normal one-unit selection.
                 self._view.end_group_drill_down()
 
-        # Check if clicking on an item. ``itemAt`` is the only hit test that
-        # finds a DRAG HANDLE (an ItemIgnoresTransformations control); the
-        # selectable-under walk is what finds a journal pin, which ``itemAt``
-        # misses under the Y-flipped view (manual test, 4). Try the handle
-        # first, then fall back to the selectable walk.
+        # Editing handles must win over top-level constraint overlays (#1319):
+        # the overlay is above the polygon's subtree in QGraphicsScene.itemAt,
+        # but its vertex handle is drawn above and owns the press.  Use the
+        # view's stack walk; any real handle press goes straight to Qt so the
+        # handle keeps its grab and the SelectTool never arms box-select.
+        handle_at = getattr(self._view, "drag_handle_at", None)
+        if callable(handle_at):
+            handle = handle_at(scene_pos)
+            if isinstance(handle, QGraphicsItem):
+                return False
+
+        # Check if clicking on an item. The selectable-under walk finds items
+        # that itemAt misses under the Y-flipped view (manual test, 4).
         from open_garden_planner.ui.canvas.items.resize_handle import DRAG_HANDLE_TYPES
 
         item = self._view.scene().itemAt(scene_pos, self._view.transform())

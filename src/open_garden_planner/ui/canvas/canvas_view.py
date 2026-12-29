@@ -1192,6 +1192,32 @@ class CanvasView(QGraphicsView):
         """Forward a delete request for an existing pin's note (US-12.9)."""
         self.journal_note_delete_requested.emit(str(note_id))
 
+    def drag_handle_at(self, scene_pos: QPointF) -> QGraphicsItem | None:
+        """The visible drag handle under *scene_pos*, or None.
+
+        ``QGraphicsScene.itemAt`` returns only the topmost item.  Constraint
+        overlays are top-level scene items above the plan layer, while a
+        polygon's vertex handles are children of the polygon item; an overlay
+        at the same point therefore hides the handle from ``itemAt`` even
+        though the handle is drawn above and must receive the press (#1319).
+        Walk the stack and prefer the handle, exactly as ``_journal_pin_at``
+        does for pins.
+        """
+        from open_garden_planner.ui.canvas.items.resize_handle import (
+            DRAG_HANDLE_TYPES,
+        )
+
+        scene = self.scene()
+        if scene is None:
+            return None
+        for candidate in scene.items(
+            scene_pos, Qt.ItemSelectionMode.IntersectsItemShape,
+            Qt.SortOrder.DescendingOrder, self.viewportTransform(),
+        ):
+            if isinstance(candidate, DRAG_HANDLE_TYPES) and candidate.isVisible():
+                return candidate
+        return None
+
     def _journal_pin_at(self, scene_pos: QPointF) -> QGraphicsItem | None:
         """The top-level journal pin under *scene_pos*, or None.
 
@@ -3001,7 +3027,7 @@ class CanvasView(QGraphicsView):
             is ToolType.SELECT
         ):
             scene_pos = self.mapToScene(event.position().toPoint())
-            candidate = self._canvas_scene.itemAt(scene_pos, self.transform())
+            candidate = self.drag_handle_at(scene_pos)
             if isinstance(candidate, DRAG_HANDLE_TYPES):
                 parent = candidate.parentItem()
                 from .items.group_item import GroupItem
@@ -3683,8 +3709,14 @@ class CanvasView(QGraphicsView):
                 event.accept()
                 return
 
-        # Check if double-click is on a dimension line to edit constraint
-        if event.button() == Qt.MouseButton.LeftButton:
+        # Check if double-click is on a dimension line to edit constraint.
+        # While a polygon is in vertex edit mode its handles own the clicks;
+        # a constraint overlay near a vertex must not steal them (#1319).
+        vertex_editing = any(
+            getattr(item, "is_vertex_edit_mode", False)
+            for item in self._canvas_scene.selectedItems()
+        )
+        if event.button() == Qt.MouseButton.LeftButton and not vertex_editing:
             cid = self._canvas_scene.dimension_line_manager.get_constraint_at(scene_pos)
             if cid is not None:
                 self._edit_constraint_distance(cid)
@@ -6200,7 +6232,7 @@ class CanvasView(QGraphicsView):
         """
         if self._drill_down_item is None:
             return False
-        item = self._canvas_scene.itemAt(scene_pos, self.transform())
+        item = self.drag_handle_at(scene_pos)
         return not isinstance(item, DRAG_HANDLE_TYPES)
 
     def _on_selection_changed_for_group_drill(self) -> None:
