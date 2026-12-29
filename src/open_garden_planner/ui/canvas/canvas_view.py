@@ -3712,9 +3712,12 @@ class CanvasView(QGraphicsView):
         # Check if double-click is on a dimension line to edit constraint.
         # While a polygon is in vertex edit mode its handles own the clicks;
         # a constraint overlay near a vertex must not steal them (#1319).
+        editing_items = list(self._canvas_scene.selectedItems())
+        effective = getattr(self, "effective_selection", None)
+        if callable(effective):
+            editing_items.extend(effective())
         vertex_editing = any(
-            getattr(item, "is_vertex_edit_mode", False)
-            for item in self._canvas_scene.selectedItems()
+            getattr(item, "is_vertex_edit_mode", False) for item in editing_items
         )
         if event.button() == Qt.MouseButton.LeftButton and not vertex_editing:
             cid = self._canvas_scene.dimension_line_manager.get_constraint_at(scene_pos)
