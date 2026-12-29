@@ -10517,7 +10517,7 @@
       "item_id": "e19bcad1-4984-53f3-a6cd-e3215adc750a",
       "center_x": 185.0,
       "center_y": 1245.0,
-      "radius": 60.0,
+      "radius": 90.0,
       "object_type": "SHRUB",
       "name": "Rhabarber",
       "metadata": {
@@ -10590,7 +10590,7 @@
       "item_id": "3dd3b7dd-a127-5f7e-b311-c01dbadc7177",
       "center_x": 365.0,
       "center_y": 1245.0,
-      "radius": 60.0,
+      "radius": 90.0,
       "object_type": "SHRUB",
       "name": "Rhabarber",
       "metadata": {
@@ -14986,7 +14986,7 @@
       "item_id": "561392ff-1932-5280-8a0c-39adac7923a2",
       "center_x": 1080.0,
       "center_y": 1315.0,
-      "radius": 30.0,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Salbei",
       "metadata": {
@@ -15131,7 +15131,7 @@
       "item_id": "09f21003-562f-5b21-8a3f-b0662ebf047b",
       "center_x": 1215.0,
       "center_y": 1315.0,
-      "radius": 25.0,
+      "radius": 30.0,
       "object_type": "PERENNIAL",
       "name": "Oregano",
       "metadata": {
@@ -15779,7 +15779,7 @@
       "item_id": "fc304c3c-3bd8-5a5b-af19-d83853fb0cd2",
       "center_x": 1010.0,
       "center_y": 775.0,
-      "radius": 100.0,
+      "radius": 180.0,
       "object_type": "PERENNIAL",
       "name": "Winterk\u00fcrbis",
       "metadata": {
@@ -15866,7 +15866,7 @@
       "item_id": "7bcdf032-e665-5713-bdf3-9ab31368d1ca",
       "center_x": 1395.0,
       "center_y": 300.0,
-      "radius": 20.0,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Himbeere",
       "metadata": {
@@ -15927,7 +15927,7 @@
       "item_id": "97903572-9ed6-501f-8a23-42a191ef3507",
       "center_x": 1395.0,
       "center_y": 420.0,
-      "radius": 20.0,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Himbeere",
       "metadata": {
@@ -15988,7 +15988,7 @@
       "item_id": "e966b4bf-9ab0-59b1-866a-abbaefbf3c6f",
       "center_x": 1395.0,
       "center_y": 540.0,
-      "radius": 20.0,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Himbeere",
       "metadata": {
@@ -16049,7 +16049,7 @@
       "item_id": "4e3e8ba1-2a42-5b98-92ac-06c0d27c8aa0",
       "center_x": 1395.0,
       "center_y": 680.0,
-      "radius": 20.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Johannisbeere",
       "metadata": {
@@ -16110,7 +16110,7 @@
       "item_id": "9255581a-d62a-51e5-9823-694b66c682b5",
       "center_x": 1395.0,
       "center_y": 800.0,
-      "radius": 20.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Johannisbeere",
       "metadata": {
@@ -16171,7 +16171,7 @@
       "item_id": "4e20c116-3080-51b1-a632-c20f3bf6553f",
       "center_x": 1395.0,
       "center_y": 920.0,
-      "radius": 20.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Stachelbeere",
       "metadata": {
@@ -16232,7 +16232,7 @@
       "item_id": "e7aa0b87-57a7-59c8-84f5-f1218f7448bb",
       "center_x": 1395.0,
       "center_y": 1040.0,
-      "radius": 20.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Stachelbeere",
       "metadata": {
@@ -16293,7 +16293,7 @@
       "item_id": "3a770565-cf6e-5170-b4a4-7c5eb8dfb9c6",
       "center_x": 1000.0,
       "center_y": 335.0,
-      "radius": 50.0,
+      "radius": 300.0,
       "object_type": "TREE",
       "name": "Pflaumenbaum",
       "metadata": {
@@ -16346,7 +16346,6 @@
       "stroke_style": "SOLID",
       "plant_category": "ROUND_DECIDUOUS",
       "plant_species": "Plum Tree",
-      "spacing_radius_cm": 49.0,
       "stack_order": 259072
     },
     {
@@ -16372,7 +16371,7 @@
       "item_id": "155d9240-fcbb-57f1-929d-f8554ffc8161",
       "center_x": 1225.0,
       "center_y": 217.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Sonnenblume",
       "metadata": {
@@ -16447,7 +16446,7 @@
       "item_id": "25940039-1774-55d5-b5ae-1483a307e829",
       "center_x": 1315.0,
       "center_y": 217.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Sonnenblume",
       "metadata": {
@@ -16522,7 +16521,7 @@
       "item_id": "93f8f8cc-eb51-5f35-8304-60f106a99570",
       "center_x": 1405.0,
       "center_y": 217.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Sonnenblume",
       "metadata": {

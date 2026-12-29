@@ -58,6 +58,7 @@ from .growth_model import (
     current_height_from_metadata,
     effective_current_height_cm,
     grown_height_cm,
+    target_height_from_metadata,
 )
 
 METADATA_KEY = "object_height_cm"
@@ -243,6 +244,7 @@ MAX_PARENT_HEIGHT_CM = 1e6
 SOURCE_CUSTOM = "custom"
 SOURCE_CONTAINER = "container"
 SOURCE_CURRENT = "current"
+SOURCE_TARGET = "target"
 SOURCE_SPECIES = "species"
 SOURCE_DEFAULT = "default"
 SOURCE_NONE = "none"
@@ -328,8 +330,13 @@ def resolve_height(
         # from in this slice; revisit when shadow accuracy matters (#258).
         return container_height_cm(metadata if metadata else None), SOURCE_CONTAINER
     species_dict = (metadata or {}).get("plant_species")
-    if isinstance(species_dict, dict) and at_date is not None:
-        grown = grown_height_cm(species_dict, metadata, at_date, name)
+    if at_date is not None and name in _PLANT_TYPE_NAMES:
+        grown = grown_height_cm(
+            species_dict if isinstance(species_dict, dict) else None,
+            metadata,
+            at_date,
+            name,
+        )
         if grown is not None:
             return grown, SOURCE_GROWN
     # Outside the SPECIES branch (a plant whose species lookup missed still
@@ -339,6 +346,10 @@ def resolve_height(
     current = _measured_height_cm(name, species_dict, metadata)
     if current is not None:
         return current, SOURCE_CURRENT
+    if name in _PLANT_TYPE_NAMES:
+        target = target_height_from_metadata(metadata)
+        if target is not None:
+            return target, SOURCE_TARGET
     if isinstance(species_dict, dict):
         mature = _positive_number(species_dict.get("max_height_cm"))
         if mature is not None:

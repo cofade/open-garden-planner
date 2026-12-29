@@ -3,6 +3,7 @@
 import contextlib
 import logging
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -412,6 +413,11 @@ class PropertiesPanel(QWidget):
         # for derived labels: it protects the focused editor and never has to
         # destroy a form whose focus was just restored by Preferences.
         QTimer.singleShot(0, self._refresh_field_values)
+
+    def refresh_plan_date(self) -> None:
+        """Refresh plan-date-dependent plant size fields (height, canopy diameter)."""
+        if self._current_items:
+            self._refresh_field_values()
 
     def _rebuild_for_theme(self) -> None:
         if not self._current_items:
@@ -1438,7 +1444,7 @@ class PropertiesPanel(QWidget):
             y_spin, lambda s=y_spin, it=item: s.setValue(self._position_xy(it)[1])
         )
 
-        # Type-specific geometry (editable)
+        # Type-specific geometry (editable — read-only when timeline growth governs a plant)
         if isinstance(item, CircleItem):
             diameter_spin = LengthSpinBox(LengthStyle.PLANT_SIZE if is_plant_type(item.object_type) else LengthStyle.AUTO)
             diameter_spin.setRange(1.0, 100000.0)
@@ -1448,16 +1454,38 @@ class PropertiesPanel(QWidget):
             _style_numeric_field(diameter_spin)
             diameter_spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.UpDownArrows)
             diameter_spin.setAlignment(Qt.AlignmentFlag.AlignRight)
-            diameter_spin.setValue(item.radius * 2)
+
+            growth_diameter_tip = self.tr(
+                "Controlled by the growth curve at the plan date — edit in Plant Details."
+            )
+
+            def refresh_diameter(s: QDoubleSpinBox = diameter_spin, it: CircleItem = item) -> None:
+                growth_driven = is_plant_type(it.object_type) and it._is_growth_driven()
+                s.setReadOnly(growth_driven)
+                s.setButtonSymbols(
+                    QDoubleSpinBox.ButtonSymbols.NoButtons
+                    if growth_driven
+                    else QDoubleSpinBox.ButtonSymbols.UpDownArrows
+                )
+                s.setToolTip(growth_diameter_tip if growth_driven else "")
+                if is_plant_type(it.object_type):
+                    s.setValue(it._visual_plant_diameter_cm(it.radius * 2))
+                else:
+                    s.setValue(it.radius * 2)
+
+            def on_diameter_changed(val: float, it: CircleItem = item) -> None:
+                if is_plant_type(it.object_type) and it._is_growth_driven():
+                    return
+                self._on_dimension_changed(it, 'circle_diameter', val)
+
+            refresh_diameter()
             bind_signal(
                 diameter_spin.valueChanged,
-                lambda val: self._on_dimension_changed(item, 'circle_diameter', val),
+                on_diameter_changed,
                 op="resize_object",
             )
             self._form_layout.addRow(self.tr("Diameter:"), diameter_spin)
-            self._register_refresh(
-                diameter_spin, lambda s=diameter_spin, it=item: s.setValue(it.radius * 2)
-            )
+            self._register_refresh(diameter_spin, refresh_diameter)
         elif isinstance(item, RectangleItem):
             rect = item.rect()
             size_layout = QHBoxLayout()
@@ -1866,21 +1894,31 @@ class PropertiesPanel(QWidget):
         source_texts = {
             oh.SOURCE_CUSTOM: self.tr("Custom height (0 = back to automatic)"),
             oh.SOURCE_CONTAINER: self.tr("From container fill height"),
+            oh.SOURCE_GROWN: self.tr("Grown to the plan date (0 = back to automatic)"),
             oh.SOURCE_CURRENT: self.tr("From measured current height"),
+            oh.SOURCE_TARGET: self.tr("From pruned / target height"),
             oh.SOURCE_SPECIES: self.tr("From assigned species (max height)"),
             oh.SOURCE_DEFAULT: self.tr("Default for this object type"),
             # a plant without species data: 3D builds it at an estimated height (#557)
             oh.SOURCE_NONE: self.tr("No height — no shadow on the 2D plan"),
         }
 
+        def _plan_day_for(it: QGraphicsItem) -> date | None:
+            from open_garden_planner.core.sim_clock import plan_day_of
+
+            scene = it.scene()
+            return plan_day_of(scene) if scene is not None else None
+
         def refresh_height(s: QDoubleSpinBox = height_spin, it: QGraphicsItem = item) -> None:
-            effective = oh.effective_height_cm(it.object_type, it.metadata)
+            day = _plan_day_for(it)
+            effective, src = oh.resolve_height(it.object_type, it.metadata, at_date=day)
             s.setValue(effective if effective is not None else 0.0)
-            s.setToolTip(source_texts[oh.height_source(it.object_type, it.metadata)])
+            s.setToolTip(source_texts.get(src, ""))
 
         def update_height_source() -> None:
+            day = _plan_day_for(item)
             height_spin.setToolTip(
-                source_texts[oh.height_source(item.object_type, item.metadata)]
+                source_texts.get(oh.height_source_at(item.object_type, item.metadata, day), "")
             )
 
         def on_height_changed(val: float) -> None:

@@ -438,7 +438,7 @@
       "item_id": "2c466af7-6035-5fb4-8cf3-57eddb74039a",
       "center_x": 280.0,
       "center_y": 540.0,
-      "radius": 135.0,
+      "radius": 400.0,
       "object_type": "TREE",
       "name": "Magnolie",
       "metadata": {
@@ -496,7 +496,7 @@
       "item_id": "3e9d0ad2-9660-598b-b7fc-e73995de6e49",
       "center_x": 1110.0,
       "center_y": 500.0,
-      "radius": 185.0,
+      "radius": 400.0,
       "object_type": "TREE",
       "name": "Kirschbaum",
       "metadata": {
@@ -557,7 +557,7 @@
       "item_id": "b6d0bfd3-9641-59e2-ac10-8d737e55ecde",
       "center_x": 240.0,
       "center_y": 230.0,
-      "radius": 135.0,
+      "radius": 300.0,
       "object_type": "TREE",
       "name": "Pflaumenbaum",
       "metadata": {
@@ -618,7 +618,7 @@
       "item_id": "eb7a37df-0059-5346-8ece-8916f4e22a14",
       "center_x": 1165.0,
       "center_y": 170.0,
-      "radius": 145.0,
+      "radius": 300.0,
       "object_type": "TREE",
       "name": "Apfelbaum",
       "metadata": {
@@ -679,7 +679,7 @@
       "item_id": "9a395896-3b8e-5a2b-9404-76f952487072",
       "center_x": 95.0,
       "center_y": 410.0,
-      "radius": 62.5,
+      "radius": 150.0,
       "object_type": "SHRUB",
       "name": "Forsythie",
       "metadata": {
@@ -738,7 +738,7 @@
       "item_id": "afa70df7-d898-5a6f-b340-219b6426076a",
       "center_x": 95.0,
       "center_y": 550.0,
-      "radius": 62.5,
+      "radius": 150.0,
       "object_type": "SHRUB",
       "name": "Forsythie",
       "metadata": {
@@ -797,7 +797,7 @@
       "item_id": "1455d7ff-9aa9-52f0-b71c-583fd867dc97",
       "center_x": 120.0,
       "center_y": 690.0,
-      "radius": 62.5,
+      "radius": 150.0,
       "object_type": "SHRUB",
       "name": "Forsythie",
       "metadata": {
@@ -856,7 +856,7 @@
       "item_id": "38d46a2c-8dd2-5fa8-b971-a8c7d9c4f450",
       "center_x": 185.0,
       "center_y": 830.0,
-      "radius": 62.5,
+      "radius": 150.0,
       "object_type": "SHRUB",
       "name": "Forsythie",
       "metadata": {
@@ -915,7 +915,7 @@
       "item_id": "592b6c1e-f2aa-5455-a275-8bdab2ffdd98",
       "center_x": 1300.0,
       "center_y": 860.0,
-      "radius": 80.0,
+      "radius": 250.0,
       "object_type": "TREE",
       "name": "Flieder",
       "metadata": {
@@ -974,7 +974,7 @@
       "item_id": "edbaa52a-099a-5c11-a5a3-5e4a924a6f2f",
       "center_x": 1300.0,
       "center_y": 700.0,
-      "radius": 55.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Rhododendron",
       "metadata": {
@@ -11204,7 +11204,7 @@
       "item_id": "9adcc4ad-7810-595d-9da1-e1d7a0a0da30",
       "center_x": 1155.0,
       "center_y": 905.0,
-      "radius": 45.0,
+      "radius": 90.0,
       "object_type": "SHRUB",
       "name": "Rhabarber",
       "metadata": {
@@ -11401,7 +11401,7 @@
           700.0,
           500.0
         ],
-        "distance_cm": 1816.0,
+        "distance_cm": 1817.0,
         "yaw_deg": 310.3,
         "pitch_deg": 18.0,
         "fov_deg": 40.0,
@@ -11421,9 +11421,9 @@
       "motion": "hold",
       "held": {
         "eye": [
-          464.7,
-          -1174.2,
-          824.6
+          463.3,
+          -1184.0,
+          829.4
         ],
         "target": [
           700.0,

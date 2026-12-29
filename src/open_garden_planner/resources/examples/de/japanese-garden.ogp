@@ -638,7 +638,7 @@
       "item_id": "ca96dae7-1cef-562d-9e2a-573dcc992a08",
       "center_x": 300.0,
       "center_y": 400.0,
-      "radius": 120.0,
+      "radius": 600.0,
       "object_type": "TREE",
       "name": "Kiefer",
       "metadata": {
@@ -738,7 +738,7 @@
       "item_id": "963da755-15e3-5e21-89ea-053d5b139065",
       "center_x": 600.0,
       "center_y": 690.0,
-      "radius": 115.0,
+      "radius": 250.0,
       "object_type": "TREE",
       "name": "F\u00e4cherahorn",
       "metadata": {
@@ -796,7 +796,7 @@
       "item_id": "d458405c-8e3b-5d70-b72e-24346e0d77cb",
       "center_x": 800.0,
       "center_y": 170.0,
-      "radius": 90.0,
+      "radius": 250.0,
       "object_type": "TREE",
       "name": "F\u00e4cherahorn",
       "metadata": {
@@ -854,7 +854,7 @@
       "item_id": "00aa3240-6c67-59f3-87cf-01e3bba9321c",
       "center_x": 1085.0,
       "center_y": 190.0,
-      "radius": 140.0,
+      "radius": 600.0,
       "object_type": "TREE",
       "name": "Birke",
       "metadata": {
@@ -912,7 +912,7 @@
       "item_id": "46cb721a-3ef1-5a6b-bf3c-31832bac448b",
       "center_x": 930.0,
       "center_y": 400.0,
-      "radius": 110.0,
+      "radius": 600.0,
       "object_type": "TREE",
       "name": "Kiefer",
       "metadata": {
@@ -970,7 +970,7 @@
       "item_id": "ace6cc4b-8379-5686-a6ff-9b17f3785c34",
       "center_x": 520.0,
       "center_y": 950.0,
-      "radius": 42.5,
+      "radius": 125.0,
       "object_type": "TREE",
       "name": "Bambus",
       "metadata": {
@@ -1027,7 +1027,7 @@
       "item_id": "1eb84231-4af4-5b26-bb40-7503e8c412b5",
       "center_x": 607.1,
       "center_y": 950.0,
-      "radius": 42.5,
+      "radius": 125.0,
       "object_type": "TREE",
       "name": "Bambus",
       "metadata": {
@@ -1084,7 +1084,7 @@
       "item_id": "06ac2e68-1af5-5579-bee6-cd880bdc8790",
       "center_x": 694.3,
       "center_y": 950.0,
-      "radius": 42.5,
+      "radius": 125.0,
       "object_type": "TREE",
       "name": "Bambus",
       "metadata": {
@@ -1141,7 +1141,7 @@
       "item_id": "bb34cff0-4b23-5a87-9b69-ca05e0b54e03",
       "center_x": 781.4,
       "center_y": 950.0,
-      "radius": 42.5,
+      "radius": 125.0,
       "object_type": "TREE",
       "name": "Bambus",
       "metadata": {
@@ -1198,7 +1198,7 @@
       "item_id": "c6c966f5-4daa-5a9c-8a52-8dc88866d647",
       "center_x": 868.6,
       "center_y": 950.0,
-      "radius": 42.5,
+      "radius": 125.0,
       "object_type": "TREE",
       "name": "Bambus",
       "metadata": {
@@ -1255,7 +1255,7 @@
       "item_id": "e153a7ed-cf01-5c52-95d4-f242872f6a3b",
       "center_x": 955.7,
       "center_y": 950.0,
-      "radius": 42.5,
+      "radius": 125.0,
       "object_type": "TREE",
       "name": "Bambus",
       "metadata": {
@@ -1312,7 +1312,7 @@
       "item_id": "f751f96a-5045-53fb-b1cf-2775bce0d721",
       "center_x": 1042.9,
       "center_y": 950.0,
-      "radius": 42.5,
+      "radius": 125.0,
       "object_type": "TREE",
       "name": "Bambus",
       "metadata": {
@@ -1369,7 +1369,7 @@
       "item_id": "536caf6d-598d-5d32-bd54-5360b3ddc276",
       "center_x": 1130.0,
       "center_y": 950.0,
-      "radius": 42.5,
+      "radius": 125.0,
       "object_type": "TREE",
       "name": "Bambus",
       "metadata": {
@@ -1426,7 +1426,7 @@
       "item_id": "c2609536-7395-5e0f-bc29-99cbe7978221",
       "center_x": 1125.0,
       "center_y": 490.0,
-      "radius": 65.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Rhododendron",
       "metadata": {
@@ -1484,7 +1484,7 @@
       "item_id": "df456547-0fad-51b1-8a9d-471b94976718",
       "center_x": 1125.0,
       "center_y": 835.0,
-      "radius": 65.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Rhododendron",
       "metadata": {
@@ -1542,7 +1542,7 @@
       "item_id": "e9bb6204-6f9f-5c3a-83ec-4da3b4023381",
       "center_x": 650.0,
       "center_y": 835.0,
-      "radius": 65.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Rhododendron",
       "metadata": {
@@ -1600,7 +1600,7 @@
       "item_id": "f2bc56da-cfea-5aae-96a4-a2f72e3adcf8",
       "center_x": 120.0,
       "center_y": 560.0,
-      "radius": 42.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Buchsbaum",
       "metadata": {
@@ -1658,7 +1658,7 @@
       "item_id": "2df69c05-b9d1-5178-8499-1e19a2d7b9a8",
       "center_x": 60.0,
       "center_y": 470.0,
-      "radius": 42.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Buchsbaum",
       "metadata": {
@@ -1716,7 +1716,7 @@
       "item_id": "64311567-e6ee-5a47-a75a-e7f759ac6ab7",
       "center_x": 540.0,
       "center_y": 860.0,
-      "radius": 42.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Buchsbaum",
       "metadata": {
@@ -1774,7 +1774,7 @@
       "item_id": "124d7188-2d75-57df-9d5b-b50b692a6f87",
       "center_x": 930.0,
       "center_y": 150.0,
-      "radius": 42.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Buchsbaum",
       "metadata": {
@@ -1832,7 +1832,7 @@
       "item_id": "d7c19a95-7be9-5609-af63-ce4845d1e828",
       "center_x": 760.0,
       "center_y": 470.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Chinaschilf",
       "metadata": {
@@ -1890,7 +1890,7 @@
       "item_id": "731d1da5-3ba8-5dd3-a9e7-3f6f474881a5",
       "center_x": 855.0,
       "center_y": 470.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Chinaschilf",
       "metadata": {
@@ -1948,7 +1948,7 @@
       "item_id": "79ceeb95-b614-5838-83c3-3e26bcb6c004",
       "center_x": 950.0,
       "center_y": 470.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Chinaschilf",
       "metadata": {
@@ -2342,7 +2342,7 @@
       "item_id": "0277e142-6742-5fda-ba65-a661fb485c85",
       "center_x": 60.0,
       "center_y": 70.0,
-      "radius": 55.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Wacholder",
       "metadata": {
@@ -2482,7 +2482,7 @@
           600.0,
           500.0
         ],
-        "distance_cm": 2638.0,
+        "distance_cm": 2861.0,
         "yaw_deg": 0.2,
         "pitch_deg": 34.0,
         "fov_deg": 40.0,

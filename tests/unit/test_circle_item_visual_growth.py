@@ -87,16 +87,16 @@ class TestVisualPlantDiameter:
         assert diameter == pytest.approx(50.0, abs=1.0)
         assert diameter < 600.0
 
-    def test_mature_tree_renders_at_footprint_size(self, qtbot) -> None:
+    def test_mature_tree_renders_near_footprint_size(self, qtbot) -> None:
         item = _tree(qtbot)
         item.metadata["plant_instance"] = {
-            "planting_date": (date.today() - timedelta(days=365 * 30)).isoformat(),
+            "planting_date": (date.today() - timedelta(days=365 * 45)).isoformat(),
             "current_spread_cm": 50.0,
         }
 
         diameter = item._visual_plant_diameter_cm(600.0)
 
-        assert diameter == pytest.approx(600.0, abs=1.0)
+        assert diameter == pytest.approx(600.0, abs=2.0)
 
     def test_oversized_current_measurement_exceeds_footprint(self, qtbot) -> None:
         """A current size recorded larger than the species max is returned
@@ -214,3 +214,48 @@ class TestFootprintUnaffected:
 
         assert item.radius == 300.0
         assert item.rect().width() == 600.0
+
+
+class TestVisualSelectionHitShapeAndHandles:
+    """#1309: hit shape, selection annotation and resize handles track visible growth."""
+
+    def test_sapling_shape_does_not_steal_distant_clicks(self, qtbot) -> None:
+        from PyQt6.QtCore import QPointF
+
+        item = _tree(qtbot, radius=1500.0)  # 30 m oak footprint
+        item.metadata["plant_species"] = {"max_spread_cm": 3000.0, "growth_rate": "slow"}
+        item.metadata["plant_instance"] = {
+            "planting_date": date.today().isoformat(),
+            "current_spread_cm": 15.0,
+        }
+        center = item.rect().center()
+        assert item.shape().contains(center)
+        # 500 cm away is inside the 1500 cm footprint, but must NOT hit a 15 cm sapling.
+        assert not item.shape().contains(QPointF(center.x() + 500.0, center.y()))
+
+    def test_grown_canopy_annotations_and_hidden_resize_handles(self, qtbot) -> None:
+        from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+        scene = CanvasScene(4000.0, 4000.0)
+        item = _tree(qtbot, radius=50.0)  # small stored footprint (100 cm)
+        item.metadata["plant_instance"] = {
+            "planting_date": "2021-11-06",
+            "current_height_cm": 170.0,
+            "current_spread_cm": 100.0,
+        }
+        scene.addItem(item)
+        item.setSelected(True)
+
+        assert item._is_growth_driven() is True
+        # Resize handles stay hidden while timeline growth drives the canopy.
+        assert all(not h.isVisible() for h in getattr(item, "_resize_handles", []))
+        # Diameter annotation reflects the grown canopy (> 2 m), not the 1.00 m rect.
+        assert item._diameter_label is not None
+        label_text = item._diameter_label._text
+        assert "1,00 m" not in label_text and "1.00 m" not in label_text
+
+        # Clearing growth observations restores resize handles immediately.
+        item.metadata["plant_instance"] = {"planting_date": "2021-11-06"}
+        item.refresh_growth_visuals()
+        assert item._is_growth_driven() is False
+        assert any(h.isVisible() for h in getattr(item, "_resize_handles", []))

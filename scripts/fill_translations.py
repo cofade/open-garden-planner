@@ -29,6 +29,7 @@ from scripts.translations_f4 import DE as _F4_TRANSLATIONS
 from scripts.translations_georeference import DE as _GEOREFERENCE_TRANSLATIONS
 from scripts.translations_georeference_dialog import DE as _GEOREFERENCE_DIALOG_TRANSLATIONS
 from scripts.translations_gravel import DE as _GRAVEL_TRANSLATIONS
+from scripts.translations_growth_curves import DE as _GROWTH_CURVES_TRANSLATIONS
 from scripts.translations_l2 import DE as _L2_TRANSLATIONS
 from scripts.translations_l4 import DE as _L4_TRANSLATIONS
 from scripts.translations_l5 import DE as _L5_TRANSLATIONS
@@ -3710,6 +3711,10 @@ for _ctx, _strings in _GEOREFERENCE_DIALOG_TRANSLATIONS.items():
 
 # The Documents library, .ogplib export/import and water-plant names (#767, #947)
 for _ctx, _strings in _LIBRARY_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# Growth curves, pruning caps and plan-date sizing (#1309)
+for _ctx, _strings in _GROWTH_CURVES_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The key of the hours-of-sun map (#794) ──

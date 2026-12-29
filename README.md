@@ -143,8 +143,8 @@ can then work with the plan that is open on screen.
   `settings`); a client can list only some of them with `?toolsets=` in the connect URL.
 - **Keep the context small.** Every tool definition a client lists is context it pays for in
   every session, used or not. Measured from the published surface
-  (`python scripts/measure_agent_tool_context.py`, 2026-12-27), the write-enabled surface is
-  243 tools, 1,037,377 characters (about 259,300 tokens at 4 characters per token).
+  (`python scripts/measure_agent_tool_context.py`, 2026-12-28), the write-enabled surface is
+  243 tools, 1,037,654 characters (about 259,400 tokens at 4 characters per token).
   With editing disabled, read-only is 68 tools, 221,282 characters (about 55,300 tokens).
   For comparison, the names alone are 984 and 274 tokens. A real session with the server configured (writes on, 237 tools at the time) was
   measured on 2026-12-13: one fresh session, one trivial prompt and no tool call, first-turn

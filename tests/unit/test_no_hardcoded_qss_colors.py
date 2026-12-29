@@ -97,6 +97,8 @@ def _scan() -> list[str]:
 PAINTED_LITERALS: dict[str, tuple[int, str]] = {
     "ui/dialogs/calibration_dialog.py": (
         2, "the measuring line is drawn on the user's photo, not on chrome"),
+    "ui/dialogs/growth_curve_dialog.py": (
+        3, "the growth curve chart's height, spread and plan-date series colours (data)"),
     "ui/dialogs/insert_guild_dialog.py": (
         1, "a preview marker drawn on the plan (the canvas is bright in both themes)"),
     "ui/dialogs/print_dialog.py": (4, "drawn on paper"),

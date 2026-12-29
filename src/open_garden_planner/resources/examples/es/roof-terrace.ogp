@@ -225,7 +225,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 40.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -299,7 +301,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 40.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -373,7 +377,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 40.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 40.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -474,7 +480,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 55.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 55.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -548,7 +556,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 55.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 55.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -622,7 +632,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 55.0,
-          "current_spread_cm": 50.0
+          "current_spread_cm": 50.0,
+          "target_height_cm": 55.0,
+          "target_spread_cm": 50.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -1272,7 +1284,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 170.0,
-          "current_spread_cm": 110.0
+          "current_spread_cm": 110.0,
+          "target_height_cm": 170.0,
+          "target_spread_cm": 110.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -1356,7 +1370,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 150.0,
-          "current_spread_cm": 110.0
+          "current_spread_cm": 110.0,
+          "target_height_cm": 150.0,
+          "target_spread_cm": 110.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -1406,7 +1422,7 @@
       "item_id": "ba76334c-22d2-5e59-9cd2-e70947d53878",
       "center_x": 745.0,
       "center_y": 480.0,
-      "radius": 27.5,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Tomate",
       "metadata": {
@@ -1481,7 +1497,7 @@
       "item_id": "ce2e89c4-cd5e-5d5e-b437-8f20eae90e08",
       "center_x": 885.0,
       "center_y": 480.0,
-      "radius": 27.5,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Tomate",
       "metadata": {
@@ -2618,7 +2634,7 @@
       "item_id": "b2fbeb4e-e134-5978-bbf9-acf797984a95",
       "center_x": 965.0,
       "center_y": 310.0,
-      "radius": 30.0,
+      "radius": 100.0,
       "object_type": "TREE",
       "name": "Clem\u00e1tide",
       "metadata": {
@@ -2678,7 +2694,7 @@
       "item_id": "1dfafb08-e7f3-5f35-8d8f-244a0e84b9db",
       "center_x": 965.0,
       "center_y": 450.0,
-      "radius": 30.0,
+      "radius": 100.0,
       "object_type": "TREE",
       "name": "Clem\u00e1tide",
       "metadata": {
@@ -2932,7 +2948,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 35.0,
-          "current_spread_cm": 40.0
+          "current_spread_cm": 40.0,
+          "target_height_cm": 35.0,
+          "target_spread_cm": 40.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",
@@ -3015,7 +3033,9 @@
         "plant_instance": {
           "planting_date": "2026-04-18",
           "current_height_cm": 35.0,
-          "current_spread_cm": 40.0
+          "current_spread_cm": 40.0,
+          "target_height_cm": 35.0,
+          "target_spread_cm": 40.0
         }
       },
       "layer_id": "c3894511-db8d-507c-9f23-1585bcd8a1f5",

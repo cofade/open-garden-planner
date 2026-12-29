@@ -2750,7 +2750,14 @@ class PlantInstanceEditCommand(Command):
     """
 
     _GEOMETRY_KEYS = frozenset(
-        {"current_spread_cm", "current_height_cm", "planting_date"}
+        {
+            "current_spread_cm",
+            "current_height_cm",
+            "planting_date",
+            "target_spread_cm",
+            "target_height_cm",
+            "size_observations",
+        }
     )
 
     def __init__(
@@ -2790,7 +2797,9 @@ class PlantInstanceEditCommand(Command):
         else:
             metadata["plant_instance"] = deepcopy(instance)
         try:
-            if hasattr(self._item, "update"):
+            if hasattr(self._item, "refresh_growth_visuals"):
+                self._item.refresh_growth_visuals()
+            elif hasattr(self._item, "update"):
                 self._item.update()
         except Exception:
             pass

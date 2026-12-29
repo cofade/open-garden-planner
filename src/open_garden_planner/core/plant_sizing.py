@@ -77,32 +77,45 @@ class _SizedPlant(Protocol):
 
 @dataclass(frozen=True)
 class PlantSizing:
-    """Resolved view of a plant's three sizing quantities and their precedence."""
+    """Resolved view of a plant's sizing quantities and their precedence."""
 
     footprint_radius_cm: float
     spacing_override_cm: float | None
     db_max_spread_cm: float | None
+    target_spread_cm: float | None = None
 
     @property
     def effective_spacing_radius_cm(self) -> float | None:
         """The planting-distance radius in cm, or ``None`` when no data exists.
 
-        Precedence: user override > ``max_spread_cm / 2`` > ``None`` — identical
-        to the historical ``GardenItemMixin.effective_spacing_radius()``.
+        Precedence: user spacing override > per-plant pruning/target spread / 2
+        > database ``max_spread_cm / 2`` > ``None``.
         """
         if self.spacing_override_cm is not None:
             return self.spacing_override_cm
+        target = _positive_number(self.target_spread_cm)
+        if target is not None:
+            return target / 2.0
         db = _positive_number(self.db_max_spread_cm)
         return db / 2.0 if db is not None else None
 
     @property
     def spacing_source(self) -> str:
-        """Where the effective spacing radius comes from: ``override``/``database``/``none``."""
+        """Where the effective spacing radius comes from: ``override``/``target``/``database``/``none``."""
         if self.spacing_override_cm is not None:
             return "override"
+        if _positive_number(self.target_spread_cm) is not None:
+            return "target"
         if _positive_number(self.db_max_spread_cm) is not None:
             return "database"
         return "none"
+
+    def spacing_ring_radius_for_visual_cm(self, visual_radius_cm: float) -> float | None:
+        """Radius of the dashed spacing ring given the drawn canopy radius."""
+        effective = self.effective_spacing_radius_cm
+        if effective is not None and effective > visual_radius_cm:
+            return effective
+        return None
 
     @property
     def spacing_ring_radius_cm(self) -> float | None:
@@ -113,10 +126,7 @@ class PlantSizing:
         adds nothing (the footprint already conveys that size, #213). Returning
         the radius (not a bool) lets callers type-narrow in one step.
         """
-        effective = self.effective_spacing_radius_cm
-        if effective is not None and effective > self.footprint_radius_cm:
-            return effective
-        return None
+        return self.spacing_ring_radius_for_visual_cm(self.footprint_radius_cm)
 
     @property
     def shows_spacing_ring(self) -> bool:
@@ -289,8 +299,13 @@ def sizing_for_item(item: _SizedPlant) -> PlantSizing:
     meta = getattr(item, "metadata", None) or {}
     species = meta.get("plant_species")
     db_max_spread = species.get("max_spread_cm") if isinstance(species, dict) else None
+    instance = meta.get("plant_instance")
+    target_spread = (
+        instance.get("target_spread_cm") if isinstance(instance, dict) else None
+    )
     return PlantSizing(
         footprint_radius_cm=footprint,
         spacing_override_cm=override,
         db_max_spread_cm=db_max_spread,
+        target_spread_cm=target_spread,
     )

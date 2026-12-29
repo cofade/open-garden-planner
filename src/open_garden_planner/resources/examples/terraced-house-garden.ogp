@@ -522,7 +522,7 @@
       "item_id": "b136afe1-9995-5a1d-a91d-698ca92f084d",
       "center_x": 78.0,
       "center_y": 390.0,
-      "radius": 35.0,
+      "radius": 125.0,
       "object_type": "SHRUB",
       "name": "Hydrangea",
       "metadata": {
@@ -582,7 +582,7 @@
       "item_id": "699885ae-fb0b-5cd0-aff9-35d3909f194d",
       "center_x": 78.0,
       "center_y": 495.0,
-      "radius": 35.0,
+      "radius": 125.0,
       "object_type": "SHRUB",
       "name": "Hydrangea",
       "metadata": {
@@ -642,7 +642,7 @@
       "item_id": "bbe5bb9e-a74e-5173-8913-3ba233abd21b",
       "center_x": 78.0,
       "center_y": 600.0,
-      "radius": 35.0,
+      "radius": 125.0,
       "object_type": "SHRUB",
       "name": "Hydrangea",
       "metadata": {
@@ -702,7 +702,7 @@
       "item_id": "95ce5935-470a-5be7-9387-b3ef99c91e5b",
       "center_x": 78.0,
       "center_y": 690.0,
-      "radius": 35.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Rhododendron",
       "metadata": {
@@ -761,7 +761,7 @@
       "item_id": "b9f42ced-604e-52a5-9442-a0b14d7b92d5",
       "center_x": 522.0,
       "center_y": 380.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -835,7 +835,7 @@
       "item_id": "07dcdaba-44ca-5ea9-986d-c209c381ef9c",
       "center_x": 522.0,
       "center_y": 440.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -909,7 +909,7 @@
       "item_id": "9fe3fbbe-4a0b-564e-affd-17c05cbd62af",
       "center_x": 522.0,
       "center_y": 500.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -983,7 +983,7 @@
       "item_id": "6be22906-284a-5409-b855-ad8f888a15bb",
       "center_x": 522.0,
       "center_y": 560.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1057,7 +1057,7 @@
       "item_id": "4545e549-3b9d-577f-9de7-89f40de71b77",
       "center_x": 522.0,
       "center_y": 660.0,
-      "radius": 35.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Rose",
       "metadata": {
@@ -1119,7 +1119,7 @@
       "item_id": "8688e296-eae9-5c4c-83f7-a7e162b3b452",
       "center_x": 522.0,
       "center_y": 780.0,
-      "radius": 35.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Rose",
       "metadata": {
@@ -1181,7 +1181,7 @@
       "item_id": "6a71a8e6-5060-581f-92e1-cb55df427e7e",
       "center_x": 522.0,
       "center_y": 870.0,
-      "radius": 22.5,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Sage",
       "metadata": {
@@ -1255,7 +1255,7 @@
       "item_id": "c2fbeedd-0eae-58c2-990f-811f2acfd642",
       "center_x": 522.0,
       "center_y": 915.0,
-      "radius": 22.5,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Sage",
       "metadata": {
@@ -1368,7 +1368,7 @@
       "item_id": "7080cdd5-1fad-5594-91be-aa1f3263770a",
       "center_x": 205.0,
       "center_y": 560.0,
-      "radius": 45.0,
+      "radius": 300.0,
       "object_type": "TREE",
       "name": "Apple Tree",
       "metadata": {

@@ -448,9 +448,14 @@ class TestDiffMatrix:
         stage.at = date(2040, 1, 1)
         assert stage.step() == SceneDiff(geometry=(stage.id,))
         grown = stage.record
-        assert grown.height_cm == 500.0 and young.height_cm < 500.0  # type: ignore[operator]
-        assert grown.params["radius_cm"] == 200.0 > young.params["radius_cm"]  # type: ignore[operator]
+        assert young.height_cm < grown.height_cm <= 500.0  # type: ignore[operator]
+        assert young.params["radius_cm"] < grown.params["radius_cm"] <= 200.0  # type: ignore[operator]
         assert grown.transform == young.transform
+        stage.at = date(2080, 1, 1)
+        stage.step()
+        mature = stage.record
+        assert mature.height_cm == pytest.approx(500.0, abs=1.0)
+        assert mature.params["radius_cm"] == pytest.approx(200.0, abs=1.0)
 
     def test_a_tour_s_height_bound_is_the_taller_end_of_its_range(
             self, canvas: CanvasView) -> None:

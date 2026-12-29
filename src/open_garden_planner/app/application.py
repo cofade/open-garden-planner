@@ -4551,9 +4551,10 @@ class GardenPlannerApp(QMainWindow):
         else:
             self._date_diagnostics_deferred = False
             self._flush_sim_date_surfaces()
-        # The Plant Details age label is a plan-day readout too (#859); the
-        # panel is passive, so the fan-out has to tell it.
+        # The Plant Details age/growth readouts and Properties panel height/diameter
+        # follow the plan's day (#859, #1309); both are passive views.
         self.plant_database_panel.refresh_plan_date()
+        self.properties_panel.refresh_plan_date()
         # A tour moves the clock for its frames and puts the owner's moment back. The
         # heatmap the owner computed is the heatmap for that restored date, so the
         # frames must not throw it away (#738).

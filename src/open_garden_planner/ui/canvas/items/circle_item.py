@@ -18,7 +18,10 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_brush
 from open_garden_planner.core.furniture_renderer import is_furniture_type, paint_furniture
-from open_garden_planner.core.growth_model import grown_spread_cm
+from open_garden_planner.core.growth_model import (
+    grown_spread_cm,
+    target_spread_from_metadata,
+)
 from open_garden_planner.core.measurement_display import length_text as _format_edge_length
 from open_garden_planner.core.object_types import ObjectType, StrokeStyle, get_style, is_bed_type
 from open_garden_planner.core.plant_renderer import (
@@ -60,9 +63,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
     _radius: float = 0.0
     _cached_bounding_rect: QRectF | None = None
     _cached_bounding_rect_date: object = _UNSET_DATE
-    _cached_bounding_rect_spread: Any = None
-    _cached_bounding_rect_diam: Any = None
-    _cached_bounding_rect_pdate: Any = None
+    _cached_bounding_rect_sig: Any = None
     _cached_visual_diameter: float | None = None
     _cached_visual_diameter_key: tuple[Any, ...] | None = None
     _cached_spacing_ring_cm: Any = _UNSET_RING
@@ -121,9 +122,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         self._plant_species: str = ""
         self._cached_bounding_rect: QRectF | None = None
         self._cached_bounding_rect_date: object = _UNSET_DATE
-        self._cached_bounding_rect_spread: Any = None
-        self._cached_bounding_rect_diam: Any = None
-        self._cached_bounding_rect_pdate: Any = None
+        self._cached_bounding_rect_sig: Any = None
         self._cached_visual_diameter: float | None = None
         self._cached_visual_diameter_key: tuple[Any, ...] | None = None
         self._cached_spacing_ring_cm: Any = _UNSET_RING
@@ -251,41 +250,117 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         self._cached_bounding_rect = None
         self._cached_bounding_rect_date = _UNSET_DATE
 
+    #: Minimum interactive hit diameter (cm) so tiny seedlings remain clickable.
+    _MIN_PLANT_HIT_DIAMETER_CM = 16.0
+
+    def _growth_instance_sig(self) -> tuple[Any, ...]:
+        """Cheap cache stamp of every ``plant_instance`` field that affects size."""
+        meta = self._metadata
+        instance = meta.get("plant_instance") if isinstance(meta, dict) else None
+        if not isinstance(instance, dict):
+            return (None, None, None, None, None, None, ())
+        raw_obs = instance.get("size_observations")
+        if isinstance(raw_obs, list):
+            obs_sig: tuple[Any, ...] = tuple(
+                (e.get("date"), e.get("height_cm"), e.get("spread_cm"))
+                for e in raw_obs
+                if isinstance(e, dict)
+            )
+        else:
+            obs_sig = ()
+        return (
+            instance.get("current_spread_cm"),
+            instance.get("current_diameter_cm"),
+            instance.get("current_height_cm"),
+            instance.get("planting_date"),
+            instance.get("target_spread_cm"),
+            instance.get("target_height_cm"),
+            obs_sig,
+        )
+
+    def _is_growth_driven(self) -> bool:
+        """True when timeline growth controls this plant's canopy size (#1309)."""
+        if not is_plant_type(self.object_type):
+            return False
+        meta = self._metadata
+        if not isinstance(meta, dict):
+            return False
+        species = meta.get("plant_species")
+        species_dict = species if isinstance(species, dict) else None
+        scene = self.scene()
+        day = (getattr(scene, "drawn_plan_date", None) if scene is not None else None) or date.today()
+        return (
+            grown_spread_cm(
+                species_dict, meta, day, getattr(self.object_type, "name", "")
+            )
+            is not None
+        )
+
+    def _visual_rect(self) -> QRectF:
+        """Ellipse rect matching the painted canopy (or ``rect()`` for non-plants)."""
+        rect = self.rect()
+        if not is_plant_type(self.object_type):
+            return rect
+        diameter = self._visual_plant_diameter_cm(rect.width())
+        if abs(diameter - rect.width()) < 1e-6:
+            return rect
+        half = diameter / 2.0
+        center = rect.center()
+        return QRectF(center.x() - half, center.y() - half, diameter, diameter)
+
+    def shape(self) -> QPainterPath:
+        """Hit-test against the visible plant canopy rather than a stale/oversized rect."""
+        if not is_plant_type(self.object_type):
+            return super().shape()
+        rect = self.rect()
+        diameter = max(
+            self._visual_plant_diameter_cm(rect.width()),
+            self._MIN_PLANT_HIT_DIAMETER_CM,
+        )
+        half = diameter / 2.0
+        center = rect.center()
+        path = QPainterPath()
+        path.addEllipse(QRectF(center.x() - half, center.y() - half, diameter, diameter))
+        return path
+
+    def show_resize_handles(self) -> None:
+        """Hide resize handles when timeline growth governs a plant's size (#1309)."""
+        if is_plant_type(self.object_type) and self._is_growth_driven():
+            self.hide_resize_handles()
+            return
+        super().show_resize_handles()
+
+    def _update_resize_handle_visibility(self) -> None:
+        if is_plant_type(self.object_type) and self._is_growth_driven():
+            self.hide_resize_handles()
+            return
+        super()._update_resize_handle_visibility()
+
+    def refresh_growth_visuals(self) -> None:
+        """Sync bounding rect, selection handles and annotations after growth edits or date moves."""
+        self.prepareGeometryChange()
+        if self.isSelected():
+            if is_plant_type(self.object_type) and self._is_growth_driven():
+                self.hide_resize_handles()
+            else:
+                self.show_resize_handles()
+            self._update_circle_annotations()
+        self.update()
+
     def boundingRect(self) -> QRectF:
         """Return bounding rect, expanded for plant SVG overflow, shadow, and companion ring."""
         plan_date = getattr(self.scene(), "drawn_plan_date", None)
-        meta = self._metadata
-        instance = meta.get("plant_instance") if isinstance(meta, dict) else None
-        if isinstance(instance, dict):
-            spread = instance.get("current_spread_cm")
-            diam = instance.get("current_diameter_cm")
-            pdate = instance.get("planting_date")
-        else:
-            spread = diam = pdate = None
+        sig = self._growth_instance_sig()
         if (
             self._cached_bounding_rect is not None
             and self._cached_bounding_rect_date == plan_date
-            and self._cached_bounding_rect_spread == spread
-            and self._cached_bounding_rect_diam == diam
-            and self._cached_bounding_rect_pdate == pdate
+            and self._cached_bounding_rect_sig == sig
         ):
             return self._cached_bounding_rect
 
         base = super().boundingRect()
         if is_plant_type(self.object_type):
             rect = self.rect()
-            # Visual diameter may now differ from the footprint (issue #299).
-            # overflow is FLOORED at the pre-#299 value (never less), so a
-            # shrunk icon leaves boundingRect()/sceneBoundingRect() BYTE-
-            # IDENTICAL to before -- core/snapping.py and core/alignment.py
-            # both build snap targets and align/distribute anchors straight
-            # off sceneBoundingRect(), so a shrinking rect would silently
-            # move a "measured" plant's snap points relative to an otherwise
-            # identical unmeasured one (a real CAD-precision bug a #299
-            # review round caught: measured 45 cm of drift per edge on a
-            # 6 m tree). It still GROWS past the floor when a recorded
-            # current size exceeds the mature max_spread_cm -- else that
-            # oversized pixmap paints outside this advertised rect.
             diameter = self._visual_plant_diameter_cm(rect.width())
             mature_overflow = rect.width() * (self._PLANT_FILL_SCALE - 1.0) / 2.0
             grown_overflow = (diameter * self._PLANT_FILL_SCALE - rect.width()) / 2.0
@@ -298,21 +373,16 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
             h = self._HIGHLIGHT_MARGIN
             base = base.adjusted(-h, -h, h, h)
         if self._antagonist_warning and is_plant_type(self.object_type):
-            # Badge overflows into the visual top-right corner.
-            # With the view's Y-flip, "visual top" = larger positive Y = rect.bottom().
-            # Expand right (+x) and bottom (+y, which is visual top).
             s = min(self._radius * 0.45, self._WARNING_MAX_SIZE)
             overflow = s * 0.3
             base = base.adjusted(0, 0, overflow, overflow)
         spacing_r = self._painted_spacing_ring_cm()
         if spacing_r is not None:
-            extra = spacing_r - self._radius + self._SPACING_RING_MAX_CM
+            extra = max(0.0, spacing_r - self._radius) + self._SPACING_RING_MAX_CM
             base = base.adjusted(-extra, -extra, extra, extra)
         self._cached_bounding_rect = QRectF(base)
         self._cached_bounding_rect_date = plan_date
-        self._cached_bounding_rect_spread = spread
-        self._cached_bounding_rect_diam = diam
-        self._cached_bounding_rect_pdate = pdate
+        self._cached_bounding_rect_sig = sig
         return base
 
     def grid_cover_path(self) -> QPainterPath:
@@ -355,18 +425,21 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
             if isinstance(species, dict)
             else None
         )
+        visual_r = self._visual_plant_diameter_cm(self.rect().width()) / 2.0
         key = (
             self._spacing_circles_visible,
             self._spacing_overlap,
             selected,
             self._radius,
+            visual_r,
             self._spacing_radius_cm,
             sp_sig,
+            self._growth_instance_sig(),
             self.object_type,
         )
         if self._cached_spacing_ring_cm is not _UNSET_RING and self._cached_spacing_ring_cm_key == key:
             return self._cached_spacing_ring_cm  # type: ignore[no-any-return]
-        result = sizing_for_item(self).spacing_ring_radius_cm
+        result = sizing_for_item(self).spacing_ring_radius_for_visual_cm(visual_r)
         self._cached_spacing_ring_cm = result
         self._cached_spacing_ring_cm_key = key
         return result
@@ -510,50 +583,49 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         painter.setClipPath(clip, Qt.ClipOperation.IntersectClip)
 
     def _visual_plant_diameter_cm(self, footprint_diameter: float) -> float:
-        """The diameter (cm) the plant's SVG icon should render at the plan date.
+        """The diameter (cm) the plant's canopy renders at the plan date (#299, #1309).
 
-        Deliberately distinct from ``footprint_diameter`` (this item's drawn
-        rect, which stays at the mature ``max_spread_cm`` for spacing/overlap
-        correctness -- see ``core/plant_sizing.py``'s "three legitimate sizes"
-        note). When the plant has both a planting date and a measured current
-        size, the icon reflects the shared plan date's growth-interpolated spread
-        (``core/growth_model.grown_spread_cm``), so a young sapling LOOKS
-        smaller even though its reserved footprint doesn't shrink -- matching
-        the shadow, which already did this. Falls back to the footprint
-        diameter, unchanged, for a plant with no growth data set.
+        Resolves the growth-curve spread when observations exist, else the
+        optional per-plant pruning/target spread, else ``footprint_diameter``.
         """
         meta = self.metadata
-        species = meta.get("plant_species") if isinstance(meta, dict) else None
-        if not isinstance(species, dict):
+        if not isinstance(meta, dict):
             return footprint_diameter
+        species = meta.get("plant_species")
+        species_dict = species if isinstance(species, dict) else None
         scene = self.scene()
         day = (getattr(scene, "drawn_plan_date", None) if scene is not None else None) or date.today()
-        instance = meta.get("plant_instance") if isinstance(meta, dict) else None
-        if isinstance(instance, dict):
-            spread = instance.get("current_spread_cm")
-            diam = instance.get("current_diameter_cm")
-            pdate = instance.get("planting_date")
-        else:
-            spread = diam = pdate = None
+        inst_sig = self._growth_instance_sig()
+        sp_sig = (
+            (
+                id(species_dict),
+                species_dict.get("max_spread_cm"),
+                species_dict.get("max_height_cm"),
+                species_dict.get("days_to_maturity_min"),
+                species_dict.get("days_to_maturity_max"),
+                species_dict.get("growth_rate"),
+                species_dict.get("cycle"),
+            )
+            if species_dict is not None
+            else None
+        )
         key = (
             footprint_diameter,
             day,
-            id(species),
-            species.get("max_spread_cm"),
-            species.get("min_spread_cm"),
-            species.get("days_to_maturity"),
-            species.get("growth_rate"),
-            spread,
-            diam,
-            pdate,
+            sp_sig,
+            inst_sig,
             self.object_type,
         )
         if self._cached_visual_diameter is not None and self._cached_visual_diameter_key == key:
             return self._cached_visual_diameter
         grown = grown_spread_cm(
-            species, meta, day, getattr(self.object_type, "name", "")
+            species_dict, meta, day, getattr(self.object_type, "name", "")
         )
-        result = grown if grown is not None else footprint_diameter
+        if grown is not None:
+            result = grown
+        else:
+            target = target_spread_from_metadata(meta)
+            result = target if target is not None else footprint_diameter
         self._cached_visual_diameter = result
         self._cached_visual_diameter_key = key
         return result
@@ -736,14 +808,20 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
                 season=season,
             ):
 
-                # Draw selection highlight
+                # Draw selection highlight around the visible canopy (#1309)
+                canopy_rect = QRectF(
+                    center.x() - diameter / 2.0,
+                    center.y() - diameter / 2.0,
+                    diameter,
+                    diameter,
+                )
                 if self.isSelected():
                     pen = QPen(QColor(0, 120, 215, 180))
                     pen.setWidthF(2.0)
                     pen.setStyle(Qt.PenStyle.DashLine)
                     painter.setPen(pen)
                     painter.setBrush(Qt.BrushStyle.NoBrush)
-                    painter.drawEllipse(rect)
+                    painter.drawEllipse(canopy_rect)
 
                 # The diagnostic decorations below are left out of a picture of
                 # the plan (CanvasScene.set_diagnostic_overlays_visible, #786).
@@ -767,7 +845,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
                     painter.setPen(ring_pen)
                     painter.setBrush(Qt.BrushStyle.NoBrush)
                     gap = self._HIGHLIGHT_STROKE_WIDTH / 2.0
-                    painter.drawEllipse(rect.adjusted(-gap, -gap, gap, gap))
+                    painter.drawEllipse(canopy_rect.adjusted(-gap, -gap, gap, gap))
 
                 # Draw permanent antagonist-neighbour warning badge (top-right corner).
                 # Canvas Y is flipped by the view: positive item-Y = visually UP.
@@ -941,7 +1019,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
 
     def _show_circle_annotations(self) -> None:
         """Show diameter and center coordinate annotations."""
-        rect = self.rect()
+        rect = self._visual_rect()
         diameter_cm = rect.width()
         center_item = QPointF(rect.x() + rect.width() / 2, rect.y() + rect.height() / 2)
         center_scene = self.mapToScene(center_item)
@@ -975,7 +1053,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         """
         if self._center_label is None or self._diameter_label is None:
             return
-        rect = self.rect()
+        rect = self._visual_rect()
         right_mid = QPointF(rect.right(), rect.y() + rect.height() / 2)
         position_h = self._center_label.plate_size().height()
         diameter_h = self._diameter_label.plate_size().height()
@@ -1001,7 +1079,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
         if self._center_label is None or not self._center_label.isVisible():
             return
 
-        rect = self.rect()
+        rect = self._visual_rect()
         diameter_cm = rect.width()
         center_item = QPointF(rect.x() + rect.width() / 2, rect.y() + rect.height() / 2)
         center_scene = self.mapToScene(center_item)

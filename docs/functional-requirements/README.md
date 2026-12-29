@@ -36,7 +36,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER, FR-MULCH | 47 |
 | [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 47 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS, FR-GEO | 43 |
-| [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 19 |
+| [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 20 |
 | [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 80 |
 
 ## Prefixes
@@ -95,7 +95,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-SPLIT | [editing.md](editing.md) | 3 | FR-SPLIT-04 |
 | FR-STACK | [objects-layers.md](objects-layers.md) | 10 | FR-STACK-11 |
 | FR-STATS | [distribution.md](distribution.md) | 4 | FR-STATS-05 |
-| FR-SUN | [sun-shade.md](sun-shade.md) | 19 | FR-SUN-20 |
+| FR-SUN | [sun-shade.md](sun-shade.md) | 20 | FR-SUN-21 |
 | FR-TASK | [garden-records.md](garden-records.md) | 10 | FR-TASK-11 |
 | FR-TEX | [ui-look.md](ui-look.md) | 6 | FR-TEX-07 |
 | FR-TIMELINE | [plants.md](plants.md) | 7 | FR-TIMELINE-08 |

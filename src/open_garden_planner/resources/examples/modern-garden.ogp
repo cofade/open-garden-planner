@@ -400,7 +400,7 @@
       "item_id": "465e6293-75c1-5b49-8fcc-515f256edea9",
       "center_x": 90.0,
       "center_y": 455.0,
-      "radius": 32.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Boxwood",
       "metadata": {
@@ -458,7 +458,7 @@
       "item_id": "4dc11ac8-bdb4-5e01-b0e1-353a8aa629b6",
       "center_x": 290.0,
       "center_y": 455.0,
-      "radius": 32.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Boxwood",
       "metadata": {
@@ -516,7 +516,7 @@
       "item_id": "ed56a68d-e830-50b8-b001-5856c2c3ee20",
       "center_x": 490.0,
       "center_y": 455.0,
-      "radius": 32.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Boxwood",
       "metadata": {
@@ -574,7 +574,7 @@
       "item_id": "bf688e58-c3aa-5029-a3c5-4115ac67dfa1",
       "center_x": 690.0,
       "center_y": 455.0,
-      "radius": 32.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Boxwood",
       "metadata": {
@@ -632,7 +632,7 @@
       "item_id": "74a00645-2192-5648-b729-6f846702aa3b",
       "center_x": 860.0,
       "center_y": 455.0,
-      "radius": 32.5,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Boxwood",
       "metadata": {
@@ -690,7 +690,7 @@
       "item_id": "46fcd9e7-0f9e-5bfc-a15e-5aa067cdc92b",
       "center_x": 1010.0,
       "center_y": 280.0,
-      "radius": 140.0,
+      "radius": 250.0,
       "object_type": "TREE",
       "name": "Japanese Maple",
       "metadata": {
@@ -775,7 +775,7 @@
       "item_id": "db68efd8-f399-5819-80bf-68700227467a",
       "center_x": 1140.0,
       "center_y": 647.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Miscanthus",
       "metadata": {
@@ -834,7 +834,7 @@
       "item_id": "1dfd0048-7503-5c31-b35f-9bdb151c6142",
       "center_x": 1255.0,
       "center_y": 647.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Miscanthus",
       "metadata": {
@@ -893,7 +893,7 @@
       "item_id": "1d556932-3216-56b2-94d1-73ec80134d0c",
       "center_x": 1370.0,
       "center_y": 647.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Miscanthus",
       "metadata": {
@@ -980,7 +980,7 @@
       "item_id": "b79d966c-560f-57d6-b5b8-44462357592a",
       "center_x": 1130.0,
       "center_y": 837.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1054,7 +1054,7 @@
       "item_id": "70fdbb39-090b-55ad-a35c-af9d5579d199",
       "center_x": 1192.5,
       "center_y": 837.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1128,7 +1128,7 @@
       "item_id": "572eb1a0-3822-5529-adf3-b62a4d984da8",
       "center_x": 1255.0,
       "center_y": 837.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1202,7 +1202,7 @@
       "item_id": "aaf2f661-2590-5674-bb55-d86b1492f14f",
       "center_x": 1317.5,
       "center_y": 837.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1276,7 +1276,7 @@
       "item_id": "b4df506b-b456-5432-8b92-8b7933d2302a",
       "center_x": 1380.0,
       "center_y": 837.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1376,7 +1376,7 @@
       "item_id": "14cbdc5b-4793-5af6-b29b-1696ed8f3810",
       "center_x": 1140.0,
       "center_y": 1027.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Miscanthus",
       "metadata": {
@@ -1435,7 +1435,7 @@
       "item_id": "5571c042-6a11-58eb-8970-ba179a8b7228",
       "center_x": 1255.0,
       "center_y": 1027.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Miscanthus",
       "metadata": {
@@ -1494,7 +1494,7 @@
       "item_id": "c3eba290-fb20-585a-8762-8bd571c7005e",
       "center_x": 1370.0,
       "center_y": 1027.0,
-      "radius": 45.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Miscanthus",
       "metadata": {
@@ -1619,7 +1619,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 320.0,
-          "current_spread_cm": 75.0
+          "current_spread_cm": 75.0,
+          "target_height_cm": 320.0,
+          "target_spread_cm": 75.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -1677,7 +1679,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 320.0,
-          "current_spread_cm": 75.0
+          "current_spread_cm": 75.0,
+          "target_height_cm": 320.0,
+          "target_spread_cm": 75.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -1735,7 +1739,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 320.0,
-          "current_spread_cm": 75.0
+          "current_spread_cm": 75.0,
+          "target_height_cm": 320.0,
+          "target_spread_cm": 75.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -1793,7 +1799,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 320.0,
-          "current_spread_cm": 75.0
+          "current_spread_cm": 75.0,
+          "target_height_cm": 320.0,
+          "target_spread_cm": 75.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
@@ -1851,7 +1859,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 320.0,
-          "current_spread_cm": 75.0
+          "current_spread_cm": 75.0,
+          "target_height_cm": 320.0,
+          "target_spread_cm": 75.0
         }
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",

@@ -73,11 +73,17 @@ class TestHeightSourceAt:
 
 
 class TestGrowthShare:
-    @pytest.mark.parametrize(("years", "share"), [(0, 0.0), (1, 0.1), (5, 0.5), (10, 1.0),
-                                                  (25, 1.0)])
-    def test_the_share_of_a_trees_ten_years(self, years: int, share: float) -> None:
-        day = PLANTED + timedelta(days=365 * years)
-        assert growth_share(dated(current_height_cm=100.0), day, "TREE") == pytest.approx(share)
+    def test_the_share_progresses_along_the_gompertz_curve(self) -> None:
+        meta = dated(current_height_cm=100.0)
+        shares = [
+            growth_share(meta, PLANTED + timedelta(days=365 * y), "TREE")
+            for y in (0, 1, 5, 10, 25, 60)
+        ]
+        assert shares[0] == pytest.approx(0.0)
+        assert all(s is not None for s in shares)
+        assert shares[0] < shares[1] < shares[2] < shares[3] < shares[4] <= shares[5]
+        assert shares[3] == pytest.approx(0.71, abs=0.05)
+        assert shares[5] == pytest.approx(1.0, abs=0.01)
 
     def test_before_planting_the_share_is_zero(self) -> None:
         assert growth_share(dated(current_height_cm=100.0), date(2019, 1, 1), "TREE") == 0.0

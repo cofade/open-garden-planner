@@ -134,14 +134,16 @@ def plant_canopy_radius_cm(item: Any, at_date: date | None) -> float | None:
         current_spread_from_metadata,
         effective_current_spread_cm,
         grown_spread_cm,
+        target_spread_from_metadata,
     )
 
     metadata = getattr(item, "metadata", None)
     species = (metadata or {}).get("plant_species")
-    if at_date is not None and isinstance(species, dict):
+    species_dict = species if isinstance(species, dict) else None
+    if at_date is not None:
         object_type = getattr(item, "object_type", None)
         grown = grown_spread_cm(
-            species, metadata, at_date, getattr(object_type, "name", "")
+            species_dict, metadata, at_date, getattr(object_type, "name", "")
         )
         if grown is not None:
             return grown / 2.0
@@ -150,12 +152,15 @@ def plant_canopy_radius_cm(item: Any, at_date: date | None) -> float | None:
     # a measured HEIGHT alone also implies a spread, so a plant measured in
     # one dimension does not render as a pancake.
     current = (
-        effective_current_spread_cm(species, metadata)
-        if isinstance(species, dict)
+        effective_current_spread_cm(species_dict, metadata)
+        if species_dict is not None
         else current_spread_from_metadata(metadata)
     )
     if current is not None:
         return current / 2.0
+    target = target_spread_from_metadata(metadata)
+    if target is not None:
+        return target / 2.0
     return None
 
 

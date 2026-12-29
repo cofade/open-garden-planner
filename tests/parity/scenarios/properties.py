@@ -244,10 +244,22 @@ SCENARIOS: dict[str, Scenario] = {
             "variety_cultivar": "Cox", "current_height_cm": 350.0,
             "planting_date": "2026-03-01", "functions": ["pollinator_attractor"]}},
         check=_check_plant_set,
-        # #825: a plant that is a member of a turned group takes its own notes
-        variants=(Variant(lambda bag: {"item_id": bag["bench"],
-                                       "details": {"notes": "Bench by the table"}},
-                          setup=grouped_pair),),
+        # #825: a plant that is a member of a turned group takes its own notes;
+        # #1309: growth-curve observations and pruning caps round-trip in one step
+        variants=(
+            Variant(lambda bag: {"item_id": bag["bench"],
+                                 "details": {"notes": "Bench by the table"}},
+                    setup=grouped_pair),
+            Variant(lambda bag: {"item_id": bag["tree"], "details": {
+                "planting_date": "2021-11-06",
+                "target_height_cm": 300.0,
+                "target_spread_cm": 450.0,
+                "size_observations": [
+                    {"date": "2021-11-06", "height_cm": 170.0, "spread_cm": 100.0},
+                    {"date": "2026-04-18", "height_cm": 290.0, "spread_cm": 240.0},
+                ],
+            }}, setup=_tree),
+        ),
         refusals=(
             # option (c), owner decision 2026-11-29: species fields are not plant details
             Refusal(lambda bag: {"item_id": bag["tree"], "details": {"common_name": "Pear"}},
@@ -258,6 +270,12 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_id": bag["tree"],
                                  "details": {"planting_date": "first of May"}},
                     "is no date; use YYYY-MM-DD, or null to remove it"),
+            Refusal(lambda bag: {"item_id": bag["tree"], "details": {
+                "size_observations": [
+                    {"date": "2026-04-18", "height_cm": 100.0},
+                    {"date": "2026-04-18", "spread_cm": 80.0},
+                ],
+            }}, "Duplicate observation date"),
         ),
     ),
     "set_object_height": Scenario(

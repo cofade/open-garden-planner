@@ -253,16 +253,36 @@ class TestCurrentHeightAnchor:
                 "current_height_cm": 100.0,
             },
         }
-        # TREE horizon is 10 y, so 2031 is the halfway point.
+        # Gompertz curve starts at 100, rises smoothly by year 5, and approaches 500.
         assert effective_height_cm(
             "TREE", meta, at_date=date(2026, 1, 1)
         ) == pytest.approx(100.0)
+        at_5y = effective_height_cm("TREE", meta, at_date=date(2031, 1, 1))
+        assert at_5y is not None and 250.0 < at_5y < 320.0
         assert effective_height_cm(
-            "TREE", meta, at_date=date(2031, 1, 1)
-        ) == pytest.approx(300.0, abs=2.0)
-        assert effective_height_cm(
-            "TREE", meta, at_date=date(2050, 1, 1)
-        ) == pytest.approx(500.0)
+            "TREE", meta, at_date=date(2065, 1, 1)
+        ) == pytest.approx(500.0, abs=1.0)
+
+    def test_target_height_caps_static_and_grown_plant(self) -> None:
+        from open_garden_planner.core.object_height import SOURCE_TARGET
+
+        static_meta = {
+            "plant_species": {"max_height_cm": 800.0},
+            "plant_instance": {"target_height_cm": 300.0},
+        }
+        assert resolve_height("TREE", static_meta) == (300.0, SOURCE_TARGET)
+
+        grown_meta = {
+            "plant_species": {"max_height_cm": 800.0},
+            "plant_instance": {
+                "planting_date": "2020-01-01",
+                "current_height_cm": 170.0,
+                "target_height_cm": 300.0,
+            },
+        }
+        h, src = resolve_height("TREE", grown_meta, date(2035, 1, 1))
+        assert h == pytest.approx(300.0)
+        assert src == SOURCE_GROWN
 
     def test_measured_plant_without_species_still_has_height(self) -> None:
         """A species lookup MISS is a supported state (the plant falls back
@@ -331,7 +351,7 @@ class TestOneResolver:
         }
         height, source = resolve_height("TREE", metadata, date(2031, 1, 1))
         assert source == SOURCE_GROWN
-        assert height == pytest.approx(300.0, abs=2.0)
+        assert height is not None and 250.0 < height < 320.0
         # Without a date the same metadata is the static CURRENT branch.
         assert height_source("TREE", metadata) == SOURCE_CURRENT
 

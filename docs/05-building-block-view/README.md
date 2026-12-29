@@ -207,7 +207,7 @@ src/open_garden_planner/
 │   │   ├── meadow.py             #   meadow_frame: the endless meadow round the plan, in its plane, the plan cut out — L4
 
 │   │   └── interleave.py         #   a Mesh as the bytes an engine uploads (stride 48, engine frame) — L1.2
-│   ├── growth_model.py           # Qt-free current-size→mature interpolation by planting date — one model for shadows/heatmap/3D (US-E8, ADR-037)
+│   ├── growth_model.py           # Qt-free Gompertz/PCHIP per-dimension growth curves, observations & pruning caps — one model for 2D/shadows/heatmap/3D (US-E8, #1309, ADR-037)
 │   ├── furniture_renderer.py     # Furniture/infrastructure/hedge SVG rendering & caching (24 generated sprites, ADR-042)
 │   ├── sprite_orientation.py     # Natural sprite footprints + sprite_turn_deg: the one 2D/3D aspect-turn rule (#776)
 │   ├── pergola.py                # Parametric pergola layout: posts, beams, rafters, purlins, heights (#769)
@@ -345,6 +345,7 @@ src/open_garden_planner/
 │   │   ├── journal_note_dialog.py # Garden-journal note editor (US-12.9)
 │   │   ├── map_picker_dialog.py  # Embedded Google Maps satellite picker (ADR-019)
 │   │   ├── task_dialog.py        # Create/edit a ManualTask (US-C2, ADR-029)
+│   │   ├── growth_curve_dialog.py # Interactive Paint.NET-style growth curve editor + sparkline preview (#1309, ADR-037)
 │   │   └── properties_dialog.py
 │   ├── views/
 │   │   ├── tasks_view.py         # Unified Tasks dashboard tab + build_plan_state (US-C2, ADR-029)

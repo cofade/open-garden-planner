@@ -759,7 +759,7 @@
       "item_id": "6e6b826a-75ce-5497-9caf-04606abd22c8",
       "center_x": 680.0,
       "center_y": 660.0,
-      "radius": 22.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -833,7 +833,7 @@
       "item_id": "e9c763b7-07f1-5779-99a7-78bc215b14da",
       "center_x": 640.0,
       "center_y": 729.0,
-      "radius": 22.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -907,7 +907,7 @@
       "item_id": "2bb1e74a-29a4-5e9b-bcdd-d4aa8894171a",
       "center_x": 560.0,
       "center_y": 729.0,
-      "radius": 22.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -981,7 +981,7 @@
       "item_id": "6761658f-2528-5eca-9b55-877b3af9a08d",
       "center_x": 520.0,
       "center_y": 660.0,
-      "radius": 22.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1055,7 +1055,7 @@
       "item_id": "7e72292a-7a24-5de7-b03b-b04a2ac07cd4",
       "center_x": 560.0,
       "center_y": 591.0,
-      "radius": 22.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1129,7 +1129,7 @@
       "item_id": "28a576da-5efc-5fca-8e20-d4b75d74c7a6",
       "center_x": 640.0,
       "center_y": 591.0,
-      "radius": 22.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1203,7 +1203,7 @@
       "item_id": "889021ba-c014-5504-bffb-480ebcd6e299",
       "center_x": 600.0,
       "center_y": 660.0,
-      "radius": 55.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Rose",
       "metadata": {
@@ -6962,7 +6962,7 @@
       "item_id": "b996aca7-bd3f-5add-87b1-8dfd8fd9681d",
       "center_x": 840.0,
       "center_y": 520.0,
-      "radius": 35.0,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Nasturtium",
       "metadata": {
@@ -7035,7 +7035,7 @@
       "item_id": "fa97f0dd-711b-5c29-b970-34e25b3b53b4",
       "center_x": 1000.0,
       "center_y": 520.0,
-      "radius": 35.0,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Nasturtium",
       "metadata": {
@@ -7108,7 +7108,7 @@
       "item_id": "f78f4fe0-a8ea-5a7e-b291-190511062153",
       "center_x": 195.0,
       "center_y": 1065.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Sunflower",
       "metadata": {
@@ -7183,7 +7183,7 @@
       "item_id": "5ffbe191-4349-590e-a278-b166e8e3dc94",
       "center_x": 288.3,
       "center_y": 1065.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Sunflower",
       "metadata": {
@@ -7258,7 +7258,7 @@
       "item_id": "8459836b-0720-5780-bd69-0f890ce08781",
       "center_x": 381.7,
       "center_y": 1065.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Sunflower",
       "metadata": {
@@ -7333,7 +7333,7 @@
       "item_id": "f1a9fda2-1c7a-5ac1-a414-d7007928cb76",
       "center_x": 475.0,
       "center_y": 1065.0,
-      "radius": 5.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Sunflower",
       "metadata": {
@@ -7408,7 +7408,7 @@
       "item_id": "f0137eaa-4871-5251-8718-edb02ec71707",
       "center_x": 190.0,
       "center_y": 960.0,
-      "radius": 35.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Dahlia",
       "metadata": {
@@ -7467,7 +7467,7 @@
       "item_id": "6fe51002-5f5c-5113-b59c-9d2141770480",
       "center_x": 286.7,
       "center_y": 960.0,
-      "radius": 35.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Dahlia",
       "metadata": {
@@ -7526,7 +7526,7 @@
       "item_id": "efba3bdc-27eb-5381-a298-082c72ec1303",
       "center_x": 383.3,
       "center_y": 960.0,
-      "radius": 35.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Dahlia",
       "metadata": {
@@ -7585,7 +7585,7 @@
       "item_id": "246164b0-09af-5ecd-a668-bd00360ccd27",
       "center_x": 480.0,
       "center_y": 960.0,
-      "radius": 35.0,
+      "radius": 45.0,
       "object_type": "SHRUB",
       "name": "Dahlia",
       "metadata": {
@@ -7644,7 +7644,7 @@
       "item_id": "6341b842-9c89-5bcd-86c9-680d8348453e",
       "center_x": 200.0,
       "center_y": 860.0,
-      "radius": 40.0,
+      "radius": 50.0,
       "object_type": "SHRUB",
       "name": "Peony",
       "metadata": {
@@ -7704,7 +7704,7 @@
       "item_id": "f9702988-200c-587b-b4f3-7a917e22f857",
       "center_x": 320.0,
       "center_y": 860.0,
-      "radius": 40.0,
+      "radius": 50.0,
       "object_type": "SHRUB",
       "name": "Peony",
       "metadata": {
@@ -7764,7 +7764,7 @@
       "item_id": "39eb70a8-8439-5c92-aaf6-9cb06f526761",
       "center_x": 440.0,
       "center_y": 860.0,
-      "radius": 40.0,
+      "radius": 50.0,
       "object_type": "SHRUB",
       "name": "Peony",
       "metadata": {
@@ -8216,7 +8216,7 @@
       "item_id": "bc0e2305-5afe-5cfb-a26e-924cef94cffd",
       "center_x": 760.0,
       "center_y": 1050.0,
-      "radius": 25.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Currant",
       "metadata": {
@@ -8278,7 +8278,7 @@
       "item_id": "ace8487f-2cbe-5069-aa41-53219c9161b8",
       "center_x": 980.0,
       "center_y": 1050.0,
-      "radius": 25.0,
+      "radius": 75.0,
       "object_type": "SHRUB",
       "name": "Currant",
       "metadata": {
@@ -8784,7 +8784,7 @@
       "item_id": "bb73704a-5c18-5571-92b4-a97ca559a04c",
       "center_x": 715.0,
       "center_y": 850.0,
-      "radius": 30.0,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Sage",
       "metadata": {
@@ -8929,7 +8929,7 @@
       "item_id": "25559a0e-3277-57fc-b7ce-66b16acd7f86",
       "center_x": 850.0,
       "center_y": 850.0,
-      "radius": 25.0,
+      "radius": 30.0,
       "object_type": "PERENNIAL",
       "name": "Oregano",
       "metadata": {

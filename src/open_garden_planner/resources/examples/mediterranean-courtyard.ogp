@@ -468,7 +468,7 @@
       "item_id": "50111ee8-3b3c-5fda-bc19-0dabe49422ea",
       "center_x": 130.0,
       "center_y": 490.0,
-      "radius": 80.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Grape Vine",
       "metadata": {
@@ -529,7 +529,7 @@
       "item_id": "7e92f135-705a-5ad5-81af-48fbd7b65608",
       "center_x": 510.0,
       "center_y": 750.0,
-      "radius": 80.0,
+      "radius": 200.0,
       "object_type": "TREE",
       "name": "Grape Vine",
       "metadata": {
@@ -738,7 +738,7 @@
       "item_id": "45fcecb9-0956-5b84-996e-7dafd3b01f8e",
       "center_x": 190.0,
       "center_y": 300.0,
-      "radius": 160.0,
+      "radius": 400.0,
       "object_type": "TREE",
       "name": "Olive Tree",
       "metadata": {
@@ -800,7 +800,7 @@
       "item_id": "b9741547-b4c7-55f6-a9c5-7b38daf932a4",
       "center_x": 150.0,
       "center_y": 115.0,
-      "radius": 125.0,
+      "radius": 400.0,
       "object_type": "TREE",
       "name": "Fig Tree",
       "metadata": {
@@ -861,7 +861,7 @@
       "item_id": "163f4869-c150-52bf-8cbe-18a0ce01a7ed",
       "center_x": 1130.0,
       "center_y": 540.0,
-      "radius": 110.0,
+      "radius": 150.0,
       "object_type": "TREE",
       "name": "Windmill Palm",
       "metadata": {
@@ -984,7 +984,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 190.0,
-          "current_spread_cm": 120.0
+          "current_spread_cm": 120.0,
+          "target_height_cm": 190.0,
+          "target_spread_cm": 120.0
         }
       },
       "layer_id": "93f5d03e-c0c0-536c-b7c4-a9aa554543a9",
@@ -1069,7 +1071,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 210.0,
-          "current_spread_cm": 120.0
+          "current_spread_cm": 120.0,
+          "target_height_cm": 210.0,
+          "target_spread_cm": 120.0
         }
       },
       "layer_id": "93f5d03e-c0c0-536c-b7c4-a9aa554543a9",
@@ -1152,7 +1156,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 35.0,
-          "current_spread_cm": 40.0
+          "current_spread_cm": 40.0,
+          "target_height_cm": 35.0,
+          "target_spread_cm": 40.0
         }
       },
       "layer_id": "93f5d03e-c0c0-536c-b7c4-a9aa554543a9",
@@ -1235,7 +1241,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 35.0,
-          "current_spread_cm": 40.0
+          "current_spread_cm": 40.0,
+          "target_height_cm": 35.0,
+          "target_spread_cm": 40.0
         }
       },
       "layer_id": "93f5d03e-c0c0-536c-b7c4-a9aa554543a9",
@@ -1318,7 +1326,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 35.0,
-          "current_spread_cm": 40.0
+          "current_spread_cm": 40.0,
+          "target_height_cm": 35.0,
+          "target_spread_cm": 40.0
         }
       },
       "layer_id": "93f5d03e-c0c0-536c-b7c4-a9aa554543a9",
@@ -1401,7 +1411,9 @@
         "plant_instance": {
           "planting_date": "2026-03-01",
           "current_height_cm": 35.0,
-          "current_spread_cm": 40.0
+          "current_spread_cm": 40.0,
+          "target_height_cm": 35.0,
+          "target_spread_cm": 40.0
         }
       },
       "layer_id": "93f5d03e-c0c0-536c-b7c4-a9aa554543a9",
@@ -1422,7 +1434,7 @@
       "item_id": "eac1f0a9-5cc2-57eb-8d60-c0f33f00daf6",
       "center_x": 59.0,
       "center_y": 510.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1496,7 +1508,7 @@
       "item_id": "63535aa5-a9fa-550e-9296-f2629092e8ba",
       "center_x": 59.0,
       "center_y": 562.5,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1570,7 +1582,7 @@
       "item_id": "b1a144f7-9ce7-56f3-8135-4241df1269c2",
       "center_x": 59.0,
       "center_y": 615.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1644,7 +1656,7 @@
       "item_id": "3bb8376f-509e-576b-81e8-21517c75c8a0",
       "center_x": 59.0,
       "center_y": 667.5,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1718,7 +1730,7 @@
       "item_id": "798e9688-61da-584c-b8b3-929f46eaf6fc",
       "center_x": 59.0,
       "center_y": 720.0,
-      "radius": 25.0,
+      "radius": 60.0,
       "object_type": "PERENNIAL",
       "name": "Lavender",
       "metadata": {
@@ -1792,7 +1804,7 @@
       "item_id": "0e284646-c0d9-54bf-8f10-c004ec22fa19",
       "center_x": 1151.0,
       "center_y": 645.0,
-      "radius": 27.5,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Rosemary",
       "metadata": {
@@ -1866,7 +1878,7 @@
       "item_id": "ac9643c0-202c-5e91-8ee6-06ff6b1b6af1",
       "center_x": 1151.0,
       "center_y": 700.0,
-      "radius": 27.5,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Rosemary",
       "metadata": {
@@ -1940,7 +1952,7 @@
       "item_id": "73e3ef9c-71b6-5fd7-8353-0ddc2e0346db",
       "center_x": 1151.0,
       "center_y": 755.0,
-      "radius": 27.5,
+      "radius": 60.0,
       "object_type": "SHRUB",
       "name": "Rosemary",
       "metadata": {
@@ -2014,7 +2026,7 @@
       "item_id": "bfd99863-c157-5c42-99b4-2c4385236868",
       "center_x": 365.0,
       "center_y": 335.0,
-      "radius": 25.0,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Sage",
       "metadata": {
@@ -2088,7 +2100,7 @@
       "item_id": "7a41583b-1329-55f9-8cce-b238da86f5e9",
       "center_x": 455.0,
       "center_y": 335.0,
-      "radius": 25.0,
+      "radius": 45.0,
       "object_type": "PERENNIAL",
       "name": "Sage",
       "metadata": {

@@ -1,50 +1,72 @@
-"""Unit tests for the growth model (US-E8, #263).
+"""Unit tests for the biological growth model (US-E8 #263; Gompertz + PCHIP #1309).
 
-Owner-chosen redesign: the plant's OWN measured ``current_height_cm`` /
-``current_spread_cm`` anchors the low end of the curve (not the species
-minimum), and growth engages only when a planting date AND a current size
-are both present.
+Covers:
+* Anchored Gompertz S-curves driven by species ``growth_rate`` and object type
+* Independent height and spread curves + independent pruning caps (``target_*``)
+* Multi-point observation history interpolated with monotone PCHIP (zero overshoot)
+* Rate calibration ``k_eff in [0, k_nat]`` with short-span shrinkage and pruning safety
+* Half-measured proportional derivation and ``upsert_observation`` / ``remove_observation``
+* Legacy ``planting_date`` + ``current_height_cm`` / ``current_spread_cm`` compatibility
 """
 
 from __future__ import annotations
 
-from datetime import date
+import math
+from datetime import date, timedelta
 
 import pytest
 
 from open_garden_planner.core.growth_model import (
+    SAMPLE_DERIVED,
+    SAMPLE_FORECAST,
+    SAMPLE_INTERPOLATED,
+    SAMPLE_OBSERVED,
+    SAMPLE_TARGET,
     YEARS_TO_MATURITY_DEFAULT,
     YEARS_TO_MATURITY_TREE,
     current_height_from_metadata,
     current_spread_from_metadata,
+    default_horizon_years,
     effective_current_height_cm,
     effective_current_spread_cm,
+    evaluate_growth_dimension,
     grown_height_cm,
     grown_spread_cm,
+    growth_share,
+    natural_gompertz_rate,
+    observations_for_dimension,
     planting_date_from_metadata,
+    remove_observation,
+    sample_growth_curve,
     stamp_default_planting_date,
+    upsert_observation,
     years_to_maturity,
 )
 
-# Reference species: mature 200 cm, maturity 3 y (perennial default — no
-# days_to_maturity data). ``min_height_cm`` is deliberately present and
-# deliberately IGNORED by the current-anchored model.
-SPECIES = {"min_height_cm": 30.0, "max_height_cm": 200.0}
+# Reference perennial species (medium growth rate, 200 cm max).
+SPECIES = {"min_height_cm": 30.0, "max_height_cm": 200.0, "growth_rate": "medium"}
 PLANTED = {
     "plant_instance": {"planting_date": "2026-04-01", "current_height_cm": 30.0}
 }
 
 
-class TestCurrentAnchoredCurve:
+class TestGompertzAnchoredCurve:
     def test_at_planting_is_the_measured_current_height(self) -> None:
         assert grown_height_cm(SPECIES, PLANTED, date(2026, 4, 1)) == 30.0
 
-    def test_linear_midpoint_at_one_and_a_half_years(self) -> None:
+    def test_gompertz_curve_value_at_one_and_a_half_years(self) -> None:
+        dt = (date(2027, 10, 1) - date(2026, 4, 1)).days / 365.0
+        k = natural_gompertz_rate(SPECIES, "height", "PERENNIAL")
+        expected = 200.0 * (30.0 / 200.0) ** math.exp(-k * dt)
         value = grown_height_cm(SPECIES, PLANTED, date(2027, 10, 1))
-        assert value == pytest.approx(115.0, abs=0.5)
+        assert value == pytest.approx(expected, abs=0.05)
 
-    def test_clamped_at_maturity(self) -> None:
-        assert grown_height_cm(SPECIES, PLANTED, date(2030, 1, 1)) == 200.0
+    def test_asymptotically_approaches_species_max(self) -> None:
+        mid = grown_height_cm(SPECIES, PLANTED, date(2030, 1, 1))
+        late = grown_height_cm(SPECIES, PLANTED, date(2045, 1, 1))
+        assert mid is not None and late is not None
+        assert 30.0 < mid < late <= 200.0
+        assert late == pytest.approx(200.0, abs=0.1)
 
     def test_future_planting_clamps_to_current_height(self) -> None:
         planted = {
@@ -56,22 +78,15 @@ class TestCurrentAnchoredCurve:
         assert grown_height_cm(SPECIES, planted, date(2026, 1, 1)) == 30.0
 
     def test_species_minimum_is_ignored(self) -> None:
-        """The curve starts at the MEASURED height, not the species min."""
         planted = {
             "plant_instance": {
                 "planting_date": "2026-04-01",
                 "current_height_cm": 150.0,
             }
         }
-        # Species min is 30, but the plant was measured at 150.
         assert grown_height_cm(SPECIES, planted, date(2026, 4, 1)) == 150.0
 
     def test_over_measured_plant_keeps_its_measurement(self) -> None:
-        """A plant measured beyond its species max is already mature — but
-        the MEASUREMENT wins, and the dated path must agree with the
-        undated one (which returns it as-is). Clamping down to the max here
-        made the properties panel read 250 while the shadow cast 200.
-        """
         planted = {
             "plant_instance": {
                 "planting_date": "2026-04-01",
@@ -81,28 +96,278 @@ class TestCurrentAnchoredCurve:
         assert grown_height_cm(SPECIES, planted, date(2026, 4, 1)) == 250.0
         assert grown_height_cm(SPECIES, planted, date(2040, 1, 1)) == 250.0
 
+    def test_growth_rate_orders_tree_speeds(self) -> None:
+        planted = {
+            "plant_instance": {
+                "planting_date": "2026-01-01",
+                "current_height_cm": 100.0,
+            }
+        }
+        day = date(2031, 1, 1)
+        slow = grown_height_cm({"max_height_cm": 1000.0, "growth_rate": "slow"}, planted, day, "TREE")
+        med = grown_height_cm({"max_height_cm": 1000.0, "growth_rate": "medium"}, planted, day, "TREE")
+        fast = grown_height_cm({"max_height_cm": 1000.0, "growth_rate": "fast"}, planted, day, "TREE")
+        assert slow is not None and med is not None and fast is not None
+        assert 100.0 < slow < med < fast < 1000.0
+
+    def test_oak_acorn_grows_realistically_not_15m_in_five_years(self) -> None:
+        oak = {"max_height_cm": 4000.0, "max_spread_cm": 3000.0, "growth_rate": "slow"}
+        acorn = {
+            "plant_instance": {
+                "planting_date": "2026-01-01",
+                "current_height_cm": 15.0,
+                "current_spread_cm": 15.0,
+            }
+        }
+        y5 = grown_spread_cm(oak, acorn, date(2031, 1, 1), "TREE")
+        y10 = grown_spread_cm(oak, acorn, date(2036, 1, 1), "TREE")
+        assert y5 is not None and y10 is not None
+        assert 40.0 < y5 < 150.0
+        assert y5 < y10 < 500.0
+
+
+class TestPruningCapsAndIndependentCurves:
+    def test_height_hits_pruning_cap_while_spread_keeps_growing(self) -> None:
+        apple = {"max_height_cm": 800.0, "max_spread_cm": 600.0, "growth_rate": "medium"}
+        meta = {
+            "plant_instance": {
+                "planting_date": "2020-01-01",
+                "current_height_cm": 170.0,
+                "current_spread_cm": 100.0,
+                "target_height_cm": 300.0,
+            }
+        }
+        # By year 5 height has already hit the 300 cm pruning cap and stays flat.
+        h5 = grown_height_cm(apple, meta, date(2025, 1, 1), "TREE")
+        h15 = grown_height_cm(apple, meta, date(2035, 1, 1), "TREE")
+        assert h5 == pytest.approx(300.0)
+        assert h15 == pytest.approx(300.0)
+        sample15 = evaluate_growth_dimension(apple, meta, date(2035, 1, 1), "height", "TREE")
+        assert sample15.is_capped is True
+
+        # Meanwhile spread continues growing independently toward 600 cm.
+        w5 = grown_spread_cm(apple, meta, date(2025, 1, 1), "TREE")
+        w15 = grown_spread_cm(apple, meta, date(2035, 1, 1), "TREE")
+        assert w5 is not None and w15 is not None
+        assert 200.0 < w5 < w15 < 600.0
+
+    def test_pruned_bonsai_caps_both_dimensions(self) -> None:
+        oak = {"max_height_cm": 4000.0, "max_spread_cm": 3000.0, "growth_rate": "slow"}
+        meta = {
+            "plant_instance": {
+                "planting_date": "2020-01-01",
+                "current_height_cm": 15.0,
+                "current_spread_cm": 15.0,
+                "target_height_cm": 150.0,
+                "target_spread_cm": 150.0,
+            }
+        }
+        assert grown_height_cm(oak, meta, date(2060, 1, 1), "TREE") == pytest.approx(150.0)
+        assert grown_spread_cm(oak, meta, date(2060, 1, 1), "TREE") == pytest.approx(150.0)
+        assert growth_share(meta | {"plant_species": oak}, date(2060, 1, 1), "TREE") == pytest.approx(1.0)
+
+    def test_static_plant_with_target_cap_reports_target_sample(self) -> None:
+        oak = {"max_height_cm": 4000.0, "max_spread_cm": 3000.0}
+        meta = {"plant_instance": {"target_height_cm": 150.0, "target_spread_cm": 150.0}}
+        # No observations => growth curve inactive (None), static evaluator returns target.
+        assert grown_height_cm(oak, meta, date(2026, 6, 1), "TREE") is None
+        sample = evaluate_growth_dimension(oak, meta, date(2026, 6, 1), "height", "TREE")
+        assert sample.value_cm == 150.0
+        assert sample.source == SAMPLE_TARGET
+
+
+class TestObservationsPchipAndCalibration:
+    SPECIES = {"max_height_cm": 800.0, "max_spread_cm": 600.0, "growth_rate": "medium"}
+
+    def test_exact_hit_on_control_points_and_monotone_pchip_between(self) -> None:
+        meta = {
+            "plant_instance": {
+                "planting_date": "2021-01-01",
+                "size_observations": [
+                    {"date": "2021-01-01", "height_cm": 100.0, "spread_cm": 80.0},
+                    {"date": "2023-01-01", "height_cm": 220.0, "spread_cm": 160.0},
+                    {"date": "2026-01-01", "height_cm": 340.0, "spread_cm": 260.0},
+                ],
+            }
+        }
+        s0 = evaluate_growth_dimension(self.SPECIES, meta, date(2021, 1, 1), "height", "TREE")
+        s1 = evaluate_growth_dimension(self.SPECIES, meta, date(2023, 1, 1), "height", "TREE")
+        s2 = evaluate_growth_dimension(self.SPECIES, meta, date(2026, 1, 1), "height", "TREE")
+        assert (s0.value_cm, s0.source) == (100.0, SAMPLE_OBSERVED)
+        assert (s1.value_cm, s1.source) == (220.0, SAMPLE_OBSERVED)
+        assert (s2.value_cm, s2.source) == (340.0, SAMPLE_OBSERVED)
+
+        # Monotone and strictly bounded on every day between 2021 and 2026.
+        prev = 100.0
+        for step in range(1, 50):
+            day = date(2021, 1, 1) + timedelta(days=step * 36)
+            sample = evaluate_growth_dimension(self.SPECIES, meta, day, "height", "TREE")
+            assert sample.value_cm is not None
+            assert sample.value_cm >= prev - 1e-6
+            assert 100.0 <= sample.value_cm <= 340.0
+            if day not in (date(2023, 1, 1), date(2026, 1, 1)):
+                assert sample.source == SAMPLE_INTERPOLATED
+            prev = sample.value_cm
+
+    def test_slow_observed_growth_calibrates_slower_future_forecast(self) -> None:
+        uncalibrated = {
+            "plant_instance": {
+                "planting_date": "2026-01-01",
+                "current_height_cm": 200.0,
+            }
+        }
+        slow_history = {
+            "plant_instance": {
+                "planting_date": "2021-01-01",
+                "size_observations": [
+                    {"date": "2021-01-01", "height_cm": 170.0},
+                    {"date": "2026-01-01", "height_cm": 200.0},  # barely grew in 5 years
+                ],
+            }
+        }
+        future = date(2031, 1, 1)
+        base = evaluate_growth_dimension(self.SPECIES, uncalibrated, future, "height", "TREE")
+        slow = evaluate_growth_dimension(self.SPECIES, slow_history, future, "height", "TREE")
+        assert base.value_cm is not None and slow.value_cm is not None
+        assert slow.source == SAMPLE_FORECAST
+        assert slow.calibrated_rate_ratio is not None and slow.calibrated_rate_ratio < 0.5
+        assert 200.0 < slow.value_cm < base.value_cm
+
+    def test_pruning_drop_never_extrapolates_downward(self) -> None:
+        pruned = {
+            "plant_instance": {
+                "planting_date": "2021-01-01",
+                "size_observations": [
+                    {"date": "2021-01-01", "height_cm": 170.0},
+                    {"date": "2024-01-01", "height_cm": 350.0},
+                    {"date": "2026-01-01", "height_cm": 250.0},  # hard prune
+                ],
+            }
+        }
+        # Between 2024 and 2026 stays bounded within [250, 350] (no undershoot).
+        mid = grown_height_cm(self.SPECIES, pruned, date(2025, 1, 1), "TREE")
+        assert mid is not None and 250.0 <= mid <= 350.0
+        # After 2026: never drops below 250, grows slowly upward.
+        y2027 = grown_height_cm(self.SPECIES, pruned, date(2027, 1, 1), "TREE")
+        y2031 = grown_height_cm(self.SPECIES, pruned, date(2031, 1, 1), "TREE")
+        assert y2027 is not None and y2031 is not None
+        assert 250.0 <= y2027 <= y2031
+
+    def test_short_interval_noise_is_damped_toward_natural_rate(self) -> None:
+        short = {
+            "plant_instance": {
+                "planting_date": "2026-04-01",
+                "size_observations": [
+                    {"date": "2026-04-01", "height_cm": 170.0},
+                    {"date": "2026-04-15", "height_cm": 170.0},  # 14 days flat
+                ],
+            }
+        }
+        sample = evaluate_growth_dimension(self.SPECIES, short, date(2031, 4, 15), "height", "TREE")
+        assert sample.calibrated_rate_ratio is not None
+        assert sample.calibrated_rate_ratio > 0.9
+
+    def test_forecast_never_exceeds_natural_rate(self) -> None:
+        fast_obs = {
+            "plant_instance": {
+                "planting_date": "2025-01-01",
+                "size_observations": [
+                    {"date": "2025-01-01", "height_cm": 100.0},
+                    {"date": "2026-01-01", "height_cm": 400.0},  # unrealistically fast jump
+                ],
+            }
+        }
+        sample = evaluate_growth_dimension(self.SPECIES, fast_obs, date(2031, 1, 1), "height", "TREE")
+        assert sample.calibrated_rate_ratio is not None
+        assert sample.calibrated_rate_ratio <= 1.0 + 1e-9
+
+    def test_upsert_and_remove_observations_keep_legacy_anchor_in_sync(self) -> None:
+        inst = {
+            "planting_date": "2021-11-06",
+            "current_height_cm": 170.0,
+            "current_spread_cm": 100.0,
+        }
+        # Adding a measurement in 2026 materialises the 2021 anchor too.
+        updated = upsert_observation(
+            inst, date(2026, 4, 18), spread_cm=220.0, set_spread=True
+        )
+        obs = observations_for_dimension({"plant_instance": updated}, "spread")
+        assert obs == [(date(2021, 11, 6), 100.0), (date(2026, 4, 18), 220.0)]
+        assert updated["current_spread_cm"] == 100.0
+
+        # Updating on the same 2026 date overwrites rather than duplicating.
+        updated2 = upsert_observation(
+            updated, date(2026, 4, 18), spread_cm=180.0, set_spread=True
+        )
+        assert observations_for_dimension({"plant_instance": updated2}, "spread") == [
+            (date(2021, 11, 6), 100.0),
+            (date(2026, 4, 18), 180.0),
+        ]
+
+        # Removing the 2026 spread observation restores the 1-point history.
+        removed = remove_observation(updated2, date(2026, 4, 18), dimension="spread")
+        assert observations_for_dimension({"plant_instance": removed}, "spread") == [
+            (date(2021, 11, 6), 100.0)
+        ]
+
+        # Removing the planting-date spread clears legacy current_spread_cm too.
+        cleared = remove_observation(removed, date(2021, 11, 6), dimension="spread")
+        assert observations_for_dimension({"plant_instance": cleared}, "spread") == []
+        assert "current_spread_cm" not in cleared
+
+    def test_sample_growth_curve_and_reference(self) -> None:
+        meta = {
+            "plant_instance": {
+                "planting_date": "2021-01-01",
+                "target_height_cm": 300.0,
+                "size_observations": [
+                    {"date": "2021-01-01", "height_cm": 170.0},
+                    {"date": "2026-01-01", "height_cm": 240.0},
+                ],
+            }
+        }
+        active = sample_growth_curve(
+            self.SPECIES, meta, date(2021, 1, 1), date(2036, 1, 1), "height", "TREE", steps=20
+        )
+        ref = sample_growth_curve(
+            self.SPECIES,
+            meta,
+            date(2021, 1, 1),
+            date(2036, 1, 1),
+            "height",
+            "TREE",
+            steps=20,
+            natural_reference=True,
+        )
+        assert active[0] == (date(2021, 1, 1), 170.0)
+        assert (date(2026, 1, 1), 240.0) in active
+        assert active[-1][1] <= 300.0 + 1e-6
+        assert ref[-1][1] > 500.0  # uncapped natural reference grows past 300 cm
+
 
 class TestHalfMeasuredPlants:
-    """Measuring ONE dimension must not leave the other at mature size.
-
-    Users measure one field far more readily than both; without coupling a
-    plant renders as an 8 m pole 1 m wide, or a 1.5 m pancake 6 m across.
-    """
+    """Measuring ONE dimension must not leave the other at mature size."""
 
     SPECIES = {"max_height_cm": 800.0, "max_spread_cm": 600.0}
 
     def test_spread_only_implies_a_height(self) -> None:
         meta = {"plant_instance": {"current_spread_cm": 150.0}}
-        # 150/600 = a quarter grown → a quarter of the 800 cm max.
-        assert effective_current_height_cm(self.SPECIES, meta) == pytest.approx(
-            200.0
-        )
+        assert effective_current_height_cm(self.SPECIES, meta) == pytest.approx(200.0)
 
     def test_height_only_implies_a_spread(self) -> None:
         meta = {"plant_instance": {"current_height_cm": 200.0}}
-        assert effective_current_spread_cm(self.SPECIES, meta) == pytest.approx(
-            150.0
-        )
+        assert effective_current_spread_cm(self.SPECIES, meta) == pytest.approx(150.0)
+
+    def test_derived_sample_is_marked_derived(self) -> None:
+        meta = {
+            "plant_instance": {
+                "planting_date": "2026-04-01",
+                "current_height_cm": 200.0,
+            }
+        }
+        sample = evaluate_growth_dimension(self.SPECIES, meta, date(2026, 4, 1), "spread", "TREE")
+        assert sample.value_cm == pytest.approx(150.0)
+        assert sample.source == SAMPLE_DERIVED
 
     def test_measured_value_always_wins_over_the_implied_one(self) -> None:
         meta = {
@@ -124,7 +389,7 @@ class TestHalfMeasuredPlants:
 
 
 class TestGrowthDisengages:
-    """None => the height resolver falls back to current-else-mature."""
+    """None => the height resolver falls back to current-else-target-else-mature."""
 
     def test_no_planting_date_is_none(self) -> None:
         no_date = {"plant_instance": {"current_height_cm": 30.0}}
@@ -133,7 +398,6 @@ class TestGrowthDisengages:
         assert grown_height_cm(SPECIES, None, date(2027, 1, 1)) is None
 
     def test_no_current_height_is_none(self) -> None:
-        """An un-measured plant does NOT grow — it stays at mature size."""
         dated_only = {"plant_instance": {"planting_date": "2026-04-01"}}
         assert grown_height_cm(SPECIES, dated_only, date(2027, 1, 1)) is None
 
@@ -155,18 +419,11 @@ class TestMaturityHorizon:
         ) == pytest.approx(1.0)
 
     def test_days_to_maturity_never_shortcuts_a_tree(self) -> None:
-        """days_to_maturity is days to HARVEST, not to full size — honouring
-        it for a tree would grow an 8 m specimen in a single season. No
-        bundled tree carries the field, but an API/custom record could.
-        """
         assert years_to_maturity(
             {"days_to_maturity_min": 150, "days_to_maturity_max": 150}, "TREE"
         ) == YEARS_TO_MATURITY_TREE
 
     def test_annual_cycle_without_days_via_real_serializer(self) -> None:
-        """Fixture built through the REAL PlantSpeciesData.to_dict() so the
-        cycle key can never drift from the serializer again (the review
-        caught a phantom 'plant_cycle' key pinned by a hand-built dict)."""
         from open_garden_planner.models.plant_data import (
             PlantCycle,
             PlantSpeciesData,
@@ -194,16 +451,22 @@ class TestMaturityHorizon:
                 "current_height_cm": 10.0,
             }
         }
-        # 70-day average maturity → full size well within the season.
         mid = grown_height_cm(annual, planted, date(2026, 6, 5))
         full = grown_height_cm(annual, planted, date(2026, 8, 1))
-        assert full == 120.0
-        assert 10.0 < mid < 120.0
+        assert mid is not None and full is not None
+        assert 10.0 < mid < full <= 120.0
+        assert full > 115.0  # ~99 % mature past 70-day horizon
+
+    def test_default_horizon_scales_with_type_and_rate(self) -> None:
+        assert default_horizon_years({"growth_rate": "slow"}, "TREE") == 25.0
+        assert default_horizon_years({"growth_rate": "medium"}, "TREE") == 15.0
+        assert default_horizon_years({"growth_rate": "fast"}, "TREE") == 10.0
+        assert default_horizon_years({"cycle": "annual"}, "PERENNIAL") <= 1.0
 
 
 class TestSpread:
-    def test_spread_interpolates_from_current_spread(self) -> None:
-        species = {"min_spread_cm": 50.0, "max_spread_cm": 400.0}
+    def test_spread_follows_gompertz_from_current_spread(self) -> None:
+        species = {"min_spread_cm": 50.0, "max_spread_cm": 400.0, "growth_rate": "medium"}
         planted = {
             "plant_instance": {
                 "planting_date": "2026-01-01",
@@ -211,7 +474,10 @@ class TestSpread:
             }
         }
         at_half = grown_spread_cm(species, planted, date(2027, 7, 2))
-        assert at_half == pytest.approx(225.0, abs=1.0)
+        at_late = grown_spread_cm(species, planted, date(2034, 1, 1))
+        assert at_half is not None and at_late is not None
+        assert 50.0 < at_half < at_late <= 400.0
+        assert at_late > 380.0
 
     def test_no_current_spread_is_none(self) -> None:
         species = {"max_spread_cm": 300.0}
@@ -241,7 +507,6 @@ class TestMetadataAccessors:
         assert current_spread_from_metadata(meta) == 80.0
 
     def test_current_size_rejects_zero_and_junk(self) -> None:
-        """0 is the panel's 'unset' sentinel (shown as an em dash)."""
         assert current_height_from_metadata(
             {"plant_instance": {"current_height_cm": 0}}
         ) is None
@@ -273,4 +538,4 @@ class TestDefaultPlantingDateStamp:
         assert metadata["plant_instance"]["planting_date"] == "2026-07-23"
 
     def test_none_metadata_is_a_noop(self) -> None:
-        stamp_default_planting_date(None, date(2026, 7, 23))  # must not raise
+        stamp_default_planting_date(None, date(2026, 7, 23))
