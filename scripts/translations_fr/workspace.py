@@ -629,6 +629,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Un membre de groupe reste sur le calque de son groupe"
         ),
         "Automatic": "Automatique",
+        "Frame Material:": "Matériau du cadre :",
         "Cannot resize this shape: its edge length is constrained. Remove the constraint first.": (
             "Impossible de redimensionner cette forme : la longueur de son côté est "
             "contrainte. Retirez d’abord la contrainte."

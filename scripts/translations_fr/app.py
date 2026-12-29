@@ -83,6 +83,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "grid": "grille",
         "grid spacing": "espacement de la grille",
         "planting date": "date de plantation",
+        "raised bed frame material": "matériau du cadre du carré potager surélevé",
         "removal date": "date de retrait",
         "roof overhang": "débord de toit",
         "roof pitch": "pente du toit",

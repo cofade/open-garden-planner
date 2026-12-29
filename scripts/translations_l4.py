@@ -5,6 +5,7 @@ DE = {
         "roof overhang": "Dachüberstand",
         "roof pitch": "Dachneigung",
         "roof style": "Dachform",
+        "raised bed frame material": "Rahmenmaterial des Hochbeets",
     },
     "PropertiesPanel": {
         "Automatic": "Automatisch",
@@ -19,6 +20,7 @@ DE = {
         "Single slope": "Pultdach",
         "The 2D plan draws the roof style. The sun study and 3D view also use pitch.":
             "Der 2D-Plan zeichnet die Dachform. Die Sonnenstudie und die 3D-Ansicht nutzen auch die Neigung.",
+        "Frame Material:": "Rahmenmaterial:",
     },
 }
 
@@ -27,6 +29,7 @@ ES = {
         "roof overhang": "alero del tejado",
         "roof pitch": "inclinación del tejado",
         "roof style": "forma del tejado",
+        "raised bed frame material": "material del marco del bancal elevado",
     },
     "PropertiesPanel": {
         "Automatic": "Automático",
@@ -41,5 +44,6 @@ ES = {
         "Single slope": "A un agua",
         "The 2D plan draws the roof style. The sun study and 3D view also use pitch.":
             "El plano 2D dibuja la forma del tejado. El estudio solar y la vista 3D también usan la inclinación.",
+        "Frame Material:": "Material del marco:",
     },
 }

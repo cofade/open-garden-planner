@@ -1919,7 +1919,7 @@
             <translation>Modifier l’appartenance à l’association</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="856" />
+            <location filename="../../ui/object_property_apply.py" line="862" />
             <source>Change properties</source>
             <translation>Modifier les propriétés</translation>
         </message>
@@ -2200,7 +2200,7 @@
             <translation>Relier à nouveau les plantes aux massifs</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="1149" />
+            <location filename="../../ui/object_property_apply.py" line="1155" />
             <source>Reference point</source>
             <translation>Point de référence</translation>
         </message>
@@ -2366,7 +2366,7 @@
             <translation>arc</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="376" />
+            <location filename="../../core/object_properties.py" line="384" />
             <source>area label visibility</source>
             <translation>visibilité de l’étiquette de surface</translation>
         </message>
@@ -2377,27 +2377,27 @@
             <translation>image d’arrière-plan</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="445" />
+            <location filename="../../core/object_properties.py" line="457" />
             <source>bold</source>
             <translation>gras</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="411" />
+            <location filename="../../core/object_properties.py" line="423" />
             <source>container drainage</source>
             <translation>drainage du bac</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="413" />
+            <location filename="../../core/object_properties.py" line="425" />
             <source>container height</source>
             <translation>hauteur du bac</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="409" />
+            <location filename="../../core/object_properties.py" line="421" />
             <source>container material</source>
             <translation>matériau du bac</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="415" />
+            <location filename="../../core/object_properties.py" line="427" />
             <source>container soil volume</source>
             <translation>volume de terre du bac</translation>
         </message>
@@ -2407,35 +2407,35 @@
             <translation>objets dupliqués</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="378" />
+            <location filename="../../core/object_properties.py" line="386" />
             <source>fill color</source>
             <translation>couleur de remplissage</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="379" />
+            <location filename="../../core/object_properties.py" line="387" />
             <source>fill pattern</source>
             <translation>motif de remplissage</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="381" />
-            <location filename="../../core/object_properties.py" line="384" />
-            <location filename="../../core/object_properties.py" line="387" />
-            <location filename="../../core/object_properties.py" line="390" />
+            <location filename="../../core/object_properties.py" line="389" />
+            <location filename="../../core/object_properties.py" line="392" />
+            <location filename="../../core/object_properties.py" line="395" />
+            <location filename="../../core/object_properties.py" line="398" />
             <source>fill pattern transform</source>
             <translation>transformation du motif de remplissage</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="441" />
+            <location filename="../../core/object_properties.py" line="453" />
             <source>font</source>
             <translation>police</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="442" />
+            <location filename="../../core/object_properties.py" line="454" />
             <source>font size</source>
             <translation>taille de police</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="436" />
+            <location filename="../../core/object_properties.py" line="448" />
             <source>frost protection</source>
             <translation>protection contre le gel</translation>
         </message>
@@ -2445,12 +2445,12 @@
             <translation>fonctions</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="402" />
+            <location filename="../../core/object_properties.py" line="410" />
             <source>grid</source>
             <translation>grille</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="403" />
+            <location filename="../../core/object_properties.py" line="411" />
             <source>grid spacing</source>
             <translation>espacement de la grille</translation>
         </message>
@@ -2465,22 +2465,22 @@
             <translation>ligne auxiliaire</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="446" />
+            <location filename="../../core/object_properties.py" line="458" />
             <source>italic</source>
             <translation>italique</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="374" />
+            <location filename="../../core/object_properties.py" line="382" />
             <source>label visibility</source>
             <translation>visibilité de l’étiquette</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="373" />
+            <location filename="../../core/object_properties.py" line="381" />
             <source>name</source>
             <translation>nom</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="418" />
+            <location filename="../../core/object_properties.py" line="430" />
             <source>object height</source>
             <translation>hauteur de l’objet</translation>
         </message>
@@ -2495,7 +2495,7 @@
             <translation>objets collés</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="399" />
+            <location filename="../../core/object_properties.py" line="407" />
             <source>path/fence style</source>
             <translation>style de chemin / clôture</translation>
         </message>
@@ -2505,9 +2505,14 @@
             <translation>strate_permaculture</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="984" />
+            <location filename="../../ui/object_property_apply.py" line="990" />
             <source>planting date</source>
             <translation>date de plantation</translation>
+        </message>
+        <message>
+            <location filename="../../core/object_properties.py" line="417" />
+            <source>raised bed frame material</source>
+            <translation>matériau du cadre du carré potager surélevé</translation>
         </message>
         <message>
             <location filename="../../ui/operations/curve_edits.py" line="652" />
@@ -2515,47 +2520,47 @@
             <translation>point de référence</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="984" />
+            <location filename="../../ui/object_property_apply.py" line="990" />
             <source>removal date</source>
             <translation>date de retrait</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="427" />
+            <location filename="../../core/object_properties.py" line="439" />
             <source>roof overhang</source>
             <translation>débord de toit</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="424" />
+            <location filename="../../core/object_properties.py" line="436" />
             <source>roof pitch</source>
             <translation>pente du toit</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="421" />
+            <location filename="../../core/object_properties.py" line="433" />
             <source>roof style</source>
             <translation>style de toit</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="406" />
+            <location filename="../../core/object_properties.py" line="414" />
             <source>soil depth</source>
             <translation>profondeur de terre</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="432" />
+            <location filename="../../core/object_properties.py" line="444" />
             <source>spacing radius</source>
             <translation>rayon d’espacement</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="393" />
+            <location filename="../../core/object_properties.py" line="401" />
             <source>stroke color</source>
             <translation>couleur du contour</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="397" />
+            <location filename="../../core/object_properties.py" line="405" />
             <source>stroke style</source>
             <translation>style du contour</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="394" />
+            <location filename="../../core/object_properties.py" line="402" />
             <source>stroke width</source>
             <translation>épaisseur du contour</translation>
         </message>
@@ -2565,22 +2570,22 @@
             <translation>texte</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="447" />
+            <location filename="../../core/object_properties.py" line="459" />
             <source>text color</source>
             <translation>couleur du texte</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="439" />
+            <location filename="../../core/object_properties.py" line="451" />
             <source>text content</source>
             <translation>contenu du texte</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="943" />
+            <location filename="../../ui/object_property_apply.py" line="949" />
             <source>type</source>
             <translation>type</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="430" />
+            <location filename="../../core/object_properties.py" line="442" />
             <source>windows lit at night</source>
             <translation>fenêtres éclairées la nuit</translation>
         </message>
@@ -10699,12 +10704,12 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Banc</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="555" />
+            <location filename="../../core/object_types.py" line="557" />
             <source>Bird Bath</source>
             <translation>Bain d’oiseaux</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="640" />
+            <location filename="../../core/object_types.py" line="642" />
             <source>Callout</source>
             <translation>Annotation</translation>
         </message>
@@ -10714,22 +10719,22 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Chaise</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="619" />
+            <location filename="../../core/object_types.py" line="621" />
             <source>Circle</source>
             <translation>Cercle</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="477" />
+            <location filename="../../core/object_types.py" line="479" />
             <source>Cold Frame</source>
             <translation>Châssis froid</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="470" />
+            <location filename="../../core/object_types.py" line="472" />
             <source>Compost Bin</source>
             <translation>Composteur</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="577" />
+            <location filename="../../core/object_types.py" line="579" />
             <source>Container</source>
             <translation>Bac</translation>
         </message>
@@ -10739,7 +10744,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Allée carrossable</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="626" />
+            <location filename="../../core/object_types.py" line="628" />
             <source>Ellipse</source>
             <translation>Ellipse</translation>
         </message>
@@ -10764,7 +10769,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Planche de culture</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="559" />
+            <location filename="../../core/object_types.py" line="561" />
             <source>Garden Light</source>
             <translation>Lanterne de jardin</translation>
         </message>
@@ -10774,7 +10779,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Serre</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="534" />
+            <location filename="../../core/object_types.py" line="536" />
             <source>Hammock</source>
             <translation>Hamac</translation>
         </message>
@@ -10789,7 +10794,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Tronçon de haie</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="513" />
+            <location filename="../../core/object_types.py" line="515" />
             <source>Hot Tub</source>
             <translation>Bain à remous</translation>
         </message>
@@ -10799,7 +10804,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Maison</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="647" />
+            <location filename="../../core/object_types.py" line="649" />
             <source>Journal Pin</source>
             <translation>Repère du journal</translation>
         </message>
@@ -10834,12 +10839,12 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Vivace</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="548" />
+            <location filename="../../core/object_types.py" line="550" />
             <source>Pergola</source>
             <translation>Pergola</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="527" />
+            <location filename="../../core/object_types.py" line="529" />
             <source>Picnic Table</source>
             <translation>Table de pique-nique</translation>
         </message>
@@ -10849,7 +10854,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Jardinière / Pot</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="612" />
+            <location filename="../../core/object_types.py" line="614" />
             <source>Polygon</source>
             <translation>Polygone</translation>
         </message>
@@ -10859,7 +10864,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Bassin / Piscine</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="484" />
+            <location filename="../../core/object_types.py" line="486" />
             <source>Rain Barrel</source>
             <translation>Récupérateur d’eau</translation>
         </message>
@@ -10869,7 +10874,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Carré potager surélevé</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="605" />
+            <location filename="../../core/object_types.py" line="607" />
             <source>Rectangle</source>
             <translation>Rectangle</translation>
         </message>
@@ -10879,12 +10884,12 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Faîtage</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="584" />
+            <location filename="../../core/object_types.py" line="586" />
             <source>Round Container</source>
             <translation>Bac rond</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="499" />
+            <location filename="../../core/object_types.py" line="501" />
             <source>Sandbox</source>
             <translation>Bac à sable</translation>
         </message>
@@ -10894,12 +10899,12 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Arbuste</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="565" />
+            <location filename="../../core/object_types.py" line="567" />
             <source>String Lights</source>
             <translation>Guirlande lumineuse</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="520" />
+            <location filename="../../core/object_types.py" line="522" />
             <source>Swing</source>
             <translation>Balançoire</translation>
         </message>
@@ -10919,17 +10924,17 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Terrasse / Patio</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="633" />
+            <location filename="../../core/object_types.py" line="635" />
             <source>Text</source>
             <translation>Texte</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="570" />
+            <location filename="../../core/object_types.py" line="572" />
             <source>Tool Shed</source>
             <translation>Abri de jardin</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="506" />
+            <location filename="../../core/object_types.py" line="508" />
             <source>Trampoline</source>
             <translation>Trampoline</translation>
         </message>
@@ -10939,7 +10944,7 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Arbre</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="598" />
+            <location filename="../../core/object_types.py" line="600" />
             <source>Trellis</source>
             <translation>Treillage</translation>
         </message>
@@ -10949,17 +10954,17 @@ Vous pouvez capturer directement la vue satellite depuis la carte ci-dessous.</t
             <translation>Mur</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="591" />
+            <location filename="../../core/object_types.py" line="593" />
             <source>Wall Planter</source>
             <translation>Jardinière murale</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="491" />
+            <location filename="../../core/object_types.py" line="493" />
             <source>Water Tap</source>
             <translation>Robinet</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="541" />
+            <location filename="../../core/object_types.py" line="543" />
             <source>Wheelbarrow</source>
             <translation>Brouette</translation>
         </message>
@@ -14202,13 +14207,13 @@ pour leur associer les données d’une espèce.</translation>
     <context>
         <name>ProjectManager</name>
         <message>
-            <location filename="../../core/project.py" line="1404" />
+            <location filename="../../core/project.py" line="1405" />
             <location filename="../../ui/operations/files.py" line="850" />
             <source>Choose a template filename outside the current project and bundled examples.</source>
             <translation>Choisissez un nom de fichier de modèle en dehors du projet actuel et des exemples fournis.</translation>
         </message>
         <message>
-            <location filename="../../core/project.py" line="414" />
+            <location filename="../../core/project.py" line="415" />
             <source>Untitled</source>
             <translation>Sans titre</translation>
         </message>
@@ -14320,7 +14325,7 @@ pour leur associer les données d’une espèce.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2738" />
-            <location filename="../../ui/panels/properties_panel.py" line="3454" />
+            <location filename="../../ui/panels/properties_panel.py" line="3496" />
             <source>Bark</source>
             <translation>Écorce</translation>
         </message>
@@ -14330,7 +14335,7 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Tiges de base :</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3455" />
+            <location filename="../../ui/panels/properties_panel.py" line="3497" />
             <source>Black</source>
             <translation>Noir</translation>
         </message>
@@ -14341,6 +14346,7 @@ pour leur associer les données d’une espèce.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2737" />
+            <location filename="../../ui/panels/properties_panel.py" line="2784" />
             <source>Brick</source>
             <translation>Brique</translation>
         </message>
@@ -14360,7 +14366,7 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Arbuste (touffe)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3197" />
+            <location filename="../../ui/panels/properties_panel.py" line="3239" />
             <source>Cannot resize this shape: its edge length is constrained. Remove the constraint first.</source>
             <translation>Impossible de redimensionner cette forme : la longueur de son côté est contrainte. Retirez d’abord la contrainte.</translation>
         </message>
@@ -14375,7 +14381,7 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Inclinaison de la couronne :</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3454" />
+            <location filename="../../ui/panels/properties_panel.py" line="3496" />
             <source>Cedar</source>
             <translation>Cèdre</translation>
         </message>
@@ -14386,6 +14392,7 @@ pour leur associer les données d’une espèce.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2746" />
+            <location filename="../../ui/panels/properties_panel.py" line="2788" />
             <source>Clay</source>
             <translation>Argile</translation>
         </message>
@@ -14406,6 +14413,7 @@ pour leur associer les données d’une espèce.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2727" />
+            <location filename="../../ui/panels/properties_panel.py" line="2787" />
             <source>Concrete</source>
             <translation>Béton</translation>
         </message>
@@ -14436,6 +14444,7 @@ pour leur associer les données d’une espèce.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2748" />
+            <location filename="../../ui/panels/properties_panel.py" line="2782" />
             <source>Corten steel</source>
             <translation>Acier Corten</translation>
         </message>
@@ -14445,8 +14454,8 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Ctrl+Maj+G pour dissocier</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3415" />
-            <location filename="../../ui/panels/properties_panel.py" line="3456" />
+            <location filename="../../ui/panels/properties_panel.py" line="3457" />
+            <location filename="../../ui/panels/properties_panel.py" line="3498" />
             <source>Custom</source>
             <translation>Personnalisé</translation>
         </message>
@@ -14466,12 +14475,12 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Recette propre à cette plante</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2836" />
+            <location filename="../../ui/panels/properties_panel.py" line="2878" />
             <source>Dash Dot</source>
             <translation>Tiret-point</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2834" />
+            <location filename="../../ui/panels/properties_panel.py" line="2876" />
             <source>Dashed</source>
             <translation>Tirets</translation>
         </message>
@@ -14496,7 +14505,7 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Direction vers laquelle la couronne s’incline (0° = haut du plan, sens horaire)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2835" />
+            <location filename="../../ui/panels/properties_panel.py" line="2877" />
             <source>Dotted</source>
             <translation>Pointillés</translation>
         </message>
@@ -14532,6 +14541,7 @@ pour leur associer les données d’une espèce.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2745" />
+            <location filename="../../ui/panels/properties_panel.py" line="2785" />
             <source>Flagstone</source>
             <translation>Dalles de pierre</translation>
         </message>
@@ -14564,6 +14574,11 @@ pour leur associer les données d’une espèce.</translation>
             <location filename="../../ui/panels/properties_panel.py" line="2300" />
             <source>Fork height:</source>
             <translation>Hauteur de la fourche :</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/properties_panel.py" line="2806" />
+            <source>Frame Material:</source>
+            <translation>Matériau du cadre :</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1910" />
@@ -14612,12 +14627,12 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Gravier</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3419" />
+            <location filename="../../ui/panels/properties_panel.py" line="3461" />
             <source>Gravel Color:</source>
             <translation>Couleur du gravier :</translation>
         </message>
         <message>
-            <location filename="../../core/fill_patterns.py" line="400" />
+            <location filename="../../core/fill_patterns.py" line="321" />
             <source>Grey</source>
             <translation>Gris</translation>
         </message>
@@ -14715,7 +14730,7 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Éclairées la nuit</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3088" />
+            <location filename="../../ui/panels/properties_panel.py" line="3130" />
             <source>Locked in place: unlock to move (Fix in place constraint).</source>
             <translation>Verrouillé en place : déverrouillez pour déplacer (contrainte Fixer en place).</translation>
         </message>
@@ -14740,7 +14755,7 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Paillis</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3460" />
+            <location filename="../../ui/panels/properties_panel.py" line="3502" />
             <source>Mulch Type:</source>
             <translation>Type de paillis :</translation>
         </message>
@@ -14814,17 +14829,17 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Planche parente</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2879" />
+            <location filename="../../ui/panels/properties_panel.py" line="2921" />
             <source>Pattern Angle:</source>
             <translation>Angle du motif :</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2909" />
+            <location filename="../../ui/panels/properties_panel.py" line="2951" />
             <source>Pattern Offset:</source>
             <translation>Décalage du motif :</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2886" />
+            <location filename="../../ui/panels/properties_panel.py" line="2928" />
             <source>Pattern Scale:</source>
             <translation>Échelle du motif :</translation>
         </message>
@@ -14834,7 +14849,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Galets</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3455" />
+            <location filename="../../ui/panels/properties_panel.py" line="3497" />
             <source>Pine</source>
             <translation>Pin</translation>
         </message>
@@ -14864,7 +14879,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Remplacer tout le contenu</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2931" />
+            <location filename="../../ui/panels/properties_panel.py" line="2973" />
             <source>Reset Pattern</source>
             <translation>Réinitialiser le motif</translation>
         </message>
@@ -14874,7 +14889,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Revenir à la valeur par défaut de l’espèce</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2933" />
+            <location filename="../../ui/panels/properties_panel.py" line="2975" />
             <source>Restore the pattern's original angle, scale and offset</source>
             <translation>Restaure l’angle, l’échelle et le décalage d’origine du motif</translation>
         </message>
@@ -14904,7 +14919,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Rosette</translation>
         </message>
         <message>
-            <location filename="../../core/fill_patterns.py" line="401" />
+            <location filename="../../core/fill_patterns.py" line="322" />
             <source>Rust</source>
             <translation>Rouille</translation>
         </message>
@@ -14951,6 +14966,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2742" />
+            <location filename="../../ui/panels/properties_panel.py" line="2786" />
             <source>Slate</source>
             <translation>Ardoise</translation>
         </message>
@@ -14976,7 +14992,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2724" />
-            <location filename="../../ui/panels/properties_panel.py" line="2833" />
+            <location filename="../../ui/panels/properties_panel.py" line="2875" />
             <source>Solid</source>
             <translation>Continu</translation>
         </message>
@@ -15002,21 +15018,22 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2734" />
+            <location filename="../../ui/panels/properties_panel.py" line="2783" />
             <source>Stone</source>
             <translation>Pierre</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2791" />
+            <location filename="../../ui/panels/properties_panel.py" line="2833" />
             <source>Stroke Color:</source>
             <translation>Couleur du contour :</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2852" />
+            <location filename="../../ui/panels/properties_panel.py" line="2894" />
             <source>Stroke Style:</source>
             <translation>Style du contour :</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2821" />
+            <location filename="../../ui/panels/properties_panel.py" line="2863" />
             <source>Stroke Width:</source>
             <translation>Épaisseur du contour :</translation>
         </message>
@@ -15032,13 +15049,14 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Environnement...</translation>
         </message>
         <message>
-            <location filename="../../core/fill_patterns.py" line="403" />
+            <location filename="../../core/fill_patterns.py" line="324" />
             <source>Tan</source>
             <translation>Beige</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1728" />
             <location filename="../../ui/panels/properties_panel.py" line="2740" />
+            <location filename="../../ui/panels/properties_panel.py" line="2789" />
             <source>Terracotta</source>
             <translation>Terre cuite</translation>
         </message>
@@ -15073,7 +15091,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Arbre (couronne)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2873" />
+            <location filename="../../ui/panels/properties_panel.py" line="2915" />
             <source>Turns the 2D texture only; the object's geometry and measurements stay unchanged</source>
             <translation>Ne fait tourner que la texture 2D ; la géométrie et les mesures de l’objet restent inchangées</translation>
         </message>
@@ -15110,11 +15128,12 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1730" />
             <location filename="../../ui/panels/properties_panel.py" line="2728" />
+            <location filename="../../ui/panels/properties_panel.py" line="2793" />
             <source>Wood</source>
             <translation>Bois</translation>
         </message>
         <message>
-            <location filename="../../core/fill_patterns.py" line="402" />
+            <location filename="../../core/fill_patterns.py" line="323" />
             <source>Yellow</source>
             <translation>Jaune</translation>
         </message>

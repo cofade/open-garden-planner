@@ -1959,7 +1959,7 @@
             <translation>Изменить принадлежность к гильдии растений</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="856" />
+            <location filename="../../ui/object_property_apply.py" line="862" />
             <source>Change properties</source>
             <translation>Изменить свойства</translation>
         </message>
@@ -2240,7 +2240,7 @@
             <translation>Повторно привязать растения к грядкам</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="1149" />
+            <location filename="../../ui/object_property_apply.py" line="1155" />
             <source>Reference point</source>
             <translation>Реперная точка</translation>
         </message>
@@ -2406,7 +2406,7 @@
             <translation>дуга</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="376" />
+            <location filename="../../core/object_properties.py" line="384" />
             <source>area label visibility</source>
             <translation>Видимость подписи площади</translation>
         </message>
@@ -2417,27 +2417,27 @@
             <translation>фоновое изображение</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="445" />
+            <location filename="../../core/object_properties.py" line="457" />
             <source>bold</source>
             <translation>Полужирный</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="411" />
+            <location filename="../../core/object_properties.py" line="423" />
             <source>container drainage</source>
             <translation>дренаж контейнера</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="413" />
+            <location filename="../../core/object_properties.py" line="425" />
             <source>container height</source>
             <translation>высота контейнера</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="409" />
+            <location filename="../../core/object_properties.py" line="421" />
             <source>container material</source>
             <translation>материал контейнера</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="415" />
+            <location filename="../../core/object_properties.py" line="427" />
             <source>container soil volume</source>
             <translation>объём грунта в контейнере</translation>
         </message>
@@ -2447,35 +2447,35 @@
             <translation>дублированные объекты</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="378" />
+            <location filename="../../core/object_properties.py" line="386" />
             <source>fill color</source>
             <translation>Цвет заливки</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="379" />
+            <location filename="../../core/object_properties.py" line="387" />
             <source>fill pattern</source>
             <translation>Узор заливки</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="381" />
-            <location filename="../../core/object_properties.py" line="384" />
-            <location filename="../../core/object_properties.py" line="387" />
-            <location filename="../../core/object_properties.py" line="390" />
+            <location filename="../../core/object_properties.py" line="389" />
+            <location filename="../../core/object_properties.py" line="392" />
+            <location filename="../../core/object_properties.py" line="395" />
+            <location filename="../../core/object_properties.py" line="398" />
             <source>fill pattern transform</source>
             <translation>преобразование узора заливки</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="441" />
+            <location filename="../../core/object_properties.py" line="453" />
             <source>font</source>
             <translation>Шрифт</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="442" />
+            <location filename="../../core/object_properties.py" line="454" />
             <source>font size</source>
             <translation>Размер шрифта</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="436" />
+            <location filename="../../core/object_properties.py" line="448" />
             <source>frost protection</source>
             <translation>Защита от заморозков</translation>
         </message>
@@ -2485,12 +2485,12 @@
             <translation>Функции</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="402" />
+            <location filename="../../core/object_properties.py" line="410" />
             <source>grid</source>
             <translation>сетка</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="403" />
+            <location filename="../../core/object_properties.py" line="411" />
             <source>grid spacing</source>
             <translation>шаг сетки</translation>
         </message>
@@ -2505,22 +2505,22 @@
             <translation>вспомогательная линия</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="446" />
+            <location filename="../../core/object_properties.py" line="458" />
             <source>italic</source>
             <translation>Курсив</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="374" />
+            <location filename="../../core/object_properties.py" line="382" />
             <source>label visibility</source>
             <translation>Видимость подписей</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="373" />
+            <location filename="../../core/object_properties.py" line="381" />
             <source>name</source>
             <translation>Название</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="418" />
+            <location filename="../../core/object_properties.py" line="430" />
             <source>object height</source>
             <translation>Высота объекта</translation>
         </message>
@@ -2535,7 +2535,7 @@
             <translation>вставленные объекты</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="399" />
+            <location filename="../../core/object_properties.py" line="407" />
             <source>path/fence style</source>
             <translation>Стиль дорожки/ограждения</translation>
         </message>
@@ -2545,9 +2545,14 @@
             <translation>Ярус пермакультуры</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="984" />
+            <location filename="../../ui/object_property_apply.py" line="990" />
             <source>planting date</source>
             <translation>дата посадки</translation>
+        </message>
+        <message>
+            <location filename="../../core/object_properties.py" line="417" />
+            <source>raised bed frame material</source>
+            <translation>материал каркаса приподнятой грядки</translation>
         </message>
         <message>
             <location filename="../../ui/operations/curve_edits.py" line="652" />
@@ -2555,47 +2560,47 @@
             <translation>реперная точка</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="984" />
+            <location filename="../../ui/object_property_apply.py" line="990" />
             <source>removal date</source>
             <translation>дата удаления</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="427" />
+            <location filename="../../core/object_properties.py" line="439" />
             <source>roof overhang</source>
             <translation>свес крыши</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="424" />
+            <location filename="../../core/object_properties.py" line="436" />
             <source>roof pitch</source>
             <translation>уклон крыши</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="421" />
+            <location filename="../../core/object_properties.py" line="433" />
             <source>roof style</source>
             <translation>форма крыши</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="406" />
+            <location filename="../../core/object_properties.py" line="414" />
             <source>soil depth</source>
             <translation>глубина почвы</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="432" />
+            <location filename="../../core/object_properties.py" line="444" />
             <source>spacing radius</source>
             <translation>Радиус размещения</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="393" />
+            <location filename="../../core/object_properties.py" line="401" />
             <source>stroke color</source>
             <translation>Цвет контура</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="397" />
+            <location filename="../../core/object_properties.py" line="405" />
             <source>stroke style</source>
             <translation>Стиль контура</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="394" />
+            <location filename="../../core/object_properties.py" line="402" />
             <source>stroke width</source>
             <translation>Толщина контура</translation>
         </message>
@@ -2605,22 +2610,22 @@
             <translation>текст</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="447" />
+            <location filename="../../core/object_properties.py" line="459" />
             <source>text color</source>
             <translation>Цвет текста</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="439" />
+            <location filename="../../core/object_properties.py" line="451" />
             <source>text content</source>
             <translation>Текст подписи</translation>
         </message>
         <message>
-            <location filename="../../ui/object_property_apply.py" line="943" />
+            <location filename="../../ui/object_property_apply.py" line="949" />
             <source>type</source>
             <translation>Тип</translation>
         </message>
         <message>
-            <location filename="../../core/object_properties.py" line="430" />
+            <location filename="../../core/object_properties.py" line="442" />
             <source>windows lit at night</source>
             <translation>окна, освещённые ночью</translation>
         </message>
@@ -11042,12 +11047,12 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Скамейка</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="555" />
+            <location filename="../../core/object_types.py" line="557" />
             <source>Bird Bath</source>
             <translation>Купальня для птиц</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="640" />
+            <location filename="../../core/object_types.py" line="642" />
             <source>Callout</source>
             <translation>Выноска (пометка)</translation>
         </message>
@@ -11057,22 +11062,22 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Стул</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="619" />
+            <location filename="../../core/object_types.py" line="621" />
             <source>Circle</source>
             <translation>Круг</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="477" />
+            <location filename="../../core/object_types.py" line="479" />
             <source>Cold Frame</source>
             <translation>Холодная рама / парничок</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="470" />
+            <location filename="../../core/object_types.py" line="472" />
             <source>Compost Bin</source>
             <translation>Компостный ящик</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="577" />
+            <location filename="../../core/object_types.py" line="579" />
             <source>Container</source>
             <translation>Контейнер / ёмкость</translation>
         </message>
@@ -11082,7 +11087,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Подъездная дорога</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="626" />
+            <location filename="../../core/object_types.py" line="628" />
             <source>Ellipse</source>
             <translation>Эллипс</translation>
         </message>
@@ -11107,7 +11112,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Грядка</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="559" />
+            <location filename="../../core/object_types.py" line="561" />
             <source>Garden Light</source>
             <translation>Садовый фонарь</translation>
         </message>
@@ -11117,7 +11122,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Теплица</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="534" />
+            <location filename="../../core/object_types.py" line="536" />
             <source>Hammock</source>
             <translation>Гамак</translation>
         </message>
@@ -11132,7 +11137,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Участок живой изгороди</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="513" />
+            <location filename="../../core/object_types.py" line="515" />
             <source>Hot Tub</source>
             <translation>Купель / горячая ванна</translation>
         </message>
@@ -11142,7 +11147,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Дом</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="647" />
+            <location filename="../../core/object_types.py" line="649" />
             <source>Journal Pin</source>
             <translation>Метка заметки</translation>
         </message>
@@ -11177,12 +11182,12 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Многолетник</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="548" />
+            <location filename="../../core/object_types.py" line="550" />
             <source>Pergola</source>
             <translation>Пергола</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="527" />
+            <location filename="../../core/object_types.py" line="529" />
             <source>Picnic Table</source>
             <translation>Садовый стол</translation>
         </message>
@@ -11192,7 +11197,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Кашпо / горшок</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="612" />
+            <location filename="../../core/object_types.py" line="614" />
             <source>Polygon</source>
             <translation>Многоугольник</translation>
         </message>
@@ -11202,7 +11207,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Пруд / бассейн</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="484" />
+            <location filename="../../core/object_types.py" line="486" />
             <source>Rain Barrel</source>
             <translation>Дождевая бочка</translation>
         </message>
@@ -11212,7 +11217,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Приподнятая грядка</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="605" />
+            <location filename="../../core/object_types.py" line="607" />
             <source>Rectangle</source>
             <translation>Прямоугольник</translation>
         </message>
@@ -11222,12 +11227,12 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Конёк крыши</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="584" />
+            <location filename="../../core/object_types.py" line="586" />
             <source>Round Container</source>
             <translation>Круглая ёмкость</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="499" />
+            <location filename="../../core/object_types.py" line="501" />
             <source>Sandbox</source>
             <translation>Песочница</translation>
         </message>
@@ -11237,12 +11242,12 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Кустарник</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="565" />
+            <location filename="../../core/object_types.py" line="567" />
             <source>String Lights</source>
             <translation>Гирлянда</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="520" />
+            <location filename="../../core/object_types.py" line="522" />
             <source>Swing</source>
             <translation>Качели</translation>
         </message>
@@ -11262,17 +11267,17 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Терраса / патио</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="633" />
+            <location filename="../../core/object_types.py" line="635" />
             <source>Text</source>
             <translation>Надпись</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="570" />
+            <location filename="../../core/object_types.py" line="572" />
             <source>Tool Shed</source>
             <translation>Сарай для инструментов</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="506" />
+            <location filename="../../core/object_types.py" line="508" />
             <source>Trampoline</source>
             <translation>Батут</translation>
         </message>
@@ -11282,7 +11287,7 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Дерево</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="598" />
+            <location filename="../../core/object_types.py" line="600" />
             <source>Trellis</source>
             <translation>Шпалера</translation>
         </message>
@@ -11292,17 +11297,17 @@ You can capture the satellite view directly from the map below instead.</source>
             <translation>Стена</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="591" />
+            <location filename="../../core/object_types.py" line="593" />
             <source>Wall Planter</source>
             <translation>Настенное кашпо</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="491" />
+            <location filename="../../core/object_types.py" line="493" />
             <source>Water Tap</source>
             <translation>Водопроводный кран</translation>
         </message>
         <message>
-            <location filename="../../core/object_types.py" line="541" />
+            <location filename="../../core/object_types.py" line="543" />
             <source>Wheelbarrow</source>
             <translation>Тачка</translation>
         </message>
@@ -14613,13 +14618,13 @@ to assign species data.</source>
     <context>
         <name>ProjectManager</name>
         <message>
-            <location filename="../../core/project.py" line="1404" />
+            <location filename="../../core/project.py" line="1405" />
             <location filename="../../ui/operations/files.py" line="850" />
             <source>Choose a template filename outside the current project and bundled examples.</source>
             <translation>Выберите имя файла шаблона за пределами текущего проекта и встроенных примеров.</translation>
         </message>
         <message>
-            <location filename="../../core/project.py" line="414" />
+            <location filename="../../core/project.py" line="415" />
             <source>Untitled</source>
             <translation>Без названия</translation>
         </message>
@@ -14731,7 +14736,7 @@ to assign species data.</source>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2738" />
-            <location filename="../../ui/panels/properties_panel.py" line="3454" />
+            <location filename="../../ui/panels/properties_panel.py" line="3496" />
             <source>Bark</source>
             <translation>Кора</translation>
         </message>
@@ -14741,7 +14746,7 @@ to assign species data.</source>
             <translation>Базальные стебли:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3455" />
+            <location filename="../../ui/panels/properties_panel.py" line="3497" />
             <source>Black</source>
             <translation>Чёрный</translation>
         </message>
@@ -14752,6 +14757,7 @@ to assign species data.</source>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2737" />
+            <location filename="../../ui/panels/properties_panel.py" line="2784" />
             <source>Brick</source>
             <translation>Кирпич</translation>
         </message>
@@ -14771,7 +14777,7 @@ to assign species data.</source>
             <translation>Куст (шаровидный)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3197" />
+            <location filename="../../ui/panels/properties_panel.py" line="3239" />
             <source>Cannot resize this shape: its edge length is constrained. Remove the constraint first.</source>
             <translation>Невозможно изменить размер этой фигуры: длина её ребра ограничена. Сначала удалите ограничение.</translation>
         </message>
@@ -14786,7 +14792,7 @@ to assign species data.</source>
             <translation>Наклон кроны:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3454" />
+            <location filename="../../ui/panels/properties_panel.py" line="3496" />
             <source>Cedar</source>
             <translation>Кедр</translation>
         </message>
@@ -14797,6 +14803,7 @@ to assign species data.</source>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2746" />
+            <location filename="../../ui/panels/properties_panel.py" line="2788" />
             <source>Clay</source>
             <translation>Глина</translation>
         </message>
@@ -14817,6 +14824,7 @@ to assign species data.</source>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2727" />
+            <location filename="../../ui/panels/properties_panel.py" line="2787" />
             <source>Concrete</source>
             <translation>Бетон</translation>
         </message>
@@ -14847,6 +14855,7 @@ to assign species data.</source>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2748" />
+            <location filename="../../ui/panels/properties_panel.py" line="2782" />
             <source>Corten steel</source>
             <translation>Сталь Corten</translation>
         </message>
@@ -14856,8 +14865,8 @@ to assign species data.</source>
             <translation>Ctrl+Shift+G — разгруппировать</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3415" />
-            <location filename="../../ui/panels/properties_panel.py" line="3456" />
+            <location filename="../../ui/panels/properties_panel.py" line="3457" />
+            <location filename="../../ui/panels/properties_panel.py" line="3498" />
             <source>Custom</source>
             <translation>Пользовательский</translation>
         </message>
@@ -14877,12 +14886,12 @@ to assign species data.</source>
             <translation>Собственный рецепт этого растения</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2836" />
+            <location filename="../../ui/panels/properties_panel.py" line="2878" />
             <source>Dash Dot</source>
             <translation>Штрих-точка</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2834" />
+            <location filename="../../ui/panels/properties_panel.py" line="2876" />
             <source>Dashed</source>
             <translation>Пунктир</translation>
         </message>
@@ -14907,7 +14916,7 @@ to assign species data.</source>
             <translation>Направление, в котором наклонена крона (0° = верх плана, по часовой стрелке)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2835" />
+            <location filename="../../ui/panels/properties_panel.py" line="2877" />
             <source>Dotted</source>
             <translation>Точки</translation>
         </message>
@@ -14947,6 +14956,7 @@ to assign species data.</source>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2745" />
+            <location filename="../../ui/panels/properties_panel.py" line="2785" />
             <source>Flagstone</source>
             <translation>Плитняк</translation>
         </message>
@@ -14979,6 +14989,11 @@ to assign species data.</source>
             <location filename="../../ui/panels/properties_panel.py" line="2300" />
             <source>Fork height:</source>
             <translation>Высота развилки:</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/properties_panel.py" line="2806" />
+            <source>Frame Material:</source>
+            <translation>Материал каркаса:</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1910" />
@@ -15027,12 +15042,12 @@ to assign species data.</source>
             <translation>Гравий</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3419" />
+            <location filename="../../ui/panels/properties_panel.py" line="3461" />
             <source>Gravel Color:</source>
             <translation>Цвет гравия:</translation>
         </message>
         <message>
-            <location filename="../../core/fill_patterns.py" line="400" />
+            <location filename="../../core/fill_patterns.py" line="321" />
             <source>Grey</source>
             <translation>Серый</translation>
         </message>
@@ -15130,7 +15145,7 @@ to assign species data.</source>
             <translation>Освещены ночью</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3088" />
+            <location filename="../../ui/panels/properties_panel.py" line="3130" />
             <source>Locked in place: unlock to move (Fix in place constraint).</source>
             <translation>Зафиксировано: разблокируйте для перемещения (ограничение фиксации на месте).</translation>
         </message>
@@ -15155,7 +15170,7 @@ to assign species data.</source>
             <translation>Мульча</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3460" />
+            <location filename="../../ui/panels/properties_panel.py" line="3502" />
             <source>Mulch Type:</source>
             <translation>Тип мульчи:</translation>
         </message>
@@ -15233,17 +15248,17 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Родительская грядка</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2879" />
+            <location filename="../../ui/panels/properties_panel.py" line="2921" />
             <source>Pattern Angle:</source>
             <translation>Угол узора:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2909" />
+            <location filename="../../ui/panels/properties_panel.py" line="2951" />
             <source>Pattern Offset:</source>
             <translation>Смещение узора:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2886" />
+            <location filename="../../ui/panels/properties_panel.py" line="2928" />
             <source>Pattern Scale:</source>
             <translation>Масштаб узора:</translation>
         </message>
@@ -15253,7 +15268,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Галька</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="3455" />
+            <location filename="../../ui/panels/properties_panel.py" line="3497" />
             <source>Pine</source>
             <translation>Сосна</translation>
         </message>
@@ -15283,7 +15298,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Заменить содержимое целиком</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2931" />
+            <location filename="../../ui/panels/properties_panel.py" line="2973" />
             <source>Reset Pattern</source>
             <translation>Сбросить узор</translation>
         </message>
@@ -15293,7 +15308,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Сбросить на значение вида</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2933" />
+            <location filename="../../ui/panels/properties_panel.py" line="2975" />
             <source>Restore the pattern's original angle, scale and offset</source>
             <translation>Восстанавливает исходный угол, масштаб и смещение узора</translation>
         </message>
@@ -15323,7 +15338,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Розетка</translation>
         </message>
         <message>
-            <location filename="../../core/fill_patterns.py" line="401" />
+            <location filename="../../core/fill_patterns.py" line="322" />
             <source>Rust</source>
             <translation>Ржавый</translation>
         </message>
@@ -15370,6 +15385,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2742" />
+            <location filename="../../ui/panels/properties_panel.py" line="2786" />
             <source>Slate</source>
             <translation>Сланец</translation>
         </message>
@@ -15395,7 +15411,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2724" />
-            <location filename="../../ui/panels/properties_panel.py" line="2833" />
+            <location filename="../../ui/panels/properties_panel.py" line="2875" />
             <source>Solid</source>
             <translation>Сплошной</translation>
         </message>
@@ -15421,21 +15437,22 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="2734" />
+            <location filename="../../ui/panels/properties_panel.py" line="2783" />
             <source>Stone</source>
             <translation>Камень</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2791" />
+            <location filename="../../ui/panels/properties_panel.py" line="2833" />
             <source>Stroke Color:</source>
             <translation>Цвет обводки:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2852" />
+            <location filename="../../ui/panels/properties_panel.py" line="2894" />
             <source>Stroke Style:</source>
             <translation>Стиль обводки:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2821" />
+            <location filename="../../ui/panels/properties_panel.py" line="2863" />
             <source>Stroke Width:</source>
             <translation>Толщина обводки:</translation>
         </message>
@@ -15451,13 +15468,14 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Окружение...</translation>
         </message>
         <message>
-            <location filename="../../core/fill_patterns.py" line="403" />
+            <location filename="../../core/fill_patterns.py" line="324" />
             <source>Tan</source>
             <translation>Песочный</translation>
         </message>
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1728" />
             <location filename="../../ui/panels/properties_panel.py" line="2740" />
+            <location filename="../../ui/panels/properties_panel.py" line="2789" />
             <source>Terracotta</source>
             <translation>Терракота</translation>
         </message>
@@ -15492,7 +15510,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Дерево (крона)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/properties_panel.py" line="2873" />
+            <location filename="../../ui/panels/properties_panel.py" line="2915" />
             <source>Turns the 2D texture only; the object's geometry and measurements stay unchanged</source>
             <translation>Поворачивает только 2D-текстуру; геометрия и размеры объекта не меняются</translation>
         </message>
@@ -15529,11 +15547,12 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
         <message>
             <location filename="../../ui/panels/properties_panel.py" line="1730" />
             <location filename="../../ui/panels/properties_panel.py" line="2728" />
+            <location filename="../../ui/panels/properties_panel.py" line="2793" />
             <source>Wood</source>
             <translation>Дерево</translation>
         </message>
         <message>
-            <location filename="../../core/fill_patterns.py" line="402" />
+            <location filename="../../core/fill_patterns.py" line="323" />
             <source>Yellow</source>
             <translation>Жёлтый</translation>
         </message>
