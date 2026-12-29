@@ -1605,7 +1605,7 @@ def test_sub_cm_drag_step_down_and_typed_fractional_caps_preserve_precision(qtbo
     obs_up = dlg_h.result_details()["size_observations"]
     assert obs_up[0]["height_cm"] > 1.0
 
-    # 3. _GrowthSizeSpinBox.stepBy(-1) in BOTH metric and imperial never lands on 0,
+    # 3. GrowthSizeSpinBox.stepBy(-1) in BOTH metric and imperial never lands on 0,
     # never clears a cap, and never jumps a sub-1 cm value up to 1.0 cm.
     from open_garden_planner.core.unit_preference import get_unit_preference
     from open_garden_planner.core.units import UnitSystem

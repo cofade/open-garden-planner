@@ -460,8 +460,8 @@ class TestDiffMatrix:
     def test_a_tour_s_height_bound_is_the_taller_end_of_its_range(
             self, canvas: CanvasView) -> None:
         """#1225 review: a date tour freezes each plant's tallest height for the flight, so
-        growth under fixed eyes cannot swap the LOD mid-recording. The growth model is
-        linear to maturity, so the range's end bounds it."""
+        growth under fixed eyes cannot swap the LOD mid-recording. ``growth_heights_cm``
+        samples the range endpoints and any interior observation dates (#1309)."""
         stage = Stage(canvas, "plant")
         young = snapshot_records(stage.scene, JUNE)[stage.id].height_cm
         grown = snapshot_records(stage.scene, date(2040, 1, 1))[stage.id].height_cm

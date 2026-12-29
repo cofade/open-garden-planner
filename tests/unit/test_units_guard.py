@@ -37,7 +37,12 @@ class MeasurementGuard(ast.NodeVisitor):
         self.unit_box_function = any(
             isinstance(n, ast.Call)
             and isinstance(n.func, ast.Name)
-            and n.func.id in ("LengthSpinBox", "VolumeSpinBox", "TemperatureSpinBox")
+            and n.func.id in (
+                "LengthSpinBox",
+                "GrowthSizeSpinBox",
+                "VolumeSpinBox",
+                "TemperatureSpinBox",
+            )
             for n in ast.walk(node)
         )
         self.generic_visit(node)
