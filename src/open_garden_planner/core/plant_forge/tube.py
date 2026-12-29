@@ -413,8 +413,9 @@ def _detailed_limb_tubes(
     the per-chain Python overhead does not dominate the hot cold-forge path.
     ``angle_xy_scale`` multiplies the x/y direction components for the fork/bend
     turn-angle thresholds only: a tree built in its canonical layout frame and
-    stretched to a measured spread must select the same collar/bend rings in every
-    independent radius bucket (#1310).
+    stretched to a measured spread must pass ``layout_radius / radius_cm`` so it
+    selects the same collar/bend rings in every independent radius bucket (#1310).
+    It is never tied to the crop/ring budget radius.
     """
     pos_nodes = np.asarray(skeleton.positions, dtype=np.float64)
     radii_nodes = np.asarray(skeleton.radii, dtype=np.float64)

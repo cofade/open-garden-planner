@@ -307,7 +307,7 @@ def test_tomato_and_pepper_flower_before_fruit_and_hold_fruit_until_frost(window
         assert _visible_accents(ref, seasons[key]) == expected[key], (stem, key)
 
 
-def test_family_garden_tomato_and_pepper_follow_bloom_and_frost_calendar() -> None:
+def test_family_garden_tomato_and_pepper_follow_bloom_and_frost_calendar(qtbot) -> None:
     """#1311 end to end on the issue's bundled plan: the species metadata harvest
     windows and Berlin frost dates drive the blossom then fruit stages in both views."""
     from open_garden_planner.core.phenology import (

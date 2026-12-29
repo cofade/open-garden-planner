@@ -813,6 +813,44 @@ def test_family_garden_apple_bucket_pairs_keep_one_wood_scaffold() -> None:
     assert len(set(counts)) == 1, counts
 
 
+@pytest.mark.parametrize(("species", "height", "radius"), [
+    ("apple_tree", 420.0, 170.0),
+    ("oak", 420.0, 220.0),
+    ("japanese_maple", 240.0, 170.0),
+    ("plum_tree", 420.0, 180.0),
+    ("walnut_tree", 420.0, 180.0),
+])
+def test_forge_plant_wood_holds_across_independent_size_buckets(
+        species: str, height: float, radius: float) -> None:
+    """#1310 review: the full forge_plant path (not only grow_skeleton) must keep the
+    same wood mesh across independent 2 % buckets for budget-stable habit and neutral
+    trees.  The crop/ring budgets still use ``max(measured, canonical)`` on purpose so
+    a wide crown's tighter blossom cover is protected (the apple 550x260 ceiling test);
+    that can re-plan optional rings and, on wide apple crowns, budget-limited fine
+    growth across buckets, while the primary scaffold and canonical turn thresholds
+    stay invariant.  Normalised ordered tolerance catches a collar or bend ring moving
+    branches (0.9+ before the canonical angle scale) while allowing the small fitted
+    cross-section variance (<= 0.058 measured)."""
+    base_parts = forge_plant(SpriteRef("species", species), height, radius,
+                             seed=303, lod=LOD0, cache=None)
+    base = next(p.mesh for p in base_parts if p.name == PART_WOOD)
+    base_pos = np.asarray(base.positions, dtype=np.float64) / np.array(
+        [radius, radius, height])
+
+    def forge(h: float, r: float):
+        parts = forge_plant(SpriteRef("species", species), h, r,
+                            seed=303, lod=LOD0, cache=None)
+        wood = next(p.mesh for p in parts if p.name == PART_WOOD)
+        return wood, np.asarray(wood.positions, dtype=np.float64) / np.array([r, r, h])
+
+    for h2, r2 in ((height * 1.02, radius), (height, radius * 1.02),
+                   (height * 1.02, radius * 1.02)):
+        other, norm = forge(h2, r2)
+        assert (other.vertex_count, other.triangle_count) == (
+            base.vertex_count, base.triangle_count), (species, h2, r2)
+        assert float(np.abs(norm - base_pos).max()) < 0.08, (species, h2, r2)
+
+
 def _visible_crown_mask(mesh, height: float, radius: float, azimuth: float,
                         phase_limit: float, size: int = 128) -> np.ndarray:
     """Projected mask of triangles whose organ phase is below ``phase_limit``."""

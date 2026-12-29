@@ -507,7 +507,11 @@ def _harvest_ripeness(
     last = datetime.date.fromordinal(min(datetime.date.max.toordinal(), latest)).year
     offsets = {"harvest_start": lo, "harvest_end": hi}
     after_end: datetime.date | None = None
-    for year in range(first, last + 1):
+    after_anchor_year: int | None = None
+    # #1311 review: an ended window can lie up to `hi` weeks behind `day` with its
+    # frost anchor in the previous calendar year (a southern frost cycle wraps New
+    # Year), so scan one anchor year earlier than the earliest active-window anchor.
+    for year in range(max(datetime.MINYEAR, first - 1), last + 1):
         frost = parse_frost(frost_mmdd, year)
         if frost is None:
             continue
@@ -521,16 +525,19 @@ def _harvest_ripeness(
                 return RIPENESS_PROGRESS_FROM + (1.0 - RIPENESS_PROGRESS_FROM) * share
             if end < day and (after_end is None or end > after_end):
                 after_end = end
-    if after_end is None or not (fall_mmdd or fruit_months):
+                after_anchor_year = year
+    if after_end is None or after_anchor_year is None or not (fall_mmdd or fruit_months):
         return 0.0
     # #1311: a fruiting annual's ripe crop stays on the plant after its harvest
     # window ends - until the plan's first fall frost when the plan has one, else
     # through the last consecutive fruit month of the same seasonal run. It never
     # runs into the next spring's harvest window.
+    # Walk forward from the ended window's own frost anchor: a harvest window can
+    # span more than a year, so a later anchor's start can still precede after_end.
     next_start: datetime.date | None = None
-    for year in (after_end.year, after_end.year + 1):
-        if year > datetime.MAXYEAR:
-            break
+    span_years = max(1, int(math.ceil(max(0.0, hi - lo) / 52.0)))
+    stop_year = min(datetime.MAXYEAR, after_anchor_year + span_years + 1)
+    for year in range(after_anchor_year + 1, stop_year + 1):
         frost = parse_frost(frost_mmdd, year)
         if frost is None:
             continue

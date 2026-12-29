@@ -642,9 +642,12 @@ def _build_forged_tree_with_allocation_and_anchors(
     # frame, so an independent radius bucket cannot flip a ring/crop threshold; a wider
     # measured crown keeps its own tighter measured budget and still funds its larger
     # blossom/fruit cloud (#1233/#1237, 550x260 and 300x150). Neutral species stay
-    # measured.
+    # measured. The skeleton itself always grew in the canonical aspect frame
+    # (`layout_radius`); the turn-angle scale below must use that frame unconditionally
+    # so wide and neutral crowns do not flip collar/bend rings across buckets.
+    layout_radius = height_cm * habit.layout_aspect
     budget_radius = (
-        max(radius_cm, height_cm * habit.layout_aspect)
+        max(radius_cm, layout_radius)
         if not habit.is_neutral() else radius_cm
     )
     wood_budget = (
@@ -692,8 +695,7 @@ def _build_forged_tree_with_allocation_and_anchors(
         bark_style=style,
         ring_budget_tris=ring_budget,
         angle_xy_scale=(
-            budget_radius / radius_cm
-            if not habit.is_neutral() and radius_cm > 0.0 else 1.0
+            layout_radius / radius_cm if radius_cm > 0.0 else 1.0
         ),
     )
     accent_geo = accents if accents is not None else empty_geo()

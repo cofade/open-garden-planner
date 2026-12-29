@@ -325,7 +325,5 @@
 | Case study: locked followers moved with an unlocked selection (#826) | [Read](325-case-study-locked-followers-826.md) |
 | Case study: a bare tree in a green report (#839) | [Read](326-case-study-seasonal-sprite-pixels-839.md) |
 | Case study: seedling `shape()` hit target unreachable in `scene.itemAt()` and stale growth annotations (#1309) | [Read](327-case-study-seedling-hit-shape-outside-bounding-rect-and-growth-sync-1309.md) |
-| Case study: a tree swapped branch scaffolds as growth crossed 2 % cache buckets (#1310) | [Read](328-case-study-tree-scaffold-swapped-across-growth-buckets-1310.md) |
-| Case study: tomato and pepper never blossomed, showed tiny fruit and lost it before frost (#1311) | [Read](329-case-study-tomato-pepper-blossom-and-fruit-calendar-1311.md) |
-| Case study: the 3D review's canonical-budget fix cut apple blossoms, and young trees still re-rolled (#1310) | [Read](330-case-study-review-canonical-budget-and-young-tree-buckets-1310.md) |
-| Case study: round-2 review found giant tomato/pepper blossoms, a tall tomato and a global phase span (#1311) | [Read](331-case-study-review-tomato-pepper-blossom-scale-and-fruit-phase-1311.md) |
+| Case study: a tree swapped branch scaffolds as growth crossed 2 % cache buckets, and the canonical angle/budget fixes (#1310) | [Read](328-case-study-tree-scaffold-swapped-across-growth-buckets-1310.md) |
+| Case study: tomato and pepper blossoms, fruit size/shape/phase, and the frost hold calendar (#1311) | [Read](329-case-study-tomato-pepper-blossom-and-fruit-calendar-1311.md) |

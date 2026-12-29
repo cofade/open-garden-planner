@@ -253,6 +253,7 @@ def build_fruit_accents(
     root_points: np.ndarray | None = None,
     max_units: int | None = None,
     phase_span: float = 1.0,
+    plant_scale_floor: float = 0.35,
 ) -> RawGeo:
     """Build 3D fruit spheroids/clusters from a recipe `fruit` or `fruit2` mapping.
 
@@ -261,7 +262,9 @@ def build_fruit_accents(
     ``root_points`` are the fitted foliage roots one per logical leaf: a canopy's
     near fruit hangs on those actual supports (not leaf tips), keeps full horizontal
     reach (no 0.92 contraction) and stays within half a fruit radius of its support
-    (#1233-1237: the floating cherry in the grazing view)."""
+    (#1233-1237: the floating cherry in the grazing view). ``plant_scale_floor`` is
+    the minimum canopy scale applied to the modelled fruit size; default 0.35 keeps
+    the legacy size on shrubs/vines, only tomato and pepper pass 1.0 (#1311)."""
     if lod == LOD2:
         return empty_geo()
 
@@ -279,10 +282,11 @@ def build_fruit_accents(
 
     size_pair = fruit_spec.get("size", (3.0, 3.8))
     ref_size = 0.5 * (float(size_pair[0]) + float(size_pair[1])) if isinstance(size_pair, Sequence) and len(size_pair) >= 2 else 3.2
-    # #1311: a crop's fruit keeps its modelled size on a small herbaceous plant
-    # (tomato, pepper); scaling every fruit down with the canopy made a tomato's
-    # 5 cm fruit a 2.5 cm marble no viewer could read.
-    plant_scale = max(min(height_cm, radius_cm * 2.0) / 140.0, 1.0)
+    # #1311: tomato and pepper keep their modelled fruit size on a small herbaceous
+    # plant; scaling with the canopy made a tomato's 5 cm fruit a 2.5 cm marble no
+    # viewer could read. Berry shrubs and vines keep the legacy 0.35 floor so their
+    # bunches and berries do not inflate with the crop rule.
+    plant_scale = max(min(height_cm, radius_cm * 2.0) / 140.0, plant_scale_floor)
     fruit_r = np.clip(ref_size * 0.72 * plant_scale, 0.9, max(radius_cm * 0.16, 1.5))
 
     is_ground_vine = kind in ("pumpkin", "butternut")
@@ -324,8 +328,7 @@ def build_fruit_accents(
         # #1311: the two latitude rings sit at 0.88 of the equatorial radius, so the
         # fitted silhouette is z/x = aspect_z / 0.88 (the 3D review measured a tall
         # 1.045 egg at 0.92); 0.78 renders a genuinely oblate tomato (z/x = 0.886).
-        else 0.78 if kind == "tomato"
-        else 0.78 if kind == "pumpkin"
+        else 0.78 if kind in ("tomato", "pumpkin")
         else 1.02
     )
     r_z = r_xy * aspect_z
@@ -2291,6 +2294,7 @@ def build_accents(
                     root_points=root_points,
                     max_units=fruit_entry.units,
                     phase_span=FRUIT_PHASE_SPAN if annual_crop else 1.0,
+                    plant_scale_floor=1.0 if annual_crop else 0.35,
                 )
             )
 
@@ -2511,7 +2515,10 @@ def build_far_accents(
         colour = far_flower_tint(colour)
     size = ((0.16 if family == FLOWER_PART else 0.10) * radius_cm
             * rng.uniform(0.80, 1.15, size=count))
-    return far_patches_geo(anchors, outward, size, colour, rng.random(count),
+    phase = rng.random(count)
+    if family == FRUIT_PART and traits.sprite.name in ("tomato", "pepper"):
+        phase = phase * FRUIT_PHASE_SPAN
+    return far_patches_geo(anchors, outward, size, colour, phase,
                            double_sided=False)
 
 

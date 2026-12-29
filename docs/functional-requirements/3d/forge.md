@@ -60,21 +60,21 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   independent bloom and ripeness. Recorded harvest windows follow the shared
   day-level task calendar and the plan's local frost dates; a perennial's fruit
   shows only inside its fruit months (#940). A fruiting annual (a harvest anchor
-  that is not the spring frost, recorded harvest weeks, and a fruit, second fruit
-  or pod organ) keeps ripe fruit at 1.0 after its harvest window ends until the
-  plan's first fall frost when one is given, else through the last consecutive
-  `fruit_months` run containing the window end; non-fruiting annuals keep their
-  pull window, and annual ripeness is 0 outside the frost-free season (#1311).
-  Tomato and sweet pepper carry 5-petal blossoms (yellow and white) from their
-  bloom months with crop-sized, low-shaded heads (`_FLOWER_OVERRIDES`: radius
-  1.1 cm / cover 0.012 / shade 0.78 tomato, 1.0 cm / 0.025 / 0.78 pepper; fitted
-  diameters 2.27 cm / 2.00 cm, 137 / 118 flowers, no enlargement); small herbs
-  keep a readable fruit size (scale floor 1.0) with oblate tomato (`aspect_z =
-  0.78`, raw z/x = 0.886, fitted z/x = 0.975) and elongated pepper (`1.18`)
-  shapes, and tomato/pepper fruit phases span the first 30 % of the ripeness ramp
-  (`FRUIT_PHASE_SPAN = 0.30`, scoped to those two species) so a crop reads full
-  by ripeness about 0.685; other fruit species, including trees, keep the full
-  0..1 phase ramp (#973, #1311).
+  that is not the first fall frost, recorded harvest weeks, and a fruit, second
+  fruit or pod organ) keeps ripe fruit at 1.0 after its harvest window ends until
+  the plan's first fall frost when one is given, else through the last consecutive
+  `fruit_months` run containing the window end; this holds across a southern
+  New-Year-wrapping frost cycle for every harvest duration; non-fruiting annuals
+  keep their pull window, and annual ripeness is 0 outside the frost-free season
+  (#1311). Tomato and sweet pepper carry 5-petal blossoms (yellow and white) from
+  their bloom months with crop-sized, low-shaded heads; tomato and pepper keep
+  their modelled fruit size (the 1.0 `plant_scale_floor` is scoped to those two
+  crops; berry shrubs and grape vines keep 0.35), with tomato oblate and pepper
+  elongated, and their near and LOD2 far fruit phases span the first 30 % of the
+  ripeness ramp (`FRUIT_PHASE_SPAN = 0.30`, scoped to those two species) so a crop
+  reads full by ripeness about 0.685; other fruit species, including trees, keep
+  the full 0..1 phase ramp (#973, #1311). Measurements, flower overrides and
+  pinned regressions are in ADR-064 addendum 15.
   Flowers are counted by the crown's
   surface and show from every side. Each fruit carries its own phase, so a crop
   ripens one fruit at a time across the window (ripeness 0.55 to 1) rather than
@@ -401,20 +401,25 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   runs in a fixed canonical spread/height frame per `TreeHabit.layout_aspect` (oak,
   birch, apple 3/7; willow 16/35; Japanese maple 0.625; cherry 26/55) and on the neutral
   legacy path at `_NEUTRAL_LAYOUT_ASPECT = 0.42`; only the finished x/y stretch to the
-  measured radius. The primary plan's height step share is `0.048` (no centimetre floor),
-  the Japanese-maple lateral band floor scales with height, and growth z stays within
-  `height_cm`. For the four #1235 habits below 240 cm the descendant share is staged in
-  quarters (0.40 / 0.50 / 0.75 / 1.00) and the crown attractors are sampled at the
-  full-height count then sliced to the stage prefix, so a 2 % bucket inside a stage keeps
-  the identical topology and scaled positions. LOD0 wood fork/bend turn tests run in the
-  canonical frame and the crop/ring budgets use `budget_radius = max(radius_cm,
-  layout_radius)`, protecting a wider measured crown's crop cloud while keeping a crown
-  no wider than the canonical aspect height-only. Changing `h` or `r` by one 2 % bucket
-  alone keeps the node count, parent and order arrays and normalized positions (measured
-  <= 4.3e-9 across twelve mature species, <= 1.1e-8 across the four young checks); the
-  family-garden apple forges 4716 wood vertices / 7096 triangles at every bucket pair
-  around its growth dates. Pinned by `tests/unit/test_plant_forge_crown_form.py` and the
-  regenerated 40 golden tree references and mesh baseline.
+  measured radius. The primary plan's height step share is `0.048` (no primary-plan
+  centimetre floor), the Japanese-maple lateral band floor scales with height, and growth
+  z stays within `height_cm`. For the four #1235 habits below 240 cm the descendant share
+  is staged in quarters (0.40 / 0.50 / 0.75 / 1.00) and the crown attractors are sampled
+  at the full-height count then sliced to the stage prefix, so a 2 % bucket inside a stage
+  keeps the identical topology and scaled positions. LOD0 wood fork/bend turn tests use
+  `angle_xy_scale = layout_radius / radius_cm` for habit and neutral trees alike; the
+  crop/ring budgets keep `budget_radius = max(radius_cm, layout_radius)` for habit trees
+  (neutral species stay measured), protecting a wider measured crown's crop cloud while
+  keeping a crown no wider than canonical height-only. Re-planning those budgets can
+  change optional extra rings and, on wide habit crowns, budget-limited descendant/fine-
+  twig counts, never the primary scaffold plan. In skeleton growth, changing `h` or `r`
+  by one 2 % bucket alone keeps the node count, parent
+  and order arrays and normalized positions (measured <= 4.3e-9 across twelve mature
+  species, <= 1.1e-8 across the four young checks); the family-garden apple forges 4716
+  wood vertices / 7096 triangles at every bucket pair around its growth dates, and the
+  `forge_plant` path keeps identical wood counts for budget-stable habit and neutral
+  trees. Pinned by `tests/unit/test_plant_forge_crown_form.py` and the regenerated 40
+  golden tree references and mesh baseline; measurements in ADR-064 addendum 15.
 
 Acceptance: `tests/integration/test_plant_forge.py`,
 `tests/integration/test_plant_forge_workspace.py`,

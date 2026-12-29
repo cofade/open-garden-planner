@@ -61,8 +61,8 @@ forge on 21 April, June, September and December and checks rendered pixels.
 
 ## Addendum for #1311 — tomato and pepper blossoms in the shared recipe
 
-**Status**: Proposed (branch `fix/1310-1311-tree-scaffold-and-tomato-pepper`); 3D review
-round-2 fixes applied; awaiting owner acceptance.
+**Status**: Proposed (branch `fix/1310-1311-tree-scaffold-and-tomato-pepper`); awaiting
+owner acceptance.
 
 The #839 rule stands: bloom months alone never create a blossom; a species needs an organ
 in its recipe. Tomato and sweet pepper were the gap: their `bloom_months` (May-July and

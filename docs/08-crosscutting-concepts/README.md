@@ -10621,38 +10621,30 @@ ADR-064 addendum 14.
 
 **Canonical tree layout across growth buckets and the tomato/pepper calendar (#1310,
 #1311).** `skeleton.py` grows every tree in a fixed canonical spread/height frame
-(`TreeHabit.layout_aspect`: oak/birch/apple 3/7, willow 16/35, Japanese maple 0.625,
-cherry 26/55; the neutral legacy path `_NEUTRAL_LAYOUT_ASPECT = 0.42`) and stretches the
-finished x/y to the measured radius. `_PLAN_HEIGHT_STEP_SHARE = 0.048` and the
-height-scaled Japanese-maple lateral band floor replace absolute centimetre floors, and
-growth z clamps to `height_cm`. For the four #1235 habits below 240 cm the descendant
-share is staged in quarters and the crown attractor pool is sampled at full height then
-sliced to the stage prefix, so a 2 % bucket inside a stage keeps the identical topology
-and scaled positions; LOD0 wood fork/bend turn tests also run in the canonical frame
-(`angle_xy_scale`), and the crop/ring budgets receive `max(radius_cm, layout_radius)` so
-a wider measured crown keeps its tighter crop ceiling while a crown no wider than the
-canonical aspect plans height-only. Changing the height or radius 2 % cache bucket alone
-keeps identical node counts, parent/order arrays and normalized positions for all twelve
-mature tree species (worst measured difference 4.3e-9) and the four young checks
-(<= 1.1e-8); the family-garden apple forges 4716 wood vertices / 7096 triangles at every
-bucket pair around its growth dates (420x180 LOD0 23,986 triangles). `recipes.py` gives
-tomato a yellow 5-petal blossom and pepper a white one plus its own `pepper` fruit hue
-(`tomato.svg`/`pepper.svg` regenerated). `_FLOWER_OVERRIDES` keeps both blossoms
-crop-sized and low-shaded (fitted diameters 2.27 cm tomato / 2.00 cm pepper, 137 / 118
-flowers, no enlargement). `accents.build_fruit_accents` floors `plant_scale` at 1.0
-(small herbs keep modelled fruit size), shapes tomato oblate (0.78, raw z/x 0.886) and
-pepper elongated (1.18), and takes a `phase_span` (default 1.0): `build_accents` passes
-`FRUIT_PHASE_SPAN = 0.30` only for tomato and pepper, so 3D reads full by ripeness
-~0.685 while tree fruit keeps the full 0..1 ramp (#973). `phenology._harvest_ripeness` holds a
-fruiting annual's ripe fruit at 1.0 after its harvest window until the plan's first fall
-frost (else through the consecutive `fruit_months` run containing the window end) and
-clamps annual ripeness to 0 outside the frost-free season; non-fruiting annuals keep
-their pull window. Family garden on 21 July: tomato 28/28 fruit visible, pepper 19/24;
-Berlin frost dates hold both through 18 November and clear them on 19 November. Pinned by
-`tests/unit/test_phenology.py`, `tests/integration/test_seasonal_sprites.py`,
+(`TreeHabit.layout_aspect`; the neutral path 0.42) and stretches the finished x/y to the
+measured radius. Primary-plan height step and Japanese-maple band floor are
+height-proportional, growth z clamps to `height_cm`, and the four #1235 habits below
+240 cm stage descendants in quarters while sampling the full-height attractor pool and
+slicing its prefix. LOD0 fork/bend turn tests use the canonical
+`angle_xy_scale = layout_radius / radius_cm` for habit and neutral trees; the crop/ring
+budgets keep `budget_radius = max(radius_cm, layout_radius)` for habit trees (neutral
+stays measured) so wide crowns still protect their blossom/fruit cloud, which can
+re-plan optional rings and budget-limited fine growth but never the primary scaffold
+plan. `recipes.py` gives tomato
+a yellow 5-petal blossom and pepper a white one plus its own `pepper` fruit hue
+(`tomato.svg`/`pepper.svg` generated); `_FLOWER_OVERRIDES` keeps both crop blossoms small
+and low-shaded. `accents.build_fruit_accents` scopes the 1.0 `plant_scale_floor` to
+tomato/pepper (berries/vines keep 0.35), shapes tomato oblate and pepper elongated, and
+scopes `FRUIT_PHASE_SPAN = 0.30` to tomato/pepper near fruit and LOD2 far patches (tree
+fruit keeps the #973 0..1 ramp). `phenology._harvest_ripeness` holds a fruiting annual's
+ripe fruit at 1.0 after its harvest window until the first fall frost (else through the
+consecutive `fruit_months` run) across southern New-Year-wrapping cycles too, and clamps
+annual ripeness outside the frost-free season; non-fruiting annuals keep their pull
+window. Pinned by `tests/unit/test_phenology.py`,
+`tests/integration/test_seasonal_sprites.py`,
 `tests/integration/test_plant_forge_calendar.py` and
-`tests/unit/test_plant_forge_crown_form.py`. FR-3D-FORGE-05/20, ADR-064 addendum 15,
-ADR-040 addendum.
+`tests/unit/test_plant_forge_crown_form.py`; measurements in ADR-064 addendum 15.
+FR-3D-FORGE-05/20, ADR-040 addendum.
 
 Tests exercise actual workspace scheduling and render flags, asynchronous stale
 results, camera-only LOD, recovery invalidation, shader-only seasonal updates,
