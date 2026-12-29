@@ -31,7 +31,7 @@ All facts verified against the repo at v1.23.0, 2026-07-04. Re-verification comm
 
 ## When NOT to use this skill
 
-- Sequencing of process gates (branch → review → draft PR → merge → version sync): that is `ogp-change-control`. This skill defines *what evidence each gate demands*, not the order of gates.
+- Sequencing of process gates (branch → draft PR → review → merge → version sync): that is `ogp-change-control`. This skill defines *what evidence each gate demands*, not the order of gates.
 - Instrumenting code to find a bug: `debug-verbose` skill and `ogp-diagnostics-and-tooling`.
 - Qt event-delivery theory (why hand-built events aren't delivered, transform math): `ogp-qt-cad-reference`. This skill only tells you *which* event style to use in tests.
 - Post-mortems of specific shipped bugs: `ogp-failure-archaeology`.
@@ -48,7 +48,7 @@ Memorize this ordering. In this project, **"works in tests" ≠ done.**
 | 0 | Code compiles, app launches | Not evidence |
 | 1 | Green CI (all 13 workflow jobs, `ci.yml`; a documents-only pull request skips the measurement jobs, #1060) | **The floor, never the ceiling.** CI has stayed green while the local full suite was broken (see §4, "passes alone" mode). |
 | 2 | Local gate battery incl. exe smoke (§2 below): the selected tests and the guard set, not the full suite (ADR-085) | Required before every push; CI's full run is level 1 — `ci.yml` has 13 jobs: lint, changes, test-shards, test-perf, test, security, agent-context, dependencies, types, coverage, coverage-perf, coverage-floor and render3d; a documents-only pull request runs the guard set and skips the measurement jobs (#1060). None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
-| 3 | `senior-reviewer` agent pass (`.claude/agents/senior-reviewer.md`), fresh worktree, branch diff, with a "Requirements coverage" section built from the issues the reviewer read itself (ogp-change-control §2.4) | **Mandatory before opening any PR.** All P0/P1 findings addressed, then re-run for a clean re-review. History shows it catches real P0s (e.g. #213: rotated-plant pivot drift found in review round 2). |
+| 3 | `senior-reviewer` agent pass (`.claude/agents/senior-reviewer.md`), fresh worktree, branch diff, with a "Requirements coverage" section built from the issues the reviewer read itself (ogp-change-control §2.4) | **Mandatory on every draft PR.** All P0/P1 findings addressed, then re-run for a clean re-review. History shows it catches real P0s (e.g. #213: rotated-plant pivot drift found in review round 2). |
 | 4 | **User-confirmed manual testing** | **Sovereign.** The PR stays a *draft* until the user confirms manual testing passed. No agent, test suite, or review substitutes for it. |
 
 Why manual testing outranks everything — three shipped-looking features that green tests did not save:
@@ -63,7 +63,7 @@ Rule: never claim "done" or mark a PR ready on levels 1–3 alone. Surface a man
 
 ## 2. The quality-gate battery
 
-The rule (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
+The rule (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
 
 The table (commands verified against CLAUDE.md Quick Reference + `pyproject.toml`; paths are Windows-venv style as used in this repo):
 
@@ -88,7 +88,7 @@ Also run per CLAUDE.md when UI strings changed: `scripts/update_translations.py`
 
 **A test has a 20 s duration budget on CI (#1059).** The Test partitions run with `--duration-budget 20` (`tests/slow_test_warning.py`): a test whose setup, call and teardown take more than 20 s fails its partition unless it carries `@pytest.mark.slow_ok(reason="<the cause, at least four words>")`. Before marking a slow test, repair it the §8.10.4 way (a fixed wait becomes a condition, a child pytest runs only what its control needs, a Python loop in the test's own check becomes numpy, repeated child work runs once in a module fixture) and keep a repair only at 30 % or more off the median with every assertion kept. Never delete a test or shrink a hostile input to meet the budget. The option is not given in local runs, the Coverage partitions or the perf runs; a slower total only warns.
 
-Full-battery shortcut: the `analyze-pr` skill runs the four fast layers in parallel plus the exe smoke; `finalize-us` repeats the senior-reviewer pass pre-PR.
+Full-battery shortcut: the `analyze-pr` skill runs the four fast layers in parallel plus the exe smoke; `finalize-us` repeats the senior-reviewer pass before readiness.
 
 ---
 
@@ -249,7 +249,7 @@ A new guard test (a test that reads the repository's files and checks a rule) ca
 
 ## Sibling cross-references
 
-`ogp-change-control` (gate *sequencing*, draft-PR rules, release machinery) · `ogp-debugging-playbook` + `debug-verbose` (evidence-first bug hunting) · `ogp-failure-archaeology` (the incidents behind these rules) · `ogp-qt-cad-reference` (why QTest-on-viewport, coordinate frames, ItemIgnoresTransformations) · `ogp-architecture-contract` (Qt-free layering that makes unit tests possible) · `ogp-build-and-run` (venv/PyInstaller mechanics) · `ogp-diagnostics-and-tooling` (instrumentation) · `analyze-pr` (runs this battery for a PR + drafts the manual list) · `finalize-us` (pre-PR wrapper incl. senior-reviewer) · agent `senior-reviewer` (level-3 evidence).
+`ogp-change-control` (gate *sequencing*, draft-PR rules, release machinery) · `ogp-debugging-playbook` + `debug-verbose` (evidence-first bug hunting) · `ogp-failure-archaeology` (the incidents behind these rules) · `ogp-qt-cad-reference` (why QTest-on-viewport, coordinate frames, ItemIgnoresTransformations) · `ogp-architecture-contract` (Qt-free layering that makes unit tests possible) · `ogp-build-and-run` (venv/PyInstaller mechanics) · `ogp-diagnostics-and-tooling` (instrumentation) · `analyze-pr` (runs this battery for a PR + drafts the manual list) · `finalize-us` (finalization incl. senior-reviewer) · agent `senior-reviewer` (level-3 evidence).
 
 ---
 

@@ -45,6 +45,8 @@
 !.agents/skills/ogp-research-frontier/**
 !.agents/skills/ogp-research-methodology/
 !.agents/skills/ogp-research-methodology/**
+!.agents/skills/ogp-review-learning/
+!.agents/skills/ogp-review-learning/**
 !.agents/skills/ogp-validation-and-qa/
 !.agents/skills/ogp-validation-and-qa/**
 !.agents/skills/ogp-lush-cinematic/
@@ -105,6 +107,8 @@
 !.claude/skills/ogp-research-frontier/**
 !.claude/skills/ogp-research-methodology/
 !.claude/skills/ogp-research-methodology/**
+!.claude/skills/ogp-review-learning/
+!.claude/skills/ogp-review-learning/**
 !.claude/skills/ogp-validation-and-qa/
 !.claude/skills/ogp-validation-and-qa/**
 !.claude/skills/ogp-3d-sunshade-campaign/

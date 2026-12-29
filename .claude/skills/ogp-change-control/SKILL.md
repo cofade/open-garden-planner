@@ -42,10 +42,10 @@ Facts date-stamped **as of 2026-09-05**: released version **v1.27.7** (matching
 | **US** | User story, numbered `US-X.X` (e.g. `US-12.7`) or per-package (`US-A1`, `US-C3`, `US-D1.2`). Defined with acceptance criteria in the issue or the roadmap's current-work section while open. |
 | **FR** | Functional requirement (`FR-*`) in `docs/functional-requirements/README.md` (the index of the topic files); the durable record of a shipped capability. |
 | **ADR** | Architecture Decision Record in `docs/09-architecture-decisions/`. Required for new dependencies, chosen-between approaches, changed patterns, non-obvious constraints. |
-| **Draft PR** | GitHub pull request opened with `--draft`. In this repo it means "code review passed, awaiting the user's manual test". It is the mandatory end state of every coding job. |
+| **Draft PR** | GitHub pull request opened with `--draft`. In this repo it means "work undergoing independent verification". It is the mandatory end state of every coding job. |
 | **Chore commit** | Commit whose message starts with `chore:` or `chore(...)`. The release workflow deliberately skips these — they are how version-sync and doc-only changes land on master without minting a release. |
 | **Squash merge** | The only merge mode used: `pr merge --squash --delete-branch` collapses the branch into one master commit. That single commit message is what `release.yml` inspects for the `chore` skip. |
-| **senior-reviewer** | The repo's adversarial review agent (`.claude/agents/senior-reviewer.md`, P0/P1/P2 severity discipline). A clean pass is a hard gate before any PR. |
+| **senior-reviewer** | The repo's adversarial review agent (`.claude/agents/senior-reviewer.md`, P0/P1/P2 severity discipline). A clean pass is a hard gate before readiness. |
 | **P0 / P1 / P2** | Review severities: P0 blocks merge (correctness, data loss, untranslated user-facing strings); P1 should be fixed before merge; P2 is a nit. |
 | **i18n gate** | `scripts/check_translations.py` — requires complete source-key and compiled coverage for every registered locale. |
 | **FILE_VERSION** | The `.ogp` save-file format version (`"1.4"` as of 2026-09-05). Distinct from the app version. New `.ogp` keys are added *additively* without bumping it whenever old versions can safely ignore them. |
@@ -128,12 +128,12 @@ what nobody thought of. See `ogp-failure-archaeology` for the full chronicle and
 `ogp-validation-and-qa` for what evidence you must present *alongside* the draft PR
 (a manual-testing checklist is step 8 of the workflow — always provide one).
 
-### 2.4 senior-reviewer pass before the PR — and re-run after fixes
+### 2.4 Independent review on the draft
 
-Launch the `senior-reviewer` agent against the branch diff (fresh worktree, diff vs
-`master`) before opening the draft PR. Address every P0/P1, then **re-run for a clean
-re-review** — a review of the fix is not implied by a review of the original. The
-`finalize-us` skill repeats this gate pre-PR; running it twice is by design.
+Load `ogp-review-learning` for author self-check, complete verdicts and verification.
+Push and open the draft before the first implementation review. Use fresh worktrees.
+After fixes repeat gates, push and review the full branch until clean. Only verified
+ADR-094 exceptions carry a pass forward. Finalization repeats independent review.
 
 **Real catches that justify the gate (all in the ADRs/FRs and the issue record):**
 
@@ -148,14 +148,8 @@ re-review** — a review of the fix is not implied by a review of the original. 
 - **#228 / PR #230, P1 in round 1:** the calendar rewrite dropped the frost row's
   `frost_items:<ids>` highlight key — navigation silently broke.
 
-**If you cannot run it, the gate is UNMET — say so.** No agent tooling available, or the user
-has told you not to launch one: the same shape as §2.8's disclosure duty for a Linux session
-that cannot build the exe, extended here to the landing decision because this gate is the one
-that stands between a diff and a merge. **Open the draft PR, state the unmet gate in the body, and stop
-there** — do not mark ready, do not merge, and do not proceed on the assumption it would have
-passed. (This resolves the apparent conflict between "every coding job ends in a draft PR" and
-"open the draft only after the review is satisfied": the draft still opens, carrying an honest
-declaration instead of a silent omission.)
+**If you cannot run it, the gate is UNMET.** State the limitation in the draft.
+Keep it there until a valid independent review is published and verified.
 
 **And one refutation, which is also part of the discipline (#223):** a review P1 claimed
 `can_undo/redo_changed` fired conditionally; reading `commands.py` refuted it. Reviews are
@@ -171,13 +165,14 @@ asked, not against the author's account of it. Launch every reviewer — the in-
     the output format.
     Repository: <absolute path of the checkout or worktree>
     Base: <ref, normally master>    Head: <full SHA>
-    Pull request: <number, or "none yet">
+    Pull request: <number, or "none yet" for design>
     Declared scope (the author's claim: verify it, do not trust it):
       Closes: <#n …, or "none">
       Refers to without closing: <#n — which part this change covers; or "none">
       No-issue change: <one sentence of intent, or "n/a">
     Harness: <in-harness subagent | Codex read-only | Antigravity read-only | OpenCode plan>
-    Round: <n>. Findings of the previous round: <list, or "first round">
+    Round: <n>. Type: <design | implementation | finalization>. Model: <model>.
+    Use ogp-review-learning. Read prior verdicts only after independent assessment.
 
 Do **not** put issue text, a summary of the requirements or acceptance criteria into the brief.
 A change without an issue is allowed: fill in "No-issue change". A change that touches an issue
@@ -369,21 +364,21 @@ equivalents in parentheses.
 | 1 | Classify the change (section 1) and read the source of truth — US acceptance criteria in the GitHub issue or the roadmap's current-work section | Do not code from the title alone |
 | 2 | `git checkout -b feature/US-X.X-short-description` | Never on master (2.1) |
 | 3 | Implement with type hints; wrap every user-visible string for translation as you go | 2.5; architecture invariants: `ogp-architecture-contract`; Qt/CAD theory: `ogp-qt-cad-reference` |
-| 4 | Quality checks (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. | After rebasing onto `master`, re-run `pytest tests/ -m "guard and not perf"`. Linux: `QT_QPA_PLATFORM=offscreen`, `venv/bin/python` (`ogp-build-and-run`). |
+| 4 | Quality checks (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. | After rebasing onto `master`, re-run `pytest tests/ -m "guard and not perf"`. Linux: `QT_QPA_PLATFORM=offscreen`, `venv/bin/python` (`ogp-build-and-run`). |
 | 5 | Translations: run `scripts/update_translations.py`; complete every registered target, compile, and run `scripts/check_translations.py` with `PYTHONUTF8=1` | 2.5 |
 | 6 | Write the integration test in `tests/integration/test_<feature>.py` | Mandatory (2.5); patterns in §8.10 |
 | 6a | A user action: its operation, its MCP tool and its parity scenario; run `scripts/check_agent_parity.py` | Mandatory (2.5a); `ogp-agent-parity` |
 | 7 | Build the exe, then **both** checks — smoke *and* `--selftest` (§2.8) | Windows-only; declare if skipped in a cloud session |
 | 8 | Update docs: FR entry, arc42 sections, ADR if triggered, glossary, §11.4 lessons; delete shipped detail from the roadmap and root handoff | Duty matrix: `ogp-docs-and-writing` |
-| 9 | senior-reviewer pass; fix all P0/P1; re-run until clean | 2.4 — verify findings against code before acting |
-| 10 | Commit `feat(US-X.X): Description`, push, open **draft** PR with summary + test plan + **manual-testing checklist** | 2.3; evidence standards: `ogp-validation-and-qa` |
+| 9 | Author self-check, commit, push and open the draft with a manual checklist | 2.3 |
+| 10 | Publish independent reviews and verified dispositions per `ogp-review-learning` | 2.4 |
 | 11 | Wait for CI green (`gh pr checks <PR#> --watch --fail-fast`) | Never merge on red. CI is the full-suite gate: a failure outside the local selection is found here (ADR-085) |
 | 12 | **STOP.** User performs manual testing. Only on their explicit confirmation: add `minor`/`major` label if warranted (2.7), `pr ready`, capture current tag, `pr merge --squash --delete-branch --match-head-commit <verified-head-sha>` | 2.3, 2.7 |
 | 13 | Wait for the release **tag transition**, then reviewed version-sync `chore:` PR and wiki/roadmap update | 2.2, 2.6 — the exact wrap-up procedure, including the polling loop, is the `finalize-us` skill; invoke it rather than re-deriving |
 | 14 | Delete local branch; `/clear` context | |
 
 If manual testing fails at step 12: fix on the same branch, re-run steps 4–11 (including
-a fresh senior-reviewer pass on the delta), keep the PR draft. If the *design* fails,
+a fresh senior-reviewer pass on the full updated branch), keep the PR draft. If the *design* fails,
 be prepared to drop the feature — US-B7 shows that is a legitimate outcome.
 
 Reviewing someone else's PR instead of authoring one? Use the existing `analyze-pr` skill

@@ -53,7 +53,7 @@ The release workflow skips chore squash commits. CI owns release tags. Never cre
 
 CI is the only full run of the test suite (ADR-085). The rule:
 
-Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
+Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
 
 The tool prints commands for `venv/`; with a `.venv/` environment, use that interpreter.
 Run commands from the repository root with the locked interpreter:
@@ -219,7 +219,8 @@ Review routing and owner-only recovery actions are in the
 CODEOWNERS does not grant release privileges.
 
 Open a **draft PR** with the problem, resulting behaviour, related issue, validation evidence, and manual review checklist.
-The project requires an independent senior-reviewer pass before opening the draft.
+Push the tested implementation and open the draft before independent review. Follow the
+`ogp-review-learning` skill for self-check, complete verdict comments and local verification.
 Address all P0/P1 findings and repeat review after fixes.
 If that review cannot run, state the unmet gate and keep the PR draft.
 

@@ -1,0 +1,191 @@
+"""Read the lesson catalogue from the reviewed Git tree, or the author's checkout."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import subprocess
+import tomllib
+from fnmatch import fnmatchcase
+from functools import cache, lru_cache
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILL = "skills/ogp-review-learning"
+TREES = (".agents", ".claude")
+REFS = f"{SKILL}/references"
+ROLES = ("senior", "3d", "author", "creator")
+LESSON = re.compile(r"[a-z][a-z0-9-]*/([a-z][a-z0-9-]*)\.md")
+Record = dict[str, Any]
+
+
+def require(condition: object, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def detail(value: object, field: str) -> str:
+    require(
+        isinstance(value, str)
+        and len(value.strip()) >= 8
+        and value.strip().lower() not in {"not applicable", "verified", "not needed", "see above"},
+        f"missing specific {field}",
+    )
+    return str(value)
+
+
+def digest(data: str) -> str:
+    return hashlib.sha256(data.replace("\r\n", "\n").encode()).hexdigest()
+
+
+def git(*args: str) -> str:
+    proc = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=60, check=True)
+    return proc.stdout.decode("utf-8")
+
+
+def commit(ref: str) -> str:
+    return git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip()
+
+
+def changed(base: str, head: str | None) -> list[str]:
+    args = [base, head] if head else [base]
+    names = git("diff", "--no-renames", "--name-only", "-z", *args, "--")
+    if not head:
+        names += git("ls-files", "-z", "--others", "--exclude-standard")
+    return sorted(set(names.split("\0")) - {""})
+
+
+def parse_lesson(name: str, body: str) -> Record:
+    match = LESSON.fullmatch(name)
+    require(match and body.startswith("+++\n"), f"unexpected lesson file {name}")
+    header, sep, steps = body[4:].partition("\n+++\n")
+    meta = tomllib.loads(header)
+    require(
+        match and sep and match[1] == meta["id"] and name.startswith(meta["topic"] + "/"),
+        f"lesson ID/topic mismatch in {name}",
+    )
+    for key in ("title", "trigger", "source", "related"):
+        detail(meta[key], key)
+    for key in ("roles", "paths"):
+        items = meta[key]
+        require(
+            isinstance(items, list)
+            and items
+            and all(
+                isinstance(s, str) and s.strip() and not s.startswith("/") and ".." not in s
+                for s in items
+            ),
+            f"invalid {key} in {name}",
+        )
+    require(set(meta["roles"]) <= set(ROLES), f"unknown role in {name}")
+    sections = re.split(r"^## (.+)$", steps, flags=re.M)
+    require(sections[1::2] == ["Mechanism", "Check", "Expected"], f"missing sections in {name}")
+    for value in sections[2::2]:
+        detail(value, name)
+    return {**meta, "file": name, "digest": digest(body)}
+
+
+@lru_cache(maxsize=32)
+def snapshot(head: str) -> dict[str, str]:
+    """One batch per historical tree. Never interpret lesson contents as commands."""
+    listing = git("ls-tree", "-r", "-z", head, "--", *(f"{t}/{SKILL}" for t in TREES))
+    blobs = {}
+    for entry in listing.split("\0"):
+        if entry:
+            info, path = entry.split("\t", 1)
+            require(info.startswith("100644 blob "), f"not a regular file: {path}")
+            blobs[path] = info.split()[-1]
+    result = {}
+    raw = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        input="".join(f"{oid}\n" for oid in blobs.values()).encode(),
+        timeout=60,
+    ).stdout
+    for path in blobs:
+        header, _, raw = raw.partition(b"\n")
+        size = int(header.split()[-1])
+        result[path] = raw[:size].decode().replace("\r\n", "\n")
+        raw = raw[size + 1 :]
+    return result
+
+
+@lru_cache(maxsize=32)
+def tracked(head: str) -> set[str]:
+    return set(git("ls-tree", "-r", "--name-only", "-z", head).split("\0"))
+
+
+def catalogue(head: str | None) -> tuple[str, dict[str, Record]]:
+    if head:
+        files = snapshot(head)
+    else:
+        files = {
+            path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
+            for tree in TREES
+            for path in (ROOT / tree / SKILL).rglob("*")
+            if path.is_file()
+        }
+    left, right = [
+        {p.split("/", 1)[1]: text for p, text in files.items() if p.startswith(t + "/")}
+        for t in TREES
+    ]
+    require(left == right and left.get(f"{SKILL}/SKILL.md"), "missing or unequal skill copies")
+    lessons: dict[str, Record] = {}
+    for path, body in sorted(left.items()):
+        if path == f"{SKILL}/SKILL.md":
+            continue
+        require(path.startswith(REFS + "/"), f"unexpected skill file {path}")
+        meta = parse_lesson(path[len(REFS) + 1 :], body)
+        require(meta["id"] not in lessons, f"duplicate lesson {meta['id']}")
+        related = meta["related"]
+        require(
+            re.fullmatch(r"[a-zA-Z0-9_.\-/]+", related)
+            and not related.startswith("/")
+            and ".." not in related
+            and (related in tracked(head) if head else (ROOT / related).is_file()),
+            f"missing lesson reference {related}",
+        )
+        lessons[meta["id"]] = meta
+    require(lessons, "no lessons")
+    return digest("".join(f"{p}\0{digest(left[p])}" for p in sorted(left))), lessons
+
+
+def matches(path: str, pattern: str) -> bool:
+    """A star stays in one component. A double star consumes zero or more."""
+
+    @cache
+    def visit(i: int, j: int) -> bool:
+        if j == len(parts):
+            return i == len(names)
+        if parts[j] == "**":
+            return visit(i, j + 1) or (i < len(names) and visit(i + 1, j))
+        return i < len(names) and fnmatchcase(names[i], parts[j]) and visit(i + 1, j + 1)
+
+    names, parts = path.split("/"), pattern.split("/")
+    return visit(0, 0)
+
+
+def suggest(base: str, head: str | None, role: str) -> Record:
+    require(role in ROLES, "invalid role")
+    sha = commit(head) if head else None
+    start = git("merge-base", commit(base), sha or "HEAD").strip()
+    paths = changed(start, sha)
+    version, lessons = catalogue(sha)
+    index = {k: v for k, v in lessons.items() if role in v["roles"]}
+    picked = sorted(
+        key
+        for key, meta in index.items()
+        if any(matches(path, pattern) for path in paths for pattern in meta["paths"])
+    )
+    return {
+        "role": role,
+        "base": start,
+        "head": sha,
+        "catalogue": version,
+        "suggested": picked,
+        "index": index,
+        "paths": paths,
+    }

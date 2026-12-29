@@ -436,7 +436,7 @@ RULE = (
     "`venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. "
     "Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, "
     "after a change of a user-visible string, the translation gate. Push and open the draft "
-    "pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf "
+    "pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf "
     "set and the coverage floors. A pull "
     "request is not ready while a required check is red or has not reported. When the tool "
     "prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints "
@@ -450,7 +450,8 @@ RULE_HOMES = (
     *(f"{tree}/skills/{skill}/SKILL.md" for tree in (".claude", ".agents") for skill in SKILLS),
 )
 #: Sentences of the old rule, in which the full local run was the gate before a PR.
-RETIRED = ("which is exactly why the full run stays the gate",
+RETIRED = ("only after a clean senior-reviewer pass",
+           "which is exactly why the full run stays the gate",
            "When the tool prints `FULL`, run `pytest tests/ -v` before the push.",
            "when it prints `FULL`)",
            "locally when the tool prints `FULL`.",

@@ -23,7 +23,7 @@ is aspirational; it is all case law. (Repo state: v1.23.0, verified 2026-07-05.)
 Scope boundary: this skill is about *epistemics* — what counts as evidence and when a result
 is accepted. For the concrete proof recipes (headless repro scripts, geometry traces,
 pixel-scan assertions) see `ogp-proof-and-analysis-toolkit`. For which problem to pick, see
-`ogp-research-frontier`. For the gate *sequence* (branch → tests → review → draft PR → merge),
+`ogp-research-frontier`. For the gate *sequence* (branch → tests → draft PR → review → merge),
 see `ogp-change-control`. For symptom→cause triage, see `ogp-debugging-playbook`.
 
 ---
@@ -110,7 +110,7 @@ design: fresh context every run ("fresh eyes every time" — no credit for fixin
 asked), reads **diffs and source, not commit messages** ("trust code, not commit messages"),
 cites file:line for every claim, and ranks findings P0 (blocks merge) / P1 (fix before
 merge) / P2 (nits) with explicit severity discipline. CLAUDE.md workflow step 7 makes this
-pass mandatory before any draft PR; `finalize-us` repeats it pre-PR.
+pass mandatory on every draft PR. `finalize-us` repeats it before readiness.
 
 Multiple rounds are **normal, not failure**:
 
@@ -134,7 +134,7 @@ with a file:line citation or a fix, never with an argument from intent.
 Rules:
 
 - Run the reviewer in a fresh worktree against the branch diff; re-run after fixes for a
-  clean re-review. Do not open the draft PR with outstanding P0/P1.
+  clean re-review. Keep the PR in draft with outstanding P0/P1.
 - Treat a round-2+ P0 as evidence the *test matrix* was too narrow (unrotated-only, kit-only,
   bundled-DB-only), not as reviewer noise. Extend the matrix, don't just patch the instance.
 - When you refute a finding, record the refutation and the primary source in the PR/docs —
@@ -191,8 +191,8 @@ Every accepted change in this project traversed this pipeline; use it as the map
    the fix* (e.g. `test_apply_keeps_rotated_plant_centered`,
    `tests/integration/test_rotation_aware_resize.py` with its
    {shape}×{0,45,215°}×{corner,edge} matrix, the D1.3 coordinate-frame test).
-6. **Senior-review rounds** — until no outstanding P0/P1 (§3). Multiple rounds expected.
-7. **Draft PR** — every coding job ends with one; never a bare pushed branch.
+6. **Draft PR** — open before the first implementation review.
+7. **Senior-review rounds** — until no outstanding P0/P1 (§3). Publish every verdict.
 8. **Manual test (sovereign)** — may reject code, design, or the feature itself (§4).
 9. **Docs of record** — pitfall entry in `pitfalls/` (Rule, Pinned by, Source, Status), ADR or ADR addendum,
    FR-* entry, roadmap completed row, debug-verbose case study. CLAUDE.md: "all lessons
