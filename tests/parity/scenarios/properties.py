@@ -159,6 +159,7 @@ def _locked_tree(h: Harness, bag: Bag) -> None:
 def _check_growth_curve_set(h: Harness, bag: Bag, result: Result) -> None:
     from datetime import date
 
+    from open_garden_planner.ui.canvas.items import CircleItem
     from open_garden_planner.ui.view3d.snapshot import snapshot_records
 
     details = h.setup("get_plant_details", {"item_id": bag["tree"]})
@@ -172,22 +173,46 @@ def _check_growth_curve_set(h: Harness, bag: Bag, result: Result) -> None:
         {"date": "2021-11-06", "height_cm": 170.0, "spread_cm": 100.0},
         {"date": "2026-04-18", "height_cm": 290.0, "spread_cm": 240.0},
     ]
-    # 2D & 3D rendered dimensions agree on the observed date and obey pruning caps later.
+    tree_item = next(
+        it for it in h.scene.items()
+        if isinstance(it, CircleItem) and str(it.item_id) == bag["tree"]
+    )
+    tree_item.setSelected(True)
+
+    # 2D & 3D rendered dimensions agree on the observed date (P0-12).
+    h.scene.set_plan_date(date(2026, 4, 18))
     rec_obs = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
     assert rec_obs.height_cm == 290.0
     assert rec_obs.params["radius_cm"] == 120.0
+    assert tree_item._visual_plant_diameter_cm(tree_item.rect().width()) == 240.0
+    assert abs(tree_item.shape().boundingRect().width() - 240.0) < 1.0
+    assert tree_item._diameter_label is not None
+    assert "2.40" in tree_item._diameter_label._text or "2,40" in tree_item._diameter_label._text
+
+    # 2D & 3D both obey the pruning caps at maturity.
+    h.scene.set_plan_date(date(2050, 1, 1))
     rec_cap = snapshot_records(h.scene, date(2050, 1, 1))[bag["tree"]]
     assert rec_cap.height_cm == 300.0
     assert rec_cap.params["radius_cm"] == 225.0
-    # One undo restores pre-call state completely; redo reapplies.
+    assert tree_item._visual_plant_diameter_cm(tree_item.rect().width()) == 450.0
+
+    # One undo restores pre-call 2D & 3D state completely; redo reapplies both.
+    h.scene.set_plan_date(date(2026, 4, 18))
     h.commands.undo()
     undone = h.setup("get_plant_details", {"item_id": bag["tree"]})["instance"]
     assert undone["size_observations"] is None
     assert undone["target_height_cm"] is None
+    assert tree_item._is_growth_driven() is False
+    rec_undone = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
+    assert rec_undone.params["radius_cm"] == tree_item.radius
+
     h.commands.redo()
     redone = h.setup("get_plant_details", {"item_id": bag["tree"]})["instance"]
     assert redone["target_height_cm"] == 300.0
     assert len(redone["size_observations"]) == 2
+    assert tree_item._visual_plant_diameter_cm(tree_item.rect().width()) == 240.0
+    rec_redone = snapshot_records(h.scene, date(2026, 4, 18))[bag["tree"]]
+    assert rec_redone.params["radius_cm"] == 120.0
 
 
 def _house(h: Harness, bag: Bag) -> None:

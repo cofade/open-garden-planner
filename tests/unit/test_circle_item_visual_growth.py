@@ -233,6 +233,26 @@ class TestVisualSelectionHitShapeAndHandles:
         # 500 cm away is inside the 1500 cm footprint, but must NOT hit a 15 cm sapling.
         assert not item.shape().contains(QPointF(center.x() + 500.0, center.y()))
 
+    def test_seedling_16cm_hit_target_is_reachable_via_scene_queries(self, qtbot) -> None:
+        """P0-8: boundingRect must include the 16 cm minimum hit ellipse so scene.itemAt finds it."""
+        from PyQt6.QtCore import QPointF
+        from PyQt6.QtGui import QTransform
+
+        from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+        scene = CanvasScene(1000.0, 1000.0)
+        item = _tree(qtbot, radius=2.0)  # 4 cm seedling
+        item.metadata["plant_species"] = {"max_spread_cm": 4.0}
+        item.metadata["plant_instance"] = {
+            "planting_date": date.today().isoformat(),
+            "current_spread_cm": 4.0,
+        }
+        scene.addItem(item)
+        center = item.mapToScene(item.rect().center())
+        # At 6.5 cm and 7.0 cm from centre (inside 8 cm min hit radius), real scene queries must hit.
+        assert scene.itemAt(QPointF(center.x() + 6.5, center.y()), QTransform()) is item
+        assert item in scene.items(QPointF(center.x() + 7.0, center.y()))
+
     def test_grown_canopy_annotations_and_hidden_resize_handles(self, qtbot) -> None:
         from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 

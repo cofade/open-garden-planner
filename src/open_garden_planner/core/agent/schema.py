@@ -1558,8 +1558,9 @@ class PlantDetails(BaseModel):
     item_id: str = Field(description="The plant's stable UUID.")
     instance: dict[str, Any] = Field(
         description="This plant's own fields: variety_cultivar, current_height_cm, "
-        "current_spread_cm (cm), notes, custom_fields (text to text) and "
-        "seed_packet_id. null = not set."
+        "current_spread_cm, target_height_cm, target_spread_cm (cm), "
+        "size_observations (chronological [{date, height_cm?, spread_cm?}]), "
+        "notes, custom_fields (text to text) and seed_packet_id. null = not set."
     )
     dates: dict[str, str | None] = Field(
         description="planting_date and removal_date, ISO 'YYYY-MM-DD'; null = not set."

@@ -2785,24 +2785,28 @@ class PlantInstanceEditCommand(Command):
 
     def _apply(self, instance: dict[str, Any] | None) -> None:
         metadata = self._item.metadata  # type: ignore[attr-defined]
-        try:
-            if hasattr(self._item, "prepareGeometryChange"):
-                self._item.prepareGeometryChange()
-        except Exception:
-            pass
+        prepare = getattr(self._item, "prepareGeometryChange", None)
+        if callable(prepare):
+            prepare()
         if instance is None and self._old_null:
             metadata["plant_instance"] = None
         elif instance is None:
             metadata.pop("plant_instance", None)
         else:
             metadata["plant_instance"] = deepcopy(instance)
-        try:
-            if hasattr(self._item, "refresh_growth_visuals"):
-                self._item.refresh_growth_visuals()
-            elif hasattr(self._item, "update"):
-                self._item.update()
-        except Exception:
-            pass
+        scene_getter = getattr(self._item, "scene", None)
+        scene = scene_getter() if callable(scene_getter) else None
+        if scene is not None:
+            refresh_timeline = getattr(scene, "refresh_timeline", None)
+            if callable(refresh_timeline):
+                refresh_timeline()
+        refresh = getattr(self._item, "refresh_growth_visuals", None)
+        if callable(refresh):
+            refresh()
+        else:
+            update = getattr(self._item, "update", None)
+            if callable(update):
+                update()
 
     def execute(self) -> None:
         """Apply the new instance dict."""

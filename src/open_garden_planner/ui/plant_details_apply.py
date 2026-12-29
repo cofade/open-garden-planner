@@ -22,6 +22,7 @@ app-wide plant library first, which cannot be undone; that decision moved to #82
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 from collections.abc import Mapping
@@ -29,7 +30,11 @@ from datetime import date
 from typing import Any
 
 from open_garden_planner.core.commands import Command, CompoundCommand, PlantInstanceEditCommand
-from open_garden_planner.core.growth_model import normalize_plant_instance_growth
+from open_garden_planner.core.growth_model import (
+    normalize_plant_instance_growth,
+    planting_date_from_metadata,
+    raw_observations_from_metadata,
+)
 from open_garden_planner.core.object_properties import PropertyRefused
 from open_garden_planner.core.object_types import is_plant_type
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
@@ -84,7 +89,11 @@ def _require_plant(item: Any) -> None:
 _STRICT_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def _parse_strict_iso_date(raw: Any) -> date:
+def _parse_strict_iso_date(
+    raw: Any,
+    *,
+    existing_dates: frozenset[date] = frozenset(),
+) -> date:
     if not isinstance(raw, str) or not _STRICT_ISO_DATE_RE.match(raw):
         raise PropertyRefused(
             "invalid_value",
@@ -99,7 +108,7 @@ def _parse_strict_iso_date(raw: Any) -> date:
             "invalid_value",
             f"{raw!r} is not a valid calendar date ('YYYY-MM-DD').",
         )
-    if parsed < MIN_PLAN_DATE or parsed > MAX_PLAN_DATE:
+    if (parsed < MIN_PLAN_DATE or parsed > MAX_PLAN_DATE) and parsed not in existing_dates:
         raise PropertyRefused(
             "out_of_range",
             f"Observation date {raw!r} must lie between "
@@ -145,7 +154,11 @@ def _validate_size_cm(raw: Any, label: str, *, allow_zero: bool) -> float:
     return float(raw)
 
 
-def _normalise_observations(value: Any) -> list[dict[str, Any]] | None:
+def _normalise_observations(
+    value: Any,
+    *,
+    existing_dates: frozenset[date] = frozenset(),
+) -> list[dict[str, Any]] | None:
     """Validate and sort ``size_observations``; empty list / None clears."""
     if value is None or value == []:
         return None
@@ -168,7 +181,7 @@ def _normalise_observations(value: Any) -> list[dict[str, Any]] | None:
                 "invalid_value",
                 f"Unknown size_observations keys: {', '.join(sorted(str(k) for k in unknown))}.",
             )
-        obs_date = _parse_strict_iso_date(entry.get("date"))
+        obs_date = _parse_strict_iso_date(entry.get("date"), existing_dates=existing_dates)
         if obs_date in seen_dates:
             raise PropertyRefused(
                 "invalid_value",
@@ -191,7 +204,27 @@ def _normalise_observations(value: Any) -> list[dict[str, Any]] | None:
     return [row for _, row in normalised]
 
 
-def _normalise_instance_value(key: str, value: Any) -> Any:
+def _existing_legacy_observation_dates(item: Any) -> frozenset[date]:
+    """Dates already persisted on the plant (stays editable even if pre-MIN_PLAN_DATE)."""
+    dates: set[date] = set()
+    meta = getattr(item, "metadata", None)
+    for row in raw_observations_from_metadata(meta):
+        raw = row.get("date")
+        if isinstance(raw, str):
+            with contextlib.suppress(ValueError):
+                dates.add(date.fromisoformat(raw[:10]))
+    planted = planting_date_from_metadata(meta)
+    if planted is not None:
+        dates.add(planted)
+    return frozenset(dates)
+
+
+def _normalise_instance_value(
+    key: str,
+    value: Any,
+    *,
+    existing_dates: frozenset[date] = frozenset(),
+) -> Any:
     """The value as the panel stores it; ``None`` removes the key."""
     kind = INSTANCE_FIELDS.get(key)
     if kind is None:
@@ -201,7 +234,7 @@ def _normalise_instance_value(key: str, value: Any) -> Any:
             f"{', '.join([*INSTANCE_FIELDS, *DATE_FIELDS, *TRAIT_FIELDS])}.",
         )
     if kind == "observations":
-        return _normalise_observations(value)
+        return _normalise_observations(value, existing_dates=existing_dates)
     if value is None or value == "":
         return None
     if kind == "text":
@@ -223,10 +256,12 @@ def _instance_with(
     changes: Mapping[str, Any],
     *,
     effective_planting_date: Any = ...,
+    include_dates: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """The instance before (``None`` when the plant has no dict there, so the undo
     puts back what was: no key, or ``null``) and after ``changes``."""
     old = plant_instance(item.metadata) if instance_state(item.metadata) == "dict" else None
+    prev_planted = planting_date_from_metadata(item.metadata)
     new = dict(old or {})
     for key, value in changes.items():
         if value is None:
@@ -235,13 +270,27 @@ def _instance_with(
                 new.pop("current_diameter_cm", None)
         else:
             new[key] = value
-    if any(
+    if include_dates:
+        for key, value in include_dates.items():
+            if value is None:
+                new.pop(key, None)
+            else:
+                new[key] = value
+
+    planting_changed = (
+        (include_dates is not None and "planting_date" in include_dates)
+        or effective_planting_date is not ...
+    )
+    should_normalize = planting_changed or any(
         k in changes
         for k in ("size_observations", "current_height_cm", "current_spread_cm")
-    ):
+    )
+    if should_normalize:
         original_planted = new.get("planting_date")
         had_planted = "planting_date" in new
-        if effective_planting_date is not ...:
+        if effective_planting_date is not ... and not (
+            include_dates and "planting_date" in include_dates
+        ):
             if effective_planting_date is None:
                 new.pop("planting_date", None)
             else:
@@ -251,10 +300,14 @@ def _instance_with(
             explicit_observations=("size_observations" in changes),
             explicit_current_height=("current_height_cm" in changes),
             explicit_current_spread=("current_spread_cm" in changes),
+            planting_date_changed=planting_changed,
+            previous_planting_date=prev_planted,
         )
-        # Restore planting_date ownership to lifetime_date_command so date
-        # validation and undo remain cleanly separated.
-        if effective_planting_date is not ...:
+        # Restore planting_date ownership to lifetime_date_command when dates
+        # are applied separately rather than inside this snapshot.
+        if effective_planting_date is not ... and not (
+            include_dates and "planting_date" in include_dates
+        ):
             if had_planted:
                 new["planting_date"] = original_planted
             else:
@@ -267,11 +320,15 @@ def _instance_edit(
     changes: Mapping[str, Any],
     *,
     effective_planting_date: Any = ...,
+    include_dates: Mapping[str, Any] | None = None,
 ) -> tuple[Command | None, dict[str, Any]]:
     """The one ``PlantInstanceEditCommand`` builder (``None`` when nothing changes),
     and the instance dict as it will be after it."""
     old, new = _instance_with(
-        item, changes, effective_planting_date=effective_planting_date
+        item,
+        changes,
+        effective_planting_date=effective_planting_date,
+        include_dates=include_dates,
     )
     if new == (old or {}):
         return None, new
@@ -281,7 +338,11 @@ def _instance_edit(
 
 def plant_instance_command(item: Any, key: str, value: Any) -> Command | None:
     """One instance field (the panel's edit); ``None`` when nothing changes."""
-    command, _new = _instance_edit(item, {key: _normalise_instance_value(key, value)})
+    existing_dates = _existing_legacy_observation_dates(item)
+    command, _new = _instance_edit(
+        item,
+        {key: _normalise_instance_value(key, value, existing_dates=existing_dates)},
+    )
     return command
 
 
@@ -331,30 +392,55 @@ def plant_details_command(item: Any, values: Mapping[str, Any]) -> Command:
             "This plant has no species data yet, so it has no traits; give it a species "
             "with set_species first.",
         )
+    existing_dates = _existing_legacy_observation_dates(item)
     instance_changes = {
-        key: _normalise_instance_value(key, value)
+        key: _normalise_instance_value(key, value, existing_dates=existing_dates)
         for key, value in values.items() if key not in DATE_FIELDS and key not in TRAIT_FIELDS
     }
     dates = {key: (None if values[key] == "" else values[key])
              for key in DATE_FIELDS if key in values}
-    effective_planted: Any = ...
-    if "planting_date" in dates:
-        raw_pd = dates["planting_date"]
-        effective_planted = raw_pd if isinstance(raw_pd, str) else None
-    instance_command, new = _instance_edit(
-        item, instance_changes, effective_planting_date=effective_planted
-    )
-    commands: list[Command] = [] if instance_command is None else [instance_command]
-    # each date is checked against the instance as it will be after this request
-    # an empty text removes a date, as it removes an instance field
-    after = dict(new)
-    after.update({key: value for key, value in dates.items() if value is not None})
-    for key in [k for k, v in dates.items() if v is None]:
-        after.pop(key, None)
+    # Validate every date through lifetime_date_command against the candidate
+    # resulting instance before building the atomic command(s).
+    after_candidate = dict(plant_instance(item.metadata))
+    for key, value in instance_changes.items():
+        if value is None:
+            after_candidate.pop(key, None)
+        else:
+            after_candidate[key] = value
     for key, value in dates.items():
-        command = lifetime_date_command(item, key, value, instance=after)
-        if command is not None:
-            commands.append(command)
+        if value is None:
+            after_candidate.pop(key, None)
+        else:
+            after_candidate[key] = value
+    validated_date_cmds: list[Command] = []
+    for key, value in dates.items():
+        cmd = lifetime_date_command(item, key, value, instance=after_candidate)
+        if cmd is not None:
+            validated_date_cmds.append(cmd)
+
+    # Fold planting_date + instance changes into ONE PlantInstanceEditCommand
+    # whenever instance fields or planting_date normalization apply so legacy
+    # current_* and size_observations stay synced atomically on execute & undo.
+    old_inst = plant_instance(item.metadata)
+    fold_dates = bool(
+        instance_changes
+        or (
+            "planting_date" in dates
+            and isinstance(old_inst.get("size_observations"), list)
+        )
+    )
+    commands: list[Command] = []
+    if fold_dates:
+        instance_command, _new = _instance_edit(
+            item,
+            instance_changes,
+            include_dates=dates if dates else None,
+        )
+        if instance_command is not None:
+            commands.append(instance_command)
+    else:
+        commands.extend(validated_date_cmds)
+
     for key in TRAIT_FIELDS:
         if key in values:
             command = trait_command(item, key, values[key])

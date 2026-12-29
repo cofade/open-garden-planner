@@ -144,7 +144,7 @@ def _make_walks_clear(scene: CanvasScene) -> None:
     # Go around the birch on its east side, between the crown and the
     # vegetables before turning back toward the west side of the trellis.
     bends = [(1380, 840), (1515, 800), (1585, 705), (1644, 525),
-             (1631, 486), (1570, 425), (1549, 400)]
+             (1631, 486), (1578, 438), (1549, 400)]
     points = gravel.points
     rerouted = gravel.clone_with_points([points[0], *(QPointF(x, y) for x, y in bends), points[-1]])
     inherit_item_identity(gravel, rerouted)

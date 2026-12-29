@@ -376,7 +376,8 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
             diameter = self._visual_plant_diameter_cm(rect.width())
             mature_overflow = rect.width() * (self._PLANT_FILL_SCALE - 1.0) / 2.0
             grown_overflow = (diameter * self._PLANT_FILL_SCALE - rect.width()) / 2.0
-            overflow = max(mature_overflow, grown_overflow)
+            hit_overflow = (self._MIN_PLANT_HIT_DIAMETER_CM - rect.width()) / 2.0
+            overflow = max(mature_overflow, grown_overflow, hit_overflow)
             base = base.adjusted(-overflow, -overflow, overflow, overflow)
         m = self._shadow_margin()
         if m > 0:

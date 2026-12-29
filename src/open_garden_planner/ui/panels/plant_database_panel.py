@@ -43,6 +43,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.growth_model import (
+    SAMPLE_CURRENT,
     SAMPLE_DERIVED,
     SAMPLE_FORECAST,
     SAMPLE_INTERPOLATED,
@@ -1362,6 +1363,7 @@ class PlantDatabasePanel(QWidget):
         )
 
         status_labels = {
+            SAMPLE_CURRENT: self.tr("measured"),
             SAMPLE_OBSERVED: self.tr("measured"),
             SAMPLE_INTERPOLATED: self.tr("curve"),
             SAMPLE_FORECAST: self.tr("forecast"),
@@ -1424,13 +1426,18 @@ class PlantDatabasePanel(QWidget):
                         "Derived proportionally from the other dimension. Enter a value to set an explicit measurement."
                     )
                 )
-            elif res_src in (SAMPLE_OBSERVED, SAMPLE_INTERPOLATED, SAMPLE_FORECAST) and res_val is not None:
+            elif (
+                res_src in (SAMPLE_CURRENT, SAMPLE_OBSERVED, SAMPLE_INTERPOLATED, SAMPLE_FORECAST)
+                and res_val is not None
+            ):
                 spin.setSpecialValueText(self.tr("—"))
                 spin.setValue(float(res_val))
                 if not has_dated_curve and legacy_val is not None:
                     spin.setToolTip(self.tr("Measured static size."))
                 elif res_src == SAMPLE_OBSERVED:
                     spin.setToolTip(self.tr("Measured on this date."))
+                elif res_src == SAMPLE_CURRENT:
+                    spin.setToolTip(self.tr("Measured static size."))
                 else:
                     spin.setToolTip(
                         self.tr(
@@ -1453,8 +1460,12 @@ class PlantDatabasePanel(QWidget):
 
             status_lbl.setText(status_labels.get(res_src, ""))
             # On a dated curve the reset button removes ONLY an observation on the
-            # displayed date; on an undated static plant it clears the static value.
-            clear_btn.setEnabled(has_direct_on_day if has_dated_curve else legacy_val is not None)
+            # displayed date; on an undated plant with a static measurement for
+            # this dimension (no dated observations on it) it clears that static value.
+            can_clear = has_direct_on_day or (
+                planted is None and not direct_obs and legacy_val is not None
+            )
+            clear_btn.setEnabled(can_clear)
 
         # Pruning / target caps
         sp_h = species_dict.get("max_height_cm")
@@ -1532,9 +1543,7 @@ class PlantDatabasePanel(QWidget):
             ):
                 details["target_spread_cm"] = round(float(radius) * 2.0, 1)
 
-        if (planted is None and not has_obs) or (
-            planted is not None and day == planted and not inst_dict.get("size_observations")
-        ):
+        if planted is not None and day == planted and not inst_dict.get("size_observations"):
             details[key] = clean_val
         else:
             updated = upsert_observation(
@@ -1550,8 +1559,15 @@ class PlantDatabasePanel(QWidget):
                 explicit_observations=True,
             )
             details["size_observations"] = normalized.get("size_observations")
-            details["current_height_cm"] = normalized.get("current_height_cm")
-            details["current_spread_cm"] = normalized.get("current_spread_cm")
+            if planted is not None:
+                details["current_height_cm"] = normalized.get("current_height_cm")
+                details["current_spread_cm"] = normalized.get("current_spread_cm")
+            else:
+                # Mirror onto legacy current_* while day is the sole observation
+                # date for this dimension on an undated plant (e.g. spin drag).
+                dim_obs = observations_for_dimension({"plant_instance": normalized}, dimension)
+                if len(dim_obs) == 1 and dim_obs[0][0] == day:
+                    details[key] = clean_val
 
         self._update_instance_fields(details, spin_widget=spin)
         self._refresh_growth_section(item)
@@ -1590,7 +1606,6 @@ class PlantDatabasePanel(QWidget):
         inst_dict = inst if isinstance(inst, dict) else {}
         day = plan_day_of(item.scene())
         planted = planting_date_from_metadata(meta_dict)
-        has_dated_curve = bool(planted is not None or has_growth_observations(meta_dict))
         obs = dict(observations_for_dimension(meta_dict, dimension))
         key = "current_height_cm" if dimension == "height" else "current_spread_cm"
 
@@ -1602,11 +1617,17 @@ class PlantDatabasePanel(QWidget):
             )
             details: dict[str, Any] = {
                 "size_observations": normalized.get("size_observations"),
-                "current_height_cm": normalized.get("current_height_cm"),
-                "current_spread_cm": normalized.get("current_spread_cm"),
             }
+            if planted is not None:
+                details["current_height_cm"] = normalized.get("current_height_cm")
+                details["current_spread_cm"] = normalized.get("current_spread_cm")
+            elif not observations_for_dimension({"plant_instance": normalized}, dimension):
+                # Undated plant: clearing its last dated measurement for this
+                # dimension also clears that dimension's legacy mirror, without
+                # touching the other dimension.
+                details[key] = None
             self._update_instance_fields(details)
-        elif not has_dated_curve:
+        elif planted is None and not obs:
             self._update_instance_fields({key: None})
         else:
             # Date-specific reset never erases measurements on other dates (#1309).

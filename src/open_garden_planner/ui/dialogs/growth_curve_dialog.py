@@ -22,13 +22,14 @@ from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
 
-from PyQt6.QtCore import QDate, QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QDate, QEvent, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import (
     QColor,
     QFont,
     QMouseEvent,
     QPainter,
     QPainterPath,
+    QPalette,
     QPen,
 )
 from PyQt6.QtWidgets import (
@@ -49,12 +50,16 @@ from PyQt6.QtWidgets import (
 from open_garden_planner.core.growth_model import (
     MAX_GROWTH_SIZE_CM,
     Dimension,
-    all_observations,
+    PreparedGrowthCurve,
+    current_height_from_metadata,
+    current_spread_from_metadata,
     default_horizon_years,
-    evaluate_growth_dimension,
+    move_observation,
     normalize_plant_instance_growth,
     observations_for_dimension,
     planting_date_from_metadata,
+    prepare_growth_curve,
+    raw_observations_from_metadata,
     remove_observation,
     sample_growth_curve,
     target_height_from_metadata,
@@ -70,14 +75,31 @@ from open_garden_planner.ui.icons import get_icon
 from open_garden_planner.ui.operations.binding import bind_signal, declare_event
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 
-#: Distinct curve colours readable on both light and dark themes.
-_HEIGHT_COLOR = QColor("#2e9e5b")  # foliage green
-_SPREAD_COLOR = QColor("#d98a1c")  # warm amber
-_PLAN_DATE_COLOR = QColor("#3a86ff")
-
 _POINT_HIT_RADIUS_PX = 10.0
 _CAP_HIT_HALF_HEIGHT_PX = 8.0
 _MIN_CM = 1.0
+
+
+def series_color_for_palette(role: str, palette: QPalette) -> QColor:
+    """Resolve a WCAG-legible series colour against ``palette.base()`` (light or dark)."""
+    is_dark = palette.base().color().lightnessF() < 0.5
+    if role == "height":
+        return (
+            QColor.fromHslF(145.0 / 360.0, 0.65, 0.58)
+            if is_dark
+            else QColor.fromHslF(145.0 / 360.0, 0.68, 0.27)
+        )
+    if role == "spread":
+        return (
+            QColor.fromHslF(35.0 / 360.0, 0.90, 0.62)
+            if is_dark
+            else QColor.fromHslF(32.0 / 360.0, 0.85, 0.31)
+        )
+    return (
+        QColor.fromHslF(212.0 / 360.0, 0.90, 0.68)
+        if is_dark
+        else QColor.fromHslF(216.0 / 360.0, 0.80, 0.42)
+    )
 
 
 def _chart_date_bounds(
@@ -128,11 +150,17 @@ def _chart_max_y_cm(
         th = target_height_from_metadata(metadata)
         if th:
             candidates.append(th)
+        ch = current_height_from_metadata(metadata)
+        if ch:
+            candidates.append(ch)
         candidates.extend(v for _, v in observations_for_dimension(metadata, "height"))
     if show_spread:
         tw = target_spread_from_metadata(metadata)
         if tw:
             candidates.append(tw)
+        cw = current_spread_from_metadata(metadata)
+        if cw:
+            candidates.append(cw)
         candidates.extend(v for _, v in observations_for_dimension(metadata, "spread"))
     peak = max(candidates) * 1.12
     # Snap nicely upward for readable grid divisions.
@@ -249,16 +277,17 @@ class GrowthCurvePreviewWidget(QWidget):
         )
 
         # Vertical plan-date marker.
+        plan_date_color = series_color_for_palette("plan_date", pal)
         if start <= self._plan_date <= end:
             px = plot.left() + ((self._plan_date - start).days / total_days) * plot.width()
-            date_pen = QPen(_PLAN_DATE_COLOR, 1.0, Qt.PenStyle.DashLine)
+            date_pen = QPen(plan_date_color, 1.0, Qt.PenStyle.DashLine)
             painter.setPen(date_pen)
             painter.drawLine(QPointF(px, plot.top()), QPointF(px, plot.bottom()))
 
         # Curves + control points.
         series: tuple[tuple[Dimension, QColor, float | None], ...] = (
-            ("height", _HEIGHT_COLOR, target_height_from_metadata(self._metadata)),
-            ("spread", _SPREAD_COLOR, target_spread_from_metadata(self._metadata)),
+            ("height", series_color_for_palette("height", pal), target_height_from_metadata(self._metadata)),
+            ("spread", series_color_for_palette("spread", pal), target_spread_from_metadata(self._metadata)),
         )
         for dim, color, cap in series:
             if cap is not None and cap <= max_y:
@@ -321,6 +350,8 @@ class GrowthCurveCanvas(QWidget):
         self._drag_mode: str | None = None  # "point" | "cap_height" | "cap_spread"
         self._drag_point: tuple[Dimension, date] | None = None
         self._hover_point: tuple[Dimension, date] | None = None
+        self._prepared_cache: dict[Dimension, PreparedGrowthCurve] = {}
+        self._rebuild_prepared_curves()
 
         self.setMinimumSize(480, 270)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -328,11 +359,26 @@ class GrowthCurveCanvas(QWidget):
 
     # ── State accessors ───────────────────────────────────────────────────
 
+    def _rebuild_prepared_curves(self) -> None:
+        meta = self._metadata()
+        self._prepared_cache = {
+            "height": prepare_growth_curve(
+                self._species, meta, "height", self._object_type_name
+            ),
+            "spread": prepare_growth_curve(
+                self._species, meta, "spread", self._object_type_name
+            ),
+        }
+
+    def prepared_curve(self, dim: Dimension) -> PreparedGrowthCurve:
+        return self._prepared_cache[dim]
+
     def instance_dict(self) -> dict[str, Any]:
         return deepcopy(self._instance)
 
     def set_instance_dict(self, instance: Mapping[str, Any]) -> None:
         self._instance = deepcopy(dict(instance))
+        self._rebuild_prepared_curves()
         self._validate_selection()
         self.update()
         self.state_changed.emit()
@@ -384,6 +430,7 @@ class GrowthCurveCanvas(QWidget):
             self._instance.pop(key, None)
         else:
             self._instance[key] = float(value_cm)
+        self._rebuild_prepared_curves()
         self.update()
         self.state_changed.emit()
 
@@ -406,18 +453,19 @@ class GrowthCurveCanvas(QWidget):
             else:
                 return False, clamped_date
 
-        inst = self._instance
         if old_date is not None and clamped_date != old_date:
-            inst = remove_observation(inst, old_date, dimension=dim)
-        inst = upsert_observation(
-            inst,
-            clamped_date,
-            height_cm=clamped_val if dim == "height" else None,
-            spread_cm=clamped_val if dim == "spread" else None,
-            set_height=(dim == "height"),
-            set_spread=(dim == "spread"),
-        )
+            inst = move_observation(self._instance, old_date, clamped_date, dim, clamped_val)
+        else:
+            inst = upsert_observation(
+                self._instance,
+                clamped_date,
+                height_cm=clamped_val if dim == "height" else None,
+                spread_cm=clamped_val if dim == "spread" else None,
+                set_height=(dim == "height"),
+                set_spread=(dim == "spread"),
+            )
         self._instance = inst
+        self._rebuild_prepared_curves()
         self._selected_point = (dim, clamped_date)
         self.update()
         self.state_changed.emit()
@@ -434,6 +482,7 @@ class GrowthCurveCanvas(QWidget):
 
     def remove_point(self, dim: Dimension, obs_date: date) -> None:
         self._instance = remove_observation(self._instance, obs_date, dimension=dim)
+        self._rebuild_prepared_curves()
         if self._selected_point == (dim, obs_date):
             self._selected_point = None
             self.selection_changed.emit(None)
@@ -561,16 +610,29 @@ class GrowthCurveCanvas(QWidget):
         plot = self._plot_rect()
         start, _end, total_days, max_y = self._axis_bounds()
         day, cm = self._from_pixel(pos, plot, start, total_days, max_y)
-        meta = self._metadata()
-        h = evaluate_growth_dimension(
-            self._species, meta, day, "height", self._object_type_name
-        ).value_cm
-        w = evaluate_growth_dimension(
-            self._species, meta, day, "spread", self._object_type_name
-        ).value_cm
+        h = self._prepared_cache["height"].evaluate(day).value_cm
+        w = self._prepared_cache["spread"].evaluate(day).value_cm
         if h is not None and w is not None:
             return "height" if abs(cm - h) <= abs(cm - w) else "spread"
+        if h is not None:
+            return "height"
+        if w is not None:
+            return "spread"
         return "height"
+
+    def axis_tick_labels(self) -> list[str]:
+        """Return the exact X-axis tick labels painted for the current bounds."""
+        start, _end, total_days, _max_y = self._axis_bounds()
+        labels: list[str] = []
+        for i in range(5):
+            frac = i / 4.0
+            day = start + timedelta(days=round(frac * total_days))
+            labels.append(
+                str(day.year)
+                if total_days >= 540
+                else f"{month_abbreviation(day.month)} {day.year % 100:02d}"
+            )
+        return labels
 
     # ── Mouse interaction ─────────────────────────────────────────────────
 
@@ -745,19 +807,14 @@ class GrowthCurveCanvas(QWidget):
             )
 
         # Vertical X grid & labels (4 intervals).
-        for i in range(5):
+        tick_labels = self.axis_tick_labels()
+        for i, text in enumerate(tick_labels):
             frac = i / 4.0
-            day = start + timedelta(days=round(frac * total_days))
             px = plot.left() + frac * plot.width()
             if 0 < i < 4:
                 painter.setPen(grid_pen)
                 painter.drawLine(QPointF(px, plot.top()), QPointF(px, plot.bottom()))
             painter.setPen(muted_text)
-            text = (
-                str(day.year)
-                if total_days >= 540
-                else f"{month_abbreviation(day.month)} {day.year % 100:02d}"
-            )
             lbl = QRectF(px - 28.0, plot.bottom() + 4.0, 56.0, 18.0)
             align = (
                 Qt.AlignmentFlag.AlignLeft
@@ -769,16 +826,19 @@ class GrowthCurveCanvas(QWidget):
             painter.drawText(lbl, align | Qt.AlignmentFlag.AlignTop, text)
 
         # Vertical plan-date line.
+        plan_date_color = series_color_for_palette("plan_date", pal)
         if start <= self._plan_date <= end:
             px = plot.left() + ((self._plan_date - start).days / total_days) * plot.width()
-            date_pen = QPen(_PLAN_DATE_COLOR, 1.2, Qt.PenStyle.DashLine)
+            date_pen = QPen(plan_date_color, 1.2, Qt.PenStyle.DashLine)
             painter.setPen(date_pen)
             painter.drawLine(QPointF(px, plot.top()), QPointF(px, plot.bottom()))
 
         # Draw each visible dimension: natural reference, history, forecast, cap, control points.
-        for dim, color in (("height", _HEIGHT_COLOR), ("spread", _SPREAD_COLOR)):
+        for dim in ("height", "spread"):
             if dim not in self._visible_dims():
                 continue
+            color = series_color_for_palette(dim, pal)
+            prepared = self._prepared_cache[dim]
 
             # 1. Pale biological reference curve (like Paint.NET's reference diagonal).
             ref_samples = sample_growth_curve(
@@ -832,6 +892,7 @@ class GrowthCurveCanvas(QWidget):
                 dim,
                 self._object_type_name,
                 steps=64,
+                prepared=prepared,
             )
             if samples:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -923,7 +984,9 @@ class GrowthCurveDialog(QDialog):
 
         self.show_height_cb = QCheckBox(self.tr("Height"))
         self.show_height_cb.setChecked(True)
-        self.show_height_cb.setStyleSheet(f"color: {_HEIGHT_COLOR.name()}; font-weight: bold;")
+        bold_font = QFont(self.show_height_cb.font())
+        bold_font.setBold(True)
+        self.show_height_cb.setFont(bold_font)
         bind_signal(
             self.show_height_cb.toggled,
             self._on_visibility_toggled,
@@ -933,7 +996,7 @@ class GrowthCurveDialog(QDialog):
 
         self.show_spread_cb = QCheckBox(self.tr("Spread"))
         self.show_spread_cb.setChecked(True)
-        self.show_spread_cb.setStyleSheet(f"color: {_SPREAD_COLOR.name()}; font-weight: bold;")
+        self.show_spread_cb.setFont(bold_font)
         bind_signal(
             self.show_spread_cb.toggled,
             self._on_visibility_toggled,
@@ -1117,8 +1180,27 @@ class GrowthCurveDialog(QDialog):
         bottom_row.addWidget(buttons)
         root.addLayout(bottom_row)
 
+        self._apply_palette_series_colors()
         self._sync_selected_point_controls(None)
         self._sync_summary_and_caps()
+
+    def _apply_palette_series_colors(self) -> None:
+        """Apply theme-legible palette foreground colours to the curve toggles."""
+        pal = self.palette()
+        for cb, role in ((self.show_height_cb, "height"), (self.show_spread_cb, "spread")):
+            cb_pal = QPalette(cb.palette())
+            color = series_color_for_palette(role, pal)
+            cb_pal.setColor(QPalette.ColorRole.WindowText, color)
+            cb_pal.setColor(QPalette.ColorRole.Text, color)
+            cb.setPalette(cb_pal)
+
+    def changeEvent(self, event: QEvent | None) -> None:
+        super().changeEvent(event)
+        if event is not None and event.type() in (
+            QEvent.Type.PaletteChange,
+            QEvent.Type.ApplicationPaletteChange,
+        ):
+            self._apply_palette_series_colors()
 
     # ── Control handlers ──────────────────────────────────────────────────
 
@@ -1263,12 +1345,8 @@ class GrowthCurveDialog(QDialog):
             self.cap_spread_reset.setEnabled(tw is not None)
 
             # Calibrated pace summary.
-            h_sample = evaluate_growth_dimension(
-                self._species, meta, self._plan_date, "height", self._object_type_name
-            )
-            w_sample = evaluate_growth_dimension(
-                self._species, meta, self._plan_date, "spread", self._object_type_name
-            )
+            h_sample = self.canvas.prepared_curve("height").evaluate(self._plan_date)
+            w_sample = self.canvas.prepared_curve("spread").evaluate(self._plan_date)
             parts: list[str] = []
             if h_sample.calibrated_rate_ratio is not None:
                 parts.append(
@@ -1305,23 +1383,16 @@ class GrowthCurveDialog(QDialog):
     def result_details(self) -> dict[str, Any]:
         """Return the ``set_plant_details`` payload representing the edited curve."""
         inst = normalize_plant_instance_growth(self.canvas.instance_dict())
-        obs = all_observations({"plant_instance": inst})
+        obs = raw_observations_from_metadata({"plant_instance": inst})
         planted = planting_date_from_metadata({"plant_instance": inst})
-        if obs:
-            planted_entry = (
-                next((e for e in obs if e.get("date") == planted.isoformat()), None)
-                if planted is not None
-                else None
-            )
+        if planted is not None:
+            planted_entry = next((e for e in obs if e.get("date") == planted.isoformat()), None)
             cur_h = planted_entry.get("height_cm") if planted_entry else inst.get("current_height_cm")
             cur_w = planted_entry.get("spread_cm") if planted_entry else inst.get("current_spread_cm")
-        elif planted is None:
+        else:
             # Preserve undated static legacy measurements unless Reset explicitly cleared them.
             cur_h = inst.get("current_height_cm")
             cur_w = inst.get("current_spread_cm") or inst.get("current_diameter_cm")
-        else:
-            cur_h = None
-            cur_w = None
         return {
             "size_observations": obs if obs else None,
             "current_height_cm": cur_h,

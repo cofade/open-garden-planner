@@ -209,15 +209,31 @@ def test_growth_curve_dialog_real_drag_cap_reset_cancel_and_single_undo(qtbot) -
         dlg.channel_combo.setCurrentIndex(dlg.channel_combo.findData("height"))
         plot = dlg.canvas._plot_rect()
 
-        # Click-add a point and drag it with mouseMoveEvent + Shift.
+        # Click-add a point and drag it with mouseMoveEvent + Shift; verify date/size & snapping (P1-1).
         p1 = QPointF(plot.left() + plot.width() * 0.35, plot.bottom() - plot.height() * 0.35)
-        p2 = QPointF(plot.left() + plot.width() * 0.45, plot.bottom() - plot.height() * 0.55)
+        p2 = QPointF(plot.left() + plot.width() * 0.48, plot.bottom() - plot.height() * 0.55)
         dlg.canvas.mousePressEvent(_mouse(QMouseEvent.Type.MouseButtonPress, p1, Qt.MouseButton.LeftButton))
+        initial_sel = dlg.canvas.selected_point()
+        assert initial_sel is not None
         dlg.canvas.mouseMoveEvent(
             _mouse(QMouseEvent.Type.MouseMove, p2, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier)
         )
         dlg.canvas.mouseReleaseEvent(_mouse(QMouseEvent.Type.MouseButtonRelease, p2, Qt.MouseButton.LeftButton))
-        assert dlg.canvas.selected_point() is not None
+        moved_sel = dlg.canvas.selected_point()
+        assert moved_sel is not None and moved_sel[0] == "height"
+        assert moved_sel[1] != initial_sel[1]
+        assert moved_sel[1].day == 1  # Shift snapped to 1st of month
+        moved_obs = {
+            date.fromisoformat(e["date"]): e["height_cm"]
+            for e in dlg.result_details()["size_observations"]
+            if "height_cm" in e
+        }
+        assert moved_sel[1] in moved_obs
+        assert moved_obs[moved_sel[1]] % 10.0 == pytest.approx(0.0)  # Shift snapped to 10 cm
+
+        # Collision check: trying to move selected point onto the planting date is rejected.
+        assert dlg.canvas.update_selected_point(date(2021, 11, 6), 250.0) is False
+        assert dlg.canvas.selected_point() == moved_sel
 
         # Test Reset clears the extra point and restores only the planting anchor.
         dlg.cap_height_spin.setValue(350.0)
@@ -226,27 +242,47 @@ def test_growth_curve_dialog_real_drag_cap_reset_cancel_and_single_undo(qtbot) -
         obs_after_reset = dlg.result_details()["size_observations"]
         assert obs_after_reset is not None and len(obs_after_reset) == 1
 
-        # Add point again, set exact X/Y via precision editor, and drag pruning cap.
+        # Add point again, set exact X/Y via precision editor, then actually DRAG the cap grip.
         dlg.canvas.mousePressEvent(_mouse(QMouseEvent.Type.MouseButtonPress, p1, Qt.MouseButton.LeftButton))
         dlg.canvas.mouseReleaseEvent(_mouse(QMouseEvent.Type.MouseButtonRelease, p1, Qt.MouseButton.LeftButton))
         dlg.point_date_edit.setDate(QDate(2026, 4, 18))
         dlg.point_size_spin.setValue(280.0)
+
+        # Create a height cap then drag its right-edge triangular grip to a new height.
+        dlg.cap_height_spin.setValue(450.0)
+        start, _end, total, max_y = dlg.canvas._axis_bounds()
+        cap_y = plot.bottom() - (450.0 / max_y) * plot.height()
+        grip_pos = QPointF(plot.right() - 2.0, cap_y)
+        target_y = plot.bottom() - (300.0 / max_y) * plot.height()
+        drag_pos = QPointF(plot.right() - 2.0, target_y)
+        dlg.canvas.mousePressEvent(_mouse(QMouseEvent.Type.MouseButtonPress, grip_pos, Qt.MouseButton.LeftButton))
+        dlg.canvas.mouseMoveEvent(
+            _mouse(QMouseEvent.Type.MouseMove, drag_pos, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier)
+        )
+        dlg.canvas.mouseReleaseEvent(_mouse(QMouseEvent.Type.MouseButtonRelease, drag_pos, Qt.MouseButton.LeftButton))
+        dragged_cap = dlg.result_details()["target_height_cm"]
+        assert dragged_cap is not None and dragged_cap < 400.0
         dlg.cap_height_spin.setValue(300.0)
 
-        # Add a temporary third point and right-click remove it.
+        # Add a temporary third point and right-click remove it; assert exact removal.
         p3 = QPointF(plot.left() + plot.width() * 0.65, plot.bottom() - plot.height() * 0.5)
         dlg.canvas.mousePressEvent(_mouse(QMouseEvent.Type.MouseButtonPress, p3, Qt.MouseButton.LeftButton))
         dlg.canvas.mouseReleaseEvent(_mouse(QMouseEvent.Type.MouseButtonRelease, p3, Qt.MouseButton.LeftButton))
         sel3 = dlg.canvas.selected_point()
         assert sel3 is not None
+        removed_date = sel3[1]
         start, _end, total, max_y = dlg.canvas._axis_bounds()
         obs_map = {
             date.fromisoformat(e["date"]): e["height_cm"]
             for e in dlg.result_details()["size_observations"]
             if "height_cm" in e
         }
-        pt3_px = dlg.canvas._to_pixel(sel3[1], obs_map[sel3[1]], plot, start, total, max_y)
+        assert removed_date in obs_map
+        pt3_px = dlg.canvas._to_pixel(removed_date, obs_map[removed_date], plot, start, total, max_y)
         dlg.canvas.mousePressEvent(_mouse(QMouseEvent.Type.MouseButtonPress, pt3_px, Qt.MouseButton.RightButton))
+        remaining_dates = {date.fromisoformat(e["date"]) for e in dlg.result_details()["size_observations"]}
+        assert removed_date not in remaining_dates
+        assert remaining_dates == {date(2021, 11, 6), date(2026, 4, 18)}
 
         dlg.accept()
 
@@ -367,27 +403,53 @@ def test_dateless_plant_dialog_preservation_static_cap_controls_and_bonsai_prese
 
 
 def test_chart_axis_uses_app_locale_and_tour_bounds_capture_pruning_peak(qtbot) -> None:
-    """Short-horizon axis uses app locale month abbreviations; tour bounds include interior peaks."""
+    """P1-4 & P1-5: short-horizon axis emits French locale months; series colours meet WCAG contrast;
+    tour bounds include interior pruning peaks."""
+    from PyQt6.QtGui import QColor, QPalette
+
+    from open_garden_planner.ui.dialogs.growth_curve_dialog import series_color_for_palette
+
     app = QApplication.instance()
     assert app is not None
     prev_lang = current_locale().name().split("_")[0]
     try:
         load_translator(app, "fr")
-        assert month_abbreviation(3).lower().startswith("mar")
-        # Verify GrowthCurveCanvas paints without error and uses month_abbreviation (not strftime).
+        # Horizon covers Feb..Dec 2026 — French abbreviations (févr./mai/août/déc.) differ from English.
         dlg = GrowthCurveDialog(
             plant_name="Tomato",
-            species={"common_name": "Tomato", "cycle": "annual", "days_to_maturity_min": 70, "max_height_cm": 180.0},
-            instance={"planting_date": "2026-03-01", "current_height_cm": 20.0},
-            plan_date=date(2026, 4, 15),
+            species={"common_name": "Tomato", "cycle": "annual", "days_to_maturity_min": 180, "max_height_cm": 180.0},
+            instance={"planting_date": "2026-02-01", "current_height_cm": 20.0},
+            plan_date=date(2026, 5, 15),
             object_type_name="PERENNIAL",
         )
         qtbot.addWidget(dlg)
         dlg.resize(620, 480)
         dlg.canvas.resize(580, 280)
+        labels = dlg.canvas.axis_tick_labels()
+        assert labels[0].startswith(month_abbreviation(2))
+        assert not labels[0].lower().startswith("feb")  # must be French ("févr."), not English
         dlg.canvas.grab()
     finally:
         load_translator(app, prev_lang if prev_lang in ("en", "de", "es", "fr", "ru") else "en")
+
+    # P1-5: series colours adapt to Light & Dark palettes with >= 4.5:1 WCAG AA contrast.
+    def _rel_lum(c: QColor) -> float:
+        def _lin(ch: float) -> float:
+            return ch / 12.92 if ch <= 0.03928 else ((ch + 0.055) / 1.055) ** 2.4
+        return 0.2126 * _lin(c.redF()) + 0.7152 * _lin(c.greenF()) + 0.0722 * _lin(c.blueF())
+
+    def _contrast(a: QColor, b: QColor) -> float:
+        la, lb = _rel_lum(a), _rel_lum(b)
+        hi, lo = max(la, lb), min(la, lb)
+        return (hi + 0.05) / (lo + 0.05)
+
+    for bg_hex in ("#ffffff", "#1e1e1e"):
+        pal = QPalette()
+        bg = QColor(bg_hex)
+        pal.setColor(QPalette.ColorRole.Base, bg)
+        for role in ("height", "spread", "plan_date"):
+            fg = series_color_for_palette(role, pal)
+            assert _contrast(fg, bg) >= 4.5, (bg_hex, role, fg.name())
 
     # Non-monotonic pruned tree (100 -> 600 -> 100): tour bounds must include the 600 cm peak!
     win = GardenPlannerApp()
@@ -415,3 +477,134 @@ def test_chart_axis_uses_app_locale_and_tour_bounds_capture_pruning_peak(qtbot) 
     win.canvas_scene.addItem(pruned)
     bounds = growth_heights_cm(win.canvas_scene, date(2020, 1, 1), date(2030, 1, 1))
     assert bounds[str(pruned.item_id)] == pytest.approx((100.0, 600.0))
+
+
+def test_round2_regressions_date_sync_annotation_legacy_1960_and_sparse_click(qtbot) -> None:
+    """Pins Round 2 P0-2, P0-3, P0-4, P0-5, P0-9, P0-10 and P0-11 end-to-end."""
+    from open_garden_planner.ui.plant_details_apply import plant_details_command, read_plant_details
+
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win._confirm_discard_changes = lambda: True  # type: ignore[method-assign]
+    win._on_sun_sim_datetime(datetime(2026, 4, 18, 12, 0))
+    plan_day = date(2026, 4, 18)
+
+    # P0-3 & P0-4: planting-date-only edit syncs current_* and refreshes 2D annotation on execute & undo.
+    plum = _plum_tree(win)
+    plum.metadata["plant_instance"] = {
+        "planting_date": "2021-11-06",
+        "current_height_cm": 170.0,
+        "current_spread_cm": 40.0,
+        "size_observations": [
+            {"date": "2021-11-06", "height_cm": 170.0, "spread_cm": 40.0},
+            {"date": "2026-04-18", "height_cm": 290.0, "spread_cm": 180.0},
+        ],
+    }
+    plum.setSelected(True)
+    plum.refresh_growth_visuals()
+    cmd = plant_details_command(plum, {"planting_date": "2026-04-18"})
+    win.canvas_view.command_manager.execute(cmd)
+    after = read_plant_details(plum)
+    assert after["instance"]["current_spread_cm"] == 180.0
+    assert after["instance"]["current_height_cm"] == 290.0
+
+    # Date edit changing visible size updates diameter annotation on BOTH execute and undo.
+    plum2 = _plum_tree(win)
+    plum2.setSelected(True)
+    plum2.refresh_growth_visuals()
+    before_text = plum2._diameter_label._text
+    cmd2 = plant_details_command(plum2, {"planting_date": "2025-11-06"})
+    win.canvas_view.command_manager.execute(cmd2)
+    after_text = plum2._diameter_label._text
+    assert after_text != before_text
+    win.canvas_view.command_manager.undo()
+    assert plum2._diameter_label._text == before_text
+
+    # P0-5: species-less tree with one dated 290 cm height observation reaches 3D snapshot & shadows.
+    no_sp = CircleItem(
+        900.0,
+        900.0,
+        120.0,
+        object_type=ObjectType.TREE,
+        name="Mystery Tree",
+        metadata={
+            "plant_instance": {
+                "size_observations": [{"date": "2026-04-18", "height_cm": 290.0}]
+            }
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(no_sp)
+    rec = snapshot_records(win.canvas_scene, plan_day)[str(no_sp.item_id)]
+    assert rec.height_cm == pytest.approx(290.0)
+    casters = {h for _fp, h, _b in collect_shadow_casters(win.canvas_scene, plan_day)}
+    assert any(abs(h - 290.0) < 1e-3 for h in casters)
+
+    # P0-9: legacy 1960 tree accepts a new 2026 spread measurement through PlantDatabasePanel.
+    old_oak = CircleItem(
+        1300.0,
+        900.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Old Oak 1960",
+        metadata={
+            "plant_species": dict(PLUM_SPECIES),
+            "plant_instance": {"planting_date": "1960-05-01", "current_height_cm": 170.0},
+        },
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(old_oak)
+    win.canvas_scene.clearSelection()
+    old_oak.setSelected(True)
+    win._update_plant_database_panel()
+    win.plant_database_panel.current_spread_spin.setValue(220.0)
+    assert old_oak.metadata["plant_instance"]["current_height_cm"] == 170.0
+    assert old_oak.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 220.0}
+    ]
+
+    # P0-10: panel edit on an undated plant writes a dated observation on plan_day.
+    fresh_undated = CircleItem(
+        1600.0,
+        900.0,
+        150.0,
+        object_type=ObjectType.TREE,
+        name="Fresh Undated",
+        metadata={"plant_species": dict(PLUM_SPECIES), "plant_instance": {}},
+        layer_id=win.canvas_scene.active_layer.id,
+    )
+    win.canvas_scene.addItem(fresh_undated)
+    win.canvas_scene.clearSelection()
+    fresh_undated.setSelected(True)
+    win._update_plant_database_panel()
+    win.plant_database_panel.current_spread_spin.setValue(140.0)
+    assert fresh_undated.metadata["plant_instance"]["size_observations"] == [
+        {"date": "2026-04-18", "spread_cm": 140.0}
+    ]
+
+    # P0-11: clicking the only available spread curve on a spread-only species picks "spread".
+    dlg_spread_only = GrowthCurveDialog(
+        plant_name="Spread Only",
+        species={"common_name": "Spread Only", "max_spread_cm": 400.0},
+        instance={"planting_date": "2021-11-06", "current_spread_cm": 100.0},
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_spread_only)
+    dlg_spread_only.resize(620, 480)
+    dlg_spread_only.canvas.resize(580, 280)
+    plot = dlg_spread_only.canvas._plot_rect()
+    mid = QPointF(plot.center().x(), plot.center().y())
+    assert dlg_spread_only.canvas._pick_dimension_for_click(mid) == "spread"
+
+    dlg_height_only = GrowthCurveDialog(
+        plant_name="Height Only",
+        species={"common_name": "Height Only", "max_height_cm": 400.0},
+        instance={"planting_date": "2021-11-06", "current_height_cm": 100.0},
+        plan_date=plan_day,
+        object_type_name="TREE",
+    )
+    qtbot.addWidget(dlg_height_only)
+    dlg_height_only.resize(620, 480)
+    dlg_height_only.canvas.resize(580, 280)
+    assert dlg_height_only.canvas._pick_dimension_for_click(mid) == "height"

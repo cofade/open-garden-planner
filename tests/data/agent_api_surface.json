@@ -2489,7 +2489,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), target (pruned/target cap), species (mature height) or\n        default (type default); 'none' and a null height mean the object has no\n        height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), species (mature height) or default (type default); 'none'\n        and a null height mean the object has no height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -2867,7 +2867,7 @@
               },
               "instance": {
                 "additionalProperties": true,
-                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm (cm), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
+                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm, target_height_cm, target_spread_cm (cm), size_observations (chronological [{date, height_cm?, spread_cm?}]), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
                 "title": "Instance",
                 "type": "object"
               },
@@ -23093,7 +23093,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), target (pruned/target cap), species (mature height) or\n        default (type default); 'none' and a null height mean the object has no\n        height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), species (mature height) or default (type default); 'none'\n        and a null height mean the object has no height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -23471,7 +23471,7 @@
               },
               "instance": {
                 "additionalProperties": true,
-                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm (cm), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
+                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm, target_height_cm, target_spread_cm (cm), size_observations (chronological [{date, height_cm?, spread_cm?}]), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
                 "title": "Instance",
                 "type": "object"
               },
@@ -51411,7 +51411,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), target (pruned/target cap), species (mature height) or\n        default (type default); 'none' and a null height mean the object has no\n        height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), species (mature height) or default (type default); 'none'\n        and a null height mean the object has no height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -51789,7 +51789,7 @@
               },
               "instance": {
                 "additionalProperties": true,
-                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm (cm), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
+                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm, target_height_cm, target_spread_cm (cm), size_observations (chronological [{date, height_cm?, spread_cm?}]), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
                 "title": "Instance",
                 "type": "object"
               },

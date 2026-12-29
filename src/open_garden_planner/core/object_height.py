@@ -14,19 +14,19 @@ Height precedence (ADR-037):
    ``core/container_model``). NOTE: the two keys are deliberately distinct
    and never aliased: a tall pot on legs can have ``object_height_cm`` 90
    with a fill height of 30; the fill height keeps driving soil volume.
-3. Plants — in order:
-   a. with a species, a planting date AND a measured current height, and
-      when ``at_date`` is given — the DATE-PROJECTED height from
-      ``core/growth_model`` (current → species max over years-to-maturity);
-   b. else the measured ``current_height_cm`` (``plant_instance``) if set —
-      the owner-chosen "current height anchors it" rule, so the field the
-      user types drives the shadow directly. Applies even with NO species
-      attached (an unknown/custom name is a supported state). NOTE this
-      rule is metadata-driven, not type-driven: any object carrying a
-      ``plant_instance`` height gets it. Only plant items are given that
-      metadata today, so the distinction is currently inert;
-   c. else, with a species, its mature ``max_height_cm`` (the established
-      linkage, cf. ``plant_sizing.sizing_for_item``).
+3. Plants — resolved through ``core/growth_model.resolve_plant_display_size``
+   in order:
+   a. when ``at_date`` is given and a growth curve is active (dated
+      ``size_observations`` or legacy ``planting_date`` + ``current_*``) — the
+      DATE-PROJECTED height from ``core/growth_model`` (Fritsch-Carlson PCHIP
+      between observations + rate-calibrated Gompertz forecast + optional
+      pruning cap);
+   b. else the measured static/single-observation height (``SOURCE_CURRENT``)
+      if set — applies even with NO species attached (an unknown/custom name
+      is a supported state);
+   c. else an optional per-plant pruning cap ``target_height_cm``
+      (``SOURCE_TARGET``);
+   d. else, with a species, its mature ``max_height_cm`` (``SOURCE_SPECIES``).
 4. A per-object-type default (``DEFAULT_HEIGHTS_CM`` below).
 5. ``None`` — the object has no meaningful height and casts no shadow.
 
@@ -55,10 +55,10 @@ from typing import Any, Final
 
 from .container_model import container_height_cm
 from .growth_model import (
-    current_height_from_metadata,
-    effective_current_height_cm,
-    grown_height_cm,
-    target_height_from_metadata,
+    SAMPLE_NONE,
+    SAMPLE_SPECIES,
+    SAMPLE_TARGET,
+    resolve_plant_display_size,
 )
 
 METADATA_KEY = "object_height_cm"
@@ -289,17 +289,6 @@ def apply_explicit_height(item: Any, value: float | None) -> None:
         item.metadata[METADATA_KEY] = value
 
 
-def _measured_height_cm(
-    name: str, species_dict: Any, metadata: dict[str, Any] | None
-) -> float | None:
-    """The plant's measured (or spread-implied) current height, else None."""
-    if name not in _PLANT_TYPE_NAMES:
-        return None
-    if isinstance(species_dict, dict):
-        return effective_current_height_cm(species_dict, metadata)
-    return current_height_from_metadata(metadata)
-
-
 def resolve_height(
     object_type: Any,
     metadata: dict[str, Any] | None,
@@ -308,18 +297,18 @@ def resolve_height(
     """The ONE precedence ladder: ``(effective height, source)`` (#581, #1309).
 
     explicit ``object_height_cm`` > container fill > date-projected growth
-    (``SOURCE_GROWN``) > measured static height (``SOURCE_CURRENT``) >
-    per-plant pruning/target height (``SOURCE_TARGET``) > species max height
-    (``SOURCE_SPECIES``) > per-type default (``SOURCE_DEFAULT``) > None.
+    (``SOURCE_GROWN``) > measured static/single-observation height
+    (``SOURCE_CURRENT``) > per-plant pruning/target height (``SOURCE_TARGET``) >
+    species max height (``SOURCE_SPECIES``) > per-type default
+    (``SOURCE_DEFAULT``) > None.
     ``effective_height_cm`` returns the height, ``height_source`` and
     ``height_source_at`` the source; all three are projections of this tuple, so
     the ladder is changed in exactly one place.
 
-    ``at_date`` (US-E8 / #1309): a plant with dated growth observations (or a
-    legacy planting date + measured height) and a biological or pruned target
-    resolves along its calibrated PCHIP + Gompertz growth curve via
-    ``core/growth_model``, and its source is ``SOURCE_GROWN``. Without a date
-    the growth branch is skipped.
+    ``at_date`` (US-E8 / #1309): plants resolve through the single Qt-free
+    :func:`core.growth_model.resolve_plant_display_size` so 2D, 3D, shadows,
+    Properties and Plant Details can never disagree — including species-less
+    plants with dated observations.
     """
     explicit = explicit_height_cm(metadata)
     if explicit is not None:
@@ -333,27 +322,23 @@ def resolve_height(
         # from in this slice; revisit when shadow accuracy matters (#258).
         return container_height_cm(metadata if metadata else None), SOURCE_CONTAINER
     species_dict = (metadata or {}).get("plant_species")
-    if at_date is not None and name in _PLANT_TYPE_NAMES:
-        grown = grown_height_cm(
+    if name in _PLANT_TYPE_NAMES:
+        resolved = resolve_plant_display_size(
             species_dict if isinstance(species_dict, dict) else None,
             metadata,
             at_date,
             name,
         )
-        if grown is not None:
-            return grown, SOURCE_GROWN
-    # Outside the SPECIES branch (a plant whose species lookup missed still
-    # has a real measured height) but gated on the plant TYPE, so the rule
-    # can never silently change height resolution for some future non-plant
-    # that happens to acquire ``plant_instance`` metadata.
-    current = _measured_height_cm(name, species_dict, metadata)
-    if current is not None:
-        return current, SOURCE_CURRENT
-    if name in _PLANT_TYPE_NAMES:
-        target = target_height_from_metadata(metadata)
-        if target is not None:
-            return target, SOURCE_TARGET
-    if isinstance(species_dict, dict):
+        if resolved.height_cm is not None:
+            if resolved.height_is_grown:
+                return resolved.height_cm, SOURCE_GROWN
+            if resolved.height_source == SAMPLE_TARGET:
+                return resolved.height_cm, SOURCE_TARGET
+            if resolved.height_source == SAMPLE_SPECIES:
+                return resolved.height_cm, SOURCE_SPECIES
+            if resolved.height_source != SAMPLE_NONE:
+                return resolved.height_cm, SOURCE_CURRENT
+    elif isinstance(species_dict, dict):
         mature = _positive_number(species_dict.get("max_height_cm"))
         if mature is not None:
             return mature, SOURCE_SPECIES

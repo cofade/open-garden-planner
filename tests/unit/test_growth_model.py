@@ -597,7 +597,6 @@ class TestReviewRegressions1309:
         from open_garden_planner.core.growth_model import (
             effective_target_height_cm,
             effective_target_spread_cm,
-            normalize_plant_instance_growth,
             resolve_plant_display_size,
         )
 
@@ -639,6 +638,114 @@ class TestReviewRegressions1309:
         res_sparse = resolve_plant_display_size({}, sparse_meta, date(2025, 1, 1), "TREE")
         assert res_sparse.height_cm == pytest.approx(150.0, abs=1.0)
         assert res_sparse.growth_driven is True
+
+    def test_back_projection_continuity_no_cliff(self) -> None:
+        """P0-6: 30-day annual measured at 99.9 cm on Apr 18 must back-project smoothly."""
+        annual = {
+            "cycle": "annual",
+            "days_to_maturity_min": 30,
+            "days_to_maturity_max": 30,
+            "max_height_cm": 100.0,
+        }
+        meta = {
+            "plant_instance": {
+                "planting_date": "2026-03-01",
+                "size_observations": [{"date": "2026-04-18", "height_cm": 99.9}],
+            }
+        }
+        mar18 = evaluate_growth_dimension(annual, meta, date(2026, 3, 18), "height", "PERENNIAL").value_cm
+        mar19 = evaluate_growth_dimension(annual, meta, date(2026, 3, 19), "height", "PERENNIAL").value_cm
+        assert mar18 is not None and mar19 is not None
+        assert mar18 == pytest.approx(94.53, abs=0.2)
+        assert mar19 == pytest.approx(95.18, abs=0.2)
+        assert mar19 - mar18 < 2.0  # no 90 cm cliff
+
+    def test_subnormal_positive_anchor_never_crashes_calibration_or_projection(self) -> None:
+        """P0-7: subnormal 5e-324 accepted by validator must yield finite positive curve."""
+        sp = {"max_height_cm": 600.0, "growth_rate": "medium"}
+        meta_two = {
+            "plant_instance": {
+                "planting_date": "2021-01-01",
+                "size_observations": [
+                    {"date": "2021-01-01", "height_cm": 5e-324},
+                    {"date": "2026-01-01", "height_cm": 100.0},
+                ],
+            }
+        }
+        s_future = evaluate_growth_dimension(sp, meta_two, date(2030, 1, 1), "height", "TREE")
+        assert s_future.value_cm is not None and s_future.value_cm > 100.0
+
+        meta_one = {
+            "plant_instance": {
+                "planting_date": "2021-01-01",
+                "size_observations": [{"date": "2021-01-01", "height_cm": 5e-324}],
+            }
+        }
+        s_one = evaluate_growth_dimension(sp, meta_one, date(2026, 1, 1), "height", "TREE")
+        assert s_one.value_cm is not None and s_one.value_cm > 0.0
+
+    def test_undated_static_chart_and_atomic_move_preserve_measurements(self) -> None:
+        """P0-2 & P0-10: undated static tree plots 170 cm; moving/removing an added point keeps statics."""
+        from open_garden_planner.core.growth_model import (
+            move_observation,
+            remove_observation,
+            sample_growth_curve,
+            upsert_observation,
+        )
+
+        sp = {"max_height_cm": 800.0, "max_spread_cm": 600.0}
+        inst = {"current_height_cm": 170.0, "current_spread_cm": 100.0}
+        samples = sample_growth_curve(
+            sp, {"plant_instance": inst}, date(2026, 1, 1), date(2036, 1, 1), "height", "TREE"
+        )
+        assert samples and all(v == pytest.approx(170.0) for _, v in samples)
+
+        added = upsert_observation(inst, date(2026, 6, 21), spread_cm=70.0, set_spread=True)
+        moved = move_observation(added, date(2026, 6, 21), date(2026, 6, 22), "spread", 75.0)
+        assert moved["current_height_cm"] == 170.0
+        assert moved["current_spread_cm"] == 100.0
+        assert moved["size_observations"] == [{"date": "2026-06-22", "spread_cm": 75.0}]
+
+        removed = remove_observation(moved, date(2026, 6, 22), dimension="spread")
+        assert removed["current_height_cm"] == 170.0
+        assert removed["current_spread_cm"] == 100.0
+        assert "size_observations" not in removed
+
+    def test_speciesless_single_observation_resolves_object_height(self) -> None:
+        """P0-5: species-less tree with one dated 290 cm observation resolves to 290 cm."""
+        from open_garden_planner.core.object_height import SOURCE_CURRENT, resolve_height
+
+        meta = {
+            "plant_instance": {
+                "size_observations": [{"date": "2026-04-18", "height_cm": 290.0}]
+            }
+        }
+        h, src = resolve_height("TREE", meta, date(2026, 4, 18))
+        assert h == pytest.approx(290.0)
+        assert src == SOURCE_CURRENT
+
+    def test_prepared_curve_samples_500_observations_quickly(self) -> None:
+        """P1-2: sampling 500 observations runs O(N + M log N), not O(N^2)."""
+        import time
+        from datetime import timedelta
+
+        from open_garden_planner.core.growth_model import (
+            normalize_plant_instance_growth,
+            sample_growth_curve,
+        )
+
+        start = date(2020, 1, 1)
+        obs = [
+            {"date": (start + timedelta(days=i * 3)).isoformat(), "height_cm": 50.0 + i * 0.5}
+            for i in range(500)
+        ]
+        meta = {"plant_instance": {"planting_date": start.isoformat(), "size_observations": obs}}
+        sp = {"max_height_cm": 800.0, "growth_rate": "medium"}
+        t0 = time.perf_counter()
+        pts = sample_growth_curve(sp, meta, start, date(2035, 1, 1), "height", "TREE", steps=80)
+        elapsed = time.perf_counter() - t0
+        assert len(pts) >= 500
+        assert elapsed < 0.25
 
         # Normalization keeps planting-date observation and legacy current_* consistent.
         norm = normalize_plant_instance_growth(
