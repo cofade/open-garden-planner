@@ -1041,9 +1041,14 @@ class TestThenTheFixHoldsEverywhere:
     def test_a_rotation_only_constraint_payload_redecides_membership(
         self, canvas: CanvasView
     ) -> None:
-        """EQUAL/EDGE_LENGTH inject `_item_rotations` after construction."""
+        """EQUAL/EDGE_LENGTH inject `_item_rotations` after construction.
+
+        A solver-controlled plant stays where its own constraints put it (#1317
+        carries only unconstrained bed children), so the bed's turn must still
+        re-decide its link.
+        """
         from open_garden_planner.core.commands import AddConstraintCommand
-        from open_garden_planner.core.constraints import AnchorRef
+        from open_garden_planner.core.constraints import AnchorRef, ConstraintType
         from open_garden_planner.core.measure_snapper import AnchorType
         from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
 
@@ -1062,6 +1067,11 @@ class TestThenTheFixHoldsEverywhere:
         )
         canvas.command_manager.execute(CreateItemCommand(canvas.scene(), other, "other"))
         graph = canvas._canvas_scene.constraint_graph
+        ref = AnchorRef(plant.item_id, AnchorType.CENTER)
+        graph.add_constraint(
+            ref, ref, 0.0, constraint_type=ConstraintType.FIXED,
+            target_x=plant.pos().x(), target_y=plant.pos().y(),
+        )
 
         command = AddConstraintCommand(
             graph,

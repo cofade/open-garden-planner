@@ -30,7 +30,12 @@ from PyQt6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt
 from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPixmap, QTransform
 
 from .raster_resolution import device_scale, raster_level
-from .scene3d.fill_transform import FillTransform, register_brush_transform_builder
+from .scene3d.fill_transform import (
+    FillTransform as FillTransform,
+)
+from .scene3d.fill_transform import (
+    register_brush_transform_builder,
+)
 from .sprite_raster import PixmapLru
 
 # Directory containing texture PNG files

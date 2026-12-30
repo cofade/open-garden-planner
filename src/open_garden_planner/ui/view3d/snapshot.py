@@ -1181,11 +1181,17 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
     raw_fill = (FillTransform.from_dict(raw_fill_value.to_dict())
                 if isinstance(raw_fill_value, FillTransform) else FillTransform())
     origin = params.get(PARAM_PAINT_ORIGIN)
-    origin_x, origin_y = (origin if isinstance(origin, tuple) and len(origin) == 2
-                          else (0.0, 0.0))
+    origin_x = 0.0
+    origin_y = 0.0
+    if isinstance(origin, tuple) and len(origin) == 2:
+        raw_x, raw_y = origin
+        if isinstance(raw_x, int | float) and not isinstance(raw_x, bool):
+            origin_x = float(raw_x)
+        if isinstance(raw_y, int | float) and not isinstance(raw_y, bool):
+            origin_y = float(raw_y)
     turn = paint.rotation_deg if paint is not None else 0.0
     if turn != 0.0:
-        folded = raw_fill.effective(turn, float(origin_x), float(origin_y))
+        folded = raw_fill.effective(turn, origin_x, origin_y)
         mesh_fill = FillTransform(
             angle_deg=quantize_deg(folded.angle_deg),
             scale=folded.scale,

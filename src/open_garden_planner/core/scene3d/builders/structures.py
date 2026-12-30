@@ -339,7 +339,7 @@ def _greenhouse(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     natural = box is not None and not box.round and (
         live is None or _same_ridge(live, _box_ridge(box))
     )
-    if natural and chosen in (None, GABLE) and pitch is None:
+    if box is not None and natural and chosen in (None, GABLE) and pitch is None:
         return _greenhouse_box(box, height_cm)
     if not has_one_plain_ring(record):
         return plain_block(record, height_cm)

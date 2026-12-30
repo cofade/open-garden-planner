@@ -908,6 +908,7 @@ class Quick3DHost:
             _set(model, "tint", QColor(tint_rgba[0], tint_rgba[1], tint_rgba[2]))
             _set(model, "tintLinear", QVector3D(*tint_uniform(tint_rgba)))
             return
+        assert fill is not None
         key = (fill.name, tint_rgba)
         if wrapper is not None:
             # A wrapper is fixed to its TextureData and its mapping for life: a
@@ -944,8 +945,11 @@ class Quick3DHost:
             return None
         _texture, texture_data = self._fill_pictures[(fill.name, tint_rgba)]
         rotation, scale_uv, position_u, position_v = transform.texture_mapping()
-        return self._call("createMappedPatternTexture", texture_data, rotation, scale_uv,
-                          position_u, position_v)
+        return cast(
+            "QObject | None",
+            self._call("createMappedPatternTexture", texture_data, rotation, scale_uv,
+                       position_u, position_v),
+        )
 
     def release_fill(self, pattern: str | None, tint_rgba: Rgba) -> None:
         """No Model shows that fill any more: let its picture (and data) go."""

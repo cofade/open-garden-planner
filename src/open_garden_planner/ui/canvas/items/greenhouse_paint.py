@@ -223,7 +223,10 @@ def paint_greenhouse_roof(
     if polygon.count() < 3:
         return
     style = roof_style(getattr(item, "metadata", None))
-    pen = item.pen()
+    pen_fn = getattr(item, "pen", None)
+    if not callable(pen_fn):
+        return
+    pen = pen_fn()
     if style == FLAT:
         return
     if style == SHED:

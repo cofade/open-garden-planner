@@ -4893,8 +4893,13 @@ class CanvasView(QGraphicsView):
                 ):
                     self._set_position_exact(child, old_pos)
 
-            if item_deltas:
-                # Use AlignItemsCommand for per-item deltas (supports undo)
+            if item_deltas or has_rotations:
+                # A single item with a uniform delta is a MoveItemsCommand, anything
+                # else an AlignItemsCommand of per-item deltas; a plant dragged into
+                # (or out of) a bed is linked in the SAME step: two stack entries made
+                # the first Ctrl+Z undo only the link (#627). The builder is the
+                # agent's too. A solver-rotated item can stay at its start position;
+                # its angle still needs its own undo step (#1317), built here too.
                 has_propagated = len(self._constraint_propagated_starts) > 0
                 has_children = len(child_start_positions) > 0
                 desc = (
@@ -4902,11 +4907,6 @@ class CanvasView(QGraphicsView):
                     if has_propagated or has_rotations
                     else QCoreApplication.translate("Commands", "Move item")
                 )
-                # A single item with a uniform delta is a MoveItemsCommand, anything
-                # else an AlignItemsCommand of per-item deltas; a plant dragged into
-                # (or out of) a bed is linked in the SAME step: two stack entries made
-                # the first Ctrl+Z undo only the link (#627). The builder is the
-                # agent's too.
                 command = move_command(
                     item_deltas,
                     delta_frame="local",
@@ -4928,39 +4928,6 @@ class CanvasView(QGraphicsView):
                     rotation_children=rotation_children,
                 )
                 self._command_manager.execute(command)
-            else:
-                # A solver-rotated item can stay at its start position; its angle
-                # still needs its own undo step (#1317).
-                from open_garden_planner.core.commands import (
-                    CompoundCommand,
-                    MultiRotationCommand,
-                    MultiVertexMoveCommand,
-                )
-
-                parts: list[Any] = []
-                if rotations or rotation_children:
-                    parts.append(
-                        MultiRotationCommand(rotations, children=rotation_children)
-                    )
-                vertex_moves = self._rotation_partner_vertex_moves()
-                if vertex_moves:
-                    parts.append(MultiVertexMoveCommand(vertex_moves))
-                parts.extend(links)
-                parts.extend(image_commands)
-                if parts:
-                    if len(parts) == 1:
-                        self._command_manager.execute(parts[0])
-                    else:
-                        desc = QCoreApplication.translate(
-                            "Commands", "Move items (constrained)"
-                        )
-                        self._command_manager.execute(
-                            CompoundCommand(
-                                parts,
-                                desc,
-                                english_description="Move items (constrained)",
-                            )
-                        )
         elif self._drag_vertex_starts:
             # Returning to the origin creates no command. Discard any remaining
             # solver preview so the gesture cannot leave an unrecorded edit.

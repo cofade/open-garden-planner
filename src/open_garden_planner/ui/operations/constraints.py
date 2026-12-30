@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
@@ -150,7 +150,7 @@ def _ref(point: AnchorPoint) -> AnchorRef:
 
 
 @contextmanager
-def _proposed_geometry(plan: ConstraintPlan):
+def _proposed_geometry(plan: ConstraintPlan) -> Iterator[None]:
     """Temporarily apply a plan's geometry payload (moves, rotations/resizes, vertices).
 
     Conflict scans and feasibility probes ask what the plan's proposed geometry does to
@@ -575,7 +575,7 @@ def _plan_equal(
             pos = b.item.pos()
             violates_fixed = any(
                 c.constraint_type == _CT.FIXED
-                and c.anchor_a.item_id == b.item.item_id
+                and c.anchor_a.item_id == item_uuid(b.item)
                 and (
                     abs(pos.x() - c.target_x) > 1e-9
                     or abs(pos.y() - c.target_y) > 1e-9

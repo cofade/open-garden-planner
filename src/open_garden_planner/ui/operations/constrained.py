@@ -593,8 +593,10 @@ def held_residuals(scene: Any, constraints: list[Constraint]) -> dict[Any, float
 
 
 def _noise_allowance() -> float:
-    from open_garden_planner.core.constraints import SOLVER_NOISE_FLOOR_CM
-    from open_garden_planner.ui.constraint_presentation import ANGLE_RESIDUAL_SCALE
+    from open_garden_planner.core.constraints import (
+        ANGLE_RESIDUAL_SCALE,
+        SOLVER_NOISE_FLOOR_CM,
+    )
 
     return SOLVER_NOISE_FLOOR_CM * ANGLE_RESIDUAL_SCALE
 

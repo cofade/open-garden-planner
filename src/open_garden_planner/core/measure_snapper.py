@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QGraphicsItem
@@ -160,7 +160,7 @@ def anchor_offset_table(
 
 def constraint_solver_metadata(
     item_map: Mapping[object, QGraphicsItem],
-) -> dict[str, dict]:
+) -> dict[str, Any]:
     """Rotation, edge-endpoint and EQUAL-size metadata for ``solve_anchored`` (#1317).
 
     Returns the three keyword dictionaries the solver accepts, keyed for

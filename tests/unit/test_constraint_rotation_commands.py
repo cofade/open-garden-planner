@@ -299,6 +299,35 @@ def test_move_command_with_rotation_and_children_is_one_undo_step(canvas: Any) -
     _assert_bed_rotated(bed, plant, stake, 90.0, PLANT_NEW_90, STAKE_NEW_90)
 
 
+def test_move_command_with_rotation_only_is_one_undo_step(canvas: Any) -> None:
+    """A solver-rotated item that stayed at its start position still gets one step."""
+    _scene, view = canvas
+    bed, plant, stake = _bed_with_children(view)
+    manager = view.command_manager
+    children = [
+        (plant, PLANT_OLD_POS, PLANT_NEW_90_POS, 0.0, 90.0),
+        (stake, STAKE_OLD, STAKE_NEW_90, 0.0, 90.0),
+    ]
+
+    command = move_command(
+        [],
+        delta_frame="local",
+        uniform=False,
+        rotations=[(bed, 0.0, 90.0, apply_rotation)],
+        rotation_children=children,
+        description="Move items (constrained)",
+        english_description="Move items (constrained)",
+    )
+    manager.execute(command)
+    assert manager.undo_depth == 1
+    _assert_bed_rotated(bed, plant, stake, 90.0, PLANT_NEW_90, STAKE_NEW_90)
+
+    manager.undo()
+    _assert_bed_rotated(bed, plant, stake, 0.0, PLANT_OLD, STAKE_OLD)
+    manager.redo()
+    _assert_bed_rotated(bed, plant, stake, 90.0, PLANT_NEW_90, STAKE_NEW_90)
+
+
 def test_rotate_item_command_applies_partner_rotation_and_followers(canvas: Any) -> None:
     _scene, view = canvas
     bed, plant, stake = _bed_with_children(view)

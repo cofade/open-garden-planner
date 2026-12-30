@@ -1267,7 +1267,9 @@ class CanvasScene(QGraphicsScene):
         self.update()
         for view in self.views():
             with contextlib.suppress(RuntimeError):
-                view.viewport().update()
+                viewport = view.viewport()
+                if viewport is not None:
+                    viewport.update()
 
     def get_command_manager(self):
         """Get the command manager for undo/redo operations."""

@@ -781,8 +781,10 @@ def move_command(
     gesture (``bed_link_command``) ride in one ``CompoundCommand`` named after the
     move, so the first Ctrl+Z does not undo only the link (#627). The same
     step records the drag solver's local vertex corrections (#826) and rigid rotations
-    (#1317). ``delta_frame`` names the frame of the deltas: ``scene`` (a scene
-    displacement) or ``local`` (parent-relative, PF-CAN-70).
+    (#1317). ``item_deltas`` may be empty when rotations/vertex moves/links are the
+    whole edit (a solver-rotated item that stayed at its start position).
+    ``delta_frame`` names the frame of the deltas: ``scene`` (a scene displacement) or
+    ``local`` (parent-relative, PF-CAN-70).
     """
     from open_garden_planner.core.commands import (
         AlignItemsCommand,
@@ -792,35 +794,54 @@ def move_command(
         MultiVertexMoveCommand,
     )
 
-    command: Command
-    if uniform:
-        command = MoveItemsCommand(
-            [item for item, _delta in item_deltas], item_deltas[0][1], delta_frame=delta_frame
-        )
-    else:
-        command = AlignItemsCommand(
-            item_deltas,
-            description,
-            english_description=english_description,
-            delta_frame=delta_frame,
-        )
-    extra: list[Command] = []
-    if rotations:
-        extra.append(
+    parts: list[Command] = []
+    if item_deltas:
+        if uniform:
+            parts.append(
+                MoveItemsCommand(
+                    [item for item, _delta in item_deltas],
+                    item_deltas[0][1],
+                    delta_frame=delta_frame,
+                )
+            )
+        else:
+            parts.append(
+                AlignItemsCommand(
+                    item_deltas,
+                    description,
+                    english_description=english_description,
+                    delta_frame=delta_frame,
+                )
+            )
+    if rotations or rotation_children:
+        parts.append(
             MultiRotationCommand(
                 list(rotations),
                 children=list(rotation_children) if rotation_children is not None else None,
             )
         )
     if vertex_moves:
-        extra.append(MultiVertexMoveCommand(list(vertex_moves)))
-    if extra or links:
-        command = CompoundCommand(
-            [command, *extra, *links],
-            command.description,
-            english_description=command.english_description,
+        parts.append(MultiVertexMoveCommand(list(vertex_moves)))
+    parts.extend(links)
+    if not parts:
+        return AlignItemsCommand(
+            [],
+            description,
+            english_description=english_description,
+            delta_frame=delta_frame,
         )
-    return command
+    if len(parts) == 1:
+        return parts[0]
+    command = parts[0]
+    return CompoundCommand(
+        parts,
+        description if not item_deltas and description is not None else command.description,
+        english_description=(
+            english_description
+            if not item_deltas and english_description is not None
+            else command.english_description
+        ),
+    )
 
 
 def execute_combined(

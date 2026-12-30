@@ -113,12 +113,12 @@ class DragConstraints:
         # translation warm start.  Children carried by a previous frame's turn
         # return to their unturned pose first, so an unsolved frame leaves a
         # consistent pair behind.
-        for gitem, start_angle in host._drag_rotation_starts.items():
-            uid = getattr(gitem, "item_id", None)
-            if uid not in dragged_ids or gitem is host._rotating_item:
+        for dragged_item, start_angle in host._drag_rotation_starts.items():
+            uid = getattr(dragged_item, "item_id", None)
+            if uid not in dragged_ids or dragged_item is host._rotating_item:
                 continue
-            if abs(_item_angle(gitem) - start_angle) > 1e-12:
-                _apply_item_angle(gitem, start_angle)
+            if abs(_item_angle(dragged_item) - start_angle) > 1e-12:
+                _apply_item_angle(dragged_item, start_angle)
         if host._drag_rotation_carried_parents:
             host._propagate_rotated_children_during_drag(
                 list(host._drag_rotation_carried_parents)
@@ -186,11 +186,11 @@ class DragConstraints:
         for uid, (dx, dy) in result.item_deltas.items():
             if uid in construction_ids:
                 continue
-            gitem = item_map.get(uid)
-            if gitem is not None and (
+            target_item = item_map.get(uid)
+            if target_item is not None and (
                 abs(dx) > SOLVER_NOISE_FLOOR_CM or abs(dy) > SOLVER_NOISE_FLOOR_CM
             ):
-                targets[gitem] = QPointF(gitem.pos()) + QPointF(dx, dy)
+                targets[target_item] = QPointF(target_item.pos()) + QPointF(dx, dy)
 
         from open_garden_planner.core.commands import _item_angle
         from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
@@ -199,47 +199,53 @@ class DragConstraints:
         for uid, delta_deg in result.item_rotation_deltas.items():
             if uid in construction_ids:
                 continue
-            gitem = item_map.get(uid)
-            if gitem is None or not callable(getattr(gitem, "_apply_rotation", None)):
+            rotated_item = item_map.get(uid)
+            if rotated_item is None or not callable(getattr(rotated_item, "_apply_rotation", None)):
                 continue
-            current = _item_angle(gitem)
-            target = current + delta_deg
-            if abs(target - current) > 1e-9:
-                rotation_targets[gitem] = target
+            current = _item_angle(rotated_item)
+            target_angle = current + delta_deg
+            if abs(target_angle - current) > 1e-9:
+                rotation_targets[rotated_item] = target_angle
 
         vertex_moves = []
         for (uid, vi), (vdx, vdy) in result.vertex_deltas.items():
-            gitem = item_map.get(uid)
-            if gitem is None or uid in construction_ids or not hasattr(gitem, "_move_vertex_to"):
+            vertex_item = item_map.get(uid)
+            if (
+                vertex_item is None
+                or uid in construction_ids
+                or not hasattr(vertex_item, "_move_vertex_to")
+            ):
                 continue
-            old_local = host._get_vertex_local(gitem, vi)
+            old_local = host._get_vertex_local(vertex_item, vi)
             if old_local is None:
                 continue
-            new_local = gitem.mapFromScene(
-                gitem.mapToScene(old_local) + QPointF(vdx, vdy)
+            new_local = vertex_item.mapFromScene(
+                vertex_item.mapToScene(old_local) + QPointF(vdx, vdy)
             )
             if new_local != old_local:
-                vertex_moves.append((gitem, vi, old_local, new_local))
+                vertex_moves.append((vertex_item, vi, old_local, new_local))
 
         rotation_entries = [
             (
-                gitem,
-                host._constraint_propagated_rotation_starts.get(gitem, _item_angle(gitem)),
-                target,
+                rotation_item,
+                host._constraint_propagated_rotation_starts.get(
+                    rotation_item, _item_angle(rotation_item)
+                ),
+                rotation_target,
                 apply_rotation,
             )
-            for gitem, target in rotation_targets.items()
+            for rotation_item, rotation_target in rotation_targets.items()
         ]
         if rotation_entries:
-            for gitem in rotation_targets:
-                host._record_propagated_rotation_start(gitem)
+            for rotation_item in rotation_targets:
+                host._record_propagated_rotation_start(rotation_item)
         if not self._check_solver_preview(targets, vertex_moves, rotation_entries):
             return
 
-        for gitem, target in targets.items():
-            gitem.setPos(target)
-        for gitem, target in rotation_targets.items():
-            _apply_item_angle(gitem, target)
+        for move_item, target_pos in targets.items():
+            move_item.setPos(target_pos)
+        for rotated_item, target_angle in rotation_targets.items():
+            _apply_item_angle(rotated_item, target_angle)
         carried_parents = set(rotation_targets) | host._drag_rotation_carried_parents
         if carried_parents:
             host._propagate_rotated_children_during_drag(list(carried_parents))
@@ -537,25 +543,28 @@ class DragConstraints:
         from open_garden_planner.core.commands import _apply_item_angle, _item_angle
 
         for gitem, start_pos in host._constraint_propagated_starts.items():
+            uid = getattr(gitem, "item_id", None)
             if (
                 isinstance(gitem, GardenItemMixin)
-                and gitem.item_id in propagated_ids
-                and gitem.item_id not in soft_dragged
-                and gitem.item_id not in tangent_item_ids
+                and uid in propagated_ids
+                and uid not in soft_dragged
+                and uid not in tangent_item_ids
             ):
                 gitem.setPos(start_pos)
         for gitem, start_angle in host._constraint_propagated_rotation_starts.items():
+            uid = getattr(gitem, "item_id", None)
             if (
-                gitem.item_id in propagated_ids
-                and gitem.item_id not in soft_dragged
-                and gitem.item_id not in tangent_item_ids
+                uid in propagated_ids
+                and uid not in soft_dragged
+                and uid not in tangent_item_ids
                 and abs(_item_angle(gitem) - start_angle) > 1e-12
             ):
                 _apply_item_angle(gitem, start_angle)
         for gitem, start_angle in host._drag_rotation_starts.items():
+            uid = getattr(gitem, "item_id", None)
             if (
-                gitem.item_id in soft_dragged
-                and gitem.item_id not in tangent_item_ids
+                uid in soft_dragged
+                and uid not in tangent_item_ids
                 and abs(_item_angle(gitem) - start_angle) > 1e-12
             ):
                 _apply_item_angle(gitem, start_angle)
@@ -629,23 +638,23 @@ class DragConstraints:
             if abs(delta_deg) > SOLVER_NOISE_FLOOR_DEG and abs(target - current) > 1e-9:
                 rotation_targets[gitem] = target
         rotation_entries = []
-        for gitem, target in rotation_targets.items():
-            host._record_propagated_rotation_start(gitem)
+        for rotation_item, target_angle in rotation_targets.items():
+            host._record_propagated_rotation_start(rotation_item)
             rotation_entries.append(
                 (
-                    gitem,
-                    host._constraint_propagated_rotation_starts[gitem],
-                    target,
+                    rotation_item,
+                    host._constraint_propagated_rotation_starts[rotation_item],
+                    target_angle,
                     apply_rotation,
                 )
             )
 
         if not self._check_solver_preview(targets, vertex_moves, rotation_entries):
             return
-        for item, target in targets.items():
-            item.setPos(target)
-        for item, target in rotation_targets.items():
-            _apply_item_angle(item, target)
+        for move_item, target_pos in targets.items():
+            move_item.setPos(target_pos)
+        for rotated_item, target_angle in rotation_targets.items():
+            _apply_item_angle(rotated_item, target_angle)
         carried_parents = set(rotation_targets) | host._drag_rotation_carried_parents
         if carried_parents:
             host._propagate_rotated_children_during_drag(list(carried_parents))

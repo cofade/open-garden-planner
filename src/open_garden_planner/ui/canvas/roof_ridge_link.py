@@ -308,8 +308,8 @@ def materialize_linked_ridges(items: list[QGraphicsItem]) -> list[QGraphicsItem]
         if getattr(item, "object_type", None) is ObjectType.ROOF_RIDGE
     }
     owned = set()
-    for ridge in ridges_by_id.values():
-        metadata = getattr(ridge, "metadata", None)
+    for existing in ridges_by_id.values():
+        metadata = getattr(existing, "metadata", None)
         owner = metadata.get("owner_polygon_id") if isinstance(metadata, dict) else None
         if owner:
             owned.add(str(owner))
@@ -331,7 +331,7 @@ def materialize_linked_ridges(items: list[QGraphicsItem]) -> list[QGraphicsItem]
             continue
         if effective_roof_style(kind, metadata, has_live_ridge=False) == FLAT:
             continue
-        ridge = build_linked_ridge(item, getattr(item, "layer_id", None))
+        ridge: Any = build_linked_ridge(item, getattr(item, "layer_id", None))
         if ridge is None:
             continue
         created.append(ridge)
