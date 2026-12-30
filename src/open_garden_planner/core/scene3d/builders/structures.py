@@ -230,6 +230,12 @@ def _roof_glass_and_frame(mesh: Mesh) -> tuple[Mesh, Mesh]:
     tile = np.asarray(palette.GLASS.linear, dtype=np.float32)
     triangles = mesh.colors[mesh.indices]  # (n, 3, 4)
     is_glass = np.all(np.isclose(triangles, tile, atol=1e-5), axis=(1, 2))
+    # The roof slab's underside faces down (normal z <= 0; pitches 0-60 give
+    # n_z = -cos(pitch) <= -0.5): it is the slab's timber colour, not a frame.
+    # Glass is two-sided, so a greenhouse must stay see-through from below
+    # (3D review of #1316): drop every non-glass triangle that faces down while
+    # keeping the vertical fascia (n_z == 0) and the upward caps / gable ends.
+    tri_z = mesh.normals[mesh.indices][:, :, 2].mean(axis=1)
 
     def subset(mask: np.ndarray) -> Mesh:
         indices = mesh.indices[mask]
@@ -245,19 +251,32 @@ def _roof_glass_and_frame(mesh: Mesh) -> tuple[Mesh, Mesh]:
     if glass.vertex_count:
         white = np.broadcast_to(np.asarray(palette.TINT, dtype=np.float32), glass.colors.shape)
         glass = Mesh.from_arrays(glass.positions, glass.normals, white, glass.uvs, glass.indices)
-    return glass, subset(~is_glass)
+    return glass, subset(~is_glass & (tri_z >= -1e-3))
 
 
-def _greenhouse_box(box: ObjectBox, h: float) -> tuple[MeshPart, ...]:
-    """The aluminium-and-glass house on a box footprint, its ridge along the long side."""
+def _greenhouse_box(box: ObjectBox, h: float,
+                    pitch_deg: float | None = None) -> tuple[MeshPart, ...]:
+    """The aluminium-and-glass house on a box footprint, its ridge along the long side.
+
+    ``pitch_deg`` is the user's roof pitch (``roof_pitch_deg``): None keeps the
+    original eave share, while an explicit pitch lowers the eave to the height
+    that puts that slope over the box's short half-span (never under the kerb).
+    """
     along_x = box.width >= box.depth
     long_half = max(box.half_w, box.half_d)
     short_half = min(box.half_w, box.half_d)
     kerb = min(KERB_CM, 0.1 * h)
     bar = min(BAR_CM, 0.04 * min(box.width, box.depth))
     ridge_h = min(6.0, 0.05 * h)
-    eave = max(kerb + 10.0, EAVE_SHARE * h)
     ridge_axis = h - ridge_h / 2.0
+    eave = max(kerb + 10.0, EAVE_SHARE * h)
+    if pitch_deg is not None:
+        # Use the roof glass's own apex (ridge_axis - bar), not h: on a shallow
+        # pitch or narrow box a ridge cap's depth would otherwise put the eave
+        # above the glass apex and invert the roof slope.
+        apex = ridge_axis - bar
+        eave = max(kerb + 10.0,
+                   apex - short_half * math.tan(math.radians(pitch_deg)))
     concrete, alu, alu_light = palette.CONCRETE.linear, palette.STEEL.linear, palette.STEEL_LIGHT.linear
     L, S = long_half, short_half
     frame: list[Mesh] = [
@@ -330,8 +349,9 @@ def _greenhouse_roof(
 
 def _greenhouse(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     """The glasshouse (#768): the framed house where its live ridge is the box's
-    natural long axis and no roof style/pitch is set, else the plan's own roof
-    through the shared roof builders (#1316)."""
+    natural long axis and the style is automatic or gable (a requested pitch
+    lowers its eave), else the plan's own roof through the shared roof builders
+    (#1316)."""
     box = object_box(record)
     live = ridge_of(record.params.get(PARAM_RIDGE))
     chosen = roof_style(record.params)
@@ -339,8 +359,8 @@ def _greenhouse(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     natural = box is not None and not box.round and (
         live is None or _same_ridge(live, _box_ridge(box))
     )
-    if box is not None and natural and chosen in (None, GABLE) and pitch is None:
-        return _greenhouse_box(box, height_cm)
+    if box is not None and natural and chosen in (None, GABLE):
+        return _greenhouse_box(box, height_cm, pitch_deg=pitch)
     if not has_one_plain_ring(record):
         return plain_block(record, height_cm)
     footprint = footprint_of(record)

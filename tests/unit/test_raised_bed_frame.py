@@ -39,6 +39,32 @@ def test_an_absent_null_or_unknown_frame_material_is_the_wooden_default() -> Non
         assert rbf.frame_material({rbf.FRAME_MATERIAL_KEY: token}) == token
 
 
+def test_every_frame_material_maps_to_its_own_baked_palette_colour() -> None:
+    from open_garden_planner.core.scene3d.builders import palette
+
+    colours = [rbf.frame_material_color(token) for token in rbf.FRAME_MATERIALS]
+    assert colours == [getattr(palette, token) for token in rbf.FRAME_MATERIALS]
+    assert all(colour is not None for colour in colours)
+    assert len({colour.srgb for colour in colours if colour is not None}) == len(rbf.FRAME_MATERIALS)
+    for value in (None, "", "WOOD", "corten", 3):
+        assert rbf.frame_material_color(value) is None
+
+
+def test_the_legacy_migration_resets_only_frame_coloured_fills() -> None:
+    # The old Modern Garden's rust corten and a palette stone fill are frame colours.
+    assert rbf.is_frame_material_fill_colour("CORTEN", (139, 74, 42))
+    assert rbf.is_frame_material_fill_colour("CORTEN", (156, 78, 44))
+    assert rbf.is_frame_material_fill_colour("STONE", (162, 157, 147))
+    # A dark soil brown is not close to any architectural frame's colour
+    # (it is 43 from slate, beyond the 32 threshold).
+    for token in rbf.FRAME_MATERIALS:
+        assert not rbf.is_frame_material_fill_colour(token, (91, 70, 54)), token
+    assert not rbf.is_frame_material_fill_colour("SLATE", (91, 70, 54))
+    assert not rbf.is_frame_material_fill_colour(None, (139, 90, 43))
+    assert rbf.DEFAULT_SOIL_HEX == "#8b5a2b"
+    assert rbf.DEFAULT_SOIL_RGB == (139, 90, 43)
+
+
 def test_every_frame_material_has_its_spec_and_wood_has_none() -> None:
     for token in rbf.FRAME_MATERIALS:
         spec = rbf.frame_material_spec(token)

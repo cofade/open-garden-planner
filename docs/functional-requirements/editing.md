@@ -92,9 +92,11 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   and offset reach 3D: the ground bake paints with the item's raw brush transform, a raised solid's
   fill cap and every patterned surface sample the effective transform in the record's UV frame
   (a circle's turn about its paint origin is folded in), and the custom fill shaders apply the
-  same mapping through `uFillTransform` (ADR-071 addendum). A transform-only edit is a material
-  update, never a geometry rebuild or texture-picture upload; identity keeps the old sampling
-  byte-for-byte. Pinned by `tests/integration/test_scene3d_fill_phase.py`,
+  same mapping through `uFillTransform` (ADR-071 addendum). Wooden deck and raked-sand relief
+  turn, scale and shift their boards/ridges with the same transform, and a styled textured path
+  (`GRAVEL_PATH`/`DIRT_PATH`) keeps it in the ground bake. A transform-only edit is a material
+  update, never a texture-picture upload (deck/sand relief also re-keys its geometry); identity
+  keeps the old sampling byte-for-byte. Pinned by `tests/integration/test_scene3d_fill_phase.py`,
   `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
   `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
   path/fence (gravel path, dirt path) exposes the same four controls, because its pattern stroke
@@ -254,8 +256,11 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   in the Properties panel and through `set_object_properties`/`list_object_properties`. Either
   edit is one undo step and a material update without a geometry rebuild. A legacy raised bed
   whose stored fill pattern named a frame material and has no frame key loads with that frame
-  material and a `SOIL` fill (its colour kept); a new unset-frame bed with such a soil pattern
-  saves an explicit `null` marker so a reload does not migrate it. No `FILE_VERSION` change.
+  material and a `SOIL` fill (a frame-coloured fill resets to the default soil `#8b5a2b`; a
+  soil-toned colour is kept); the architectural frame itself renders in its own baked palette
+  colour, never tinted by the soil, and the soil cap uses the matte `soil` surface. A new
+  unset-frame bed with such a soil pattern saves an explicit `null` marker so a reload does
+  not migrate it. No `FILE_VERSION` change.
   Acceptance: `tests/integration/test_raised_bed_frame_and_soil.py`,
   `tests/unit/test_raised_bed_frame.py`, `tests/unit/test_object_properties.py`,
   `tests/parity/scenarios/properties.py`.

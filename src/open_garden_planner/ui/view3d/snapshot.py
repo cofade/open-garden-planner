@@ -91,6 +91,7 @@ from open_garden_planner.core.scene3d import (
     PARAM_SPECIES_KEY,
     PARAM_SPECIES_NAME,
     PARAM_SPRITE_SPECIES,
+    PARAM_SURFACE_FILL_TRANSFORM,
     FillTransform,
     LocalFrame,
     Material,
@@ -108,7 +109,13 @@ from open_garden_planner.core.scene3d import (
     quantize_deg,
     ring_area,
 )
-from open_garden_planner.core.scene3d.builders.surfaces import MEADOW_PATTERN, MOSS_PATTERN
+from open_garden_planner.core.scene3d.builders.surfaces import (
+    DECK_PATTERNS,
+    MEADOW_PATTERN,
+    MOSS_PATTERN,
+    RELIEF_TRANSFORM_KINDS,
+    SAND_PATTERN,
+)
 from open_garden_planner.core.scene3d.color import srgb8_to_linear
 from open_garden_planner.core.scene3d.context import with_context
 from open_garden_planner.core.scene3d.look import turf_tone_linear
@@ -1200,6 +1207,23 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
         )
     else:
         mesh_fill = raw_fill
+    if (
+        kind in RELIEF_TRANSFORM_KINDS
+        and pattern is not None
+        and (pattern.name in DECK_PATTERNS or pattern.name == SAND_PATTERN)
+    ):
+        # #1320: deck boards and raked-sand rows are procedural geometry, not
+        # only a fill texture: their builder must see the transform to re-key
+        # the mesh (non-deck patterned surfaces stay material-only updates).
+        # Identity stays absent, as for every pre-#1320 deck/sand record.
+        relief_fill = (
+            quantize_deg(mesh_fill.angle_deg),
+            round(mesh_fill.scale, 9) + 0.0,
+            quantize_cm(mesh_fill.offset_x_cm),
+            quantize_cm(mesh_fill.offset_y_cm),
+        )
+        if relief_fill != (0.0, 1.0, 0.0, 0.0):
+            params[PARAM_SURFACE_FILL_TRANSFORM] = relief_fill
     parent = getattr(item, "parent_bed_id", None)
     base = item_base_cm(item, lookup, at_date) if parent is not None else 0.0
     holes = tuple(region_holes for _outer, region_holes in regions)

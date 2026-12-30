@@ -41,3 +41,13 @@
   derived items in the dry-run list, and walk every consumer of the metadata predicate
   (panel rows, snapshot, 2D paint, 3D builder, shadow cache) together. Pin legacy load
   with a 3D mesh signature before and after, and pin 2D rectangle/polygon parity.
+- **3D review round 1 (PR #1326):** The shared glass roof's timber-coloured slab underside
+  (`roofs.py` emits it in `style.timber`, which for the glasshouse is `palette.STEEL`)
+  survived `_roof_glass_and_frame` as a full-area opaque downward mesh: 94-98 % of the
+  `roof` part was an opaque ceiling blocking views through the glass and casting a solid
+  sheet shadow at low sun. A pitch-only gable on a natural box also left `_greenhouse_box`
+  and became bare frameless glass (losing kerb, mullions, corner posts and door). Fix:
+  filter non-glass triangles by `tri_z >= -1e-3` (keep vertical fascia and upward caps,
+  drop the downward underside), and route `natural and chosen in (None, GABLE)` through
+  `_greenhouse_box(..., pitch_deg=pitch)` so a pitched gable keeps its framed house.
+  Pin both with deterministic unit tests over styles/pitches and the L-shape fallback.

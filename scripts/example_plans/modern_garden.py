@@ -24,6 +24,7 @@ ORBIT_PITCH_DEG = 30.0
 ORBIT_TURNS = 0.5
 ORBIT_CLOCKWISE = False
 CORTEN = "#8b4a2a"
+RAISED_BED_SOIL = "#8b5a2b"  # ObjectType.RAISED_BED's default soil colour
 DUSK = text("Evening into night", "Vom Abend in die Nacht", "Del atardecer a la noche")
 
 META = {
@@ -91,7 +92,7 @@ def build():
     # #1322/#957: real RAISED_BED items: a Corten-steel frame (its own property) over soil
     corten_frame = {"raised_bed_frame_material": "CORTEN"}
     beds = [plan.rect(1090, y, 330, 95, T.RAISED_BED, corten, tall=50, fill=FillPattern.SOIL,
-                      color=CORTEN, meta=corten_frame) for y in (600, 790, 980)]
+                      color=RAISED_BED_SOIL, meta=corten_frame) for y in (600, 790, 980)]
     plan.row("miscanthus sinensis", (1140, 647), (1370, 647), 3, parent=beds[0], size=(150, 90))
     plan.row("lavandula angustifolia", (1130, 837), (1380, 837), 5, parent=beds[1], size=(45, 50))
     plan.row("miscanthus sinensis", (1140, 1027), (1370, 1027), 3, parent=beds[2], size=(150, 90))

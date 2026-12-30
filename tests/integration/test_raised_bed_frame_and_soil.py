@@ -101,9 +101,22 @@ class TestRaisedBedFrameMigrationAndPersistence:
         item = ProjectManager._deserialize_item(dict(legacy))
         assert isinstance(item, RectangleItem)
         assert item.fill_pattern is FillPattern.SOIL
-        assert item.fill_color.name(QColor.NameFormat.HexArgb) == "#ff9c4e2c"
+        # The legacy fill colour was the frame's rust colour, not soil: reset.
+        assert item.fill_color.name(QColor.NameFormat.HexArgb) == "#ff8b5a2b"
         assert item.metadata[FRAME_MATERIAL_KEY] == "CORTEN"
         assert frame_material(item.metadata) == "CORTEN"
+
+    def test_a_legacy_architectural_fill_keeps_a_soil_coloured_fill(self) -> None:
+        legacy = {
+            "type": "rectangle", "object_type": "RAISED_BED",
+            "x": 0.0, "y": 0.0, "width": 300.0, "height": 120.0,
+            "fill_pattern": "CORTEN", "fill_color": "#ff5b4636",
+            "metadata": {"object_height_cm": 50.0},
+        }
+        item = ProjectManager._deserialize_item(dict(legacy))
+        assert item is not None and item.fill_pattern is FillPattern.SOIL
+        assert item.fill_color.name(QColor.NameFormat.HexArgb) == "#ff5b4636"
+        assert item.metadata[FRAME_MATERIAL_KEY] == "CORTEN"
 
     def test_legacy_solid_or_wood_fills_keep_their_pattern_and_no_frame(self) -> None:
         for pattern_name in ("SOLID", "SOIL", "WOOD", "DECKING"):
@@ -224,15 +237,16 @@ class TestRaisedBedPanelTo3D:
         assert sync.failures == {}
         assert sink.item(item_id).material.pattern == "SOIL"
 
-        # Frame material -> geometry changes; walls become tinted corten, soil stays fill.
+        # Frame material -> geometry changes; walls become baked corten, soil stays fill.
         _choose(panel, "Frame Material:", "CORTEN")
         assert bed.metadata[FRAME_MATERIAL_KEY] == "CORTEN"
         changed = sync.apply(snapshot_records(scene))
         assert changed == SceneDiff(geometry=(item_id,))
         walls, soil = sink.item(item_id).parts
-        assert walls.name == "walls" and walls.tinted is True
+        assert walls.name == "walls" and walls.tinted is False
         assert walls.surface == "corten"
         assert soil.name == "soil" and soil.fill_texture is True
+        assert soil.surface == "soil"
 
         # Fill pattern -> material only; the frame surface and parts stay.
         _choose(panel, "Fill Pattern:", FillPattern.GRAVEL)

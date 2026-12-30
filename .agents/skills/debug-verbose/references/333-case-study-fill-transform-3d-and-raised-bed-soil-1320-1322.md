@@ -42,3 +42,16 @@
   new property replaces a meaning previously encoded in another field, write
   the compatibility marker at save time and prove both legacy and deliberate
   new spellings round-trip.
+- **3D review round 1 (PR #1326):** The primary texture/shader tests passed while
+  three sibling paths ignored the work: `_deck`/`_raked_sand` built fixed-orientation
+  relief; `ground_bake._paint_polyline` omitted `fill_transform` on its styled
+  `PathStylePaint`; and raised-bed `soil` parts omitted `surface="soil"` while
+  architectural walls tinted with the soil's `fill_color`. The result was static
+  wooden decks/sand, unchanged gravel/dirt paths, a grazing-sun glare on dark soil,
+  brown `STONE`/`CONCRETE` walls and rust-orange `modern-garden` beds. Fix: pass a
+  quantized build-only `surface_fill_transform` for deck/sand only and rotate/scale/
+  shift their relief rows (identity unchanged); forward `material.fill_transform` to
+  the styled path painter; set `surface="soil"` (specular 0.0) on every soil cap;
+  give each architectural frame a baked palette colour (untinted walls) and reset
+  legacy frame-coloured fills to default soil `#8b5a2b` (soil tones kept). Pin each
+  sibling path with its own deterministic regression test.

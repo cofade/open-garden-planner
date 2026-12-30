@@ -35,7 +35,7 @@ from open_garden_planner.ui.canvas.roof_ridge_link import (
 from open_garden_planner.ui.panels.properties_panel import PropertiesPanel
 from open_garden_planner.ui.view3d.snapshot import snapshot_records
 from open_garden_planner.ui.widgets.gallery_data import _structure_items
-from tests.unit.scene3d_builder_cases import covers, polygon_record, rectangle
+from tests.unit.scene3d_builder_cases import L_SHAPE, covers, polygon_record, rectangle
 
 
 def _scene_view(qtbot) -> tuple[CanvasScene, CanvasView]:
@@ -207,9 +207,15 @@ class TestGreenhouseRoofShape:
             "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape=shape, params=params
         )
         parts = registry.build(record)
-        assert {part.name for part in parts} == {"glass", "roof"}
-        assert sum(part.tinted for part in parts) == 2
-        assert [part.name for part in parts if not part.tinted] == ["roof"]
+        if style == "gable":
+            # 3D review of #1316: a natural gable box keeps the framed glasshouse
+            # (kerb, mullions, door), whether the gable is default or explicit.
+            assert [part.name for part in parts] == ["frame", "glass"]
+            assert parts[0].tinted is False and parts[1].tinted is True
+        else:
+            assert {part.name for part in parts} == {"glass", "roof"}
+            assert sum(part.tinted for part in parts) == 2
+            assert [part.name for part in parts if not part.tinted] == ["roof"]
         for part in parts:
             if part.tinted:
                 assert np.allclose(part.mesh.colors[:, :3], 1.0)
@@ -229,12 +235,15 @@ class TestGreenhouseRoofShape:
 
     def test_style_and_pitch_change_the_glasshouse_roof_silhouette(self) -> None:
         registry = production_registry()
+        # An edited (off-axis) ridge keeps the shared glass-roof builders for every
+        # style; a natural box gable is the framed glasshouse (3D-006).
+        off_axis = ((-140.0, -40.0), (140.0, 40.0))
 
         def roof_positions(style: str, pitch: float) -> np.ndarray:
             record = polygon_record(
                 "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape="rectangle",
                 params={
-                    "ridge": ((-150.0, 0.0), (150.0, 0.0)),
+                    "ridge": off_axis,
                     "roof_style": style,
                     "roof_pitch_deg": pitch,
                 },
@@ -251,6 +260,85 @@ class TestGreenhouseRoofShape:
         assert not np.array_equal(gable, flat)
         assert not np.array_equal(roof_positions("gable", 10.0), roof_positions("gable", 55.0))
         assert not np.array_equal(roof_positions("hip", 10.0), roof_positions("hip", 55.0))
+
+    @pytest.mark.parametrize("style", ("gable", "hip", "shed", "flat"))
+    @pytest.mark.parametrize("pitch", (0.0, 15.0, 30.0, 45.0, 60.0))
+    def test_no_explicit_greenhouse_roof_has_an_opaque_underside(
+        self, style: str, pitch: float
+    ) -> None:
+        """3D review of #1316: downward-facing roof-slab underside triangles used to
+        become an opaque matte-grey ceiling that blocked the glass and cast a solid
+        sheet shadow. Only frame/fascia/caps may remain in the untinted roof part."""
+        registry = production_registry()
+        record = polygon_record(
+            "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape="rectangle",
+            params={
+                "ridge": ((-140.0, -40.0), (140.0, 40.0)),
+                "roof_style": style,
+                "roof_pitch_deg": pitch,
+            },
+        )
+        parts = registry.build(record)
+        roof = next(part for part in parts if part.name == "roof")
+        normals = roof.mesh.normals[roof.mesh.indices]
+        tri_z = normals[:, :, 2].mean(axis=1)
+        assert roof.mesh.triangle_count > 0
+        assert float(tri_z.min()) >= -1e-3, (style, pitch, float(tri_z.min()))
+
+        # The L-shaped hip fallback had 11/32 downward triangles before the filter.
+        l_shape = polygon_record(
+            "GREENHOUSE", L_SHAPE, 220.0, shape="polygon",
+            params={"roof_style": style, "roof_pitch_deg": 30.0},
+        )
+        l_roof = next(part for part in registry.build(l_shape) if part.name == "roof")
+        l_normals = l_roof.mesh.normals[l_roof.mesh.indices]
+        assert float(l_normals[:, :, 2].mean(axis=1).min()) >= -1e-3
+
+    def test_pitch_only_gable_greenhouse_keeps_the_framed_house(self) -> None:
+        """3D review of #1316 (3D-006): setting only roof_pitch_deg on a rectangular
+        GABLE greenhouse must not drop the kerb, mullions, corner posts and door."""
+        registry = production_registry()
+        ridge = ((-150.0, 0.0), (150.0, 0.0))
+        natural = polygon_record(
+            "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape="rectangle",
+            params={"ridge": ridge},
+        )
+        pitched = polygon_record(
+            "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape="rectangle",
+            params={"ridge": ridge, "roof_pitch_deg": 35.0},
+        )
+        gable_pitched = polygon_record(
+            "GREENHOUSE", rectangle(300.0, 200.0), 220.0, shape="rectangle",
+            params={"ridge": ridge, "roof_style": "gable", "roof_pitch_deg": 35.0},
+        )
+        natural_parts = registry.build(natural)
+        pitched_parts = registry.build(pitched)
+        gable_parts = registry.build(gable_pitched)
+        assert [part.name for part in pitched_parts] == ["frame", "glass"]
+        assert pitched_parts[0].mesh.triangle_count == natural_parts[0].mesh.triangle_count
+        assert not np.array_equal(pitched_parts[0].mesh.positions,
+                                  natural_parts[0].mesh.positions)
+        for first, second in zip(pitched_parts, gable_parts, strict=True):
+            assert np.array_equal(first.mesh.positions, second.mesh.positions)
+            assert np.array_equal(first.mesh.indices, second.mesh.indices)
+        assert max(float(part.mesh.positions[:, 2].max()) for part in pitched_parts) == (
+            pytest.approx(220.0, rel=1e-4)
+        )
+
+    @pytest.mark.parametrize("pitch", (5.0, 15.0, 35.0, 55.0))
+    def test_pitched_gable_glass_roof_always_slopes_up_to_the_ridge(self, pitch: float) -> None:
+        """A shallow pitch on a narrow box (3D review of #1316): the eave must sit
+        below the glass roof's apex, never invert the slope into the ridge cap."""
+        registry = production_registry()
+        record = polygon_record(
+            "GREENHOUSE", rectangle(300.0, 100.0), 220.0, shape="rectangle",
+            params={"roof_pitch_deg": pitch},
+        )
+        glass = next(part for part in registry.build(record) if part.name == "glass")
+        positions = glass.mesh.positions
+        eave_z = float(positions[np.abs(positions[:, 1]) > 48.0][:, 2].max())
+        apex_z = float(positions[:, 2].max())
+        assert apex_z > eave_z + 0.1, (pitch, eave_z, apex_z)
 
     def test_greenhouse_snapshot_keeps_style_and_pitch_only(self, qtbot) -> None:
         scene, _view = _scene_view(qtbot)

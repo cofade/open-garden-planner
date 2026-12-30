@@ -113,16 +113,38 @@ geometry rebuild. Sanitising at the snapshot boundary uses the existing lenient
 becomes the identity before it can reach a shader. Identity keeps the exact old
 picture, texture and uniform default.
 
-**Consequences:** A transform-only edit is a material diff for every shape,
-including a circle whose turn changed (`SceneDiff(material=...)`); no mesh is
-rebuilt. The 2D brush, the ground bake, raised caps, terraces, ponds and the
-snow-covered fill path all sample the same texel. FR-EDIT-23's 2D-only wording
-is superseded; no `FILE_VERSION` change and no new persisted field. Pinned by
+**Procedural relief and secondary ground-bake painters (3D review of #1326).**
+Two relief builders cannot express the transform in UVs alone: `surfaces._deck`
+and `surfaces._raked_sand` read the quantised `params["surface_fill_transform"]`
+(`PARAM_SURFACE_FILL_TRANSFORM`, in `BUILD_ONLY_PARAMS` and exempt from the length
+bound as `DIMENSIONLESS_PARAMS`), written by the snapshot only for
+`TERRACE_PATIO`/`DRIVEWAY` (`surfaces.RELIEF_TRANSFORM_KINDS`) with `DECK_PATTERNS`
+or `SAND` when the folded transform is non-identity. The builder turns outer,
+hole and cut-out rings by `R(-angle)`, scales board/ridge width and spacing by
+`scale`, takes the row phase from `R(-angle) * offset`, then turns each beam and
+its `across` vector back by `R(+angle)`; absent, malformed or identity input
+reproduces the exact former geometry, and a raised deck's kerb stays on the
+unrotated footprint. A deck/sand transform edit is therefore
+`SceneDiff(geometry=..., material=...)`; every other patterned fill remains a
+material-only diff. The ground bake's styled polyline painter (`PathStylePaint`
+for `GRAVEL_PATH`/`DIRT_PATH`) now receives `material.fill_transform` just as the
+canvas item does, so a rotated, scaled or shifted path texture agrees with 2D.
+
+**Consequences:** A transform-only edit is a material diff for every shape except
+the deck/sand relief above, which also re-keys geometry; a circle's turn is folded
+into material data (`SceneDiff(material=...)`). The 2D brush, the ground bake
+(including styled textured paths), raised caps, terraces, ponds, raked sand, deck
+boards and the snow-covered fill path all sample the same transform. FR-EDIT-23's
+2D-only wording is superseded; no `FILE_VERSION` change and no new persisted
+field. Pinned by
 `tests/unit/test_fill_transform.py` (Qt-free model, UV mapping formula, circle
 turn folding, material data), `tests/integration/test_scene3d_fill_phase.py`
 (the ground bake and a raised cap agree with 2D under angle, scale and offset),
-`tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
-`tests/unit/test_quick3d_adapter.py`,
+`tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`
+(deck/sand geometry re-key, material-only for other patterns),
+`tests/unit/test_scene3d_l4_surfaces.py` (relief identity exactness and transform
+turns/scales), `tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`
+(styled path transform parity), `tests/unit/test_quick3d_adapter.py`,
 `tests/unit/test_quick3d_qml.py::test_a_pattern_transform_reaches_both_render_paths`
 and `tests/ui/test_quick3d_host.py`.
 

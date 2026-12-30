@@ -113,7 +113,7 @@ class TestCanvasTo3DPipelinePolish:
         self, qtbot, material: str, expected_surface: str
     ) -> None:
         """#957/#1322: a RAISED_BED's frame material metadata updates its 3D frame
-        surface while the item's fill colour/pattern is its soil."""
+        surface while the item's fill colour/pattern is its soil (never the frame)."""
         scene = CanvasScene(width_cm=1000, height_cm=1000)
         bed = RectangleItem(100, 100, 240, 100, object_type=ObjectType.RAISED_BED)
         bed.metadata["raised_bed_frame_material"] = material
@@ -128,9 +128,10 @@ class TestCanvasTo3DPipelinePolish:
         names = [part.name for part in item.parts]
         assert names == ["walls", "soil"]
         walls_part, soil_part = item.parts
-        assert walls_part.tinted is True
+        assert walls_part.tinted is False
         assert walls_part.surface == expected_surface
         assert soil_part.fill_texture is True
+        assert soil_part.surface == "soil"
         assert item.material.pattern == "SOIL"
         assert item.material.fill_rgba == (156, 78, 44, 255)
         assert float(soil_part.mesh.positions[:, 2].max()) == pytest.approx(

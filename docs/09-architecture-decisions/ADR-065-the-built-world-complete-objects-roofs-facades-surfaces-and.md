@@ -802,12 +802,19 @@ choice of hip, single slope or flat.
 are Roof style and Roof pitch only; `object_properties` rejects an overhang or
 windows-lit write for it, and the snapshot copies only `roof_style` and
 `roof_pitch_deg` into its record (a hand-edited overhang or lit key is ignored).
-Automatic (no style and no pitch) and explicit gable with the natural box ridge
-keep the framed glasshouse byte-for-byte. Any other style or pitch builds the
-shared `builders/roofs.py` roof in the glasshouse palette: gable on the live
-ridge (or the bounding-box ridge), hip on a convex footprint with the same gable
-fallback as a building, single slope, or flat. The glasshouse keeps its fixed
-3.0 cm overhang; the style's pitch is the glasshouse 30 degrees unless
+Automatic and gable (default or explicit, with or without a pitch) on the natural
+box ridge keep the framed glasshouse: `_greenhouse_box` takes the requested pitch
+and lowers the eave under the roof glass's apex (`(h - ridge_h/2 - bar) -
+short_half * tan(pitch)`, never under the kerb), so the roof keeps a positive
+slope even for a shallow pitch or narrow box, and the kerb, corner posts, wall
+mullions and door stay through a pitch-only edit too (3D review of #1316). Any other style (hip, single slope or flat) or a non-natural
+ridge builds the shared `builders/roofs.py` roof in the glasshouse palette: gable
+on the live ridge (or the bounding-box ridge), hip on a convex footprint with the
+same gable fallback as a building, single slope, or flat. `_roof_glass_and_frame`
+drops downward-facing non-glass roof-slab underside triangles (normal z < 0) while
+keeping the vertical fascia and upward caps, so the two-sided glass stays
+see-through from below and casts no solid ceiling shadow. The glasshouse keeps its
+fixed 3.0 cm overhang; the style's pitch is the glasshouse 30 degrees unless
 `roof_pitch_deg` overrides it. The roof's top stays the item's height. The 2D
 plan paints the same choice through one `greenhouse_paint.paint_greenhouse_roof`
 helper for rectangles and polygons (glazing bars and cap for gable, the shared
@@ -826,9 +833,11 @@ a building.
 **Consequences:** Greenhouse style and pitch are editable in the Properties
 panel, through the Agent API property path, saved with the plan and undone one
 step each. `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`
-pins 2D/3D style parity and the fixed overhang; `test_l4_built_world.py` pins
-the panel rows, pitch geometry and undo; `test_open_frame_shade.py` pins the
-rewired shadow caster. FR-3D-BUILT-01b, FR-3D-BUILT-02 and FR-SUN-16 follow.
+pins 2D/3D style parity, the fixed overhang, the zero downward non-glass roof
+triangles across styles/pitches (including the L-shape fallback) and the
+pitch-only framed gable; `test_l4_built_world.py` pins the panel rows, pitch
+geometry and undo; `test_open_frame_shade.py` pins the rewired shadow caster.
+FR-3D-BUILT-01b, FR-3D-BUILT-02 and FR-SUN-16 follow.
 
 ## ADR-065 addendum: a raised bed's frame material and its soil fill (#1322)
 
@@ -845,15 +854,19 @@ its fill (`fill_texture=True`, #628); a raised bed's did not.
 * The item's own fill colour, fill pattern and pattern transform describe its
   **3D soil**. The `RAISED_BED` type default fill becomes `FillPattern.SOIL`
   (instead of `SOLID`), and the raised-bed builder always emits a `soil`
-  `fill_texture` cap with the record's plan-phase UVs and material transform
-  (ADR-071 addendum), whether the frame is wood or architectural.
+  `fill_texture` cap with the record's plan-phase UVs, material transform
+  (ADR-071 addendum) and the matte `soil` PBR surface (roughness 0.95, specular
+  0.0), whether the frame is wood or architectural.
 * The frame material is its own additive metadata key,
   `raised_bed_frame_material` (`core/raised_bed_frame.py`: `FRAME_MATERIALS` =
   CORTEN, STONE, BRICK, FLAGSTONE, SLATE, CONCRETE, CLAY, TERRACOTTA; absent or
   `null` means the default baked oak plank frame). The snapshot writes the
   chosen token as `params["surface_pattern"]` for the builder, which emits the
-  tinted `walls` part with the material's surface and thickness, or the baked
-  plank frame. The Properties panel offers a **Frame Material** combo and keeps
+  **untinted** `walls` part in the material's baked `palette` colour
+  (`frame_material_color`; the five entries without a 2D sprite mirror their
+  texture-forge generator literals so gate G5 still holds) with the material's
+  surface and thickness, or the baked plank frame. Architectural walls never take
+  the soil's `fill_color` (3D review of #1322). The Properties panel offers a **Frame Material** combo and keeps
   the pattern rows for a raised bed (the 2D sprite still ignores the brush but
   the 3D soil uses it); the property table exposes the same nullable choice to
   the Agent API.
@@ -862,8 +875,9 @@ its fill (`fill_texture=True`, #628); a raised bed's did not.
 meant "frame material"; after #1322 a user may deliberately choose CORTEN as the
 *soil* pattern with a wooden frame. The loader migrates a stored `RAISED_BED`
 with a frame-named fill pattern and no frame key to that frame material plus a
-`SOIL` fill (preserving the fill colour). Saving a new raised bed whose soil
-pattern is frame-named and whose frame is unset writes an explicit
+`SOIL` fill; a legacy fill colour within 32 RGB of the frame's own colour is
+reset to the default raised-bed soil `#8b5a2b`, while a soil-toned colour is
+kept. Saving a new raised bed whose soil pattern is frame-named and whose frame is unset writes an explicit
 `"raised_bed_frame_material": null` marker, so reload does not mistake that
 deliberate soil pattern for a legacy plan. Ordinary beds write no marker, so old
 files stay byte-for-byte unchanged. No `FILE_VERSION` bump: the key is additive
@@ -875,12 +889,14 @@ a new release opens there with a wooden frame and its SOIL fill).
 serves both a raised bed and a garden bed. Panel edits are one undo step and
 reach the 3D material without a geometry rebuild; frame edits change only the
 walls. Bundled examples were regenerated with `raised_bed_frame_material:
-"CORTEN"` on the modern garden's Corten beds. Pinned by
-`tests/unit/test_raised_bed_frame.py`,
+"CORTEN"` on the modern garden's Corten beds, whose soil colour is explicitly the
+default `#8b5a2b`. Pinned by
+`tests/unit/test_raised_bed_frame.py` (spec, baked colour, migration predicate),
 `tests/integration/test_raised_bed_frame_and_soil.py` (defaults, migration,
 marker round trip, panel-to-3D, Clipboard), `tests/unit/test_object_properties.py`,
-`tests/parity/scenarios/properties.py` and the example-plan `--check`. FR-EDIT-28
-and FR-3D-BUILT-09 follow.
+`tests/unit/test_scene3d_materials_and_built_polish.py` (baked walls and matte
+soil across all soil parts), `tests/parity/scenarios/properties.py` and the
+example-plan `--check`. FR-EDIT-28 and FR-3D-BUILT-09 follow.
 
 **Alternatives rejected:** deriving the frame from the fill pattern and painting
 the soil from a second hidden pattern (one control, two meanings); storing the

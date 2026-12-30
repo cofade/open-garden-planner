@@ -645,6 +645,67 @@ def test_a_deck_s_boards_stay_inside_an_l() -> None:
     assert not inner_corner.any()
 
 
+@pytest.mark.parametrize("pattern", ["DECKING", "WOOD"])
+@pytest.mark.parametrize("height", [None, 30.0], ids=["ground", "raised"])
+def test_a_wooden_terrace_relief_follows_the_fill_transform(
+    pattern: str, height: float | None,
+) -> None:
+    """#1320 / 3D review of #1326: board rows turn, scale and shift with the
+    pattern transform; the identity (absent or explicit) keeps exact geometry
+    and a raised deck's skirt stays on the footprint."""
+    ring = rectangle(400.0, 300.0)
+    identity = polygon_record("TERRACE_PATIO", ring, height,
+                              params={"surface_pattern": pattern})
+    explicit_identity = polygon_record(
+        "TERRACE_PATIO", ring, height,
+        params={"surface_pattern": pattern,
+                "surface_fill_transform": (0.0, 1.0, 0.0, 0.0)},
+    )
+    turned = polygon_record(
+        "TERRACE_PATIO", ring, height,
+        params={"surface_pattern": pattern,
+                "surface_fill_transform": (45.0, 1.5, 25.0, -15.0)},
+    )
+    (base,) = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), identity,
+                             plan_margin_cm=0.5)
+    (twin,) = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), explicit_identity,
+                             plan_margin_cm=0.5)
+    (turned_part,) = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), turned,
+                                    plan_margin_cm=0.5)
+    assert base.name == turned_part.name == "deck"
+    assert np.array_equal(base.mesh.positions, twin.mesh.positions)
+    assert not np.array_equal(base.mesh.positions, turned_part.mesh.positions)
+    # A turned deck really turns and re-spaces: the board count changes.
+    assert base.mesh.triangle_count != turned_part.mesh.triangle_count
+
+
+def test_a_raked_sand_relief_follows_the_fill_transform() -> None:
+    """#1320 / 3D review of #1326: sand ridges turn, scale and shift too."""
+    ring = rectangle(600.0, 420.0)
+    identity = polygon_record("TERRACE_PATIO", ring, None,
+                              params={"surface_pattern": "SAND"})
+    explicit_identity = polygon_record(
+        "TERRACE_PATIO", ring, None,
+        params={"surface_pattern": "SAND",
+                "surface_fill_transform": (0.0, 1.0, 0.0, 0.0)},
+    )
+    turned = polygon_record(
+        "TERRACE_PATIO", ring, None,
+        params={"surface_pattern": "SAND",
+                "surface_fill_transform": (30.0, 1.75, 20.0, 10.0)},
+    )
+    (base,) = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), identity,
+                             plan_margin_cm=0.5)
+    (twin,) = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), explicit_identity,
+                             plan_margin_cm=0.5)
+    (turned_part,) = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), turned,
+                                    plan_margin_cm=0.5)
+    assert base.name == turned_part.name == "raked_sand"
+    assert np.array_equal(base.mesh.positions, twin.mesh.positions)
+    assert not np.array_equal(base.mesh.positions, turned_part.mesh.positions)
+    assert base.mesh.triangle_count != turned_part.mesh.triangle_count
+
+
 def comb(teeth: int, width: float = 4000.0, depth: float = 3000.0) -> list[tuple[float, float]]:
     """A 40 x 30 m outline with ``teeth`` teeth: every board row crosses every tooth."""
     points = [(0.0, 0.0), (width, 0.0), (width, 300.0)]
@@ -1920,7 +1981,7 @@ def test_too_many_cutouts_keep_the_largest() -> None:
 def test_the_context_params_are_build_only() -> None:
     assert {"door_wall", "hedge_leaves", "lawn_cutouts", "lawn_blades", "roof_style",
             "roof_pitch_deg", "roof_overhang_cm", "surface_pattern",
-            "windows_lit", "traits3d_override",
+            "surface_fill_transform", "windows_lit", "traits3d_override",
             } == BUILD_ONLY_PARAMS   # #806: lit windows are geometry, not paint
     lawn_record = polygon_record("LAWN", rectangle(800.0, 600.0), None)
     cut = dataclasses.replace(lawn_record, params=lawn_record.params.merged({"lawn_cutouts": ()}))

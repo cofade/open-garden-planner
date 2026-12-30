@@ -3004,6 +3004,7 @@ class ProjectManager(QObject):
                     hedge_item._apply_rotation(obj["rotation_angle"])
                 return hedge_item
 
+            look_obj = obj
             if (
                 object_type == ObjectType.RAISED_BED
                 and isinstance(metadata, dict)
@@ -3015,8 +3016,20 @@ class ProjectManager(QObject):
                 # architectural fill pattern drove the 3D frame (#957) and the
                 # soil was baked. Migrate: the pattern becomes the frame material
                 # and the soil becomes SOIL.
+                legacy_material = fill_pattern.name
                 metadata = dict(metadata)
-                metadata[raised_bed_frame.FRAME_MATERIAL_KEY] = fill_pattern.name
+                metadata[raised_bed_frame.FRAME_MATERIAL_KEY] = legacy_material
+                # If the stored fill colour was the architectural frame's own
+                # colour (rust corten, grey stone), it was never a soil tone:
+                # reset it to the default raised-bed soil colour.
+                stored_colour = obj.get("fill_color")
+                if isinstance(stored_colour, str):
+                    fill_qcolor = QColor(stored_colour)
+                    if fill_qcolor.isValid() and raised_bed_frame.is_frame_material_fill_colour(
+                        legacy_material,
+                        (fill_qcolor.red(), fill_qcolor.green(), fill_qcolor.blue()),
+                    ):
+                        look_obj = {**obj, "fill_color": raised_bed_frame.DEFAULT_SOIL_HEX}
                 fill_pattern = FillPattern.SOIL
 
             item = RectangleItem(
@@ -3036,16 +3049,16 @@ class ProjectManager(QObject):
                 item._item_id = UUID(obj["item_id"])
             # Restore the STORED appearance before deriving brush/pen from it
             # (issues #438/#469: the panel reads these attributes)
-            restore_stored_look(item, obj, fill_pattern=fill_pattern, stroke_style=stroke_style)
+            restore_stored_look(item, look_obj, fill_pattern=fill_pattern, stroke_style=stroke_style)
             # Restore custom colors if saved
-            if "fill_color" in obj:
+            if "fill_color" in look_obj:
                 # The brush: the saved colour in the item's pattern — the saved
                 # pattern, or the type's for a file that names none (what the
                 # constructor gave the item and what the next save writes).
                 # Recolouring the brush the constructor made left a TEXTURED
                 # fill at the type's tint until the plan had been saved and
                 # opened once more.
-                item.setBrush(fill_brush(item, QColor(obj["fill_color"])))
+                item.setBrush(fill_brush(item, QColor(look_obj["fill_color"])))
             if "stroke_color" in obj:
                 pen = item.pen()
                 pen.setColor(QColor(obj["stroke_color"]))

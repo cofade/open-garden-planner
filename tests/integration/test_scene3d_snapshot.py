@@ -3799,3 +3799,75 @@ class TestFillTransformAndRaisedBedFrame:
         record = snapshot_records(canvas.scene())[str(bed.item_id)]
         assert record.material.pattern == "CORTEN"
         assert "surface_pattern" not in record.params
+
+    @pytest.mark.parametrize(("pattern", "kind", "height"), [
+        (FillPattern.DECKING, ObjectType.TERRACE_PATIO, None),
+        (FillPattern.WOOD, ObjectType.TERRACE_PATIO, 30.0),
+        (FillPattern.DECKING, ObjectType.DRIVEWAY, None),
+        (FillPattern.SAND, ObjectType.TERRACE_PATIO, None),
+    ])
+    def test_deck_and_sand_fill_transforms_rekey_relief_geometry(
+        self, canvas: CanvasView, pattern: FillPattern, kind: ObjectType,
+        height: float | None,
+    ) -> None:
+        """#1320 / 3D review of #1326: the procedural board/ridge builders read the
+        quantized transform from the record, so changing it is a geometry change
+        as well as a material change; the identity keeps no extra param."""
+        item = RectangleItem(100.0, 100.0, 400.0, 300.0, object_type=kind,
+                             layer_id=canvas.scene().active_layer.id)
+        item.fill_pattern = pattern
+        item.fill_color = QColor(160, 120, 90)
+        item.fill_transform = FillTransform()
+        item.setBrush(fill_brush(item, item.fill_color))
+        if height is not None:
+            item.metadata["object_height_cm"] = height
+        canvas.scene().addItem(item)
+        item_id = str(item.item_id)
+        before = snapshot_records(canvas.scene())
+        assert "surface_fill_transform" not in before[item_id].params
+
+        transform = FillTransform(angle_deg=45.0, scale=1.5,
+                                  offset_x_cm=25.0, offset_y_cm=-15.0)
+        item.fill_transform = transform
+        item.setBrush(fill_brush(item, item.fill_color))
+        after = snapshot_records(canvas.scene())
+        assert after[item_id].params["surface_fill_transform"] == (45.0, 1.5, 25.0, -15.0)
+        assert diff(before, after) == SceneDiff(geometry=(item_id,), material=(item_id,))
+
+        item.fill_transform = FillTransform()
+        item.setBrush(fill_brush(item, item.fill_color))
+        restored = snapshot_records(canvas.scene())
+        assert "surface_fill_transform" not in restored[item_id].params
+        assert diff(before, restored).is_empty
+
+    @pytest.mark.parametrize(("kind", "pattern", "height"), [
+        (ObjectType.TERRACE_PATIO, FillPattern.BRICK, None),
+        (ObjectType.TERRACE_PATIO, FillPattern.MULCH, None),
+        (ObjectType.TERRACE_PATIO, FillPattern.FLAGSTONE, None),
+        (ObjectType.MULCH, FillPattern.WOOD, None),
+        (ObjectType.GENERIC_POLYGON, FillPattern.DECKING, 30.0),
+    ])
+    def test_non_relief_patterned_fills_stay_material_only(
+        self, canvas: CanvasView, kind: ObjectType, pattern: FillPattern,
+        height: float | None,
+    ) -> None:
+        """3D review of #1326: only terrace/driveway deck and sand relief reads the
+        transform as geometry; other patterned surfaces, even a MULCH or generic
+        polygon whose fill is WOOD/DECKING, remain material-only updates."""
+        item = RectangleItem(100.0, 100.0, 400.0, 300.0,
+                             object_type=kind,
+                             layer_id=canvas.scene().active_layer.id)
+        item.fill_pattern = pattern
+        item.fill_color = QColor(160, 120, 90)
+        item.setBrush(fill_brush(item, item.fill_color))
+        if height is not None:
+            item.metadata["object_height_cm"] = height
+        canvas.scene().addItem(item)
+        item_id = str(item.item_id)
+        before = {item_id: snapshot_records(canvas.scene())[item_id]}
+        item.fill_transform = FillTransform(angle_deg=30.0, scale=1.5)
+        item.setBrush(fill_brush(item, item.fill_color))
+        after = snapshot_records(canvas.scene())
+        assert "surface_fill_transform" not in after[item_id].params
+        assert diff(before, {item_id: after[item_id]}) == SceneDiff(material=(item_id,))
+        canvas.scene().removeItem(item)

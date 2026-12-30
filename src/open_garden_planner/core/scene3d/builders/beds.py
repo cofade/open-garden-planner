@@ -25,13 +25,15 @@ is the footprint's own 24-gon (``lathe``).
 **Colour.** A raised bed's frame is either the default baked oak planks or an
 architectural material chosen by its own property (``raised_bed_frame_material``,
 passed as ``params["surface_pattern"]``, #1322/#957: corten, stone, brick,
-flagstone, slate, concrete, clay, terracotta), rendered tinted in that material.
-Its soil cap always shows the item's own fill — colour, pattern and pattern
-transform — as a ``fill_texture`` part (#1322), like a garden bed's substrate. A
-container, a wall planter and a garden bed are filled in the item's own colour in
-2D, so their walls are ``tinted``; their soil is baked. ``params["container_material"]``
-(terracotta / plastic / wood / metal) shapes the pot — a rolled rim, thin walls,
-planks — and never picks a colour: the 2D canvas does not either.
+flagstone, slate, concrete, clay, terracotta), rendered in its own baked colour
+from ``palette`` (never tinted by the soil fill colour). Its soil cap always
+shows the item's own fill — colour, pattern and pattern transform — as a
+``fill_texture`` part with the matte ``soil`` surface (#1322), like a garden
+bed's substrate. A container, a wall planter and a garden bed are filled in the
+item's own colour in 2D, so their walls are ``tinted``; their soil is baked with
+the matte ``soil`` surface. ``params["container_material"]`` (terracotta /
+plastic / wood / metal) shapes the pot — a rolled rim, thin walls, planks — and
+never picks a colour: the 2D canvas does not either.
 """
 
 from __future__ import annotations
@@ -49,7 +51,7 @@ from ...container_model import (
     container_material,
 )
 from ...object_height import soil_surface_cm
-from ...raised_bed_frame import frame_material_spec
+from ...raised_bed_frame import frame_material_color, frame_material_spec
 from ..build import BuilderRegistry, uv_origin_of
 from ..materials import STEEL_SURFACE
 from ..mesh import Mesh, MeshPart
@@ -171,13 +173,15 @@ def _raised_bed(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     # #1322: the frame material is its own property (snapshot writes its token as
     # surface_pattern); null/unknown/wood is the default baked oak plank frame.
     material = record.params.get(PARAM_SURFACE_PATTERN)
-    spec = frame_material_spec(material if isinstance(material, str) else None)
-    if spec is not None:
+    token = material if isinstance(material, str) else None
+    spec = frame_material_spec(token)
+    frame_color = frame_material_color(token)
+    if spec is not None and frame_color is not None:
         nominal_thickness, surface = spec
         thickness = thickness_cm(ring, nominal_thickness)
         frame = _frame(ring, height_cm, thickness, soil, rows=1, foot_inset_cm=0.0,
-                       face=palette.TINT, groove=palette.TINT)
-        walls = MeshPart(frame, "vc", tinted=True, name="walls", surface=surface)
+                       face=frame_color.linear, groove=frame_color.linear)
+        walls = MeshPart(frame, "vc", name="walls", surface=surface)
     else:
         thickness = thickness_cm(ring, PLANK_THICKNESS_CM)
         frame = _frame(ring, height_cm, thickness, soil, rows=plank_rows(height_cm),
@@ -186,7 +190,7 @@ def _raised_bed(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
         walls = MeshPart(frame, "vc", name="walls")
     soil_cap = soil_mesh(ring, thickness, soil, fill_texture=True,
                          uv_origin=uv_origin_of(record))
-    soil_part = MeshPart(soil_cap, "vc", fill_texture=True, name="soil")
+    soil_part = MeshPart(soil_cap, "vc", fill_texture=True, name="soil", surface="soil")
     return (walls, soil_part)
 
 
@@ -221,9 +225,9 @@ def _box(record: Record, height_cm: float, material: str, *,
     surface = CONTAINER_SURFACES[material]
     if soil_fill_texture:  # a garden bed's soil IS its 2D substrate: colour and pattern
         return (MeshPart(walls, "vc", tinted=True, name="walls", surface=surface),
-                MeshPart(soil_part, "vc", fill_texture=True, name="soil"))
+                MeshPart(soil_part, "vc", fill_texture=True, name="soil", surface="soil"))
     return (MeshPart(walls, "vc", tinted=True, name="walls", surface=surface),
-            MeshPart(soil_part, "vc", name="soil"))
+            MeshPart(soil_part, "vc", name="soil", surface="soil"))
 
 
 def _container(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
@@ -280,7 +284,7 @@ def _round_container(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
         ring = np.stack([inner * np.cos(angle), inner * np.sin(angle)], axis=1)
         soil_part = polygon_cap(ring, soil, palette.SOIL.linear)
     return (MeshPart(walls, "vc", tinted=True, name="walls", surface=CONTAINER_SURFACES[material]),
-            MeshPart(soil_part, "vc", name="soil"))
+            MeshPart(soil_part, "vc", name="soil", surface="soil"))
 
 
 build_raised_bed: Final = BuiltBuilder(_raised_bed, "raised bed")

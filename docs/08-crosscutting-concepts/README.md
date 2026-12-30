@@ -9024,7 +9024,7 @@ takes a raised bed and two real plants through both).
 | `GARAGE_SHED`, `TOOL_SHED` | `buildings`, `roofs` | `walls`: vc · `roof`: roof | walls tinted, roof = shingle |
 | `FENCE` | `lines` → `fences` / `walls` | `fence`: vc — or `hedge`: foliage (hedge style), `wall`: vc (stone style) | tinted (the item's stroke) |
 | `WALL` | `lines` → `walls` / `fences` | `wall`: vc — or the fence of its style | tinted |
-| `RAISED_BED` | `beds` | `walls`: vc · `soil`: vc (`fill_texture`, #1322) | baked oak planks (default) or a tinted frame from `raised_bed_frame_material` (`corten`/`masonry`/`concrete_wall`/`terracotta`); soil = the item's own fill |
+| `RAISED_BED` | `beds` | `walls`: vc · `soil`: vc (`fill_texture`, #1322) | baked oak planks (default) or an untinted baked-palette frame from `raised_bed_frame_material` (`corten`/`masonry`/`concrete_wall`/`terracotta`); matte soil = the item's own fill |
 | `CONTAINER`, `WALL_PLANTER`, `CONTAINER_ROUND` | `beds` | `walls`: vc · `soil`: vc | walls tinted, soil baked (the palette's soil) |
 | a `GARDEN_BED` with a height | `beds` | `walls`: vc · `soil`: vc | walls tinted, soil = the item's own fill (`fill_texture`: its "Boden-Substrat") |
 | `HEDGE_SECTION`, `HEDGE_POLYGON` | `hedges` | `hedge`: foliage (the dark core and the leaf shell in one mesh) | baked: the hedge texture's greens |
@@ -10809,7 +10809,7 @@ forgets them with the plan (`clear_lawn_cache`).
 drawn, but it never makes its item a solid (`SceneSync.solid_ids`), the pick oracle
 and QML (`pickable && !groundDetail`) never pick it, and the info card still says the
 item lies on the ground. Paths get stones / planks / kerbs / a gravel edging per
-style (gravel and dirt are their textures, painted by the bake — L4 manual pass), terraces and driveways kerbs or deck boards (`surface_pattern` DECKING / WOOD),
+style (gravel and dirt are their textures, painted by the bake - L4 manual pass), terraces and driveways kerbs or deck boards (`surface_pattern` DECKING / WOOD, whose boards turn/scale/shift with `surface_fill_transform`),
 ponds water and coping, lawns blades. A surface with a height is a solid as before.
 Stepping stones follow the 2D painter's walk (`surfaces.walk_path` =
 `PathStylePaint._walk_path`); a stone that would hang past the path's end is slid half
@@ -11055,10 +11055,13 @@ frozen self-test, whose High-preset frame compiles `ground.frag` from the bundle
 style wins, else a HOUSE is gable with a live ridge and flat without one, and every
 other roof-styled building is a gable. A GREENHOUSE uses `ROOF_STYLE_KINDS` for style
 and pitch only (no overhang row, no lit-window switch; the snapshot drops a stored
-overhang/lit key); automatic and explicit gable with the natural box ridge keep the
-framed glasshouse byte-for-byte, while an explicit style or pitch builds the shared
-glass roof with the fixed 3.0 cm glasshouse overhang (30° default pitch). The 2D
-plan draws the same gable bars, hip seams, single-slope shade or flat glass fill
+overhang/lit key); automatic and gable (default or explicit, with or without a
+pitch) on the natural box ridge keep the framed glasshouse, a requested pitch
+lowering the eave, while hip, single slope or flat builds the shared glass roof
+with the fixed 3.0 cm glasshouse overhang (30° default pitch). Downward-facing
+non-glass roof-slab underside triangles are dropped from the roof part so the
+two-sided glass stays see-through from below and casts no solid ceiling shadow.
+The 2D plan draws the same gable bars, hip seams, single-slope shade or flat glass fill
 through one helper for rectangles and polygons, hides the ridge cap for a styled
 non-gable roof, and the sun-study frame caster is keyed by style and pitch so an
 edit rewires it (the automatic off-axis glass gable remains transparent in both).
@@ -11084,25 +11087,36 @@ builder registers into it from `core/fill_patterns.py`). The snapshot writes two
 material values: `Material.fill_transform` (raw, for the ground bake's brush) and
 `Material.mesh_fill_transform` (the transform in the record's UV frame; a circle's
 `Paint.rotation_deg` about `paint_origin` is folded in). Both are material data,
-so a transform-only edit is a `SceneDiff(material=...)` with no mesh rebuild.
+so a transform-only edit is a `SceneDiff(material=...)` with no mesh rebuild,
+except for the procedural deck/raked-sand relief: the snapshot writes their
+non-identity quantized transform as build-only `params["surface_fill_transform"]`
+(`PARAM_SURFACE_FILL_TRANSFORM`), and `surfaces._deck`/`_raked_sand` turn, scale and
+shift board/ridge rows with it (other patterned fills stay material-only). The
+ground bake's styled path painter (`PathStylePaint`) also receives the material
+transform, so gravel/dirt paths agree with 2D.
 `FillTransform.texture_mapping` maps to Qt's `Texture` UV mapping
 (`rotationUV=-angle`, `scaleUV=1/scale`, `positionU/V`) and `glsl_uniform` gives
 `uFillTransform` for the custom fill shaders. The host creates a fresh mapped
 `Texture` wrapper over the shared picture data only for a non-identity transform
 and updates it or the uniform without a picture upload. A `RAISED_BED`'s fill
 (colour, pattern, transform) is its 3D soil again: the builder emits a
-`fill_texture` `soil` cap plus either the baked plank frame or the tinted frame
-from `metadata["raised_bed_frame_material"]` (`core/raised_bed_frame.py`, absent
+`fill_texture` matte `soil` cap (`surface="soil"`, specular 0) plus either the
+baked plank frame or the untinted baked-palette frame from
+`metadata["raised_bed_frame_material"]` (`core/raised_bed_frame.py`, absent
 or `null` = wood), whose token reaches the builder as `params["surface_pattern"]`.
 `core/object_properties.py` exposes the nullable choice to the panel and the
 agent API, `object_types` defaults a new raised bed to `SOIL`, and the loader
 migrates a legacy architectural-pattern raised bed (frame material plus `SOIL`,
-colour kept) while an unset-frame bed with an architectural-named soil saves an
+a frame-coloured fill reset to default soil `#8b5a2b`, a soil tone kept) while an
+unset-frame bed with an architectural-named soil saves an
 explicit `null` marker so reload does not migrate it. The bundled examples were
 regenerated. Pinned by `tests/unit/test_fill_transform.py`,
 `tests/unit/test_raised_bed_frame.py`,
+`tests/unit/test_scene3d_l4_surfaces.py`,
+`tests/unit/test_scene3d_materials_and_built_polish.py`,
 `tests/integration/test_scene3d_fill_phase.py`,
 `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
+`tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`,
 `tests/integration/test_raised_bed_frame_and_soil.py`,
 `tests/unit/test_quick3d_adapter.py`, `tests/unit/test_quick3d_qml.py` and
 `tests/ui/test_quick3d_host.py`.

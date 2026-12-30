@@ -165,6 +165,13 @@ PARAM_WINDOWS_LIT: Final = "windows_lit"
 #: carries it only when it is WILDFLOWER (#940: a flower meadow's taller blades and
 #: flowers), so every other lawn's record stays as it was.
 PARAM_SURFACE_PATTERN: Final = "surface_pattern"
+#: ``(angle_deg, scale, offset_x_cm, offset_y_cm)`` - a patterned relief's
+#: quantised ``FillTransform`` (#1320). Written only for terrace/driveway deck
+#: boards and raked-sand courts (when not identity), whose procedural board/ridge
+#: rows must turn, scale and shift with the 2D pattern; other fill-texture items
+#: stay on the material-only update path (the transform is already in
+#: ``Material.mesh_fill_transform``).
+PARAM_SURFACE_FILL_TRANSFORM: Final = "surface_fill_transform"
 #: ``((x, y), …)`` rings — a LAWN's or a SAND court's (L4.5, #960): the outlines, in
 #: the record's local frame, of the flat items painted ABOVE it (paths, stepping
 #: stones, terraces, beds, ponds, a moss island …). A lawn's blades grow nowhere
@@ -217,7 +224,9 @@ MIN_HEIGHT_CM: Final = 1e-3
 #: and a builder turns what it reads into geometry. A later float param that is
 #: a ratio, an angle or a count of days names its key HERE; it is then checked
 #: for being finite and for nothing else. L4.1 (#388): a roof's pitch, in degrees.
-DIMENSIONLESS_PARAMS: Final[frozenset[str]] = frozenset({"roof_pitch_deg"})
+DIMENSIONLESS_PARAMS: Final[frozenset[str]] = frozenset({
+    "roof_pitch_deg", "surface_fill_transform",
+})
 
 
 class RecordRangeError(ValueError):
@@ -514,8 +523,8 @@ EMPTY_PARAMS: Final = Params()
 #: of them alone rebuilds a mesh and re-paints no tile (``Record.same_ground_geometry``).
 BUILD_ONLY_PARAMS: Final[frozenset[str]] = frozenset({
     PARAM_ROOF_STYLE, PARAM_ROOF_PITCH, PARAM_ROOF_OVERHANG, PARAM_DOOR_WALL,
-    PARAM_SURFACE_PATTERN, PARAM_LAWN_CUTOUTS, PARAM_LAWN_BLADES, PARAM_HEDGE_LEAVES,
-    PARAM_WINDOWS_LIT, PARAM_TRAITS3D_OVERRIDE,
+    PARAM_SURFACE_PATTERN, PARAM_SURFACE_FILL_TRANSFORM, PARAM_LAWN_CUTOUTS,
+    PARAM_LAWN_BLADES, PARAM_HEDGE_LEAVES, PARAM_WINDOWS_LIT, PARAM_TRAITS3D_OVERRIDE,
 })
 
 

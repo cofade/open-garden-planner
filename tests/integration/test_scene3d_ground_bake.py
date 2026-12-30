@@ -26,7 +26,11 @@ from PyQt6.QtTest import QSignalSpy
 
 from open_garden_planner.core import ProjectManager
 from open_garden_planner.core.commands import DeleteItemsCommand, MoveItemsCommand
-from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_brush
+from open_garden_planner.core.fill_patterns import (
+    FillPattern,
+    FillTransform,
+    create_pattern_brush,
+)
 from open_garden_planner.core.item_look import adopt_pen
 from open_garden_planner.core.object_types import ObjectType, PathFenceStyle, StrokeStyle
 from open_garden_planner.core.scene3d import (
@@ -419,6 +423,35 @@ class TestParityOfPaths:
         assert compare(scene, tile_px=2048)[:2] == (0.0, 0)
         mean, worst, _bake = compare(scene)
         assert mean <= 0.001 and worst <= 2
+
+    @pytest.mark.parametrize("path_style", [
+        PathFenceStyle.GRAVEL_PATH, PathFenceStyle.DIRT_PATH,
+    ])
+    def test_a_textured_path_keeps_its_fill_transform(
+        self, qtbot: Any, path_style: PathFenceStyle
+    ) -> None:
+        """3D review of #1326 (3D-002): the ground bake must forward the path's
+        FillTransform to PathStylePaint, exactly as the canvas does."""
+        scene = new_scene()
+        item = _path(path_style, width=40.0)
+        item.fill_transform = FillTransform(angle_deg=45.0, scale=2.2,
+                                            offset_x_cm=40.0, offset_y_cm=-25.0)
+        scene.addItem(item)
+        mean, worst, bake = compare(scene, tile_px=2048)
+        # The canvas uses painter-level tiles (level_tiles=True) while the bake
+        # keeps the 256 px tile, so a turned/scaled high-frequency texture
+        # filters a few edge pixels differently; phase and colour still agree.
+        assert mean <= 0.25 and worst <= 64, (mean, worst)
+        assert ncc(bake.image(), canvas_render(scene, bake.grid)) >= 0.99
+
+        identity_scene = new_scene()
+        identity = _path(path_style, width=40.0)
+        identity_scene.addItem(identity)
+        _mean, _worst, reference = compare(identity_scene, tile_px=2048)
+        got = bake.image().astype(np.float64)
+        plain = reference.image().astype(np.float64)
+        assert float(abs(got - plain).mean()) > 0.1, (
+            "the path's transform never reached the ground bake")
 
 
 class TestParityOfSprites:

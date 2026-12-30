@@ -40,16 +40,18 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   creates the same linked `ROOF_RIDGE` a house gets (`core.roof_ridge`), and the
   ridge is anodised aluminium (`#B0B5B9` / `#9EA3A8`) rather than the house's
   brown. The canvas paints the glass fill plus aluminium glazing bars at the
-  same ~60 cm bays the 3D frame uses (`core/greenhouse.py`). Automatic (and
-  explicit gable with the natural box ridge) keeps the framed glasshouse in 3D
-  and the glazing bars in 2D; any chosen roof style or pitch builds the shared
-  glass roof (gable, hip with the non-convex gable fallback, single slope or
-  flat) in the glasshouse palette, with its top at the item's height and the
-  glasshouse's fixed 3.0 cm overhang (30° default pitch). The plan paints the
-  same gable bars, hip seams, single-slope shade or flat glass fill through one
-  helper for rectangles and polygons; a style without a gable ridge hides the
-  linked ridge cap. The former fixed `greenhouse_gabled` smart symbol is not
-  needed.
+  same ~60 cm bays the 3D frame uses (`core/greenhouse.py`). Automatic and gable
+  (default or explicit, with or without a pitch) on the natural box ridge keep the
+  framed glasshouse in 3D (a requested pitch lowers the eave) and the glazing bars
+  in 2D; hip, single slope or flat builds the shared glass roof (hip with the
+  non-convex gable fallback) in the glasshouse palette, with its top at the item's
+  height and the glasshouse's fixed 3.0 cm overhang (30° default pitch). A glass
+  glasshouse roof stays see-through from below: downward-facing non-glass roof-slab
+  underside triangles are dropped while fascia and caps remain, so it casts no solid
+  ceiling shadow. The plan paints the same gable bars, hip seams, single-slope shade
+  or flat glass fill through one helper for rectangles and polygons; a style without
+  a gable ridge hides the linked ridge cap. The former fixed `greenhouse_gabled`
+  smart symbol is not needed.
 - **FR-3D-BUILT-01c** (#776, sprite orientation): An illustrated object's
   picture TURNS with its footprint instead of being squashed. When the sprite's
   natural aspect and the item's rectangle are opposite (a portrait wheelbarrow
@@ -142,11 +144,14 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   height was newly reachable for (a lawn, path, terrace, driveway, generic shape, and
   a garden bed whose soil cap is its "Boden-Substrat", not a builder's palette soil
   colour); since #1322 a raised bed's soil also carries its own fill (its frame is
-  the separate `raised_bed_frame_material` property, FR-EDIT-28). Since #1320 the
-  fill pattern's angle, scale and offset reach 3D (ADR-071 addendum): the ground
-  bake, raised fill caps and patterned surfaces sample the same transform as the
-  canvas, and the custom fill shaders apply it through `uFillTransform`. A raised
-  DECK keeps its boards instead, and a raised pond its water — the
+  the separate `raised_bed_frame_material` property, FR-EDIT-28); its architectural
+  frame walls use their own baked palette colour, never the soil colour, and the
+  soil cap is matte (`surface="soil"`, specular 0). Since #1320 the fill pattern's
+  angle, scale and offset reach 3D (ADR-071 addendum): the ground bake (including
+  styled gravel/dirt paths), raised fill caps and patterned surfaces sample the same
+  transform as the canvas, wooden deck and raked-sand relief turn/scale/shift their
+  boards and ridges, and the custom fill shaders apply it through `uFillTransform`.
+  A raised DECK keeps its boards instead, and a raised pond its water — the
   plan's water picture, sampled by the water shader, lit and reflecting as water, with
   ripples and a soft sky/cloud reflection; a ground pond shows the same (#1273).
   The picture is cached per (pattern, colour) and shared, so a recolour is a material
