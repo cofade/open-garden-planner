@@ -886,9 +886,11 @@ a new release opens there with a wooden frame and its SOIL fill).
 
 **Consequences:** `RAISED_BED_FILL_FRAMES` is replaced by
 `core/raised_bed_frame.py`; the 3D builder's `soil_mesh(fill_texture=True)`
-serves both a raised bed and a garden bed. Panel edits are one undo step and
-reach the 3D material without a geometry rebuild; frame edits change only the
-walls. Bundled examples were regenerated with `raised_bed_frame_material:
+serves both a raised bed and a garden bed. Panel edits are one undo step: soil
+colour/pattern/transform edits reach the 3D material without a geometry rebuild,
+while frame edits change the walls and rebuild the bed geometry as a build-only
+change (architectural frames change wall thickness and plank rows). Bundled
+examples were regenerated with `raised_bed_frame_material:
 "CORTEN"` on the modern garden's Corten beds, whose soil colour is explicitly the
 default `#8b5a2b`. Pinned by
 `tests/unit/test_raised_bed_frame.py` (spec, baked colour, migration predicate),

@@ -4446,7 +4446,7 @@ Every `solve_anchored` call runs in stages:
 
 Convergence criterion: `max|F| ≤ tolerance` in solver units (cm; angles are radians × `ANGLE_RESIDUAL_SCALE = 100`). `solve` defaults to 0.1 cm and 20 warm-start iterations; `solve_anchored` defaults to 1.0 cm and 10. Newton defaults to 25 iterations and 15 backtracks. Caller tolerances govern the final physical error. With no movable variables, evaluate the fixed-state residual before reporting feasibility (#457).
 
-A **self-constraint on a rigid item** (a rectangle's own edge length, coincidence or symmetry) is measured but never moved: both anchors translate with the item, so a correction can never change the distance and would repeat every iteration. Its residual still counts towards `max|F|` (so `validate_constraint()` refuses it and the conflict dialog fires), but Newton does not receive it — a translation-invariant residual would sit as a constant floor and stop Armijo from refining the other constraints. The predicate is "neither anchor resolves to a deformable vertex", which is broader than "rigid item". Per-vertex deformation is reserved for intra-object constraints on a vertex-backed item; a polygon or polyline taking part in an inter-object constraint moves as a rigid pose and keeps its shape (#1317).
+A **self-constraint on a rigid item** (a rectangle's own edge length, coincidence or symmetry) is measured but never moved: both anchors translate with the item, so a correction can never change the distance and would repeat every iteration. Its residual still counts towards `max|F|` (so `validate_constraint()` refuses it and the conflict dialog fires), but Newton does not receive it — a translation-invariant residual would sit as a constant floor and stop Armijo from refining the other constraints. The predicate is "neither anchor resolves to a deformable vertex", which is broader than "rigid item". Per-vertex deformation is reserved for intra-object constraints on a vertex-backed item; a polygon or polyline taking part only in inter-object constraints moves as a rigid pose and keeps its shape (#1317). A polygon that also carries an intra-object constraint stays vertex-deformable, so mixed-inter-object `EDGE_LENGTH`/`ANGLE` adds and edits remain feasible.
 
 ### 8.12.3 Why two phases
 
@@ -4460,7 +4460,7 @@ For the shared-vertex EDGE_LENGTH case, `two_circle_intersection()` in `constrai
 
 `ConstraintGraph.project_to_feasible()` is called from the vertex-drag `mouseMove` path. It pins every variable except the moving vertex, runs Newton on just the constraints touching that vertex, and returns the closest feasible point to the raw cursor position. Short-circuits when no constraint touches the vertex — zero cost for unconstrained drags.
 
-An **item drag** with `POINT_ON_EDGE` or `POINT_ON_CIRCLE` constraints takes a different path (#1317): `ui/canvas/drag_constraints.py` solves the dragged items' whole component once per frame after Qt moves the selection, with the dragged items free, every other item pinned and the pointer position as the warm start. The solve may rotate a dragged rigid item around its canonical pivot as well as translate it. Each frame restarts from the press-time angles and re-carries bed children; a non-converged frame leaves the pointer position alone rather than picking one constraint to satisfy. This replaces the old per-constraint sequential projection, under which two `POINT_ON_EDGE` constraints took turns and a one-pixel drag flipped which one held. The drag's final command (`MultiRotationCommand`, or the move/rotate command already in use) records the total rotation and every carried child or bound reference point in the same one undo step.
+An **item drag** with `POINT_ON_EDGE` or `POINT_ON_CIRCLE` constraints takes a different path (#1317) when a dragged item owns the constrained point (`anchor_a`) of a constraint whose target is not dragged: `ui/canvas/drag_constraints.py` solves the component once per frame after Qt moves the selection, with those dragged owner items free, every other item pinned and the pointer position as the warm start. The solve may rotate a dragged rigid item around its canonical pivot as well as translate it. Dragging the edge owner (`anchor_b`/`anchor_c`) or a transitive neighbour skips that pass and lets the normal propagation move the followers, so the dragged item does not snap back to its old line. Each frame restarts from the press-time angles and re-carries bed children; a non-converged frame leaves the pointer position alone rather than picking one constraint to satisfy. This replaces the old per-constraint sequential projection, under which two `POINT_ON_EDGE` constraints took turns and a one-pixel drag flipped which one held. The drag's final command (`MultiRotationCommand`, or the move/rotate command already in use) records the total rotation and every carried child or bound reference point in the same one undo step; children already carried by a rotation are excluded from the translation command's expansion so compound undo restores them exactly.
 
 ### 8.12.6 Scale handle blocking
 
@@ -4532,7 +4532,11 @@ A rotated plant parent carries its linked plants and bound reference points:
 `CircleItem` keeps its centre in local rect coordinates) and its angle, and
 `MultiRotationCommand` / `ConstraintFollowCommand` / `AddConstraintCommand` /
 `EditConstraintDistanceCommand` / `move_command` / `RotateItemCommand` capture and
-restore them in ONE undo step.
+restore them in ONE undo step. `ChangeObjectTypeCommand` snapshots a linked ridge's
+endpoints before re-deriving it for the new kind and restores them verbatim on undo,
+so a manually dragged ridge is not lost by a HOUSE/GARAGE/GARDEN_BED round trip.
+`RotateItemCommand` keeps partner-bed membership reconciliation when a group turn
+rotates a constrained partner bed in place.
 
 The `CoincidentConstraintTool` (shared by the `POINT_ON_EDGE` picker) ignores
 synthetic edge-midpoint anchors on straight shapes when choosing an edge or circle:

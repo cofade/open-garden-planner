@@ -244,7 +244,8 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   outline). A rectangle tool shed's automatic ridge is its sprite's vertical line; a garage or
   polygon tool shed uses the builder's bounding-box long axis clipped to its outline; other
   ridge-bearing kinds use the house rule. Switching between ridge-bearing kinds re-derives the kept
-  ridge on execute, undo and redo; a flat roof hides the cap but keeps the link. Opening a legacy
+  ridge for the new kind on execute/redo, and undo restores the exact pre-command ridge endpoints
+  (including a manually dragged custom ridge); a flat roof hides the cap but keeps the link. Opening a legacy
   plan gives a non-flat garage/tool shed its canonical linked ridge without marking the project
   dirty or adding undo history, and saving persists it once; the loaded 3D roof is identical to the
   old automatic one. A greenhouse's roof style and pitch are edited through the same properties
@@ -257,7 +258,9 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   (`raised_bed_frame_material`: `CORTEN`, `STONE`, `BRICK`, `FLAGSTONE`, `SLATE`, `CONCRETE`,
   `CLAY`, `TERRACOTTA`, or `null` for the default wooden planks), offered as **Frame Material**
   in the Properties panel and through `set_object_properties`/`list_object_properties`. Either
-  edit is one undo step and a material update without a geometry rebuild. A legacy raised bed
+  edit is one undo step. A soil colour, pattern or pattern-transform edit is a material update
+  without a geometry rebuild; changing the frame material is a build-only change that rebuilds
+  the 3D bed geometry (architectural frames change wall thickness and plank rows). A legacy raised bed
   whose stored fill pattern named a frame material and has no frame key loads with that frame
   material and a `SOIL` fill (a frame-coloured fill resets to the default soil `#8b5a2b`; a
   soil-toned colour is kept); the architectural frame itself renders in its own baked palette
@@ -277,12 +280,19 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   as ANGLE, and they run the same feasibility and conflict scan as every other type (against
   the proposed geometry; `DIRECT_TYPES` is empty). A conflicting or non-converged add is
   refused with the plan, constraint graph, undo stack and redo stack unchanged. Dragging a
-  constrained item with `POINT_ON_EDGE`/`POINT_ON_CIRCLE` solves the component once per frame
-  with the cursor as warm start, so a one-pixel drag keeps every constraint satisfied instead
-  of flipping which one holds; rotation and any carried plants or bound reference points are
-  ONE undo step, and `MultiRotationCommand`, `ConstraintFollowCommand`, `AddConstraintCommand`,
-  `EditConstraintDistanceCommand`, `move_command` and `RotateItemCommand` restore them exactly
-  on undo. The point-on-edge picker prefers the edge over a synthetic edge-midpoint anchor
+  constrained item that owns the constrained point (`anchor_a`) of a
+  `POINT_ON_EDGE`/`POINT_ON_CIRCLE` constraint against a non-dragged target solves the component
+  once per frame with the cursor as warm start, so a one-pixel drag keeps every constraint
+  satisfied instead of flipping which one holds; dragging the edge owner (`anchor_b`/`anchor_c`)
+  or a transitive neighbour propagates through the normal follower pass and moves the component
+  too. A polygon carrying an intra-object constraint stays vertex-deformable even alongside
+  inter-object constraints, so its `EDGE_LENGTH`/`ANGLE` can be added and edited. Rotation and any
+  carried plants or bound reference points are ONE undo step, and `MultiRotationCommand`,
+  `ConstraintFollowCommand`, `AddConstraintCommand`, `EditConstraintDistanceCommand`,
+  `move_command` and `RotateItemCommand` restore them exactly on undo; children already carried
+  by a rotation are excluded from the translation command's expansion, and a group turn that
+  rotates a partner bed in place keeps that bed's membership reconciliation. The point-on-edge
+  picker prefers the edge over a synthetic edge-midpoint anchor
   while a true corner within the snap radius still wins, at 0° and rotated. The existing
   refusals stay: a FIXED object is immobile, and the rotation handle / `rotate_object` still
   refuse a direct turn of an object with an inter-object PARALLEL or PERPENDICULAR constraint

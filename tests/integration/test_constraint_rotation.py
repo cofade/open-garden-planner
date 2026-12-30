@@ -13,7 +13,7 @@ import pytest
 from PyQt6.QtCore import QPoint, QPointF, Qt
 from PyQt6.QtTest import QTest
 
-from open_garden_planner.core.commands import MoveItemsCommand
+from open_garden_planner.core.commands import CreateItemCommand, MoveItemsCommand
 from open_garden_planner.core.constraints import ConstraintType
 from open_garden_planner.core.measure_snapper import AnchorType, get_anchor_points
 from open_garden_planner.core.object_types import ObjectType
@@ -21,7 +21,7 @@ from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.roof_ridge import compute_roof_ridge_endpoints
 from open_garden_planner.core.tools.constraint_tool import CoincidentConstraintTool
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
-from open_garden_planner.ui.canvas.items import PolygonItem, RectangleItem
+from open_garden_planner.ui.canvas.items import CircleItem, PolygonItem, RectangleItem
 from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
 from open_garden_planner.ui.constraint_presentation import constraint_satisfied
 from open_garden_planner.ui.operations import constraints as ops
@@ -487,6 +487,277 @@ def test_a_conflicting_constraint_is_refused_without_changing_plan_or_history(
             )
         assert caught.value.code == "rotation_blocked"
         assert _plan_state(ctx) == before
+
+
+def _drag_item_by(
+    canvas: CanvasView, qtbot: Any, item: Any, local_point: QPointF, offset: QPoint
+) -> None:
+    scene_point = item.mapToScene(local_point)
+    canvas.resize(1200, 900)
+    canvas.show()
+    qtbot.waitExposed(canvas)
+    canvas.centerOn(scene_point)
+    qtbot.wait(20)
+    press = canvas.mapFromScene(scene_point)
+    QTest.mousePress(
+        canvas.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, press
+    )
+    qtbot.wait(10)
+    assert item in canvas.scene().selectedItems()
+    QTest.mouseMove(canvas.viewport(), press + offset)
+    qtbot.wait(20)
+    QTest.mouseRelease(
+        canvas.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        press + offset,
+    )
+    qtbot.wait(20)
+
+
+def test_dragging_the_edge_owner_moves_it_and_keeps_the_incidence(
+    canvas: CanvasView, qtbot: Any
+) -> None:
+    """#1317 senior review SR-001: the house (anchor_b) must stay draggable."""
+    ctx = canvas.operation_context
+    greenhouse, house, _, _ = _make_pair(canvas, ridges=False)
+    scene = canvas.scene()
+    _add_poe(ctx, greenhouse, house, 0)
+    assert _all_satisfied(scene)
+    house_before = QPointF(house.pos())
+    greenhouse_before = QPointF(greenhouse.pos())
+    depth = canvas.command_manager.undo_depth
+
+    _drag_item_by(canvas, qtbot, house, QPointF(100.0, 350.0), QPoint(40, 0))
+
+    assert _all_satisfied(scene)
+    assert house.pos().x() - house_before.x() > 5.0
+    assert greenhouse.pos().x() - greenhouse_before.x() > 5.0
+    assert canvas.command_manager.undo_depth == depth + 1
+    canvas.command_manager.undo()
+    assert QPointF(house.pos()) == house_before
+    assert QPointF(greenhouse.pos()) == greenhouse_before
+    assert _all_satisfied(scene)
+
+
+def test_dragging_a_distance_linked_neighbour_moves_the_component(
+    canvas: CanvasView, qtbot: Any
+) -> None:
+    """#1317 senior review SR-001: a third connected item is not snapped back."""
+    ctx = canvas.operation_context
+    greenhouse, house, _, _ = _make_pair(canvas, ridges=False)
+    scene = canvas.scene()
+    _add_poe(ctx, greenhouse, house, 0)
+    neighbour = RectangleItem(
+        0.0, 0.0, 100.0, 100.0, layer_id=scene.active_layer.id
+    )
+    neighbour.setPos(300.0, 1500.0)
+    scene.addItem(neighbour)
+    house_corner = house.mapToScene(QPointF(400.0, 400.0))
+    neighbour_corner = neighbour.mapToScene(QPointF(0.0, 0.0))
+    distance = math.hypot(
+        house_corner.x() - neighbour_corner.x(),
+        house_corner.y() - neighbour_corner.y(),
+    )
+    ops.add_constraint(
+        ctx,
+        constraint_type="DISTANCE",
+        a_item_id=str(house.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=2,
+        b_item_id=str(neighbour.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=0,
+        value=distance,
+    )
+    assert _all_satisfied(scene)
+    house_before = QPointF(house.pos())
+    greenhouse_before = QPointF(greenhouse.pos())
+    neighbour_before = QPointF(neighbour.pos())
+    depth = canvas.command_manager.undo_depth
+
+    _drag_item_by(canvas, qtbot, neighbour, QPointF(50.0, 50.0), QPoint(40, 0))
+
+    assert _all_satisfied(scene)
+    assert neighbour.pos().x() - neighbour_before.x() > 5.0
+    assert house.pos().x() - house_before.x() > 5.0
+    assert greenhouse.pos().x() - greenhouse_before.x() > 5.0
+    assert canvas.command_manager.undo_depth == depth + 1
+    canvas.command_manager.undo()
+    assert QPointF(neighbour.pos()) == neighbour_before
+    assert QPointF(house.pos()) == house_before
+    assert QPointF(greenhouse.pos()) == greenhouse_before
+    assert _all_satisfied(scene)
+
+
+@pytest.mark.parametrize("order", ["incidence_first", "length_first"])
+def test_a_polygon_with_inter_and_intra_constraints_edits_its_edge(
+    canvas: CanvasView, order: str
+) -> None:
+    """#1317 senior review SR-003: mixed intra+inter polygons stay deformable."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    house = PolygonItem(
+        [QPointF(0.0, 0.0), QPointF(400.0, 0.0), QPointF(400.0, 200.0), QPointF(0.0, 200.0)],
+        object_type=ObjectType.HOUSE,
+        layer_id=layer_id,
+    )
+    house.setPos(1000.0, 1000.0)
+    scene.addItem(house)
+    polygon = PolygonItem(
+        [QPointF(0.0, 0.0), QPointF(200.0, 0.0), QPointF(200.0, 100.0), QPointF(0.0, 100.0)],
+        object_type=ObjectType.GARDEN_BED,
+        layer_id=layer_id,
+    )
+    polygon.setPos(1000.0, 1000.0)
+    scene.addItem(polygon)
+
+    def add_edge_length() -> str:
+        result = ops.add_constraint(
+            ctx,
+            constraint_type="EDGE_LENGTH",
+            a_item_id=str(polygon.item_id),
+            a_anchor_type="EDGE_RIGHT",
+            a_anchor_index=1,
+            value=250.0,
+        )
+        return str(result["constraint_id"])
+
+    def add_coincident() -> None:
+        ops.add_constraint(
+            ctx,
+            constraint_type="COINCIDENT",
+            a_item_id=str(polygon.item_id),
+            a_anchor_type="CORNER",
+            a_anchor_index=0,
+            b_item_id=str(house.item_id),
+            b_anchor_type="CORNER",
+            b_anchor_index=0,
+        )
+
+    if order == "incidence_first":
+        add_coincident()
+        edge_id = add_edge_length()
+    else:
+        edge_id = add_edge_length()
+        add_coincident()
+    assert _all_satisfied(scene)
+
+    ops.edit_constraint_value(ctx, constraint_id=edge_id, value=300.0)
+    assert _all_satisfied(scene)
+    points = _polygon_points(polygon)
+    edge_length = math.hypot(points[2].x() - points[1].x(), points[2].y() - points[1].y())
+    assert edge_length == pytest.approx(300.0, abs=1e-2)
+
+
+def test_a_translated_and_rotated_bed_undoes_its_carried_plant_exactly(
+    canvas: CanvasView, qtbot: Any
+) -> None:
+    """#1317 senior review SR-002: finalize must not double-record rotation children."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    bed = PolygonItem(
+        [QPointF(0.0, 0.0), QPointF(400.0, 0.0), QPointF(400.0, 200.0), QPointF(0.0, 200.0)],
+        object_type=ObjectType.RAISED_BED,
+        layer_id=layer_id,
+    )
+    bed.setPos(2000.0, 1000.0)
+    canvas.command_manager.execute(CreateItemCommand(scene, bed, "bed"))
+    plant = CircleItem(
+        2200.0, 1100.0, 15.0, object_type=ObjectType.PERENNIAL, layer_id=layer_id
+    )
+    canvas.command_manager.execute(CreateItemCommand(scene, plant, "plant"))
+    assert plant.parent_bed_id == bed.item_id
+    post = RectangleItem(0.0, 0.0, 20.0, 20.0, layer_id=layer_id)
+    post.setPos(2000.0, 1000.0)
+    scene.addItem(post)
+    driver = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=layer_id)
+    driver.setPos(2400.0, 1000.0)
+    scene.addItem(driver)
+    ops.lock_object_position(ctx, item_id=str(post.item_id))
+    ops.add_constraint(
+        ctx,
+        constraint_type="COINCIDENT",
+        a_item_id=str(bed.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=0,
+        b_item_id=str(post.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=0,
+    )
+    ops.add_constraint(
+        ctx,
+        constraint_type="COINCIDENT",
+        a_item_id=str(bed.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=1,
+        b_item_id=str(driver.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=0,
+    )
+    assert _all_satisfied(scene)
+    bed_before = (QPointF(bed.pos()), bed.rotation())
+    plant_before = QPointF(plant.pos())
+    plant_centre_before = plant.mapToScene(plant.rect().center())
+    driver_before = QPointF(driver.pos())
+    depth = canvas.command_manager.undo_depth
+
+    canvas.resize(1200, 900)
+    canvas.show()
+    qtbot.waitExposed(canvas)
+    canvas.set_zoom(10.0)
+    press_scene = driver.mapToScene(QPointF(50.0, 50.0))
+    # Rotate the bed 3 degrees about the fixed post corner: the driver corner
+    # stays 400 cm from the post and moves along the circle. Zoom 10 keeps one
+    # pixel of mouse rounding at 0.1 cm, inside the display tolerance.
+    angle = math.radians(3.0)
+    corner_delta = QPointF(
+        400.0 * math.cos(angle) - 400.0, 400.0 * math.sin(angle)
+    )
+    target_scene = press_scene + corner_delta
+    canvas.centerOn((press_scene + target_scene) / 2.0)
+    qtbot.wait(20)
+    press_px = canvas.mapFromScene(press_scene)
+    target_px = canvas.mapFromScene(target_scene)
+    QTest.mousePress(
+        canvas.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, press_px
+    )
+    qtbot.wait(10)
+    assert driver in scene.selectedItems()
+    QTest.mouseMove(canvas.viewport(), target_px)
+    qtbot.wait(20)
+    from open_garden_planner.ui.constraint_presentation import constraint_residual
+
+    def max_residual() -> float:
+        return max(
+            constraint_residual(scene, constraint)
+            for constraint in scene.constraint_graph.constraints.values()
+        )
+
+    # Pixel rounding moves the driver corner slightly off the exact circle;
+    # within the drag solver's 1.0 cm tolerance is a converged live preview.
+    assert max_residual() <= 0.5
+    assert bed.rotation() == pytest.approx(3.0, abs=0.5)
+    pose_before_release = (QPointF(bed.pos()), bed.rotation())
+    assert pose_before_release[0] != bed_before[0]
+    assert plant.mapToScene(plant.rect().center()) != plant_centre_before
+    QTest.mouseRelease(
+        canvas.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, target_px
+    )
+    qtbot.wait(20)
+    assert canvas.command_manager.undo_depth == depth + 1
+
+    canvas.command_manager.undo()
+    assert _all_satisfied(scene)
+    assert (QPointF(bed.pos()), bed.rotation()) == bed_before
+    assert QPointF(driver.pos()) == driver_before
+    assert QPointF(plant.pos()) == plant_before
+    assert plant.mapToScene(plant.rect().center()) == plant_centre_before
+    canvas.command_manager.redo()
+    assert (QPointF(bed.pos()), bed.rotation()) == pose_before_release
+    assert max_residual() <= 0.5
 
 
 def test_a_non_converged_solve_refuses_without_changing_plan_or_history(

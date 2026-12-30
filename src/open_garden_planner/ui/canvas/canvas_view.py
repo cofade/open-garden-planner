@@ -4821,6 +4821,12 @@ class CanvasView(QGraphicsView):
         moved_items = {item for item, _delta in item_deltas}
         net_scene = net_scene_deltas(item_deltas, frame="local")
         child_start_positions: dict[QGraphicsItem, QPointF] = {}
+        # A child carried by the parent's rotation already rides in
+        # MultiRotationCommand with its full rotated+translated pose; adding its
+        # translation again to AlignItemsCommand drifts on reverse-order undo
+        # (#1317 senior review SR-002).
+        rotation_child_items = {child for child, *_rest in rotation_children}
+        rotation_child_ids = {id(child) for child in rotation_child_items}
         for item, _delta in list(item_deltas):
             for parent in iter_plant_parents([item]):
                 for child in contained_plants(
@@ -4830,6 +4836,8 @@ class CanvasView(QGraphicsView):
                     if child in self._drag_start_positions:
                         continue
                     if child in self._constraint_propagated_starts:
+                        continue
+                    if child in rotation_child_items:
                         continue
                     if child in child_start_positions:
                         continue
@@ -4926,6 +4934,7 @@ class CanvasView(QGraphicsView):
                     vertex_moves=self._rotation_partner_vertex_moves(),
                     rotations=rotations,
                     rotation_children=rotation_children,
+                    exclude_children=rotation_child_ids,
                 )
                 self._command_manager.execute(command)
         elif self._drag_vertex_starts:

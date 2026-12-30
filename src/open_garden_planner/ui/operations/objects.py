@@ -772,6 +772,7 @@ def move_command(
     vertex_moves: Sequence[tuple[Any, int, Any, Any]] = (),
     rotations: Sequence[tuple[Any, float, float, Any]] = (),
     rotation_children: Sequence[tuple[Any, Any, Any, float, float]] | None = None,
+    exclude_children: set[int] | None = None,
 ) -> Command:
     """ONE undo step for a move: the command the drag, the nudge and the agent build.
 
@@ -802,6 +803,7 @@ def move_command(
                     [item for item, _delta in item_deltas],
                     item_deltas[0][1],
                     delta_frame=delta_frame,
+                    exclude_children=exclude_children,
                 )
             )
         else:
@@ -811,6 +813,7 @@ def move_command(
                     description,
                     english_description=english_description,
                     delta_frame=delta_frame,
+                    exclude_children=exclude_children,
                 )
             )
     if rotations or rotation_children:

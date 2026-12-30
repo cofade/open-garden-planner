@@ -174,8 +174,10 @@ canonical pivot, without changing the solver's two-phase architecture.
    unlocks rotation for unpinned rigid items that have a pivot, reruns Gauss-Seidel
    with orientation projections and finishes with Newton over translation and
    rotation variables. A single `POINT_ON_EDGE` therefore still translates only, and
-   a vertex-deformable polygon deforms per vertex only for an intra-object
-   constraint; any item in an inter-object constraint keeps its shape.
+   a vertex-deformable polygon deforms per vertex whenever it carries an intra-object
+   constraint (even alongside inter-object constraints, so mixed `EDGE_LENGTH`/`ANGLE`
+   edits stay feasible); a polygon with only inter-object constraints stays rigid and
+   keeps its shape.
 2. **One canonical pivot and one rotation convention.** `constraint_solver_metadata`
    in `core/measure_snapper.py` derives each eligible item's local pivot
    (`rect().center()`, else `boundingRect().center()`), edge endpoints and fallback
@@ -208,16 +210,25 @@ canonical pivot, without changing the solver's two-phase architecture.
    holding an inter-object PARALLEL or PERPENDICULAR constraint (the solver may rotate
    a partner as the consequence of another edit).
 5. **Joint live drag and one-step rotations.** During a drag,
-   `_enforce_point_on_edge_positions` solves the dragged items' whole component once
-   with those items free, every other item pinned and the pointer position as the
-   warm start, instead of projecting each constraint in turn. Each frame restarts
-   from the press-time angles and re-carries children, so a non-converged frame
-   leaves the pointer position alone rather than sacrificing one constraint; a
-   one-pixel drag keeps both `POINT_ON_EDGE` constraints satisfied. `MultiRotationCommand`
-   (drag finalisation), `ConstraintFollowCommand`, `AddConstraintCommand`,
-   `EditConstraintDistanceCommand`, `move_command` and `RotateItemCommand` carry
-   solver rotations plus the plant-parent children and bound reference points they
-   carry in ONE undo step, restoring exact positions and angles on undo.
+   `_enforce_point_on_edge_positions` solves the component once with those items free,
+   every other item pinned and the pointer position as the warm start, instead of
+   projecting each constraint in turn — but only for dragged items that own the
+   constrained point (`anchor_a`) of a `POINT_ON_EDGE`/`POINT_ON_CIRCLE` constraint
+   against a non-dragged target. Dragging the edge owner (`anchor_b`/`anchor_c`) or a
+   transitive neighbour stays free and propagates through the normal follower pass, so
+   it moves the whole component instead of snapping back to its old line (senior
+   review of #1317, SR-001). Each frame restarts from the press-time angles and
+   re-carries children, so a non-converged frame leaves the pointer position alone
+   rather than sacrificing one constraint; a one-pixel drag keeps both
+   `POINT_ON_EDGE` constraints satisfied. Children already carried by a rotation are
+   excluded from the translation command's bed-child/reference expansion, so a parent
+   that both translates and rotates records each child once (SR-002).
+   `MultiRotationCommand` (drag finalisation), `ConstraintFollowCommand`,
+   `AddConstraintCommand`, `EditConstraintDistanceCommand`, `move_command` and
+   `RotateItemCommand` carry solver rotations plus the plant-parent children and bound
+   reference points they carry in ONE undo step, restoring exact positions and angles
+   on undo. `RotateItemCommand` keeps partner-bed membership reconciliation when a
+   group turn rotates a partner bed in place (SR-006).
 6. **The point-on-edge picker prefers the edge.** A synthetic edge-midpoint anchor
    on a straight shape no longer hijacks a `POINT_ON_EDGE` pick near that edge:
    `CoincidentConstraintTool` falls back to the nearest true anchor and then the edge

@@ -123,6 +123,20 @@ def linked_ridge(item: QGraphicsItem) -> QGraphicsItem | None:
     return ridge if is_owned_ridge(item, ridge) else None
 
 
+def restore_ridge_points(ridge: QGraphicsItem, points: list[QPointF]) -> bool:
+    """Restore a linked ridge's exact pre-command points (undo of a type change)."""
+    from open_garden_planner.ui.canvas.items import PolylineItem
+
+    if not isinstance(ridge, PolylineItem):
+        return False
+    ridge._points = [QPointF(point) for point in points]
+    ridge._rebuild_path()
+    if getattr(ridge, "is_vertex_edit_mode", False):
+        ridge._update_vertex_handles()
+    ridge._position_label()
+    return True
+
+
 def ridge_points_local(
     item: QGraphicsItem, ridge: QGraphicsItem | None
 ) -> tuple[QPointF, QPointF] | None:

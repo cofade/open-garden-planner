@@ -324,6 +324,38 @@ def test_converting_away_from_house_removes_the_ridge_and_undo_restores_it(qtbot
     assert linked_ridge(rect) is ridge
 
 
+@pytest.mark.parametrize(
+    "new_kind", (ObjectType.GARAGE_SHED, ObjectType.GARDEN_BED)
+)
+def test_undo_after_type_change_restores_a_manually_dragged_ridge(
+    qtbot, new_kind: ObjectType
+) -> None:
+    """#1317 senior review SR-004: a custom ridge survives type-change undo."""
+    scene, view = _scene_view(qtbot)
+    rect = _house_rect(scene)
+    panel = PropertiesPanel(command_manager=view.command_manager)
+    panel._on_property_changed(rect, "object_type", ObjectType.HOUSE)
+    ridge = _ridge_of(rect)
+    assert ridge is not None
+    custom = [QPointF(700.0, 500.0), QPointF(700.0, 800.0)]
+    ridge._points = [QPointF(point) for point in custom]
+    ridge._rebuild_path()
+
+    panel._on_property_changed(rect, "object_type", new_kind)
+    assert rect.object_type == new_kind
+    if new_kind is ObjectType.GARDEN_BED:
+        assert ridge.scene() is None
+    else:
+        assert _ridge_of(rect) is ridge
+        assert [QPointF(point) for point in ridge.points] != custom
+
+    view.command_manager.undo()
+    assert rect.object_type == ObjectType.HOUSE
+    restored = _ridge_of(rect)
+    assert restored is ridge
+    assert [QPointF(point) for point in ridge.points] == custom
+
+
 def test_converting_without_a_house_does_not_create_a_ridge(qtbot) -> None:
     scene, view = _scene_view(qtbot)
     rect = _house_rect(scene)

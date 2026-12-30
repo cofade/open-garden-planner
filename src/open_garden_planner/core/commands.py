@@ -1678,6 +1678,7 @@ def expand_with_bed_children(
     scene: QGraphicsScene,
     item_deltas: list[tuple[QGraphicsItem, QPointF]],
     net_scene: dict[QGraphicsItem, QPointF],
+    exclude_ids: set[int] | None = None,
 ) -> tuple[list[tuple[QGraphicsItem, QPointF]], set[QGraphicsItem]]:
     """Expand parent moves, returning the carried datums that move exactly.
 
@@ -1687,10 +1688,14 @@ def expand_with_bed_children(
     A bed's children follow the bed's NET SCENE delta, not the delta of the
     group that carries the bed and not the bed's own parent-local residual
     (#1021 review): a bed listed with a residual that cancels its group's move
-    is stationary, and its plants must stay with it.
+    is stationary, and its plants must stay with it. ``exclude_ids`` names
+    children already carried by a rotation in the same undo step: their full
+    pose (translation + angle) rides in MultiRotationCommand, so adding the
+    translation here would double-undo them (#1317 senior review SR-002).
     """
     from open_garden_planner.core.reference_points import carried_by_moved, carried_delta
 
+    excluded = exclude_ids or set()
     deltas = dict(item_deltas)
     moved = set(deltas)
     finder = getattr(scene, "find_item_by_id", None)
@@ -1705,6 +1710,7 @@ def expand_with_bed_children(
                     or child in deltas
                     or carried_by_moved_item(child, moved)
                     or bed_child_has_constraints(scene, child_id)
+                    or id(child) in excluded
                 ):
                     continue
                 deltas[child] = bed_child_move_delta(parent, child, net_scene)
@@ -1713,6 +1719,8 @@ def expand_with_bed_children(
     carries = carried_by_moved(scene, list(deltas), exclude_moved=False)
     for point, carrier in carries:
         deltas.pop(point, None)
+        if id(point) in excluded:
+            continue
         net = bound_owner_net(scene, point, carrier, net_scene)
         if net is None:
             deltas[point] = carried_delta(point, carrier, deltas[carrier])
@@ -1750,6 +1758,7 @@ class _MoveItemDeltasCommand(Command):
         item_deltas: list[tuple[QGraphicsItem, QPointF]],
         *,
         delta_frame: Literal["scene", "local"] = "scene",
+        exclude_children: set[int] | None = None,
     ) -> None:
         from open_garden_planner.core.reference_points import is_reference_point
 
@@ -1778,7 +1787,9 @@ class _MoveItemDeltasCommand(Command):
         item_deltas = adjusted
         scene = item_deltas[0][0].scene() if item_deltas else None
         self._item_deltas, self._carried = (
-            expand_with_bed_children(scene, item_deltas, net_scene)
+            expand_with_bed_children(
+                scene, item_deltas, net_scene, exclude_ids=exclude_children
+            )
             if scene is not None
             else (item_deltas, set())
         )
@@ -1826,9 +1837,12 @@ class MoveItemsCommand(_MoveItemDeltasCommand):
         delta: QPointF,
         *,
         delta_frame: Literal["scene", "local"] = "scene",
+        exclude_children: set[int] | None = None,
     ) -> None:
         super().__init__(
-            [(item, delta) for item in items], delta_frame=delta_frame
+            [(item, delta) for item in items],
+            delta_frame=delta_frame,
+            exclude_children=exclude_children,
         )
 
     @property
@@ -2069,6 +2083,12 @@ class ChangeObjectTypeCommand(Command):
         self._removed_ridge: QGraphicsItem | None = None
         # Constraints anchored to a removed ridge are part of this undo step.
         self._ridge_constraints: list[Command] = []
+        # A manually dragged ridge must survive type changes on undo (senior
+        # review SR-004): snapshot the pre-command points on the first execute.
+        self._ridge_geometry_before: (
+            tuple[QGraphicsItem, list[QPointF]] | None
+        ) = None
+        self._ridge_geometry_captured = False
         # The item's link BEFORE the command ran. Qt-level scene membership
         # alone is not enough: a save/3D read follows the metadata key, so undo
         # must restore the link itself (review P0 of this package).
@@ -2162,6 +2182,29 @@ class ChangeObjectTypeCommand(Command):
             return
         self._link(None)
 
+    def _capture_ridge_geometry(self, ridge: QGraphicsItem | None) -> None:
+        """Remember the linked ridge's points before the first type change."""
+        if self._ridge_geometry_captured:
+            return
+        self._ridge_geometry_captured = True
+        if ridge is None:
+            return
+        points = getattr(ridge, "points", None)
+        if isinstance(points, list) and len(points) >= 2:
+            self._ridge_geometry_before = (
+                ridge,
+                [QPointF(point) for point in points],
+            )
+
+    def _restore_ridge_geometry(
+        self, ridge: QGraphicsItem | None, roof_ridge_link: Any
+    ) -> bool:
+        """Put the snapshotted pre-command ridge points back verbatim."""
+        snapshot = self._ridge_geometry_before
+        if snapshot is None or ridge is None or snapshot[0] is not ridge:
+            return False
+        return bool(roof_ridge_link.restore_ridge_points(ridge, snapshot[1]))
+
     def execute(self) -> None:
         if not self._membership_built:
             self._membership_built = True
@@ -2183,6 +2226,7 @@ class ChangeObjectTypeCommand(Command):
         )
 
         scene = self._item.scene() or self._scene
+        self._capture_ridge_geometry(linked_ridge(self._item))
         was_ridge_bearing = self._new_is_ridge_bearing()
         self._apply_func(self._item, self._new_state)
         if self._new_is_ridge_bearing():
@@ -2222,9 +2266,7 @@ class ChangeObjectTypeCommand(Command):
 
     def _undo_type(self) -> None:
         from open_garden_planner.core.object_types import is_ridge_bearing_type
-        from open_garden_planner.ui.canvas.roof_ridge_link import (
-            refresh_ridge_after_type_change,
-        )
+        from open_garden_planner.ui.canvas import roof_ridge_link
 
         scene = self._item.scene() or self._scene
         old_is_ridge_bearing = is_ridge_bearing_type(self._old_state.get("object_type"))
@@ -2241,7 +2283,11 @@ class ChangeObjectTypeCommand(Command):
             if self._removed_ridge.scene() is None and scene is not None:
                 scene.addItem(self._removed_ridge)
             self._link(self._removed_ridge)
-            refresh_ridge_after_type_change(self._item, self._removed_ridge)
+            roof_ridge_link.apply_ridge_look(self._item, self._removed_ridge)
+            if not self._restore_ridge_geometry(
+                self._removed_ridge, roof_ridge_link
+            ):
+                roof_ridge_link.update_linked_ridge(self._item, self._removed_ridge)
             _restore_constraints(self._ridge_constraints)
             return
         if self._created_ridge is not None:
@@ -2255,10 +2301,16 @@ class ChangeObjectTypeCommand(Command):
         # A HOUSE whose link predates this command: restore exactly that key.
         self._restore_old_link()
         if self._created_ridge is None:
-            # Switching between ridge-bearing kinds can change the finish and
-            # ridge rule (a TOOL_SHED's sprite ridge, an irregular garage's auto
-            # line): put the restored kind's look and geometry back.
-            refresh_ridge_after_type_change(self._item)
+            # Switching between ridge-bearing kinds puts the restored kind's
+            # finish back; the ridge geometry returns to the exact pre-command
+            # points (a manually dragged ridge is not re-derived away, SR-004).
+            ridge = roof_ridge_link.linked_ridge(self._item)
+            if ridge is not None:
+                roof_ridge_link.apply_ridge_look(self._item, ridge)
+                if not self._restore_ridge_geometry(ridge, roof_ridge_link):
+                    roof_ridge_link.update_linked_ridge(self._item, ridge)
+            else:
+                roof_ridge_link.refresh_ridge_after_type_change(self._item)
 
 
 class ApplySpeciesCommand(Command):
@@ -2571,7 +2623,7 @@ class RotateItemCommand(Command):
         )
 
         if isinstance(item, GroupItem) and not (
-            self._partner_moves or self._partner_vertex_moves
+            self._partner_moves or self._partner_vertex_moves or self._partner_rotations
         ):
             # A group's own members are not the group item itself: a Plant Grid
             # group moved out of a bed must re-decide its plants' links. A plant
@@ -3045,8 +3097,13 @@ class AlignItemsCommand(_MoveItemDeltasCommand):
         *,
         english_description: str | None = None,
         delta_frame: Literal["scene", "local"] = "scene",
+        exclude_children: set[int] | None = None,
     ) -> None:
-        super().__init__(list(item_deltas), delta_frame=delta_frame)
+        super().__init__(
+            list(item_deltas),
+            delta_frame=delta_frame,
+            exclude_children=exclude_children,
+        )
         self._description_text = description_text
         self._english_description = english_description
 

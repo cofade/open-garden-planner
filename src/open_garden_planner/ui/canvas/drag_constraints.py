@@ -106,6 +106,26 @@ class DragConstraints:
         if not dragged_ids:
             return
 
+        # Only a dragged item that OWNS the constrained point (anchor_a) of an
+        # incidence constraint against a non-dragged target is solved here.
+        # Dragging the edge owner (anchor_b/anchor_c) or a transitive neighbour
+        # must stay free: the normal propagation pass moves the followers along
+        # (#1317 senior review SR-001). Solving every role sooner snapped the
+        # dragged item back to its old line.
+        incidence_dragged_ids = {
+            c.anchor_a.item_id
+            for c in graph.constraints.values()
+            if c.constraint_type in (
+                ConstraintType.POINT_ON_EDGE,
+                ConstraintType.POINT_ON_CIRCLE,
+            )
+            and c.anchor_a.item_id in dragged_ids
+            and c.anchor_b.item_id not in dragged_ids
+            and (c.anchor_c is None or c.anchor_c.item_id not in dragged_ids)
+        }
+        if not incidence_dragged_ids:
+            return
+
         from open_garden_planner.core.commands import _apply_item_angle, _item_angle
 
         # Start each frame from the press-time orientation: a solver rotation is
@@ -128,13 +148,6 @@ class DragConstraints:
         for uid in dragged_ids:
             component_ids.update(graph.get_connected_component(uid))
         if not component_ids:
-            return
-        has_incidence = any(
-            c.constraint_type in (ConstraintType.POINT_ON_EDGE, ConstraintType.POINT_ON_CIRCLE)
-            and (c.anchor_a.item_id in component_ids or c.anchor_b.item_id in component_ids)
-            for c in graph.constraints.values()
-        )
-        if not has_incidence:
             return
 
         item_map: dict[Any, Any] = {}
@@ -159,7 +172,7 @@ class DragConstraints:
         if not item_map:
             return
 
-        free_ids = dragged_ids & set(item_map)
+        free_ids = incidence_dragged_ids & set(item_map)
         if not free_ids:
             return
         pinned = (

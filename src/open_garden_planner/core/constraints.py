@@ -146,28 +146,26 @@ def _deform_active_items(
     """Polygon/polyline items that deform per-vertex in this solve.
 
     Per-vertex deformation is reserved for INTRA-object constraints on a
-    vertex-deformable item (#1317). An item that takes part in any inter-object
-    constraint is rigid: those constraints move it by a rigid pose (translation
-    and, when needed, rotation) and never shear its vertices.
+    vertex-deformable item (#1317). An item with only inter-object constraints
+    stays rigid: those constraints move it by a rigid pose (translation and,
+    when needed, rotation) and never shear its vertices. An item that also
+    carries an intra-object constraint stays deformable, so adding or editing
+    its ``EDGE_LENGTH``/``ANGLE`` works alongside its inter-object constraints
+    (#1317 senior review SR-003).
     """
     if not deformable_items or not deformable_vertices:
         return set()
     with_intra: set[UUID] = set()
-    with_inter: set[UUID] = set()
     for constraint in constraints:
         ids = {constraint.anchor_a.item_id, constraint.anchor_b.item_id}
         if constraint.anchor_c is not None:
             ids.add(constraint.anchor_c.item_id)
         if len(ids) == 1:
             with_intra.update(ids)
-        else:
-            with_inter.update(ids)
     return {
         uid
         for uid in deformable_items
-        if uid in deformable_vertices
-        and uid in with_intra
-        and uid not in with_inter
+        if uid in deformable_vertices and uid in with_intra
     }
 
 

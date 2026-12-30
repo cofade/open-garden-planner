@@ -106,6 +106,20 @@ class TestRaisedBedFrameMigrationAndPersistence:
         assert item.metadata[FRAME_MATERIAL_KEY] == "CORTEN"
         assert frame_material(item.metadata) == "CORTEN"
 
+    def test_a_legacy_bed_with_null_metadata_still_migrates(self) -> None:
+        """#1317 senior review SR-007: an explicit null metadata is not a dict."""
+        legacy = {
+            "type": "rectangle", "object_type": "RAISED_BED",
+            "x": 0.0, "y": 0.0, "width": 300.0, "height": 120.0,
+            "fill_pattern": "CORTEN", "fill_color": "#ff9c4e2c",
+            "metadata": None,
+        }
+        item = ProjectManager._deserialize_item(dict(legacy))
+        assert isinstance(item, RectangleItem)
+        assert item.fill_pattern is FillPattern.SOIL
+        assert item.fill_color.name(QColor.NameFormat.HexArgb) == "#ff8b5a2b"
+        assert item.metadata[FRAME_MATERIAL_KEY] == "CORTEN"
+
     def test_a_legacy_architectural_fill_keeps_a_soil_coloured_fill(self) -> None:
         legacy = {
             "type": "rectangle", "object_type": "RAISED_BED",

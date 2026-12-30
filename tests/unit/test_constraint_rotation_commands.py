@@ -21,6 +21,7 @@ from open_garden_planner.core.commands import (
     ConstraintFollowCommand,
     CreateItemCommand,
     EditConstraintDistanceCommand,
+    GroupCommand,
     MultiRotationCommand,
     RotateItemCommand,
 )
@@ -358,6 +359,39 @@ def test_rotate_item_command_applies_partner_rotation_and_followers(canvas: Any)
     manager.redo()
     assert main.rotation() == pytest.approx(30.0, abs=1e-6)
     _assert_bed_rotated(bed, plant, stake, 90.0, PLANT_NEW_90, STAKE_NEW_90)
+
+
+def test_rotate_item_command_keeps_partner_bed_membership_for_a_group(canvas: Any) -> None:
+    """#1317 senior review SR-006: partner rotations must not drop bed membership."""
+    scene, view = canvas
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+
+    manager = view.command_manager
+    bed, plant, _stake = _bed_with_children(view)
+    assert plant.parent_bed_id == bed.item_id
+    first = _rect(view, 200.0, 300.0)
+    second = _rect(view, 200.0, 450.0)
+    manager.execute(GroupCommand(scene, [first, second]))
+    group = next(item for item in scene.items() if isinstance(item, GroupItem))
+
+    command = RotateItemCommand(
+        group,
+        0.0,
+        30.0,
+        apply_rotation,
+        partner_rotations=[(bed, 0.0, 90.0, apply_rotation)],
+    )
+    manager.execute(command)
+    assert bed.rotation() == pytest.approx(90.0, abs=1e-6)
+    assert plant.parent_bed_id is None
+
+    manager.undo()
+    assert bed.rotation() == pytest.approx(0.0, abs=1e-6)
+    assert plant.parent_bed_id == bed.item_id
+
+    manager.redo()
+    assert bed.rotation() == pytest.approx(90.0, abs=1e-6)
+    assert plant.parent_bed_id is None
 
 
 @pytest.mark.parametrize("angle", [37.0, -37.0, 90.0])

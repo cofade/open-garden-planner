@@ -2936,7 +2936,8 @@ class ProjectManager(QObject):
                 object_type = None
 
         name = obj.get("name", "")
-        metadata = obj.get("metadata", {})
+        raw_metadata = obj.get("metadata", {})
+        metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
         label_visible = obj.get("label_visible", True)
         fill_pattern = None
         if "fill_pattern" in obj:

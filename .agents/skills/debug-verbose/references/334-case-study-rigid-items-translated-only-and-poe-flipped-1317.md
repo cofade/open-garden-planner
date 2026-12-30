@@ -56,3 +56,28 @@
   exceptions that later edits break. Pin the issue's literal gesture — two
   `POINT_ON_EDGE` adds, a one-pixel drag, and the edges' scene-space endpoints — not
   just single-constraint unit cases.
+
+## Follow-up: independent senior review findings (#1317, PR #1326)
+
+- **Symptoms:** Dragging the house that owns the edge (or a third item linked by
+  `DISTANCE`) snapped straight back while agent `move_object` moved it; a bed that
+  translated and rotated on a drag undid its carried plant 57.89 cm off; adding or
+  editing an `EDGE_LENGTH` on a polygon with any inter-object constraint was refused;
+  a custom ridge was overwritten when a type change was undone.
+- **Key evidence:** `drag_constraints.py` entered the joint solve whenever any
+  `POINT_ON_EDGE` existed in the component and pinned every non-dragged item;
+  `canvas_view._finalize_drag_move` appended a rotated bed's carried plants to
+  `item_deltas` although `MultiRotationCommand` already owned them (invisible on
+  execute, exposed by reverse-order compound undo); `_deform_active_items` excluded
+  any item with an inter-object constraint; `ChangeObjectTypeCommand` re-ran
+  `update_linked_ridge` on undo.
+- **Fixes:** Scope the joint drag solve to dragged `anchor_a` owners whose target is
+  not dragged; pass `exclude_children` IDs from `rotation_children` into the move
+  command's child expansion; allow vertex deformation when `uid in with_intra`;
+  snapshot and restore linked-ridge points on type-change undo; include
+  `_partner_rotations` in the `RotateItemCommand` group guard; normalize non-dict
+  `metadata` to `{}` on load.
+- **Lesson:** Test every role in a constraint component (point owner, edge owner,
+  third neighbour) and both orders of mixed intra/inter constraints; verify compound
+  edits through undo/redo, not only forward execute. See lesson
+  `constraint-drag-roles.md`.

@@ -297,7 +297,7 @@ Pinned by `tests/integration/test_house_roof_ridge.py`,
 `tests/integration/test_mirror_tool.py` and
 `tests/integration/test_agent_api_default_on.py`.
 
-## ADR-046 addendum: garage and tool shed linked ridges, and legacy shed load (#1318)
+## ADR-046 addendum: garage and tool shed linked ridges, and legacy shed load (#1318; TOOL_SHED owner extension recorded on #1318)
 
 **Context:** A `GARAGE_SHED` and a `TOOL_SHED` already display a gable roof, but
 until #1318 their ridge was an automatic builder line with no editable
@@ -326,9 +326,11 @@ slope hide it; automatic and gable show it) for every roof-styled kind.
 - every other ridge-bearing building keeps `compute_roof_ridge_endpoints`.
 
 The same rule runs on build, on every `update_linked_ridge` call (move, resize,
-rotation, corner edit, group move), on both halves of a type change (switching
-between ridge-bearing kinds re-derives the kept ridge, including undo/redo), and
-on legacy load. A ridge endpoint dragged by the user is projected to the owner's
+rotation, corner edit, group move), on the execute/redo half of a type change
+(switching between ridge-bearing kinds re-derives the kept ridge for the new kind),
+and on legacy load. `ChangeObjectTypeCommand` snapshots the linked ridge's points
+before re-deriving and restores them verbatim on undo, so a manually dragged custom
+ridge survives a type-change undo (senior review of #1317, SR-004). A ridge endpoint dragged by the user is projected to the owner's
 outline through `outline_polygon`, so rectangles as well as polygons constrain
 the vertex. `roof_ridge_link.materialize_linked_ridges` runs in the project
 loader's dry-run item list after ridge-link sanitising: a legacy `GARAGE_SHED` or
