@@ -1121,17 +1121,17 @@ class DragConstraints:
         # deltas before restoring the pre-move state (the caller re-applies via
         # the command).
         moved_vertex_idx = anchor_a.anchor_index
+        # Any constraint that references the edited item (on anchor_a, anchor_b
+        # or anchor_c — e.g. POINT_ON_EDGE endpoint or item-level PARALLEL/
+        # EQUAL) can couple this edge move to other items or other vertices, so
+        # run the component solver instead of a direct single-vertex move
+        # (#1317 senior review SR-010).
+        touched_item_id = anchor_a.item_id
         has_other_touching = any(
-            c
+            c.anchor_a.item_id == touched_item_id
+            or c.anchor_b.item_id == touched_item_id
+            or (c.anchor_c is not None and c.anchor_c.item_id == touched_item_id)
             for c in graph.constraints.values()
-            if (
-                c.anchor_a.item_id == anchor_a.item_id
-                and c.anchor_a.anchor_index == moved_vertex_idx
-            )
-            or (
-                c.anchor_b.item_id == anchor_a.item_id
-                and c.anchor_b.anchor_index == moved_vertex_idx
-            )
         )
         if not has_other_touching or len(graph.constraints) <= 1:
             return [], [(item, moved_vertex_idx, QPointF(old_local), new_local)], []
@@ -1154,7 +1154,7 @@ class DragConstraints:
             extra_pinned = (
                 constraint_reference_pins(scene, anchor_a, anchor_b) or None
             )
-            _item_moves, vertex_moves, rotations = self.compute_constraint_solve_moves(
+            item_moves, vertex_moves, rotations = self.compute_constraint_solve_moves(
                 extra_pinned=extra_pinned,
                 scope_ids=component,
                 require_converged=True,
@@ -1193,7 +1193,10 @@ class DragConstraints:
             final_vertex_moves.append(
                 (item, moved_vertex_idx, QPointF(old_local), new_local)
             )
-        return [], final_vertex_moves, rotations
+        # Keep the solver's rigid-partner moves too: an inter-object constraint
+        # such as COINCIDENT or DISTANCE on the edited vertex must be satisfied
+        # by moving its partner in the same command (#1317 SR-010).
+        return item_moves, final_vertex_moves, rotations
 
     _compute_edge_length_constraint_moves = compute_edge_length_constraint_moves
 

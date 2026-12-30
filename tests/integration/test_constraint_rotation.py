@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from typing import Any
+from uuid import UUID
 
 import pytest
 from PyQt6.QtCore import QPoint, QPointF, Qt
@@ -721,9 +722,13 @@ def _polygon_with_free_coincident(
 def test_first_edge_length_on_polygon_with_a_free_partner_is_feasible(
     canvas: CanvasView,
 ) -> None:
-    """#1317 senior review SR-003: conflict scan keeps the trial's vertex DOF."""
+    """#1317 senior review SR-003/SR-010: the add solves the whole component."""
     ctx = canvas.operation_context
-    polygon, _free_box = _polygon_with_free_coincident(canvas)
+    polygon, free_box = _polygon_with_free_coincident(canvas)
+    scene = canvas.scene()
+    before_points = _polygon_points(polygon)
+    before_polygon_pos = QPointF(polygon.pos())
+    before_box_pos = QPointF(free_box.pos())
 
     result = ops.add_constraint(
         ctx,
@@ -735,11 +740,107 @@ def test_first_edge_length_on_polygon_with_a_free_partner_is_feasible(
     )
 
     assert result["constraint_id"]
+    assert _all_satisfied(scene)
+    assert str(free_box.item_id) in result["moved_item_ids"]
     points = _polygon_points(polygon)
     edge_length = math.hypot(
         points[1].x() - points[0].x(), points[1].y() - points[0].y()
     )
     assert edge_length == pytest.approx(200.0, abs=1e-2)
+    after_polygon_pos = QPointF(polygon.pos())
+    after_box_pos = QPointF(free_box.pos())
+    assert (after_box_pos - before_box_pos).manhattanLength() > 1.0
+    after_points = _polygon_points(polygon)
+
+    canvas.command_manager.undo()
+    assert _all_satisfied(scene)
+    assert _polygon_points(polygon) == before_points
+    assert QPointF(polygon.pos()) == before_polygon_pos
+    assert QPointF(free_box.pos()) == before_box_pos
+
+    canvas.command_manager.redo()
+    assert _all_satisfied(scene)
+    assert _polygon_points(polygon) == after_points
+    assert QPointF(polygon.pos()) == after_polygon_pos
+    assert QPointF(free_box.pos()) == after_box_pos
+
+
+def test_first_edge_length_keeps_anchor_c_point_on_edge_satisfied(
+    canvas: CanvasView,
+) -> None:
+    """#1317 senior review SR-010: anchor_c/item-level constraints run the solver."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    polygon = PolygonItem(
+        [
+            QPointF(0.0, 0.0),
+            QPointF(100.0, 0.0),
+            QPointF(100.0, 100.0),
+            QPointF(0.0, 100.0),
+        ],
+        object_type=ObjectType.GARDEN_BED,
+        layer_id=layer_id,
+    )
+    polygon.setPos(2000.0, 2000.0)
+    scene.addItem(polygon)
+    box = RectangleItem(0.0, 0.0, 50.0, 50.0, layer_id=layer_id)
+    # Corner 0 sits on polygon edge 3->0 (the left edge), which references the
+    # vertex EDGE_LENGTH will move.
+    box.setPos(2000.0, 2050.0)
+    scene.addItem(box)
+    poe = ops.add_constraint(
+        ctx,
+        constraint_type="POINT_ON_EDGE",
+        a_item_id=str(box.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=0,
+        b_item_id=str(polygon.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=3,
+        c_item_id=str(polygon.item_id),
+        c_anchor_type="CORNER",
+        c_anchor_index=0,
+    )
+    assert _all_satisfied(scene)
+    before_points = _polygon_points(polygon)
+    before_polygon_pos = QPointF(polygon.pos())
+    before_box_pos = QPointF(box.pos())
+
+    result = ops.add_constraint(
+        ctx,
+        constraint_type="EDGE_LENGTH",
+        a_item_id=str(polygon.item_id),
+        a_anchor_type="EDGE_TOP",
+        a_anchor_index=0,
+        value=200.0,
+    )
+
+    assert result["constraint_id"]
+    assert _all_satisfied(scene)
+    poe_constraint = scene.constraint_graph.constraints[UUID(poe["constraint_id"])]
+    assert constraint_residual(scene, poe_constraint) <= 1.0
+    points = _polygon_points(polygon)
+    edge_length = math.hypot(
+        points[1].x() - points[0].x(), points[1].y() - points[0].y()
+    )
+    assert edge_length == pytest.approx(200.0, abs=1e-2)
+    assert result["moved_item_ids"]
+    after_points = _polygon_points(polygon)
+    after_polygon_pos = QPointF(polygon.pos())
+    after_box_pos = QPointF(box.pos())
+
+    canvas.command_manager.undo()
+    assert _all_satisfied(scene)
+    assert _polygon_points(polygon) == before_points
+    assert QPointF(polygon.pos()) == before_polygon_pos
+    assert QPointF(box.pos()) == before_box_pos
+
+    canvas.command_manager.redo()
+    assert _all_satisfied(scene)
+    assert _polygon_points(polygon) == after_points
+    assert QPointF(polygon.pos()) == after_polygon_pos
+    assert QPointF(box.pos()) == after_box_pos
 
 
 def test_first_edge_length_conflict_with_pinned_corners_is_reported(

@@ -291,7 +291,10 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   follower pass and moves the component too. A polygon carrying an intra-object constraint
   stays vertex-deformable even alongside inter-object constraints, so its
   `EDGE_LENGTH`/`ANGLE` can be added and edited; the conflict scan computes that active
-  deformable set while the trial constraint is still present. Rotation and any carried plants
+  deformable set while the trial constraint is still present, and the add keeps the solver's
+  rigid-partner moves and runs the component solver whenever another constraint references the
+  edited item (including `anchor_c`/item-level constraints), so a free constrained partner
+  follows the new edge length instead of being left behind. Rotation and any carried plants
   or bound reference points are ONE undo step, and `MultiRotationCommand`,
   `ConstraintFollowCommand`, `AddConstraintCommand`, `EditConstraintDistanceCommand`,
   `move_command` and `RotateItemCommand` restore them exactly on undo; children already carried

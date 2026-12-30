@@ -4540,6 +4540,14 @@ so a manually dragged ridge is not lost by a HOUSE/GARAGE/GARDEN_BED round trip.
 `RotateItemCommand` keeps partner-bed membership reconciliation when a group turn
 rotates a constrained partner bed in place.
 
+The polygon/polyline `EDGE_LENGTH` add path (`DragConstraints.compute_edge_length_constraint_moves`)
+runs the component solver whenever another constraint references the edited item on
+`anchor_a`, `anchor_b` or `anchor_c` (including item-level constraints) and keeps the
+solver's rigid-partner `item_moves` alongside the vertex moves and rotations. Adding a
+first edge length to a constrained polygon therefore moves a free `COINCIDENT`/`DISTANCE`
+partner or rotates it to keep a `POINT_ON_EDGE` reference satisfied, matching
+`edit_constraint_value()` and leaving the whole graph satisfied in one undo step.
+
 The `CoincidentConstraintTool` (shared by the `POINT_ON_EDGE` picker) ignores
 synthetic edge-midpoint anchors on straight shapes when choosing an edge or circle:
 a true corner inside the snap radius still wins, but hovering the middle of an edge

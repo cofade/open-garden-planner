@@ -208,7 +208,12 @@ canonical pivot, without changing the solver's two-phase architecture.
    unchanged. The conflict scan computes the active deformable set from the same
    constraint set the trial solve sees (the trial constraint is still in the graph),
    so a polygon's first intra-object constraint keeps its vertex degrees of freedom in
-   the verdict. The established refusals remain: FIXED items stay pinned, and the
+   the verdict. The committed application solve for a polygon's new `EDGE_LENGTH` also
+   keeps the solver's rigid-partner moves and runs the component solver whenever any
+   other constraint references the edited item (`anchor_a`/`anchor_b`/`anchor_c` or an
+   item-level constraint), so adding an edge length satisfies the whole component just
+   as an edit does instead of leaving a free constrained partner behind (SR-010). The
+   established refusals remain: FIXED items stay pinned, and the
    rotation handle / agent `rotate_object` still refuse a direct turn of an object
    holding an inter-object PARALLEL or PERPENDICULAR constraint (the solver may rotate
    a partner as the consequence of another edit).

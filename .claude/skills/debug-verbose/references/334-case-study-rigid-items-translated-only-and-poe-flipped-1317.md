@@ -105,3 +105,23 @@
   case: scoping a drag pass means scoping both its items and its constraints, and a
   trial/conflict scan must share the exact active-variable set of the solve it
   mirrors. Audit sibling commands for shared lifecycles (membership, children, undo).
+
+## Senior round 3 follow-up (#1317, PR #1326)
+
+- **Symptom:** Adding a first `EDGE_LENGTH=200` to a polygon with a free
+  `COINCIDENT` partner passed the new SR-003 test yet left the partner behind with a
+  `100.0 cm` residual; with a `POINT_ON_EDGE` whose `anchor_c` referenced the moved
+  vertex, the add short-circuited and left POE broken by `35.36 cm`.
+- **Key evidence:** `DragConstraints.compute_edge_length_constraint_moves()` unpacked
+  `_item_moves, vertex_moves, rotations = compute_constraint_solve_moves(...)` and
+  returned `[], final_vertex_moves, rotations`; `has_other_touching` matched only
+  `anchor_a`/`anchor_b` at the moved vertex index and ignored `anchor_c` and
+  item-level constraints. The test asserted only `edge_length` and never
+  `_all_satisfied(scene)` or the partner's movement.
+- **Fix:** Return the solver's `item_moves`; treat any constraint referencing the
+  edited item on `anchor_a`/`anchor_b`/`anchor_c` as touching so the component
+  solver runs; strengthen the test with full-satisfaction, moved-partner, exact
+  undo/redo and `anchor_c` POINT_ON_EDGE coverage.
+- **Lesson:** A positive constraint-add test must assert the whole graph is
+  satisfied and every expected partner moved, plus undo/redo — an edge-length check
+  alone hides a dropped partner move.
