@@ -842,6 +842,11 @@ def _deck(record: Record, top: float, solid: bool) -> list[Mesh] | None:
                                 return None
                 lower += spacing
                 row += 1
+    if solid and not meshes:
+        # A scaled gap can push every board row outside a narrow footprint
+        # (3D review round 8, 3D-009). Fall back to the full-height textured
+        # platform so the raised solid keeps its declared top.
+        return None
     if solid:  # a raised deck: a floor under the boards and a skirt down to the ground
         cap = _subdeck_cap(record, max(top - thick - 0.05, 0.0), _shade(0.55))
         if cap.vertex_count:

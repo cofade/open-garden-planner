@@ -67,3 +67,13 @@
   cap under raised decks (0.05 cm below the boards to avoid z-fighting with kerb tops),
   and constrain raked rows to `min(y)+width/2 .. max(y)-width/2`. Pin vertex overhang,
   raised-floor coverage and row gaps in `test_scene3d_l4_surfaces.py`.
+- **3D review round 8 (PR #1326, 3D-009/3D-010):** At scale 20 a 16 cm gap pushed every
+  transformed deck row outside a 380×15 cm raised terrace, leaving zero boards, a 37 cm
+  cap/skirt and a 7.5% short solid (40 cm declared); and raised `SAND` still emitted the
+  relief transform even though its builder takes the plain platform branch, causing
+  unnecessary geometry rebuilds. Fix: `_deck` returns `None` when `solid and not meshes`
+  so `_surface` falls back to the full-height textured platform, and the snapshot emits
+  `surface_fill_transform` for `DECK_PATTERNS` or ground-level `SAND` (`height is None`)
+  only. Pin the narrow-footprint zero-board height plus controls in
+  `test_scene3d_l4_surfaces.py` and raised `SAND` material-only cases in
+  `test_scene3d_snapshot.py`.

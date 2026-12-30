@@ -1210,11 +1210,15 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
     if (
         kind in RELIEF_TRANSFORM_KINDS
         and pattern is not None
-        and (pattern.name in DECK_PATTERNS or pattern.name == SAND_PATTERN)
+        and (
+            pattern.name in DECK_PATTERNS
+            or (pattern.name == SAND_PATTERN and height is None)
+        )
     ):
-        # #1320: deck boards and raked-sand rows are procedural geometry, not
-        # only a fill texture: their builder must see the transform to re-key
-        # the mesh (non-deck patterned surfaces stay material-only updates).
+        # #1320: deck boards and ground raked-sand rows are procedural geometry,
+        # not only a fill texture: their builder must see the transform to re-key
+        # the mesh. A raised sand court takes the plain textured platform branch,
+        # so its transform is material-only (3D review round 8, 3D-010).
         # Identity stays absent, as for every pre-#1320 deck/sand record.
         relief_fill = (
             quantize_deg(mesh_fill.angle_deg),

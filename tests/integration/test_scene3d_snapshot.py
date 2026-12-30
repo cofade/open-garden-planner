@@ -3846,6 +3846,8 @@ class TestFillTransformAndRaisedBedFrame:
         (ObjectType.TERRACE_PATIO, FillPattern.FLAGSTONE, None),
         (ObjectType.MULCH, FillPattern.WOOD, None),
         (ObjectType.GENERIC_POLYGON, FillPattern.DECKING, 30.0),
+        (ObjectType.TERRACE_PATIO, FillPattern.SAND, 30.0),
+        (ObjectType.DRIVEWAY, FillPattern.SAND, 30.0),
     ])
     def test_non_relief_patterned_fills_stay_material_only(
         self, canvas: CanvasView, kind: ObjectType, pattern: FillPattern,
@@ -3870,4 +3872,9 @@ class TestFillTransformAndRaisedBedFrame:
         after = snapshot_records(canvas.scene())
         assert "surface_fill_transform" not in after[item_id].params
         assert diff(before, {item_id: after[item_id]}) == SceneDiff(material=(item_id,))
+        sync = SceneSync(RecordingSink(), validate=True)
+        sync.apply(before)
+        builds = sync.build_count
+        sync.apply({item_id: after[item_id]})
+        assert sync.build_count == builds, "material-only update must not rebuild geometry"
         canvas.scene().removeItem(item)

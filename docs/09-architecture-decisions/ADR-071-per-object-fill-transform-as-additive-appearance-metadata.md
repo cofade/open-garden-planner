@@ -119,7 +119,9 @@ and `surfaces._raked_sand` read the quantised `params["surface_fill_transform"]`
 (`PARAM_SURFACE_FILL_TRANSFORM`, in `BUILD_ONLY_PARAMS` and exempt from the length
 bound as `DIMENSIONLESS_PARAMS`), written by the snapshot only for
 `TERRACE_PATIO`/`DRIVEWAY` (`surfaces.RELIEF_TRANSFORM_KINDS`) with `DECK_PATTERNS`
-or `SAND` when the folded transform is non-identity. The builder turns outer,
+or ground-level `SAND` (`height is None`; a raised sand court takes the plain
+textured-platform branch, so its transform is material-only) when the folded
+transform is non-identity. The builder turns outer,
 hole and cut-out rings by `R(-angle)`, scales board/ridge width and spacing by
 `scale`, and takes the row phase from `R(-angle) * offset`. A transformed board
 or ridge row is an axis-aligned strip in that row frame: `_clipped_regions`
@@ -134,9 +136,12 @@ boards (with the unrotated footprint's kerb) so gaps never expose the lawn
 through the hollow skirt. Raked-sand rows stay between `min(y) + width/2` and
 `max(y) - width/2`, so both ridge edges stay inside the court. Absent, malformed
 or identity input keeps the former board-run/ridge scan (and adds only the
-sub-deck cap to a raised deck); a deck/sand transform edit is therefore
-`SceneDiff(geometry=..., material=...)`; every other patterned fill remains a
-material-only diff. The ground bake's styled polyline painter (`PathStylePaint`
+sub-deck cap to a raised deck); a raised deck whose scaled gap pushes every board
+row outside a narrow footprint falls back to the full-height textured platform so
+the declared solid top is preserved (zero-board height gate, 3D review round 8),
+and a deck/ground-sand transform edit is therefore
+`SceneDiff(geometry=..., material=...)`; every other patterned fill, including
+raised `SAND`, remains a material-only diff. The ground bake's styled polyline painter (`PathStylePaint`
 for `GRAVEL_PATH`/`DIRT_PATH`) receives `material.fill_transform` just as the
 canvas item does, so a rotated, scaled or shifted path texture agrees with 2D.
 
@@ -153,8 +158,8 @@ turn folding, material data), `tests/integration/test_scene3d_fill_phase.py`
 `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`
 (deck/sand geometry re-key, material-only for other patterns),
 `tests/unit/test_scene3d_l4_surfaces.py` (relief identity exactness, transform
-turns/scales, clipped footprint overhang, closed raised sub-deck and bounded board
-gaps), `tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`
+turns/scales, clipped footprint overhang, closed raised sub-deck, bounded board
+gaps and zero-board raised-deck height), `tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`
 (styled path transform parity), `tests/unit/test_quick3d_adapter.py`,
 `tests/unit/test_quick3d_qml.py::test_a_pattern_transform_reaches_both_render_paths`
 and `tests/ui/test_quick3d_host.py`.

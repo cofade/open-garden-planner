@@ -805,6 +805,33 @@ def test_transformed_deck_relief_stays_inside_and_closes_a_raised_floor(
                                                                        rel=0.01)
 
 
+@pytest.mark.parametrize("kind", ["TERRACE_PATIO", "DRIVEWAY"])
+@pytest.mark.parametrize("pattern", ["DECKING", "WOOD"])
+def test_a_scaled_deck_gap_keeps_the_raised_declared_height(
+    kind: str, pattern: str,
+) -> None:
+    """3D review round 8 of #1326 (3D-009): at scale 20 a 16 cm gap can push every
+    board row outside a narrow raised footprint; the solid must still reach its
+    declared height through the full-height textured platform fallback."""
+    narrow = polygon_record(
+        kind, rectangle(380.0, 15.0), 40.0,
+        params={"surface_pattern": pattern, "surface_fill_transform": (0.0, 20.0, 0.0, 15.0)},
+    )
+    parts = REGISTRY.build(narrow)
+    top = max(float(part.mesh.positions[:, 2].max()) for part in parts)
+    assert top == pytest.approx(40.0, rel=0.01)
+    sides, cap = parts
+    assert cap.name == "platform" and cap.fill_texture and not cap.tinted
+    assert sides.name == "platform_sides" and sides.tinted
+    for transform in ((0.0, 1.0, 0.0, 0.0), (0.0, 20.0, 0.0, 10.0)):
+        record = polygon_record(
+            kind, rectangle(380.0, 15.0), 40.0,
+            params={"surface_pattern": pattern, "surface_fill_transform": transform},
+        )
+        (part,) = verify_builder(REGISTRY.builder_for(kind), record, plan_margin_cm=0.5)
+        assert float(part.mesh.positions[:, 2].max()) == pytest.approx(40.0, rel=0.01)
+
+
 @pytest.mark.parametrize(
     "transform",
     [
