@@ -770,6 +770,8 @@ def move_command(
     english_description: str | None = None,
     links: Sequence[Command] = (),
     vertex_moves: Sequence[tuple[Any, int, Any, Any]] = (),
+    rotations: Sequence[tuple[Any, float, float, Any]] = (),
+    rotation_children: Sequence[tuple[Any, Any, Any, float, float]] | None = None,
 ) -> Command:
     """ONE undo step for a move: the command the drag, the nudge and the agent build.
 
@@ -778,14 +780,15 @@ def move_command(
     item's own delta under ``description``. Bed-link commands decided for the same
     gesture (``bed_link_command``) ride in one ``CompoundCommand`` named after the
     move, so the first Ctrl+Z does not undo only the link (#627). The same
-    step records the drag solver's local vertex corrections (#826). ``delta_frame``
-    names the frame of the deltas: ``scene`` (a scene displacement) or ``local``
-    (parent-relative, PF-CAN-70).
+    step records the drag solver's local vertex corrections (#826) and rigid rotations
+    (#1317). ``delta_frame`` names the frame of the deltas: ``scene`` (a scene
+    displacement) or ``local`` (parent-relative, PF-CAN-70).
     """
     from open_garden_planner.core.commands import (
         AlignItemsCommand,
         CompoundCommand,
         MoveItemsCommand,
+        MultiRotationCommand,
         MultiVertexMoveCommand,
     )
 
@@ -801,11 +804,19 @@ def move_command(
             english_description=english_description,
             delta_frame=delta_frame,
         )
+    extra: list[Command] = []
+    if rotations:
+        extra.append(
+            MultiRotationCommand(
+                list(rotations),
+                children=list(rotation_children) if rotation_children is not None else None,
+            )
+        )
     if vertex_moves:
-        links = [MultiVertexMoveCommand(list(vertex_moves)), *links]
-    if links:
+        extra.append(MultiVertexMoveCommand(list(vertex_moves)))
+    if extra or links:
         command = CompoundCommand(
-            [command, *links],
+            [command, *extra, *links],
             command.description,
             english_description=command.english_description,
         )

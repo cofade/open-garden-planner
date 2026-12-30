@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import deque
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Any
@@ -78,6 +79,8 @@ APPLY_TOLERANCE_CM = 0.05
 #: correction an agent's constrained edit does not apply (#825: its solve-move list
 #: drops nothing above it, the GUI's drops what is under 0.01 cm).
 SOLVER_NOISE_FLOOR_CM = 1e-6
+#: Rotation deltas below this many degrees are solver noise and are not reported.
+SOLVER_NOISE_FLOOR_DEG = 1e-6
 
 #: Incidence constraints are those whose residual is a distance from a line,
 #: a circle, or a tangency condition rather than a plain anchor-to-anchor gap.
@@ -88,6 +91,84 @@ INCIDENCE_TYPES = frozenset(
         ConstraintType.TANGENT,
     }
 )
+
+#: The weight of an angle residual: 100 per RADIAN, for every angular relation
+#: (ANGLE, PARALLEL, PERPENDICULAR). One unit serves the solver, the conflict scan
+#: and the Constraints panel (``ui.constraint_presentation``) so the three cannot
+#: drift apart (#1127, #1317).
+ANGLE_RESIDUAL_SCALE = 100.0
+
+
+def angle_error_radians(
+    ba_x: float,
+    ba_y: float,
+    bc_x: float,
+    bc_y: float,
+    target_deg: float,
+) -> float | None:
+    """Signed ANGLE residual in radians (``acos(cos) - target``), or None if collapsed."""
+    ba_len = math.hypot(ba_x, ba_y)
+    bc_len = math.hypot(bc_x, bc_y)
+    if ba_len < 1e-6 or bc_len < 1e-6:
+        return None
+    cos_val = (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)
+    cos_val = max(-1.0, min(1.0, cos_val))
+    return math.acos(cos_val) - math.radians(target_deg)
+
+
+def wrap_parallel_radians(angle: float) -> float:
+    """Wrap an edge-angle difference to the parallel class, ``[-pi/2, pi/2)``."""
+    return (angle + math.pi / 2.0) % math.pi - math.pi / 2.0
+
+
+def orientation_error_radians(
+    constraint_type: ConstraintType,
+    angle_a_rad: float,
+    angle_b_rad: float,
+) -> float:
+    """Signed PARALLEL/PERPENDICULAR residual in radians, modulo pi.
+
+    Zero when the two edge directions are parallel (or perpendicular, for
+    PERPENDICULAR); a small positive value means edge A must turn clockwise
+    (positive Qt rotation) to match edge B's class.
+    """
+    difference = angle_a_rad - angle_b_rad
+    if constraint_type == ConstraintType.PERPENDICULAR:
+        difference -= math.pi / 2.0
+    return wrap_parallel_radians(difference)
+
+
+def _deform_active_items(
+    constraints: Iterable[Constraint],
+    deformable_items: set[UUID] | None,
+    deformable_vertices: dict[UUID, list[tuple[float, float]]] | None,
+) -> set[UUID]:
+    """Polygon/polyline items that deform per-vertex in this solve.
+
+    Per-vertex deformation is reserved for INTRA-object constraints on a
+    vertex-deformable item (#1317). An item that takes part in any inter-object
+    constraint is rigid: those constraints move it by a rigid pose (translation
+    and, when needed, rotation) and never shear its vertices.
+    """
+    if not deformable_items or not deformable_vertices:
+        return set()
+    with_intra: set[UUID] = set()
+    with_inter: set[UUID] = set()
+    for constraint in constraints:
+        ids = {constraint.anchor_a.item_id, constraint.anchor_b.item_id}
+        if constraint.anchor_c is not None:
+            ids.add(constraint.anchor_c.item_id)
+        if len(ids) == 1:
+            with_intra.update(ids)
+        else:
+            with_inter.update(ids)
+    return {
+        uid
+        for uid in deformable_items
+        if uid in deformable_vertices
+        and uid in with_intra
+        and uid not in with_inter
+    }
 
 
 def incidence_error(
@@ -143,25 +224,34 @@ def incidence_error(
     return None
 
 
-def _static_self_residual(
+def constraint_scalar_residual(
     constraint: Constraint,
-    ax: float,
-    ay: float,
-    bx: float,
-    by: float,
-    cx: float | None,
-    cy: float | None,
+    anchor_point: Callable[[AnchorRef], tuple[float, float] | None],
+    *,
+    edge_angle_rad: Callable[[AnchorRef], float | None] | None = None,
+    anchor_size: Callable[[AnchorRef], float | None] | None = None,
 ) -> float | None:
-    """Residual of a self-constraint the positional solver cannot move.
+    """One non-negative residual for any constraint type, in solver units.
 
-    Used for a self-constraint on a rigid item (a rectangle/circle's own edge
-    length, coincidence, symmetry...).  The solver must not translate the item to
-    "fix" it — both anchors move together — but the residual still has to count
-    towards convergence so ``validate_constraint()`` can refuse it and the
-    conflict dialog still appears.  Returns ``None`` for types this helper does
-    not model (rotation-only types are skipped earlier).
+    Positional residuals are centimetres, ANGLE and PARALLEL/PERPENDICULAR are
+    radians times :data:`ANGLE_RESIDUAL_SCALE` (100), EQUAL is centimetres. This
+    is the shared measure behind the solver's convergence checks, the conflict
+    reconstruction and the Constraints panel presentation (``#1317``). Returns
+    ``None`` when an anchor or required geometry cannot be resolved; a collapsed
+    ANGLE ray returns ``1e6`` (never feasible, #1127).
     """
     kind = constraint.constraint_type
+    if kind == ConstraintType.FIXED:
+        return None
+    pa = anchor_point(constraint.anchor_a)
+    if pa is None:
+        return None
+    ax, ay = pa
+    pb = anchor_point(constraint.anchor_b)
+    if pb is None:
+        return None
+    bx, by = pb
+
     if kind in (ConstraintType.DISTANCE, ConstraintType.EDGE_LENGTH):
         return abs(math.hypot(ax - bx, ay - by) - constraint.target_distance)
     if kind == ConstraintType.HORIZONTAL:
@@ -181,27 +271,86 @@ def _static_self_residual(
         axis_x = constraint.target_distance
         return math.hypot(by - ay, (ax + bx) - 2.0 * axis_x)
     if kind in INCIDENCE_TYPES:
-        point_c = (cx, cy) if cx is not None and cy is not None else None
+        pc: tuple[float, float] | None = None
+        if constraint.anchor_c is not None:
+            pc = anchor_point(constraint.anchor_c)
+            if pc is None:
+                return None
         return incidence_error(
-            kind,
-            (ax, ay),
-            (bx, by),
-            point_c,
-            constraint.target_distance,
+            kind, (ax, ay), (bx, by), pc, constraint.target_distance
         )
+    if kind == ConstraintType.ANGLE:
+        if constraint.anchor_c is None:
+            return None
+        pc = anchor_point(constraint.anchor_c)
+        if pc is None:
+            return None
+        error = angle_error_radians(
+            ax - bx, ay - by, pc[0] - bx, pc[1] - by, constraint.target_distance
+        )
+        return 1e6 if error is None else abs(error) * ANGLE_RESIDUAL_SCALE
+    if kind in (ConstraintType.PARALLEL, ConstraintType.PERPENDICULAR):
+        if edge_angle_rad is None:
+            return None
+        angle_a = edge_angle_rad(constraint.anchor_a)
+        angle_b = edge_angle_rad(constraint.anchor_b)
+        if angle_a is None or angle_b is None:
+            return None
+        return abs(
+            orientation_error_radians(kind, angle_a, angle_b)
+        ) * ANGLE_RESIDUAL_SCALE
+    if kind == ConstraintType.EQUAL:
+        if anchor_size is None:
+            return None
+        size_a = anchor_size(constraint.anchor_a)
+        size_b = anchor_size(constraint.anchor_b)
+        if size_a is None or size_b is None:
+            return None
+        return abs(size_a - size_b)
+    return None
+
+
+def _static_self_residual(
+    constraint: Constraint,
+    ax: float,
+    ay: float,
+    bx: float,
+    by: float,
+    cx: float | None,
+    cy: float | None,
+) -> float | None:
+    """Residual of a self-constraint the positional solver cannot move.
+
+    Used for a self-constraint on a rigid item (a rectangle/circle's own edge
+    length, coincidence, symmetry...).  The solver must not translate the item to
+    "fix" it — both anchors move together — but the residual still has to count
+    towards convergence so ``validate_constraint()`` can refuse it and the
+    conflict dialog still appears.  The angle branch uses the shared
+    :func:`angle_error_radians` definition (#1317); orientation and EQUAL need
+    edge/size geometry and are measured by the solver's state-aware residual.
+    """
+    kind = constraint.constraint_type
     if kind == ConstraintType.ANGLE:
         if cx is None or cy is None:
             return None
-        ba_x, ba_y = ax - bx, ay - by
-        bc_x, bc_y = cx - bx, cy - by
-        ba_len = math.hypot(ba_x, ba_y)
-        bc_len = math.hypot(bc_x, bc_y)
-        if ba_len < 1e-6 or bc_len < 1e-6:
-            # Collapsed ray -> undefined angle, never feasible (#1127).
-            return 1e6
-        cos_val = max(-1.0, min(1.0, (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)))
-        return abs(math.acos(cos_val) - math.radians(constraint.target_distance)) * 100.0
-    return None
+        error = angle_error_radians(ax - bx, ay - by, cx - bx, cy - by, constraint.target_distance)
+        return 1e6 if error is None else abs(error) * ANGLE_RESIDUAL_SCALE
+    points = {
+        "a": (ax, ay),
+        "b": (bx, by),
+    }
+    if cx is not None and cy is not None:
+        points["c"] = (cx, cy)
+    return constraint_scalar_residual(
+        constraint,
+        lambda ref: (
+            points["a"]
+            if ref is constraint.anchor_a
+            else points["b"]
+            if ref is constraint.anchor_b
+            else points.get("c")
+        ),
+    )
 
 
 @dataclass
@@ -734,13 +883,14 @@ class ConstraintGraph:
         """Detect over-constrained items.
 
         An item is over-constrained if it has more constraints than
-        degrees of freedom.  Rigid items have 2 DOF (X/Y translation).
-        Deformable items (polygon/polyline) have 2*vertex_count DOF.
+        degrees of freedom.  Rigid items have 3 DOF (X/Y translation and
+        rotation); deformable items (polygon/polyline) have one DOF per vertex
+        in this user-facing heuristic (the existing ``N`` vertex threshold).
 
         Args:
             item_positions: Current positions of items {item_id: (x, y)}.
             deformable_vertex_counts: Number of vertices for deformable
-                items.  Items not in this dict are treated as rigid (2 DOF).
+                items.  Items not in this dict are treated as rigid (3 DOF).
 
         Returns:
             Set of over-constrained item UUIDs.
@@ -763,9 +913,9 @@ class ConstraintGraph:
                 )
                 connected_items.add(other)
 
-            # DOF: rigid items = 2 (X,Y); deformable = 2 * num_vertices
+            # DOF: rigid items = 3 (X, Y, rotation); deformable = num_vertices.
             n_vertices = vc.get(item_id)
-            max_connections = n_vertices if n_vertices is not None else 2
+            max_connections = n_vertices if n_vertices is not None else 3
             if len(connected_items) > max_connections:
                 over_constrained.add(item_id)
 
@@ -1007,28 +1157,53 @@ class ConstraintGraph:
         tolerance: float = 1.0,
         deformable_items: set[UUID] | None = None,
         deformable_vertices: dict[UUID, list[tuple[float, float]]] | None = None,
+        *,
+        rotation_pivots: Mapping[UUID, tuple[float, float]] | None = None,
+        anchor_edge_endpoints: Mapping[
+            tuple[UUID, AnchorType, int],
+            tuple[tuple[AnchorType, int], tuple[AnchorType, int]],
+        ]
+        | None = None,
+        anchor_sizes: Mapping[tuple[UUID, AnchorType, int], float] | None = None,
     ) -> SolverResult:
         """Solve constraints using actual anchor positions for distance computation.
 
         Unlike solve(), this method uses resolved anchor offsets relative to
         item positions to compute accurate anchor-to-anchor distances.
-        For rigid items, corrections move the whole item.  For deformable items
-        (polygon/polyline), corrections on vertex anchors (CORNER/ENDPOINT) move
-        individual vertices, enabling multi-point alignment.
+        For rigid items, corrections move the whole item (translation).  When
+        translation alone cannot satisfy the system (two POINT_ON_EDGE anchors,
+        an orientation relation coupled to positions, ...), a second stage
+        unlocks rigid rotation for items that own a rotation pivot and recomputes
+        around the same pivot the canvas' canonical ``apply_rotation`` uses
+        (#1317).  Rigid items keep their shape: a rigid pose is translation plus
+        rotation only.
+
+        For deformable items (polygon/polyline), per-vertex deformation is
+        reserved for INTRA-object constraints on that item (or an active vertex
+        drag through :meth:`project_to_feasible`).  An item taking part in any
+        inter-object constraint is rigid: its shape is preserved.
 
         Args:
             item_positions: Current item positions {item_id: (x, y)}.
             anchor_offsets: Pre-computed anchor offsets relative to item pos().
                 Key is (item_id, anchor_type, anchor_index).
                 Value is (offset_x, offset_y) such that
-                anchor_pos = item_pos + offset.
-            pinned_items: Items that should not move.
-            max_iterations: Maximum solver iterations.
-            tolerance: Convergence tolerance in scene units (cm).
-            deformable_items: Item IDs whose individual vertices can be moved
-                independently (polygons, polylines).
+                anchor_pos = item_pos + offset, for the item's current rotation.
+            pinned_items: Items that should not move (nor rotate).
+            max_iterations: Maximum solver iterations per stage.
+            tolerance: Convergence tolerance in solver units (cm; angles are
+                radians x 100).
+            deformable_items: Item IDs that support per-vertex deformation.
             deformable_vertices: Scene-space vertex positions for deformable
                 items.  Key is item_id, value is list of (x, y) tuples.
+            rotation_pivots: Local rotation pivot per item, keyed by item id.
+                Only items present here may be rotated by the solver.
+            anchor_edge_endpoints: For an EDGE_* anchor key, the two endpoint
+                vertex anchors ``((type, index), (type, index))`` that define
+                the edge.  Used for orientation and EQUAL residuals and for
+                rotation-aware edge midpoints on deformable items.
+            anchor_sizes: Fallback scalar size for EQUAL on anchors without edge
+                endpoints (a circle's radius).
 
         Returns:
             SolverResult with convergence info and computed deltas.
@@ -1068,14 +1243,26 @@ class ConstraintGraph:
 
         positions = {uid: [pos[0], pos[1]] for uid, pos in item_positions.items()}
 
-        # ── Vertex-level deformation setup ──────────────────────────────
         _VERTEX_TYPES = {AnchorType.CORNER, AnchorType.ENDPOINT}
-        _potential_deformable = deformable_items or set()
+        rotation_pivots = dict(rotation_pivots or {})
+        edge_endpoints = dict(anchor_edge_endpoints or {})
+        sizes = dict(anchor_sizes or {})
+
+        # Per-vertex DOF only for INTRA-object constraints on a vertex-deformable
+        # item (#1317).  Every item touched by an inter-object constraint is a
+        # rigid pose (translation, plus rotation when needed): its shape is kept.
+        active_deformable = _deform_active_items(
+            self._constraints.values(), deformable_items, deformable_vertices
+        )
+
+        # ── Vertex-level deformation setup (active deformable items only) ──
         vertex_pos: dict[tuple[UUID, int], list[float]] = {}
         deformable_vkeys: dict[UUID, list[tuple[UUID, int]]] = {}
         original_vertex_pos: dict[tuple[UUID, int], tuple[float, float]] = {}
         if deformable_vertices:
             for uid, verts in deformable_vertices.items():
+                if uid not in active_deformable:
+                    continue
                 keys: list[tuple[UUID, int]] = []
                 for vi, (vx, vy) in enumerate(verts):
                     vk = (uid, vi)
@@ -1084,43 +1271,106 @@ class ConstraintGraph:
                     keys.append(vk)
                 deformable_vkeys[uid] = keys
 
-        # Only use per-vertex DOF for items with 2+ distinct vertex anchors
-        # constrained.  Items with 1 vertex constraint translate rigidly — this
-        # preserves shape when the user snaps a single vertex (the whole item
-        # glides to satisfy the constraint rather than deforming).
-        vertex_constraint_counts: dict[UUID, set[int]] = {}
-        for c in self._constraints.values():
-            for ref in (c.anchor_a, c.anchor_b):
-                if (
-                    ref.item_id in _potential_deformable
-                    and ref.anchor_type in _VERTEX_TYPES
-                ):
-                    vertex_constraint_counts.setdefault(ref.item_id, set()).add(
-                        ref.anchor_index
-                    )
-        # An item is treated as deformable only if 2+ distinct vertices are constrained
-        deformable: set[UUID] = {
-            uid
-            for uid, idxs in vertex_constraint_counts.items()
-            if len(idxs) >= 2
-        }
+        # Additional rotation delta in degrees per item (canonical apply_rotation
+        # pivot = rotation_pivots[uid]).  Stage 1 leaves this empty; stage 2
+        # unlocks rotation only when translation alone did not converge.
+        rotation: dict[UUID, float] = {}
+        rotation_items: set[UUID] = set()
+
+        def _rotate_offset(
+            uid: UUID, off: tuple[float, float], delta_deg: float
+        ) -> tuple[float, float]:
+            if abs(delta_deg) < 1e-12 or uid not in rotation_pivots:
+                return off
+            ox, oy = rotation_pivots[uid]
+            angle = math.radians(delta_deg)
+            cos_a, sin_a = math.cos(angle), math.sin(angle)
+            vx, vy = off[0] - ox, off[1] - oy
+            return (
+                ox + cos_a * vx - sin_a * vy,
+                oy + sin_a * vx + cos_a * vy,
+            )
+
+        def _offset(
+            uid: UUID, anchor: AnchorRef
+        ) -> tuple[float, float]:
+            key = (uid, anchor.anchor_type, anchor.anchor_index)
+            off = anchor_offsets.get(key, (0.0, 0.0))
+            return _rotate_offset(uid, off, rotation.get(uid, 0.0))
 
         def _is_vtx(item_id: UUID, anchor: AnchorRef) -> bool:
-            """True if this anchor targets a deformable vertex."""
+            """True if this anchor targets a movable deformable vertex."""
             return (
-                item_id in deformable
+                item_id in active_deformable
                 and anchor.anchor_type in _VERTEX_TYPES
                 and (item_id, anchor.anchor_index) in vertex_pos
             )
 
-        def _anchor_pos(
-            item_id: UUID, anchor: AnchorRef, off: tuple[float, float]
-        ) -> tuple[float, float]:
+        def _anchor_pos(item_id: UUID, anchor: AnchorRef) -> tuple[float, float]:
             """Get current scene-space position of an anchor."""
             if _is_vtx(item_id, anchor):
                 vp = vertex_pos[(item_id, anchor.anchor_index)]
                 return vp[0], vp[1]
+            key = (item_id, anchor.anchor_type, anchor.anchor_index)
+            if (
+                item_id in active_deformable
+                and anchor.anchor_type in EDGE_ANCHOR_TYPES
+                and key in edge_endpoints
+            ):
+                (t1, i1), (t2, i2) = edge_endpoints[key]
+                p1 = _anchor_pos(item_id, AnchorRef(item_id, t1, i1))
+                p2 = _anchor_pos(item_id, AnchorRef(item_id, t2, i2))
+                return ((p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0)
+            off = _offset(item_id, anchor)
             return positions[item_id][0] + off[0], positions[item_id][1] + off[1]
+
+        def _edge_angle_rad(anchor: AnchorRef) -> float | None:
+            key = (anchor.item_id, anchor.anchor_type, anchor.anchor_index)
+            ends = edge_endpoints.get(key)
+            if ends is None:
+                return None
+            (t1, i1), (t2, i2) = ends
+            p1 = _anchor_pos(anchor.item_id, AnchorRef(anchor.item_id, t1, i1))
+            p2 = _anchor_pos(anchor.item_id, AnchorRef(anchor.item_id, t2, i2))
+            dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+            if math.hypot(dx, dy) < 1e-9:
+                return None
+            return math.atan2(dy, dx)
+
+        def _anchor_size(anchor: AnchorRef) -> float | None:
+            key = (anchor.item_id, anchor.anchor_type, anchor.anchor_index)
+            ends = edge_endpoints.get(key)
+            if ends is not None:
+                (t1, i1), (t2, i2) = ends
+                p1 = _anchor_pos(anchor.item_id, AnchorRef(anchor.item_id, t1, i1))
+                p2 = _anchor_pos(anchor.item_id, AnchorRef(anchor.item_id, t2, i2))
+                return math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+            if key in sizes:
+                return float(sizes[key])
+            return None
+
+        def _state_anchor_point(anchor: AnchorRef) -> tuple[float, float] | None:
+            if anchor.item_id not in positions:
+                return None
+            return _anchor_pos(anchor.item_id, anchor)
+
+        def _state_residual(c: Constraint) -> float | None:
+            return constraint_scalar_residual(
+                c,
+                _state_anchor_point,
+                edge_angle_rad=_edge_angle_rad,
+                anchor_size=_anchor_size,
+            )
+
+        def _current_max_residual() -> float:
+            worst = 0.0
+            for c in self._constraints.values():
+                if c.constraint_type == ConstraintType.FIXED:
+                    continue
+                res = _state_residual(c)
+                if res is not None and res > worst:
+                    worst = res
+            return worst
 
         def _move(item_id: UUID, anchor: AnchorRef, dx: float, dy: float) -> None:
             """Apply additive delta to an anchor's movable entity."""
@@ -1139,7 +1389,6 @@ class ConstraintGraph:
         def _set_pos(
             item_id: UUID,
             anchor: AnchorRef,
-            off: tuple[float, float],
             tx: float,
             ty: float,
         ) -> None:
@@ -1148,15 +1397,41 @@ class ConstraintGraph:
                 vp = vertex_pos[(item_id, anchor.anchor_index)]
                 vp[0] = tx
                 vp[1] = ty
-            else:
-                old_x, old_y = positions[item_id][0], positions[item_id][1]
-                positions[item_id][0] = tx - off[0]
-                positions[item_id][1] = ty - off[1]
-                ddx = positions[item_id][0] - old_x
-                ddy = positions[item_id][1] - old_y
-                for vk in deformable_vkeys.get(item_id, []):
-                    vertex_pos[vk][0] += ddx
-                    vertex_pos[vk][1] += ddy
+                return
+            cx, cy = _anchor_pos(item_id, anchor)
+            dx, dy = tx - cx, ty - cy
+            positions[item_id][0] += dx
+            positions[item_id][1] += dy
+            for vk in deformable_vkeys.get(item_id, []):
+                vertex_pos[vk][0] += dx
+                vertex_pos[vk][1] += dy
+
+        def _can_rotate(item_id: UUID) -> bool:
+            return (
+                item_id in rotation_items
+                and item_id not in pinned_items
+                and item_id not in active_deformable
+                and item_id in rotation_pivots
+            )
+
+        def _rotate_item(item_id: UUID, delta_deg: float) -> None:
+            if not _can_rotate(item_id) or abs(delta_deg) < 1e-12:
+                return
+            rotation[item_id] = rotation.get(item_id, 0.0) + delta_deg
+
+        # Self-constraints on items that are not actively deformable: both
+        # anchors move together under a rigid pose, so the solver cannot change
+        # their residual.  They are still MEASURED (never moved) so validation
+        # can refuse them and the conflict dialog still fires.
+        skipped_constraint_ids: set[UUID] = set()
+        for c in self._constraints.values():
+            if c.constraint_type == ConstraintType.FIXED:
+                continue
+            ids = {c.anchor_a.item_id, c.anchor_b.item_id}
+            if c.anchor_c is not None:
+                ids.add(c.anchor_c.item_id)
+            if len(ids) == 1 and next(iter(ids)) not in active_deformable:
+                skipped_constraint_ids.add(c.constraint_id)
 
         over_constrained = self.is_over_constrained(
             item_positions,
@@ -1166,585 +1441,407 @@ class ConstraintGraph:
             or None,
         )
 
-        rotation_deltas: dict[UUID, float] = {}
         max_error = float("inf")
         iterations_used = 0
-        # Self-constraints on rigid items: measured, never moved (see the guard
-        # below).  Newton must not receive them either — their residual is
-        # translation-invariant, so it would sit as a constant floor on max|F| and
-        # stop Armijo from refining the other constraints (#670 round-6 review).
-        skipped_constraint_ids: set[UUID] = set()
-        # The best residual among skipped constraints: a constant floor that
-        # Newton cannot improve (it never receives those constraints).
-        skipped_floor = 0.0
 
-        def _current_max_residual() -> float:
-            worst = 0.0
-            for c in self._constraints.values():
-                if c.constraint_type == ConstraintType.FIXED:
-                    continue
-                cid_a = c.anchor_a.item_id
-                cid_b = c.anchor_b.item_id
-                if cid_a not in positions or cid_b not in positions:
-                    continue
-                ka = (cid_a, c.anchor_a.anchor_type, c.anchor_a.anchor_index)
-                kb = (cid_b, c.anchor_b.anchor_type, c.anchor_b.anchor_index)
-                cax, cay = _anchor_pos(cid_a, c.anchor_a, anchor_offsets.get(ka, (0.0, 0.0)))
-                cbx, cby = _anchor_pos(cid_b, c.anchor_b, anchor_offsets.get(kb, (0.0, 0.0)))
-                ccx = ccy = None
-                if c.anchor_c is not None:
-                    cid_c = c.anchor_c.item_id
-                    if cid_c not in positions:
-                        continue
-                    kc = (cid_c, c.anchor_c.anchor_type, c.anchor_c.anchor_index)
-                    ccx, ccy = _anchor_pos(
-                        cid_c, c.anchor_c, anchor_offsets.get(kc, (0.0, 0.0))
-                    )
-                res = _static_self_residual(c, cax, cay, cbx, cby, ccx, ccy)
-                if res is not None and res > worst:
-                    worst = res
-            return worst
+        def _run_gauss_seidel(
+            allow_rotation: bool, max_iter: int
+        ) -> float:
+            nonlocal iterations_used
+            last_error = float("inf")
+            for _iteration in range(max_iter):
+                sweep_error = 0.0
+                for constraint in self._constraints.values():
+                    id_a = constraint.anchor_a.item_id
+                    id_b = constraint.anchor_b.item_id
 
-        for iteration in range(max_iterations):
-            max_error = 0.0
-
-            for constraint in self._constraints.values():
-                id_a = constraint.anchor_a.item_id
-                id_b = constraint.anchor_b.item_id
-
-                if id_a not in positions or id_b not in positions:
-                    continue
-
-                # FIXED constraints are handled entirely in the pre-pass above.
-                if constraint.constraint_type == ConstraintType.FIXED:
-                    continue
-
-                # A self-constraint on a RIGID item cannot be satisfied by
-                # moving the item: both anchors translate together, so every
-                # solver iteration re-applies the full correction and the shape
-                # drifts by metres (measured: a 200 cm edge edited to 400 moved a
-                # rectangle by -4000 cm).  Only vertex-deformable items
-                # (polygon/polyline) have per-anchor DOF.  A rigid item's size
-                # changes through a resize command, not here.  The residual is
-                # still MEASURED (never moved), so validate_constraint() can
-                # refuse a self-constraint the solver cannot enforce and the
-                # conflict dialog still fires (round-6 review P1).
-                same_rigid_item = id_a == id_b and (
-                    constraint.anchor_c is None or constraint.anchor_c.item_id == id_a
-                )
-                any_deformable_anchor = (
-                    _is_vtx(id_a, constraint.anchor_a)
-                    or _is_vtx(id_b, constraint.anchor_b)
-                    or (
-                        constraint.anchor_c is not None
-                        and _is_vtx(constraint.anchor_c.item_id, constraint.anchor_c)
-                    )
-                )
-                if same_rigid_item and not any_deformable_anchor:
-                    skipped_constraint_ids.add(constraint.constraint_id)
-                    key_a = (
-                        id_a,
-                        constraint.anchor_a.anchor_type,
-                        constraint.anchor_a.anchor_index,
-                    )
-                    key_b = (
-                        id_b,
-                        constraint.anchor_b.anchor_type,
-                        constraint.anchor_b.anchor_index,
-                    )
-                    ax, ay = _anchor_pos(
-                        id_a, constraint.anchor_a, anchor_offsets.get(key_a, (0.0, 0.0))
-                    )
-                    bx, by = _anchor_pos(
-                        id_b, constraint.anchor_b, anchor_offsets.get(key_b, (0.0, 0.0))
-                    )
-                    cx = cy = None
-                    if constraint.anchor_c is not None:
-                        key_c = (
-                            constraint.anchor_c.item_id,
-                            constraint.anchor_c.anchor_type,
-                            constraint.anchor_c.anchor_index,
-                        )
-                        cx, cy = _anchor_pos(
-                            constraint.anchor_c.item_id,
-                            constraint.anchor_c,
-                            anchor_offsets.get(key_c, (0.0, 0.0)),
-                        )
-                    residual = _static_self_residual(
-                        constraint, ax, ay, bx, by, cx, cy
-                    )
-                    if residual is not None:
-                        max_error = max(max_error, residual)
-                        skipped_floor = max(skipped_floor, residual)
-                    continue
-
-                # Get anchor offsets for this constraint's endpoints
-                key_a = (
-                    id_a,
-                    constraint.anchor_a.anchor_type,
-                    constraint.anchor_a.anchor_index,
-                )
-                key_b = (
-                    id_b,
-                    constraint.anchor_b.anchor_type,
-                    constraint.anchor_b.anchor_index,
-                )
-
-                off_a = anchor_offsets.get(key_a, (0.0, 0.0))
-                off_b = anchor_offsets.get(key_b, (0.0, 0.0))
-
-                # Compute actual anchor positions (vertex-aware)
-                ax, ay = _anchor_pos(id_a, constraint.anchor_a, off_a)
-                bx, by = _anchor_pos(id_b, constraint.anchor_b, off_b)
-
-                a_pinned = id_a in pinned_items
-                b_pinned = id_b in pinned_items
-
-                if constraint.constraint_type == ConstraintType.HORIZONTAL:
-                    # Enforce same Y coordinate for anchors
-                    diff = by - ay
-                    error = abs(diff)
-                    max_error = max(max_error, error)
-                    if a_pinned and b_pinned:
-                        continue
-                    elif a_pinned:
-                        _move(id_b, constraint.anchor_b, 0.0, -diff)
-                    elif b_pinned:
-                        _move(id_a, constraint.anchor_a, 0.0, diff)
-                    else:
-                        _move(id_a, constraint.anchor_a, 0.0, diff / 2.0)
-                        _move(id_b, constraint.anchor_b, 0.0, -diff / 2.0)
-                    continue
-
-                if constraint.constraint_type == ConstraintType.VERTICAL:
-                    # Enforce same X coordinate for anchors
-                    diff = bx - ax
-                    error = abs(diff)
-                    max_error = max(max_error, error)
-                    if a_pinned and b_pinned:
-                        continue
-                    elif a_pinned:
-                        _move(id_b, constraint.anchor_b, -diff, 0.0)
-                    elif b_pinned:
-                        _move(id_a, constraint.anchor_a, diff, 0.0)
-                    else:
-                        _move(id_a, constraint.anchor_a, diff / 2.0, 0.0)
-                        _move(id_b, constraint.anchor_b, -diff / 2.0, 0.0)
-                    continue
-
-                if constraint.constraint_type == ConstraintType.HORIZONTAL_DISTANCE:
-                    # Enforce |bx - ax| = target_distance; Y is free
-                    current_dx = bx - ax
-                    current_abs = abs(current_dx)
-                    error = abs(current_abs - constraint.target_distance)
-                    max_error = max(max_error, error)
-                    if a_pinned and b_pinned:
-                        continue
-                    sign = 1.0 if current_dx >= 0 else -1.0
-                    target_dx = sign * constraint.target_distance
-                    correction_x = target_dx - current_dx
-                    if a_pinned:
-                        _move(id_b, constraint.anchor_b, correction_x, 0.0)
-                    elif b_pinned:
-                        _move(id_a, constraint.anchor_a, -correction_x, 0.0)
-                    else:
-                        _move(id_a, constraint.anchor_a, -correction_x / 2.0, 0.0)
-                        _move(id_b, constraint.anchor_b, correction_x / 2.0, 0.0)
-                    continue
-
-                if constraint.constraint_type == ConstraintType.VERTICAL_DISTANCE:
-                    # Enforce |by - ay| = target_distance; X is free
-                    current_dy = by - ay
-                    current_abs = abs(current_dy)
-                    error = abs(current_abs - constraint.target_distance)
-                    max_error = max(max_error, error)
-                    if a_pinned and b_pinned:
-                        continue
-                    sign = 1.0 if current_dy >= 0 else -1.0
-                    target_dy = sign * constraint.target_distance
-                    correction_y = target_dy - current_dy
-                    if a_pinned:
-                        _move(id_b, constraint.anchor_b, 0.0, correction_y)
-                    elif b_pinned:
-                        _move(id_a, constraint.anchor_a, 0.0, -correction_y)
-                    else:
-                        _move(id_a, constraint.anchor_a, 0.0, -correction_y / 2.0)
-                        _move(id_b, constraint.anchor_b, 0.0, correction_y / 2.0)
-                    continue
-
-                if constraint.constraint_type == ConstraintType.ANGLE:
-                    # ANGLE constraint: fix angle A-B-C at vertex B.
-                    # anchor_b is the vertex; anchor_a and anchor_c are the two rays.
-                    if constraint.anchor_c is None:
-                        continue
-                    id_c = constraint.anchor_c.item_id
-                    if id_c not in positions:
-                        continue
-                    key_c = (
-                        id_c,
-                        constraint.anchor_c.anchor_type,
-                        constraint.anchor_c.anchor_index,
-                    )
-                    off_c = anchor_offsets.get(key_c, (0.0, 0.0))
-                    cx, cy = _anchor_pos(id_c, constraint.anchor_c, off_c)
-
-                    # Vectors from vertex B to A and B to C
-                    ba_x, ba_y = ax - bx, ay - by
-                    bc_x, bc_y = cx - bx, cy - by
-                    ba_len = math.sqrt(ba_x * ba_x + ba_y * ba_y)
-                    bc_len = math.sqrt(bc_x * bc_x + bc_y * bc_y)
-                    if ba_len < 1e-6 or bc_len < 1e-6:
-                        # A collapsed ray has no defined angle (#1127): never
-                        # report convergence when the solver shrank a ray to 0.
-                        max_error = max(max_error, 1e6)
+                    if id_a not in positions or id_b not in positions:
                         continue
 
-                    # Unsigned angle between BA and BC in radians
-                    cos_val = (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)
-                    cos_val = max(-1.0, min(1.0, cos_val))
-                    current_angle = math.acos(cos_val)
-
-                    target_rad = math.radians(constraint.target_distance)
-                    angle_error = current_angle - target_rad
-                    max_error = max(max_error, abs(angle_error) * 100)
-
-                    if abs(angle_error) < 1e-6:
+                    # FIXED constraints are handled entirely in the pre-pass above.
+                    if constraint.constraint_type == ConstraintType.FIXED:
                         continue
 
-                    # Signed cross product (BA × BC) determines rotation direction.
-                    # If cross >= 0: BC is CCW from BA when viewed from B.
-                    # Rotation correction: bring A and C symmetrically towards target angle.
-                    cross = ba_x * bc_y - ba_y * bc_x
-                    cross_sign = 1.0 if cross >= 0.0 else -1.0
+                    res = _state_residual(constraint)
+                    if res is not None and res > sweep_error:
+                        sweep_error = res
 
-                    c_pinned = id_c in pinned_items
-
-                    # Rotation amounts (radians) for items A and C around vertex B.
-                    # Positive = CW in Qt scene (Y-down), negative = CCW.
-                    # Formula: delta_a =  angle_error/2 * cross_sign
-                    #          delta_c = -angle_error/2 * cross_sign
-                    # (angle_error > 0 means current > target, i.e. close the angle)
-                    if not a_pinned and not c_pinned:
-                        delta_a = angle_error / 2.0 * cross_sign
-                        delta_c = -angle_error / 2.0 * cross_sign
-                    elif a_pinned and not c_pinned:
-                        delta_a = 0.0
-                        delta_c = -angle_error * cross_sign
-                    elif not a_pinned and c_pinned:
-                        delta_a = angle_error * cross_sign
-                        delta_c = 0.0
-                    else:
-                        continue  # Both A and C pinned; cannot fix
-
-                    # Rotate item A's anchor position around B by delta_a
-                    if abs(delta_a) > 1e-9:
-                        cos_a, sin_a = math.cos(delta_a), math.sin(delta_a)
-                        new_ra_x = cos_a * ba_x - sin_a * ba_y
-                        new_ra_y = sin_a * ba_x + cos_a * ba_y
-                        _move(
-                            id_a, constraint.anchor_a, new_ra_x - ba_x, new_ra_y - ba_y
-                        )
-
-                    # Rotate item C's anchor position around B by delta_c
-                    if abs(delta_c) > 1e-9:
-                        cos_c, sin_c = math.cos(delta_c), math.sin(delta_c)
-                        new_rc_x = cos_c * bc_x - sin_c * bc_y
-                        new_rc_y = sin_c * bc_x + cos_c * bc_y
-                        _move(
-                            id_c, constraint.anchor_c, new_rc_x - bc_x, new_rc_y - bc_y
-                        )
-                    continue
-
-                if constraint.constraint_type == ConstraintType.SYMMETRY_HORIZONTAL:
-                    # Mirror A and B across the horizontal axis y = target_distance.
-                    # Enforces: bx = ax  AND  ay + by = 2 * axis_y
-                    axis_y = constraint.target_distance
-                    # X synchronisation: bx should equal ax
-                    x_error = bx - ax
-                    # Y symmetry: ay + by should equal 2 * axis_y
-                    y_sum_error = ay + by - 2.0 * axis_y
-
-                    sym_error = math.sqrt(x_error**2 + y_sum_error**2)
-                    max_error = max(max_error, sym_error)
-
-                    if a_pinned and b_pinned:
+                    if constraint.constraint_id in skipped_constraint_ids:
                         continue
-                    elif a_pinned:
-                        _set_pos(
-                            id_b, constraint.anchor_b, off_b, ax, 2.0 * axis_y - ay
-                        )
-                    elif b_pinned:
-                        _set_pos(
-                            id_a, constraint.anchor_a, off_a, bx, 2.0 * axis_y - by
-                        )
-                    else:
-                        _move(
-                            id_a, constraint.anchor_a, x_error / 2.0, -y_sum_error / 2.0
-                        )
-                        _move(
-                            id_b,
-                            constraint.anchor_b,
-                            -x_error / 2.0,
-                            -y_sum_error / 2.0,
-                        )
-                    continue
 
-                if constraint.constraint_type == ConstraintType.SYMMETRY_VERTICAL:
-                    # Mirror A and B across the vertical axis x = target_distance.
-                    # Enforces: by = ay  AND  ax + bx = 2 * axis_x
-                    axis_x = constraint.target_distance
-                    # Y synchronisation: by should equal ay
-                    y_error = by - ay
-                    # X symmetry: ax + bx should equal 2 * axis_x
-                    x_sum_error = ax + bx - 2.0 * axis_x
+                    ct = constraint.constraint_type
+                    a_pinned = id_a in pinned_items
+                    b_pinned = id_b in pinned_items
 
-                    sym_error = math.sqrt(y_error**2 + x_sum_error**2)
-                    max_error = max(max_error, sym_error)
-
-                    if a_pinned and b_pinned:
+                    if ct == ConstraintType.HORIZONTAL:
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        diff = by - ay
+                        if a_pinned and b_pinned:
+                            continue
+                        elif a_pinned:
+                            _move(id_b, constraint.anchor_b, 0.0, -diff)
+                        elif b_pinned:
+                            _move(id_a, constraint.anchor_a, 0.0, diff)
+                        else:
+                            _move(id_a, constraint.anchor_a, 0.0, diff / 2.0)
+                            _move(id_b, constraint.anchor_b, 0.0, -diff / 2.0)
                         continue
-                    elif a_pinned:
-                        _set_pos(
-                            id_b, constraint.anchor_b, off_b, 2.0 * axis_x - ax, ay
-                        )
-                    elif b_pinned:
-                        _set_pos(
-                            id_a, constraint.anchor_a, off_a, 2.0 * axis_x - bx, by
-                        )
-                    else:
-                        _move(
-                            id_a, constraint.anchor_a, -x_sum_error / 2.0, y_error / 2.0
-                        )
-                        _move(
-                            id_b,
-                            constraint.anchor_b,
-                            -x_sum_error / 2.0,
-                            -y_error / 2.0,
-                        )
-                    continue
 
-                if constraint.constraint_type == ConstraintType.COINCIDENT:
-                    # Force both anchors to the same position.
+                    if ct == ConstraintType.VERTICAL:
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        diff = bx - ax
+                        if a_pinned and b_pinned:
+                            continue
+                        elif a_pinned:
+                            _move(id_b, constraint.anchor_b, -diff, 0.0)
+                        elif b_pinned:
+                            _move(id_a, constraint.anchor_a, diff, 0.0)
+                        else:
+                            _move(id_a, constraint.anchor_a, diff / 2.0, 0.0)
+                            _move(id_b, constraint.anchor_b, -diff / 2.0, 0.0)
+                        continue
+
+                    if ct == ConstraintType.HORIZONTAL_DISTANCE:
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        current_dx = bx - ax
+                        sign = 1.0 if current_dx >= 0 else -1.0
+                        target_dx = sign * constraint.target_distance
+                        correction_x = target_dx - current_dx
+                        if a_pinned and b_pinned:
+                            continue
+                        if a_pinned:
+                            _move(id_b, constraint.anchor_b, correction_x, 0.0)
+                        elif b_pinned:
+                            _move(id_a, constraint.anchor_a, -correction_x, 0.0)
+                        else:
+                            _move(id_a, constraint.anchor_a, -correction_x / 2.0, 0.0)
+                            _move(id_b, constraint.anchor_b, correction_x / 2.0, 0.0)
+                        continue
+
+                    if ct == ConstraintType.VERTICAL_DISTANCE:
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        current_dy = by - ay
+                        sign = 1.0 if current_dy >= 0 else -1.0
+                        target_dy = sign * constraint.target_distance
+                        correction_y = target_dy - current_dy
+                        if a_pinned and b_pinned:
+                            continue
+                        if a_pinned:
+                            _move(id_b, constraint.anchor_b, 0.0, correction_y)
+                        elif b_pinned:
+                            _move(id_a, constraint.anchor_a, 0.0, -correction_y)
+                        else:
+                            _move(id_a, constraint.anchor_a, 0.0, -correction_y / 2.0)
+                            _move(id_b, constraint.anchor_b, 0.0, correction_y / 2.0)
+                        continue
+
+                    if ct == ConstraintType.ANGLE:
+                        # ANGLE constraint: fix angle A-B-C at vertex B.
+                        # anchor_b is the vertex; anchor_a and anchor_c are the rays.
+                        if constraint.anchor_c is None:
+                            continue
+                        id_c = constraint.anchor_c.item_id
+                        if id_c not in positions:
+                            continue
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        cx, cy = _anchor_pos(id_c, constraint.anchor_c)
+
+                        # Vectors from vertex B to A and B to C
+                        ba_x, ba_y = ax - bx, ay - by
+                        bc_x, bc_y = cx - bx, cy - by
+                        ba_len = math.sqrt(ba_x * ba_x + ba_y * ba_y)
+                        bc_len = math.sqrt(bc_x * bc_x + bc_y * bc_y)
+                        if ba_len < 1e-6 or bc_len < 1e-6:
+                            continue
+
+                        cos_val = (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)
+                        cos_val = max(-1.0, min(1.0, cos_val))
+                        current_angle = math.acos(cos_val)
+                        angle_error = current_angle - math.radians(
+                            constraint.target_distance
+                        )
+                        if abs(angle_error) < 1e-9:
+                            continue
+
+                        cross = ba_x * bc_y - ba_y * bc_x
+                        cross_sign = 1.0 if cross >= 0.0 else -1.0
+                        c_pinned = id_c in pinned_items
+
+                        if not a_pinned and not c_pinned:
+                            delta_a = angle_error / 2.0 * cross_sign
+                            delta_c = -angle_error / 2.0 * cross_sign
+                        elif a_pinned and not c_pinned:
+                            delta_a = 0.0
+                            delta_c = -angle_error * cross_sign
+                        elif not a_pinned and c_pinned:
+                            delta_a = angle_error * cross_sign
+                            delta_c = 0.0
+                        else:
+                            continue
+
+                        if abs(delta_a) > 1e-10:
+                            cos_a, sin_a = math.cos(delta_a), math.sin(delta_a)
+                            new_ra_x = cos_a * ba_x - sin_a * ba_y
+                            new_ra_y = sin_a * ba_x + cos_a * ba_y
+                            _move(
+                                id_a,
+                                constraint.anchor_a,
+                                new_ra_x - ba_x,
+                                new_ra_y - ba_y,
+                            )
+                        if abs(delta_c) > 1e-10:
+                            cos_c, sin_c = math.cos(delta_c), math.sin(delta_c)
+                            new_rc_x = cos_c * bc_x - sin_c * bc_y
+                            new_rc_y = sin_c * bc_x + cos_c * bc_y
+                            _move(
+                                id_c,
+                                constraint.anchor_c,
+                                new_rc_x - bc_x,
+                                new_rc_y - bc_y,
+                            )
+                        continue
+
+                    if ct == ConstraintType.SYMMETRY_HORIZONTAL:
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        axis_y = constraint.target_distance
+                        x_error = bx - ax
+                        y_sum_error = ay + by - 2.0 * axis_y
+                        if a_pinned and b_pinned:
+                            continue
+                        elif a_pinned:
+                            _set_pos(id_b, constraint.anchor_b, ax, 2.0 * axis_y - ay)
+                        elif b_pinned:
+                            _set_pos(id_a, constraint.anchor_a, bx, 2.0 * axis_y - by)
+                        else:
+                            _move(
+                                id_a,
+                                constraint.anchor_a,
+                                x_error / 2.0,
+                                -y_sum_error / 2.0,
+                            )
+                            _move(
+                                id_b,
+                                constraint.anchor_b,
+                                -x_error / 2.0,
+                                -y_sum_error / 2.0,
+                            )
+                        continue
+
+                    if ct == ConstraintType.SYMMETRY_VERTICAL:
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        axis_x = constraint.target_distance
+                        y_error = by - ay
+                        x_sum_error = ax + bx - 2.0 * axis_x
+                        if a_pinned and b_pinned:
+                            continue
+                        elif a_pinned:
+                            _set_pos(id_b, constraint.anchor_b, 2.0 * axis_x - ax, ay)
+                        elif b_pinned:
+                            _set_pos(id_a, constraint.anchor_a, 2.0 * axis_x - bx, by)
+                        else:
+                            _move(
+                                id_a,
+                                constraint.anchor_a,
+                                -x_sum_error / 2.0,
+                                y_error / 2.0,
+                            )
+                            _move(
+                                id_b,
+                                constraint.anchor_b,
+                                -x_sum_error / 2.0,
+                                -y_error / 2.0,
+                            )
+                        continue
+
+                    if ct == ConstraintType.COINCIDENT:
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        dx = bx - ax
+                        dy = by - ay
+                        error = math.sqrt(dx * dx + dy * dy)
+                        if error < 1e-9:
+                            continue
+                        if a_pinned and b_pinned:
+                            continue
+                        elif a_pinned:
+                            _set_pos(id_b, constraint.anchor_b, ax, ay)
+                        elif b_pinned:
+                            _set_pos(id_a, constraint.anchor_a, bx, by)
+                        else:
+                            # CAD convention: A is constrained to B → A moves, B stays.
+                            _set_pos(id_a, constraint.anchor_a, bx, by)
+                        continue
+
+                    if ct == ConstraintType.POINT_ON_EDGE:
+                        if constraint.anchor_c is None:
+                            continue
+                        id_c = constraint.anchor_c.item_id
+                        if id_c not in positions:
+                            continue
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        cx, cy = _anchor_pos(id_c, constraint.anchor_c)
+                        edx, edy = cx - bx, cy - by
+                        line_len_sq = edx * edx + edy * edy
+                        if line_len_sq < 1e-12:
+                            continue
+                        t = ((ax - bx) * edx + (ay - by) * edy) / line_len_sq
+                        proj_x = bx + t * edx
+                        proj_y = by + t * edy
+                        projected_error = incidence_error(
+                            ct,
+                            (ax, ay),
+                            (bx, by),
+                            (cx, cy),
+                            constraint.target_distance,
+                        )
+                        error = (
+                            math.hypot(ax - proj_x, ay - proj_y)
+                            if projected_error is None
+                            else projected_error
+                        )
+                        if error < 1e-9:
+                            continue
+                        if not a_pinned:
+                            _set_pos(id_a, constraint.anchor_a, proj_x, proj_y)
+                        continue
+
+                    if ct == ConstraintType.POINT_ON_CIRCLE:
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        radius = constraint.target_distance
+                        dx = ax - bx
+                        dy = ay - by
+                        dist = math.sqrt(dx * dx + dy * dy)
+                        if dist < 1e-9:
+                            proj_x = bx + radius
+                            proj_y = by
+                        else:
+                            proj_x = bx + (dx / dist) * radius
+                            proj_y = by + (dy / dist) * radius
+                        measured_error = incidence_error(
+                            ct, (ax, ay), (bx, by), None, constraint.target_distance
+                        )
+                        error = (
+                            math.hypot(ax - proj_x, ay - proj_y)
+                            if measured_error is None
+                            else measured_error
+                        )
+                        if error < 1e-9:
+                            continue
+                        if not a_pinned:
+                            _set_pos(id_a, constraint.anchor_a, proj_x, proj_y)
+                        continue
+
+                    if ct == ConstraintType.TANGENT:
+                        if constraint.anchor_c is None:
+                            continue
+                        id_c = constraint.anchor_c.item_id
+                        if id_c not in positions:
+                            continue
+                        ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                        bx, by = _anchor_pos(id_b, constraint.anchor_b)
+                        cx, cy = _anchor_pos(id_c, constraint.anchor_c)
+                        edx, edy = cx - ax, cy - ay
+                        edge_len = math.sqrt(edx * edx + edy * edy)
+                        if edge_len < 1e-9:
+                            continue
+                        ex, ey = edx / edge_len, edy / edge_len
+                        error = (bx - ax) * ex + (by - ay) * ey
+                        if abs(error) < 1e-9:
+                            continue
+                        a_is_vtx = _is_vtx(id_a, constraint.anchor_a)
+                        if not a_pinned and not a_is_vtx:
+                            _move(id_a, constraint.anchor_a, error * ex, error * ey)
+                        elif not b_pinned:
+                            _move(id_b, constraint.anchor_b, -error * ex, -error * ey)
+                        continue
+
+                    if ct in (ConstraintType.PARALLEL, ConstraintType.PERPENDICULAR):
+                        # Orientation residual, modulo pi.  In stage 2 a free
+                        # pivot-bearing item turns around its canonical pivot:
+                        # B by +err (plan convention), else A by -err.  Same-item
+                        # relations cannot change by a rigid turn; Newton's
+                        # per-vertex variables may still deform an active polygon.
+                        if not allow_rotation:
+                            continue
+                        if id_a == id_b:
+                            continue
+                        angle_a = _edge_angle_rad(constraint.anchor_a)
+                        angle_b = _edge_angle_rad(constraint.anchor_b)
+                        if angle_a is None or angle_b is None:
+                            continue
+                        err = orientation_error_radians(ct, angle_a, angle_b)
+                        if abs(err) * ANGLE_RESIDUAL_SCALE < 1e-9:
+                            continue
+                        if _can_rotate(id_b):
+                            _rotate_item(id_b, math.degrees(err))
+                        elif _can_rotate(id_a):
+                            _rotate_item(id_a, -math.degrees(err))
+                        continue
+
+                    if ct == ConstraintType.EQUAL:
+                        # No item-scale DOF in the solver: an active deformable
+                        # item's vertices can change a segment length via Newton,
+                        # a rigid size never changes.  Measured in _state_residual.
+                        continue
+
+                    # DISTANCE / EDGE_LENGTH constraint
+                    ax, ay = _anchor_pos(id_a, constraint.anchor_a)
+                    bx, by = _anchor_pos(id_b, constraint.anchor_b)
                     dx = bx - ax
                     dy = by - ay
-                    error = math.sqrt(dx * dx + dy * dy)
-                    max_error = max(max_error, error)
-                    if error < 1e-9:
+                    current_dist = math.sqrt(dx * dx + dy * dy)
+                    if current_dist < 1e-9:
+                        dx = 1.0
+                        dy = 0.0
+                        current_dist = 1.0
+                    correction = constraint.target_distance - current_dist
+                    if abs(correction) < 1e-9:
                         continue
+                    nx = dx / current_dist
+                    ny = dy / current_dist
+
                     if a_pinned and b_pinned:
                         continue
                     elif a_pinned:
-                        _set_pos(id_b, constraint.anchor_b, off_b, ax, ay)
+                        _move(id_b, constraint.anchor_b, correction * nx, correction * ny)
                     elif b_pinned:
-                        _set_pos(id_a, constraint.anchor_a, off_a, bx, by)
-                    elif (
-                        _is_vtx(id_a, constraint.anchor_a)
-                        and _is_vtx(id_b, constraint.anchor_b)
-                        and id_a != id_b
-                    ):
-                        # Both sides are deformable vertices on different items.
-                        # Move only anchor_a toward anchor_b so the reference item
-                        # (B) stays in place — matching the CAD convention that
-                        # "A is constrained to B" means A moves, not both.
-                        _set_pos(id_a, constraint.anchor_a, off_a, bx, by)
+                        _move(id_a, constraint.anchor_a, -correction * nx, -correction * ny)
+                    elif ct == ConstraintType.EDGE_LENGTH:
+                        # Keep the second endpoint as the reference for direct edge edits.
+                        _move(id_a, constraint.anchor_a, -correction * nx, -correction * ny)
                     else:
-                        # Default CAD convention: A is constrained to B → A moves, B stays.
-                        _set_pos(id_a, constraint.anchor_a, off_a, bx, by)
-                    continue
+                        half = correction / 2.0
+                        _move(id_a, constraint.anchor_a, -half * nx, -half * ny)
+                        _move(id_b, constraint.anchor_b, half * nx, half * ny)
 
-                if constraint.constraint_type == ConstraintType.POINT_ON_EDGE:
-                    # Project anchor_a onto the infinite line defined by anchor_b → anchor_c.
-                    if constraint.anchor_c is None:
-                        continue
-                    id_c = constraint.anchor_c.item_id
-                    if id_c not in positions:
-                        continue
-                    key_c = (
-                        id_c,
-                        constraint.anchor_c.anchor_type,
-                        constraint.anchor_c.anchor_index,
-                    )
-                    off_c = anchor_offsets.get(key_c, (0.0, 0.0))
-                    # #670 cause 5: C may be a deformable vertex that an earlier
-                    # constraint in this same solve just moved.  Reading its
-                    # pre-solve ``pos + offset`` projected the point onto the
-                    # old edge; the vertex-aware helper follows the deformation.
-                    cx, cy = _anchor_pos(id_c, constraint.anchor_c, off_c)
+                iterations_used += 1
+                if sweep_error <= tolerance:
+                    # Re-check all constraints on the final positions of this
+                    # sweep: a later constraint may have disturbed an earlier one.
+                    sweep_error = max(sweep_error, _current_max_residual())
+                    if sweep_error <= tolerance:
+                        last_error = sweep_error
+                        break
+                last_error = sweep_error
+            return last_error
 
-                    edx, edy = cx - bx, cy - by
-                    line_len_sq = edx * edx + edy * edy
-                    if line_len_sq < 1e-12:
-                        continue
-                    t = ((ax - bx) * edx + (ay - by) * edy) / line_len_sq
-                    proj_x = bx + t * edx
-                    proj_y = by + t * edy
+        def _run_newton() -> None:
+            from open_garden_planner.core.constraint_solver_newton import newton_refine
 
-                    projected_error = incidence_error(
-                        constraint.constraint_type,
-                        (ax, ay),
-                        (bx, by),
-                        (cx, cy),
-                        constraint.target_distance,
-                    )
-                    error = (
-                        math.hypot(ax - proj_x, ay - proj_y)
-                        if projected_error is None
-                        else projected_error
-                    )
-                    max_error = max(max_error, error)
-                    if error < 1e-9:
-                        continue
-                    if not a_pinned:
-                        _set_pos(id_a, constraint.anchor_a, off_a, proj_x, proj_y)
-                    continue
-
-                if constraint.constraint_type == ConstraintType.POINT_ON_CIRCLE:
-                    # Project anchor_a onto circle centred at anchor_b with radius = target_distance.
-                    radius = constraint.target_distance
-                    dx = ax - bx
-                    dy = ay - by
-                    dist = math.sqrt(dx * dx + dy * dy)
-                    if dist < 1e-9:
-                        proj_x = bx + radius
-                        proj_y = by
-                    else:
-                        proj_x = bx + (dx / dist) * radius
-                        proj_y = by + (dy / dist) * radius
-                    measured_error = incidence_error(
-                        constraint.constraint_type,
-                        (ax, ay),
-                        (bx, by),
-                        None,
-                        constraint.target_distance,
-                    )
-                    error = (
-                        math.hypot(ax - proj_x, ay - proj_y)
-                        if measured_error is None
-                        else measured_error
-                    )
-                    max_error = max(max_error, error)
-                    if error < 1e-9:
-                        continue
-                    if not a_pinned:
-                        _set_pos(id_a, constraint.anchor_a, off_a, proj_x, proj_y)
-                    continue
-
-                if constraint.constraint_type == ConstraintType.TANGENT:
-                    # Tangent at the contact: the edge (anchor_a→anchor_c) is
-                    # perpendicular to the radius (anchor_b−anchor_a). Residual is
-                    # the radius projected onto the edge direction; == 0 at 90°.
-                    # Paired with POINT_ON_CIRCLE this is non-degenerate (this
-                    # gradient is along the edge, orthogonal to the radial one).
-                    if constraint.anchor_c is None:
-                        continue
-                    id_c = constraint.anchor_c.item_id
-                    if id_c not in positions:
-                        continue
-                    key_c = (
-                        id_c,
-                        constraint.anchor_c.anchor_type,
-                        constraint.anchor_c.anchor_index,
-                    )
-                    off_c = anchor_offsets.get(key_c, (0.0, 0.0))
-                    cx, cy = _anchor_pos(id_c, constraint.anchor_c, off_c)
-                    edx, edy = cx - ax, cy - ay  # edge = anchor_c − anchor_a
-                    edge_len = math.sqrt(edx * edx + edy * edy)
-                    if edge_len < 1e-9:
-                        continue
-                    ex, ey = edx / edge_len, edy / edge_len  # unit edge
-                    residual = incidence_error(
-                        constraint.constraint_type,
-                        (ax, ay),
-                        (bx, by),
-                        (cx, cy),
-                        constraint.target_distance,
-                    )
-                    # Keep the signed version for the correction below.
-                    error = (bx - ax) * ex + (by - ay) * ey
-                    if residual is None:
-                        residual = abs(error)
-                    max_error = max(max_error, residual)
-                    if abs(error) < 1e-9:
-                        continue
-                    # Closed-form correction (error is linear in a rigid shift):
-                    # moving the *line* (A & C) by error·ê drives the radius
-                    # projection to 0; moving the *circle* (B) by −error·ê does
-                    # the same. A deformable A-vertex would change the edge
-                    # direction, breaking this linearisation — defer to Newton.
-                    a_is_vtx = _is_vtx(id_a, constraint.anchor_a)
-                    if not a_pinned and not a_is_vtx:
-                        _move(id_a, constraint.anchor_a, error * ex, error * ey)
-                    elif not b_pinned:
-                        _move(id_b, constraint.anchor_b, -error * ex, -error * ey)
-                    continue
-
-                if constraint.constraint_type in (
-                    ConstraintType.PARALLEL,
-                    ConstraintType.PERPENDICULAR,
-                    ConstraintType.EQUAL,
-                ):
-                    # PARALLEL / PERPENDICULAR / EQUAL: rotation/size-only constraints.
-                    # Position solver skips these; changes are applied at creation time.
-                    continue
-
-                # DISTANCE / EDGE_LENGTH constraint
-                dx = bx - ax
-                dy = by - ay
-                current_dist = math.sqrt(dx * dx + dy * dy)
-
-                error = abs(current_dist - constraint.target_distance)
-                max_error = max(max_error, error)
-
-                if current_dist < 1e-9:
-                    dx = 1.0
-                    dy = 0.0
-                    current_dist = 1.0
-
-                correction = constraint.target_distance - current_dist
-                nx = dx / current_dist
-                ny = dy / current_dist
-
-                if a_pinned and b_pinned:
-                    continue
-                elif a_pinned:
-                    _move(id_b, constraint.anchor_b, correction * nx, correction * ny)
-                elif b_pinned:
-                    _move(id_a, constraint.anchor_a, -correction * nx, -correction * ny)
-                elif constraint.constraint_type == ConstraintType.EDGE_LENGTH:
-                    # Keep the second endpoint as the reference for direct edge edits.
-                    # This matches the CAD convention used elsewhere: A is constrained
-                    # to B, so A moves while B stays put.
-                    _move(id_a, constraint.anchor_a, -correction * nx, -correction * ny)
-                else:
-                    half = correction / 2.0
-                    _move(id_a, constraint.anchor_a, -half * nx, -half * ny)
-                    _move(id_b, constraint.anchor_b, half * nx, half * ny)
-
-            iterations_used = iteration + 1
-            if max_error <= tolerance:
-                # Re-check all constraints on the final positions of this sweep:
-                # a later constraint in the sweep may have disturbed an earlier one
-                # (e.g. a distance edit collapsing an ANGLE ray to zero).
-                max_error = max(max_error, _current_max_residual())
-                if max_error <= tolerance:
-                    break
-
-        # ── Newton-Raphson refinement ──────────────────────────────────────
-        # Gauss-Seidel resolves constraints by alternating 1D projections; for
-        # coupled systems (e.g. two EDGE_LENGTHs sharing a vertex) that cannot
-        # find the true 2D feasible point.  Run a damped Newton refinement on
-        # the remaining residuals so the solver actually converges on the
-        # intersection set.  See docs §8.12 and ADR-012.
-        if max_error > tolerance:
-            from open_garden_planner.core.constraint_solver_newton import (
-                newton_refine,
-            )
-
-            _, refined_err = newton_refine(
+            newton_refine(
                 positions=positions,
                 vertex_pos=vertex_pos,
                 anchor_offsets=anchor_offsets,
-                deformable_items=deformable,
+                deformable_items=active_deformable,
                 deformable_vkeys=deformable_vkeys,
                 constraints=[
                     c
@@ -1753,13 +1850,33 @@ class ConstraintGraph:
                 ],
                 pinned_items=pinned_items,
                 tol=tolerance,
+                rotation_pivots=rotation_pivots,
+                rotations=rotation,
+                rotation_items=rotation_items,
+                anchor_edge_endpoints=edge_endpoints,
+                anchor_sizes=sizes,
             )
-            max_error = min(max_error, refined_err)
-            # Newton refined only the constraints it was given; the skipped
-            # self-constraints and final-state residuals must survive it.
-            max_error = max(max_error, _current_max_residual(), skipped_floor)
-        else:
-            max_error = max(max_error, _current_max_residual(), skipped_floor)
+
+        # ── Stage 1: translation only (plus active intra-object vertex DOF) ──
+        max_error = _run_gauss_seidel(False, max_iterations)
+        if max_error > tolerance:
+            _run_newton()
+            max_error = _current_max_residual()
+
+        # ── Stage 2: unlock rotation only when translation was insufficient ──
+        if max_error > tolerance and rotation_pivots:
+            rotation_items = {
+                uid
+                for uid in positions
+                if uid not in pinned_items
+                and uid not in active_deformable
+                and uid in rotation_pivots
+            }
+            if rotation_items:
+                max_error = _run_gauss_seidel(True, max_iterations)
+                if max_error > tolerance:
+                    _run_newton()
+                    max_error = _current_max_residual()
 
         item_deltas: dict[UUID, tuple[float, float]] = {}
         for uid, pos in positions.items():
@@ -1771,7 +1888,14 @@ class ConstraintGraph:
             if abs(delta_x) > SOLVER_NOISE_FLOOR_CM or abs(delta_y) > SOLVER_NOISE_FLOOR_CM:
                 item_deltas[uid] = (delta_x, delta_y)
 
-        # Compute vertex deltas for deformable items
+        rotation_deltas: dict[UUID, float] = {}
+        for uid, delta_deg in rotation.items():
+            if uid in pinned_items:
+                continue
+            if abs(delta_deg) > SOLVER_NOISE_FLOOR_DEG:
+                rotation_deltas[uid] = delta_deg
+
+        # Compute vertex deltas for actively deformable items
         v_deltas: dict[tuple[UUID, int], tuple[float, float]] = {}
         for vk, vp in vertex_pos.items():
             uid = vk[0]
@@ -1794,6 +1918,7 @@ class ConstraintGraph:
             item_rotation_deltas=rotation_deltas,
             vertex_deltas=v_deltas,
         )
+
 
     def _has_collinear_angle_contradiction(self, component: set[UUID]) -> bool:
         """Return True if HORIZONTAL/VERTICAL/COINCIDENT force an ANGLE's three anchors collinear.
@@ -1865,6 +1990,14 @@ class ConstraintGraph:
         deformable_items: set[UUID] | None = None,
         deformable_vertices: dict[UUID, list[tuple[float, float]]] | None = None,
         pinned_items: set[UUID] | None = None,
+        *,
+        rotation_pivots: Mapping[UUID, tuple[float, float]] | None = None,
+        anchor_edge_endpoints: Mapping[
+            tuple[UUID, AnchorType, int],
+            tuple[tuple[AnchorType, int], tuple[AnchorType, int]],
+        ]
+        | None = None,
+        anchor_sizes: Mapping[tuple[UUID, AnchorType, int], float] | None = None,
     ) -> bool:
         """Test if adding a constraint would conflict with existing constraints.
 
@@ -1892,6 +2025,9 @@ class ConstraintGraph:
                 geometry, a FIXED item, and the reference side of the CAD "A
                 moves, B stays" rule).  The trial must pin the same ones or it
                 answers a different question (#670 cause 2).
+            rotation_pivots: Local rotation pivots for items that may rotate (#1317).
+            anchor_edge_endpoints: Edge-anchor endpoint maps for orientation/EQUAL.
+            anchor_sizes: Fallback equality sizes (circle radius).
 
         Returns:
             True  — constraint is compatible with the existing system.
@@ -1936,6 +2072,21 @@ class ConstraintGraph:
                 for uid, vertices in (deformable_vertices or {}).items()
                 if uid in component
             }
+            scoped_pivots = {
+                uid: pivot
+                for uid, pivot in (rotation_pivots or {}).items()
+                if uid in component
+            }
+            scoped_endpoints = {
+                key: endpoints
+                for key, endpoints in (anchor_edge_endpoints or {}).items()
+                if key[0] in component
+            }
+            scoped_sizes = {
+                key: size
+                for key, size in (anchor_sizes or {}).items()
+                if key[0] in component
+            }
             result = self.solve_anchored(
                 item_positions=scoped_positions,
                 anchor_offsets=scoped_offsets,
@@ -1944,6 +2095,9 @@ class ConstraintGraph:
                 tolerance=tolerance,
                 deformable_items=scoped_deformable,
                 deformable_vertices=scoped_vertices,
+                rotation_pivots=scoped_pivots,
+                anchor_edge_endpoints=scoped_endpoints,
+                anchor_sizes=scoped_sizes,
             )
             return result.converged
         finally:
@@ -2047,6 +2201,14 @@ class ConstraintGraph:
         deformable_vertices: dict[UUID, list[tuple[float, float]]] | None = None,
         tolerance: float = 1.0,
         pinned_items: set[UUID] | None = None,
+        *,
+        rotation_pivots: Mapping[UUID, tuple[float, float]] | None = None,
+        anchor_edge_endpoints: Mapping[
+            tuple[UUID, AnchorType, int],
+            tuple[tuple[AnchorType, int], tuple[AnchorType, int]],
+        ]
+        | None = None,
+        anchor_sizes: Mapping[tuple[UUID, AnchorType, int], float] | None = None,
     ) -> list[UUID]:
         """Return IDs of existing constraints that would be violated by ``trial_constraint``.
 
@@ -2118,6 +2280,21 @@ class ConstraintGraph:
                 for uid, vertices in (deformable_vertices or {}).items()
                 if uid in component
             }
+            scoped_pivots = {
+                uid: pivot
+                for uid, pivot in (rotation_pivots or {}).items()
+                if uid in component
+            }
+            scoped_endpoints = {
+                key: endpoints
+                for key, endpoints in (anchor_edge_endpoints or {}).items()
+                if key[0] in component
+            }
+            scoped_sizes = {
+                key: size
+                for key, size in (anchor_sizes or {}).items()
+                if key[0] in component
+            }
             result = self.solve_anchored(
                 item_positions=scoped_positions,
                 anchor_offsets=scoped_offsets,
@@ -2126,11 +2303,19 @@ class ConstraintGraph:
                 tolerance=tolerance,
                 deformable_items=scoped_deformable,
                 deformable_vertices=scoped_vertices,
+                rotation_pivots=scoped_pivots,
+                anchor_edge_endpoints=scoped_endpoints,
+                anchor_sizes=scoped_sizes,
             )
         finally:
             self.remove_constraint(temp.constraint_id)
 
-        # Rebuild resolved anchor positions from deltas
+        active_deformable = _deform_active_items(
+            self._constraints.values(), scoped_deformable, scoped_vertices
+        )
+
+        # Rebuild resolved anchor positions from deltas (translation, rotation
+        # around the canonical pivot, and pure vertex deformation).
         resolved_item_pos: dict[UUID, tuple[float, float]] = dict(scoped_positions)
         for uid, (dx, dy) in result.item_deltas.items():
             base = scoped_positions[uid]
@@ -2138,14 +2323,11 @@ class ConstraintGraph:
         resolved_vertex_pos: dict[tuple[UUID, int], tuple[float, float]] = {}
         if scoped_vertices:
             for uid, verts in scoped_vertices.items():
+                if uid not in active_deformable:
+                    continue
                 for vi, (vx, vy) in enumerate(verts):
                     resolved_vertex_pos[(uid, vi)] = (vx, vy)
         if resolved_vertex_pos:
-            # #670 cause 3: rebuild EVERY vertex from its resolved item position
-            # plus its pure vertex delta.  The old loop only touched vertices
-            # that had a vertex delta, so a polygon that translated rigidly (no
-            # deformation at all) was evaluated at its pre-solve position and its
-            # satisfied constraints looked violated.
             for uid, vi in resolved_vertex_pos:
                 item_dx, item_dy = result.item_deltas.get(uid, (0.0, 0.0))
                 vx, vy = resolved_vertex_pos[(uid, vi)]
@@ -2158,85 +2340,96 @@ class ConstraintGraph:
                     vx, vy = resolved_vertex_pos[vk]
                     resolved_vertex_pos[vk] = (vx + dx, vy + dy)
 
-        def anchor_pos(anchor: AnchorRef) -> tuple[float, float]:
+        def _rotate_offset(
+            uid: UUID, off: tuple[float, float]
+        ) -> tuple[float, float]:
+            delta_deg = result.item_rotation_deltas.get(uid, 0.0)
+            if abs(delta_deg) < 1e-12 or uid not in scoped_pivots:
+                return off
+            ox, oy = scoped_pivots[uid]
+            angle = math.radians(delta_deg)
+            cos_a, sin_a = math.cos(angle), math.sin(angle)
+            vx, vy = off[0] - ox, off[1] - oy
+            return (
+                ox + cos_a * vx - sin_a * vy,
+                oy + sin_a * vx + cos_a * vy,
+            )
+
+        def anchor_pos(anchor: AnchorRef) -> tuple[float, float] | None:
+            uid = anchor.item_id
+            if uid not in resolved_item_pos:
+                return None
             if (
-                scoped_deformable
-                and anchor.item_id in scoped_deformable
+                uid in active_deformable
                 and anchor.anchor_type in {AnchorType.CORNER, AnchorType.ENDPOINT}
             ):
-                vp = resolved_vertex_pos.get((anchor.item_id, anchor.anchor_index))
+                vp = resolved_vertex_pos.get((uid, anchor.anchor_index))
                 if vp is not None:
                     return vp
-            off = scoped_offsets.get(
-                (anchor.item_id, anchor.anchor_type, anchor.anchor_index), (0.0, 0.0)
-            )
-            base = resolved_item_pos.get(anchor.item_id, (0.0, 0.0))
+            key = (uid, anchor.anchor_type, anchor.anchor_index)
+            if (
+                uid in active_deformable
+                and anchor.anchor_type in EDGE_ANCHOR_TYPES
+                and key in scoped_endpoints
+            ):
+                (t1, i1), (t2, i2) = scoped_endpoints[key]
+                p1 = anchor_pos(AnchorRef(uid, t1, i1))
+                p2 = anchor_pos(AnchorRef(uid, t2, i2))
+                if p1 is not None and p2 is not None:
+                    return ((p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0)
+            off = scoped_offsets.get(key, (0.0, 0.0))
+            off = _rotate_offset(uid, off)
+            base = resolved_item_pos[uid]
             return base[0] + off[0], base[1] + off[1]
+
+        def edge_angle_rad(anchor: AnchorRef) -> float | None:
+            key = (anchor.item_id, anchor.anchor_type, anchor.anchor_index)
+            ends = scoped_endpoints.get(key)
+            if ends is None:
+                return None
+            (t1, i1), (t2, i2) = ends
+            p1 = anchor_pos(AnchorRef(anchor.item_id, t1, i1))
+            p2 = anchor_pos(AnchorRef(anchor.item_id, t2, i2))
+            if p1 is None or p2 is None:
+                return None
+            dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+            if math.hypot(dx, dy) < 1e-9:
+                return None
+            return math.atan2(dy, dx)
+
+        def anchor_size(anchor: AnchorRef) -> float | None:
+            key = (anchor.item_id, anchor.anchor_type, anchor.anchor_index)
+            ends = scoped_endpoints.get(key)
+            if ends is not None:
+                (t1, i1), (t2, i2) = ends
+                p1 = anchor_pos(AnchorRef(anchor.item_id, t1, i1))
+                p2 = anchor_pos(AnchorRef(anchor.item_id, t2, i2))
+                if p1 is None or p2 is None:
+                    return None
+                return math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+            if key in scoped_sizes:
+                return float(scoped_sizes[key])
+            return None
 
         conflicting: list[UUID] = []
         for cid, c in self._constraints.items():
-            if c.constraint_type in (
-                ConstraintType.PARALLEL,
-                ConstraintType.PERPENDICULAR,
-                ConstraintType.EQUAL,
-                ConstraintType.FIXED,
-            ):
-                # Rotation-only and pinning types aren't meaningfully evaluated
-                # from positions alone — skip.
+            if c.constraint_type == ConstraintType.FIXED:
+                # FIXED is enforced by the pre-pass, not a movable residual.
                 continue
             # Only constraints inside the trial's component can be affected by
             # it; the rest were never variables of this solve.
-            if c.anchor_a.item_id not in component and c.anchor_b.item_id not in component:
+            ids = {c.anchor_a.item_id, c.anchor_b.item_id}
+            if c.anchor_c is not None:
+                ids.add(c.anchor_c.item_id)
+            if ids.isdisjoint(component):
                 continue
-            ax, ay = anchor_pos(c.anchor_a)
-            bx, by = anchor_pos(c.anchor_b)
-            if c.constraint_type in INCIDENCE_TYPES:
-                cx, cy = (0.0, 0.0)
-                if c.anchor_c is not None:
-                    cx, cy = anchor_pos(c.anchor_c)
-                err = incidence_error(
-                    c.constraint_type,
-                    (ax, ay),
-                    (bx, by),
-                    (cx, cy) if c.anchor_c is not None else None,
-                    c.target_distance,
-                )
-                if err is None:
-                    continue
-            elif c.constraint_type in (
-                ConstraintType.DISTANCE,
-                ConstraintType.EDGE_LENGTH,
-            ):
-                err = abs(
-                    math.sqrt((ax - bx) ** 2 + (ay - by) ** 2) - c.target_distance
-                )
-            elif c.constraint_type == ConstraintType.HORIZONTAL:
-                err = abs(ay - by)
-            elif c.constraint_type == ConstraintType.VERTICAL:
-                err = abs(ax - bx)
-            elif c.constraint_type == ConstraintType.HORIZONTAL_DISTANCE:
-                err = abs(abs(bx - ax) - c.target_distance)
-            elif c.constraint_type == ConstraintType.VERTICAL_DISTANCE:
-                err = abs(abs(by - ay) - c.target_distance)
-            elif c.constraint_type == ConstraintType.COINCIDENT:
-                err = math.sqrt((ax - bx) ** 2 + (ay - by) ** 2)
-            elif c.constraint_type == ConstraintType.ANGLE and c.anchor_c is not None:
-                cx, cy = anchor_pos(c.anchor_c)
-                ba_x, ba_y = ax - bx, ay - by
-                bc_x, bc_y = cx - bx, cy - by
-                ba_len = math.hypot(ba_x, ba_y)
-                bc_len = math.hypot(bc_x, bc_y)
-                if ba_len < 1e-6 or bc_len < 1e-6:
-                    conflicting.append(cid)
-                    continue
-                cos_val = max(
-                    -1.0, min(1.0, (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len))
-                )
-                angle_err = abs(math.degrees(math.acos(cos_val)) - c.target_distance)
-                if angle_err > 0.5:
-                    conflicting.append(cid)
-                continue
-            else:
+            err = constraint_scalar_residual(
+                c,
+                anchor_pos,
+                edge_angle_rad=edge_angle_rad,
+                anchor_size=anchor_size,
+            )
+            if err is None:
                 continue
             if err > tolerance:
                 conflicting.append(cid)

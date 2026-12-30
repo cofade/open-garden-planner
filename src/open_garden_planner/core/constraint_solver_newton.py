@@ -10,11 +10,18 @@ the intersection of two circles, which cannot be reached by alternating 1D
 projections.
 
 This module runs AFTER Gauss-Seidel as a refinement step.  It treats the free
-item positions and free vertex positions as a single variable vector ``x``,
-builds a residual vector ``F(x)`` from the constraints, and performs damped
-Newton-Raphson steps on ``J · Δx = −F`` (solved via ``numpy.linalg.lstsq`` so
-rank-deficient systems yield a minimum-norm step) with Armijo backtracking.
-The Jacobian is computed numerically by central differences.
+item translations, free vertex positions, and (when rotation is unlocked, #1317)
+free item rotation deltas as a single variable vector ``x``, builds a residual
+vector ``F(x)`` from the constraints, and performs damped Newton-Raphson steps
+on ``J · Δx = −F`` (solved via ``numpy.linalg.lstsq`` so rank-deficient systems
+yield a minimum-norm step) with Armijo backtracking.  The Jacobian is computed
+numerically by central differences.
+
+Every constraint type except FIXED contributes a residual: PARALLEL,
+PERPENDICULAR, EQUAL and ANGLE use the same definitions and scales as
+``core.constraints.constraint_scalar_residual`` and the Constraints panel.
+Rotation-aware anchors rotate their entry offset around the item's canonical
+pivot by the item's rotation delta, matching Qt's item transform.
 
 See ``docs/08-crosscutting-concepts/README.md`` §8.12 and ADR-012 for the
 architectural rationale.
@@ -23,15 +30,19 @@ architectural rationale.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
 from uuid import UUID
 
 import numpy as np
 
-from open_garden_planner.core.measure_snapper import AnchorType
-
-if TYPE_CHECKING:
-    from open_garden_planner.core.constraints import AnchorRef, Constraint
+from open_garden_planner.core.constraints import (
+    ANGLE_RESIDUAL_SCALE,
+    AnchorRef,
+    Constraint,
+    angle_error_radians,
+    orientation_error_radians,
+)
+from open_garden_planner.core.measure_snapper import EDGE_ANCHOR_TYPES, AnchorType
 
 _VERTEX_TYPES = {AnchorType.CORNER, AnchorType.ENDPOINT}
 
@@ -87,72 +98,143 @@ def newton_refine(
     pinned_items: set[UUID],
     max_iter: int = 25,
     tol: float = 0.1,
+    *,
+    rotation_pivots: Mapping[UUID, tuple[float, float]] | None = None,
+    rotations: dict[UUID, float] | None = None,
+    rotation_items: set[UUID] | frozenset[UUID] | None = None,
+    anchor_edge_endpoints: Mapping[
+        tuple[UUID, AnchorType, int],
+        tuple[tuple[AnchorType, int], tuple[AnchorType, int]],
+    ]
+    | None = None,
+    anchor_sizes: Mapping[tuple[UUID, AnchorType, int], float] | None = None,
 ) -> tuple[bool, float]:
-    """Refine ``positions`` and ``vertex_pos`` by damped Newton-Raphson.
+    """Refine ``positions``, ``vertex_pos`` and ``rotations`` by damped Newton-Raphson.
 
-    Mutates ``positions`` and ``vertex_pos`` in place.  Returns
+    Mutates ``positions``, ``vertex_pos`` and ``rotations`` in place.  Returns
     ``(converged, max_residual)`` after the final step.
 
     The input state is expected to be warm-started by Gauss-Seidel relaxation;
     Newton converges quickly near the feasible set but can diverge from a poor
     initial guess.
+
+    Keyword arguments (all optional, #1317) extend the variable layout for
+    rotation-aware rigid items without changing direct Newton callers:
+
+    * ``rotation_pivots``: local pivot per item; an item without a pivot never
+      gets a rotation variable even when listed in ``rotation_items``.
+    * ``rotations``: mutable ``{item_id: total delta degrees}``; read as the
+      initial rotation delta and written back after the solve.
+    * ``rotation_items``: free rigid items allowed to rotate.  Empty/None keeps
+      the historical vertex-and-translation-only layout.
+    * ``anchor_edge_endpoints``: edge-anchor endpoint map used for orientation
+      and EQUAL residuals and rotated edge midpoints.
+    * ``anchor_sizes``: fallback EQUAL size (circle radius) where no endpoints
+      exist.
     """
     from open_garden_planner.core.constraints import ConstraintType
 
-    # ── Variable layout ────────────────────────────────────────────────────
-    # Each free rigid item contributes a single 2-DOF variable (item translation).
-    # Each free deformable vertex contributes a 2-DOF variable (vertex position).
-    # For deformable items we use per-vertex variables ONLY — the rigid
-    # ``positions[uid]`` slot is not exposed, mirroring how ``solve_anchored``
-    # routes anchor lookups for deformable items.
-    var_slots: list[tuple[str, UUID, int]] = []
-    slot_index: dict[tuple[str, UUID, int], int] = {}
+    pivots: Mapping[UUID, tuple[float, float]] = rotation_pivots or {}
+    rotations = {} if rotations is None else rotations
+    rotation_set = set(rotation_items or ())
+    edge_endpoints = anchor_edge_endpoints or {}
+    sizes = anchor_sizes or {}
 
+    # ── Variable layout ────────────────────────────────────────────────────
+    # Each free rigid item contributes a 2-DOF translation (plus an optional
+    # 1-DOF rotation delta in degrees when rotation is unlocked).
+    # Each free deformable vertex contributes a 2-DOF vertex-position variable.
+    # For deformable items per-vertex variables only — the rigid
+    # ``positions[uid]`` slot is not exposed, mirroring ``solve_anchored``.
+    col_index: dict[tuple[str, UUID, int], int] = {}
+    n_vars = 0
     for uid in positions:
         if uid in pinned_items:
             continue
         if uid in deformable_items:
             for vk in deformable_vkeys.get(uid, []):
                 key = ("vertex", vk[0], vk[1])
-                slot_index[key] = len(var_slots)
-                var_slots.append(key)
+                if key in col_index:
+                    continue
+                col_index[key] = n_vars
+                n_vars += 2
         else:
-            key = ("item", uid, 0)
-            slot_index[key] = len(var_slots)
-            var_slots.append(key)
+            col_index[("item", uid, 0)] = n_vars
+            n_vars += 2
+            if uid in rotation_set and uid in pivots:
+                col_index[("rot", uid, 0)] = n_vars
+                n_vars += 1
 
     # ── Constraint filter ──────────────────────────────────────────────────
-    # Rotation-only constraints (PARALLEL / PERPENDICULAR / EQUAL) and FIXED
-    # are delegated to the warm-start pass; Newton handles position/distance
-    # residuals only.
+    # FIXED is enforced by the pre-pass; every other type (ANGLE, PARALLEL,
+    # PERPENDICULAR and EQUAL included) contributes its own residual.
     active: list[Constraint] = [
-        c
-        for c in constraints
-        if c.constraint_type
-        not in (
-            ConstraintType.PARALLEL,
-            ConstraintType.PERPENDICULAR,
-            ConstraintType.EQUAL,
-            ConstraintType.FIXED,
-        )
+        c for c in constraints if c.constraint_type != ConstraintType.FIXED
     ]
     if not active:
         return True, 0.0
 
     # ── State accessors ────────────────────────────────────────────────────
     def read_x() -> np.ndarray:
-        x = np.zeros(len(var_slots) * 2)
-        for i, key in enumerate(var_slots):
-            p = positions[key[1]] if key[0] == "item" else vertex_pos[(key[1], key[2])]
-            x[2 * i] = p[0]
-            x[2 * i + 1] = p[1]
+        x = np.zeros(n_vars)
+        for key, col in col_index.items():
+            kind, uid, idx = key
+            if kind == "item":
+                p = positions[uid]
+                x[col] = p[0]
+                x[col + 1] = p[1]
+            elif kind == "vertex":
+                p = vertex_pos[(uid, idx)]
+                x[col] = p[0]
+                x[col + 1] = p[1]
+            else:
+                x[col] = float(rotations.get(uid, 0.0))
         return x
 
     def write_x(x: np.ndarray) -> None:
-        for i, key in enumerate(var_slots):
-            p = positions[key[1]] if key[0] == "item" else vertex_pos[(key[1], key[2])]
-            p[0] = float(x[2 * i])
-            p[1] = float(x[2 * i + 1])
+        for key, col in col_index.items():
+            kind, uid, idx = key
+            if kind == "item":
+                p = positions[uid]
+                p[0] = float(x[col])
+                p[1] = float(x[col + 1])
+            elif kind == "vertex":
+                p = vertex_pos[(uid, idx)]
+                p[0] = float(x[col])
+                p[1] = float(x[col + 1])
+            else:
+                rotations[uid] = float(x[col])
+
+    def item_position(x: np.ndarray, item_id: UUID) -> tuple[float, float]:
+        col = col_index.get(("item", item_id, 0))
+        if col is not None:
+            return float(x[col]), float(x[col + 1])
+        p = positions.get(item_id)
+        if p is not None:
+            return float(p[0]), float(p[1])
+        return 0.0, 0.0
+
+    def rotation_delta(x: np.ndarray, item_id: UUID) -> float:
+        col = col_index.get(("rot", item_id, 0))
+        if col is not None:
+            return float(x[col])
+        if item_id in rotation_set:
+            return float(rotations.get(item_id, 0.0))
+        return 0.0
+
+    def rotated_offset(
+        item_id: UUID, off: tuple[float, float], delta_deg: float
+    ) -> tuple[float, float]:
+        if abs(delta_deg) < 1e-12 or item_id not in pivots:
+            return off
+        ox, oy = pivots[item_id]
+        angle = math.radians(delta_deg)
+        cos_a, sin_a = math.cos(angle), math.sin(angle)
+        vx, vy = off[0] - ox, off[1] - oy
+        return (
+            ox + cos_a * vx - sin_a * vy,
+            oy + sin_a * vx + cos_a * vy,
+        )
 
     def anchor_xy(
         x: np.ndarray, item_id: UUID, anchor: AnchorRef
@@ -160,21 +242,50 @@ def newton_refine(
         if (
             item_id in deformable_items
             and anchor.anchor_type in _VERTEX_TYPES
-            and ("vertex", item_id, anchor.anchor_index) in slot_index
+            and ("vertex", item_id, anchor.anchor_index) in col_index
         ):
-            idx = slot_index[("vertex", item_id, anchor.anchor_index)]
-            return float(x[2 * idx]), float(x[2 * idx + 1])
-        off = anchor_offsets.get(
-            (item_id, anchor.anchor_type, anchor.anchor_index), (0.0, 0.0)
-        )
-        if ("item", item_id, 0) in slot_index:
-            idx = slot_index[("item", item_id, 0)]
-            return float(x[2 * idx]) + off[0], float(x[2 * idx + 1]) + off[1]
-        # Pinned item — constant wrt x.
-        if item_id in positions:
-            p = positions[item_id]
-            return p[0] + off[0], p[1] + off[1]
-        return 0.0, 0.0
+            idx = col_index[("vertex", item_id, anchor.anchor_index)]
+            return float(x[idx]), float(x[idx + 1])
+        key = (item_id, anchor.anchor_type, anchor.anchor_index)
+        if (
+            item_id in deformable_items
+            and anchor.anchor_type in EDGE_ANCHOR_TYPES
+            and key in edge_endpoints
+        ):
+            (t1, i1), (t2, i2) = edge_endpoints[key]
+            p1 = anchor_xy(x, item_id, AnchorRef(item_id, t1, i1))
+            p2 = anchor_xy(x, item_id, AnchorRef(item_id, t2, i2))
+            return ((p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0)
+        off = anchor_offsets.get(key, (0.0, 0.0))
+        delta_deg = rotation_delta(x, item_id)
+        off = rotated_offset(item_id, off, delta_deg)
+        px, py = item_position(x, item_id)
+        return px + off[0], py + off[1]
+
+    def edge_angle_xy(x: np.ndarray, item_id: UUID, anchor: AnchorRef) -> float | None:
+        key = (item_id, anchor.anchor_type, anchor.anchor_index)
+        ends = edge_endpoints.get(key)
+        if ends is None:
+            return None
+        (t1, i1), (t2, i2) = ends
+        p1 = anchor_xy(x, item_id, AnchorRef(item_id, t1, i1))
+        p2 = anchor_xy(x, item_id, AnchorRef(item_id, t2, i2))
+        dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+        if math.hypot(dx, dy) < 1e-9:
+            return None
+        return math.atan2(dy, dx)
+
+    def anchor_size_xy(x: np.ndarray, item_id: UUID, anchor: AnchorRef) -> float | None:
+        key = (item_id, anchor.anchor_type, anchor.anchor_index)
+        ends = edge_endpoints.get(key)
+        if ends is not None:
+            (t1, i1), (t2, i2) = ends
+            p1 = anchor_xy(x, item_id, AnchorRef(item_id, t1, i1))
+            p2 = anchor_xy(x, item_id, AnchorRef(item_id, t2, i2))
+            return math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+        if key in sizes:
+            return float(sizes[key])
+        return None
 
     def eval_residuals(x: np.ndarray) -> np.ndarray:
         F: list[float] = []
@@ -250,24 +361,32 @@ def newton_refine(
                     F.append(0.0)
                     continue
                 cx, cy = anchor_xy(x, c.anchor_c.item_id, c.anchor_c)
-                ba_x, ba_y = ax - bx, ay - by
-                bc_x, bc_y = cx - bx, cy - by
-                ba_len = math.sqrt(ba_x * ba_x + ba_y * ba_y)
-                bc_len = math.sqrt(bc_x * bc_x + bc_y * bc_y)
-                if ba_len < 1e-6 or bc_len < 1e-6:
-                    # Collapsed ray -> undefined angle, never feasible (#1127).
-                    F.append(1e6)
+                error = angle_error_radians(
+                    ax - bx, ay - by, cx - bx, cy - by, c.target_distance
+                )
+                # Fixed scale matching solve_anchored / constraint_scalar_residual
+                # (#1127): scaling by ray length let Newton shrink a ray to ~0.
+                F.append(
+                    1e6 if error is None else error * ANGLE_RESIDUAL_SCALE
+                )
+            elif ct in (ConstraintType.PARALLEL, ConstraintType.PERPENDICULAR):
+                angle_a = edge_angle_xy(x, c.anchor_a.item_id, c.anchor_a)
+                angle_b = edge_angle_xy(x, c.anchor_b.item_id, c.anchor_b)
+                if angle_a is None or angle_b is None:
+                    F.append(0.0)
                     continue
-                cos_val = (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)
-                cos_val = max(-1.0, min(1.0, cos_val))
-                angle_err = math.acos(cos_val) - math.radians(c.target_distance)
-                # Fixed scale matching ConstraintGraph.solve_anchored (#1127):
-                # scaling by min(ba_len, bc_len) let Newton shrink a ray to
-                # ~0.005 cm so angle_err * ray_len <= tol while the angle was
-                # still 90 degrees off.
-                F.append(angle_err * 100.0)
-            # Unhandled types intentionally contribute no residual — the warm-start
-            # handled them, and Newton adjusts only position residuals here.
+                F.append(
+                    orientation_error_radians(ct, angle_a, angle_b)
+                    * ANGLE_RESIDUAL_SCALE
+                )
+            elif ct == ConstraintType.EQUAL:
+                size_a = anchor_size_xy(x, c.anchor_a.item_id, c.anchor_a)
+                size_b = anchor_size_xy(x, c.anchor_b.item_id, c.anchor_b)
+                if size_a is None or size_b is None:
+                    F.append(0.0)
+                    continue
+                F.append(size_a - size_b)
+            # Unhandled types contribute no residual.
         return np.asarray(F, dtype=float)
 
     # ── Main Newton loop ───────────────────────────────────────────────────
@@ -276,12 +395,13 @@ def newton_refine(
     max_err = float(np.max(np.abs(F))) if F.size > 0 else 0.0
     # No movable variables does not make pinned constraints feasible (#457).
     # Evaluate the actual residual before returning it to the full-graph solver.
-    if not var_slots:
+    if n_vars == 0:
+        write_x(x)
         return max_err <= tol, max_err
     if max_err <= tol:
         # Write back even on the no-op path so callers always observe a
-        # consistent (positions, vertex_pos) — guards live-drag callers
-        # against tolerance-band slack regressions.
+        # consistent (positions, vertex_pos, rotations) — guards live-drag
+        # callers against tolerance-band slack regressions.
         write_x(x)
         return True, max_err
 
@@ -300,7 +420,12 @@ def newton_refine(
             jac[:, j] = (f_plus - f_minus) / (2.0 * _JACOBIAN_H)
 
         # Least-squares step (handles rank-deficient / over-determined systems).
-        dx, *_ = np.linalg.lstsq(jac, -F, rcond=None)
+        # A finite-difference Jacobian of dependent constraints (two POE on the
+        # same line share one translation row) has a mathematically zero singular
+        # value that numerical noise lifts slightly above the default threshold;
+        # inverting that noise took a 1e13 cm step along the null direction
+        # (#1317). rcond=1e-8 drops such noise directions.
+        dx, *_ = np.linalg.lstsq(jac, -F, rcond=1e-8)
 
         # Armijo backtracking: accept the shortest step that strictly reduces max|F|.
         alpha = 1.0

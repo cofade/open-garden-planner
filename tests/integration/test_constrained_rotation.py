@@ -31,6 +31,7 @@ from open_garden_planner.ui.canvas.geometry_apply import (
 )
 from open_garden_planner.ui.canvas.items import CircleItem, PolygonItem, RectangleItem
 from open_garden_planner.ui.canvas.items.resize_handle import RotationHandle
+from open_garden_planner.ui.constraint_presentation import constraint_satisfied
 
 
 def _anchor(item: object, anchor_type: AnchorType, index: int = 0) -> QPointF:
@@ -375,10 +376,17 @@ class TestConstrainedRotationFollows:
         assert canvas.command_manager.undo_depth == depth_before + 1
 
     @pytest.mark.parametrize("round_trip", [False, True])
-    def test_a_live_rotation_records_a_deformable_partner_s_vertex_corrections(
+    def test_a_live_rotation_moves_a_rigid_partner_without_shearing(
         self, canvas: CanvasView, qtbot: object, round_trip: bool
     ) -> None:
-        """The real gesture path records the solver's vertex corrections (#485)."""
+        """A polygon partner follows rigidly (#1317): shape preserved, one undo.
+
+        Two constrained corners used to make the polygon deformable and shear
+        its local vertices.  Inter-object constraints now move the item
+        rigidly; the local vertices stay untouched and the partner's new pose
+        (and carried plant) rides in the gesture's one undo entry.  A drag
+        returned to its starting angle leaves no command behind.
+        """
         bed = PolygonItem(
             [QPointF(0.0, 0.0), QPointF(400.0, 0.0), QPointF(400.0, 200.0), QPointF(0.0, 200.0)],
             object_type=ObjectType.RAISED_BED,
@@ -422,6 +430,8 @@ class TestConstrainedRotationFollows:
         rect.setSelected(True)
         qtbot.wait(20)  # type: ignore[attr-defined]
         vertices_before = [QPointF(p) for p in _all_vertices(bed)]
+        bed_before = (QPointF(bed.pos()), float(bed.rotation()))
+        plant_before = QPointF(plant.pos())
 
         depth_before = canvas.command_manager.undo_depth
         start = canvas.mapFromScene(_rotation_handle(rect).scenePos())
@@ -430,22 +440,52 @@ class TestConstrainedRotationFollows:
             QTest.mouseMove(canvas.viewport(), start)
             QTest.mouseRelease(canvas.viewport(), Qt.MouseButton.LeftButton, pos=start)
             assert rect.rotation() == pytest.approx(0.0)
-        assert canvas.command_manager.undo_depth == depth_before + 1
         vertices_after = _all_vertices(bed)
-        assert vertices_after != vertices_before
+        assert vertices_after == vertices_before, (
+            "an inter-object constrained polygon must keep its local shape"
+        )
+        assert all(
+            constraint_satisfied(canvas.scene(), c)
+            for c in graph.constraints.values()
+        ), "the rotation must leave every constraint satisfied"
+
+        if round_trip:
+            assert canvas.command_manager.undo_depth == depth_before, (
+                "a rotation returned to its starting angle is no net change"
+            )
+            assert (QPointF(bed.pos()), float(bed.rotation())) == bed_before
+            assert QPointF(plant.pos()) == plant_before
+            assert plant.parent_bed_id == bed.item_id
+            return
+
+        assert canvas.command_manager.undo_depth == depth_before + 1
+        bed_after = (QPointF(bed.pos()), float(bed.rotation()))
+        assert bed_after != bed_before, "the partner must follow the rotated corner"
+        assert plant.parent_bed_id == bed.item_id
+        assert QPointF(plant.pos()) != plant_before, "the bed's plant must follow it"
 
         last = canvas.command_manager._undo_stack[-1]
-        recorded = {
-            type(item).__name__ for item, *_rest in last._partner_vertex_moves
-        }
-        assert recorded == {"PolygonItem"}, (
-            "the live gesture must record the deformable partner's vertex corrections"
+        assert last._partner_vertex_moves == [], (
+            "a rigid partner must not be recorded as per-vertex shear"
         )
-        assert all(item is bed for item, *_rest in last._partner_vertex_moves)
+        rigid_items = {
+            id(item)
+            for item, *_rest in [*last._partner_moves, *last._partner_rotations]
+        }
+        assert id(bed) in rigid_items, "the live gesture must record the partner's pose"
+
         canvas.command_manager.undo()
         assert _all_vertices(bed) == vertices_before
+        assert (QPointF(bed.pos()), float(bed.rotation())) == bed_before
+        assert QPointF(plant.pos()) == plant_before
+        assert plant.parent_bed_id == bed.item_id
         canvas.command_manager.redo()
-        assert _all_vertices(bed) == vertices_after
+        assert _all_vertices(bed) == vertices_before
+        assert (QPointF(bed.pos()), float(bed.rotation())) == bed_after
+        assert all(
+            constraint_satisfied(canvas.scene(), c)
+            for c in graph.constraints.values()
+        )
 
     def test_a_rotation_that_deforms_a_partner_bed_redecides_its_plants(
         self, canvas: CanvasView

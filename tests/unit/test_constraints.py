@@ -319,10 +319,10 @@ class TestConstraintSolver:
         assert result.iterations_used >= 1
 
     def test_over_constrained_detection(self, qtbot) -> None:
-        """An item connected to 3+ other items should be flagged."""
+        """A rigid item connected to 4+ other items should be flagged (3 DOF)."""
         graph = ConstraintGraph()
         id_center = uuid4()
-        id_1, id_2, id_3 = uuid4(), uuid4(), uuid4()
+        id_1, id_2, id_3, id_4 = uuid4(), uuid4(), uuid4(), uuid4()
         graph.add_constraint(
             AnchorRef(id_center, AnchorType.CENTER),
             AnchorRef(id_1, AnchorType.CENTER),
@@ -338,12 +338,18 @@ class TestConstraintSolver:
             AnchorRef(id_3, AnchorType.CENTER),
             100.0,
         )
+        graph.add_constraint(
+            AnchorRef(id_center, AnchorType.CENTER),
+            AnchorRef(id_4, AnchorType.CENTER),
+            100.0,
+        )
 
         positions = {
             id_center: (0.0, 0.0),
             id_1: (100.0, 0.0),
             id_2: (0.0, 100.0),
             id_3: (-100.0, 0.0),
+            id_4: (0.0, -100.0),
         }
         result = graph.solve(positions)
         assert id_center in result.over_constrained_items
@@ -1972,14 +1978,12 @@ class TestVertexDeformationSolver:
         assert (
             result.converged
         ), f"Solver did not converge; max_error={result.max_error:.3f}"
-        # At least one vertex delta should be present (vertex moved)
-        poly_vkeys = [(id_poly, i) for i in range(4)]
-        total_vertex_delta = sum(
-            abs(result.vertex_deltas.get(vk, (0.0, 0.0))[0])
-            + abs(result.vertex_deltas.get(vk, (0.0, 0.0))[1])
-            for vk in poly_vkeys
-        )
-        assert total_vertex_delta > 0.1, "Expected at least one vertex to move"
+        # Inter-object constraints move a rigid item by a rigid pose: the polygon
+        # translates as a whole, its shape is preserved (no per-vertex shear).
+        assert not result.vertex_deltas, "Rigid polygon must not shear its vertices"
+        delta_x, delta_y = result.item_deltas.get(id_poly, (0.0, 0.0))
+        assert abs(delta_x - 10.0) < 0.01
+        assert abs(delta_y - 10.0) < 0.01
 
     def test_single_coincident_on_vertex_translates_whole_item(self, qtbot) -> None:
         """One COINCIDENT constraint on a vertex translates the whole polygon.

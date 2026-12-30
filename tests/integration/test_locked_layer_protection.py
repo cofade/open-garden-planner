@@ -367,16 +367,21 @@ def test_gesture_refuses_locked_solver_follower(
     assert _plan(canvas) == before
 
 
-def test_unlocked_solver_vertex_follows_drag_and_undo(canvas: CanvasView, qtbot: Any) -> None:
+def test_unlocked_solver_follower_follows_drag_and_undo(canvas: CanvasView, qtbot: Any) -> None:
     anchor, follower = deformable_partner(canvas.operation_context)
     depth, before = canvas.command_manager.undo_depth, _plan(canvas)
-    old_vertex = follower._get_vertex_position(0)
+    old_pose = (QPointF(follower.pos()), float(follower.rotation()))
+    old_vertex = QPointF(follower._get_vertex_position(0))
     _drag_anchor(canvas, anchor, qtbot)
     after = _plan(canvas)
-    assert follower._get_vertex_position(0) != old_vertex
+    assert (QPointF(follower.pos()), float(follower.rotation())) != old_pose
+    assert follower._get_vertex_position(0) == old_vertex, (
+        "the inter-object constrained follower moves rigidly, preserving its local shape"
+    )
     assert canvas.command_manager.undo_depth == depth + 1
     canvas.command_manager.undo()
     assert _plan(canvas) == before
+    assert (QPointF(follower.pos()), float(follower.rotation())) == old_pose
     canvas.command_manager.redo()
     assert _plan(canvas) == after
 

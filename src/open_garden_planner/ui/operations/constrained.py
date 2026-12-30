@@ -385,7 +385,10 @@ def require_solver_moves_unlocked(
                     "Unlock the layer first (set_layer_property). Nothing was changed.",
                 )
     movers = [item for item, _old, _new in moves]
-    require_carried_children_unlocked(ctx, movers, moved=set(movers))
+    rotated = [item for item, *_rest in rotations]
+    require_carried_children_unlocked(
+        ctx, [*movers, *rotated], moved={*movers, *rotated}
+    )
 
 
 def plan_constrained(
@@ -468,12 +471,12 @@ def plan_constrained(
         else:
             # Every correction down to the solver's noise floor (the GUI drops those
             # under 0.01 cm), so the after-check needs no margin over the solve's stop.
-            moves, vertex_moves, _converged = ctx.view.constraint_solve(
+            moves, vertex_moves, rotations, _converged = ctx.view.constraint_solve(
                 extra_pinned=set(pinned), scope_ids=set(scope), drop_below=0.0
             )
-            if moves or vertex_moves:
-                require_solver_moves_unlocked(ctx, moves, vertex_moves)
-                pending = ConstraintFollowCommand(moves, vertex_moves)
+            if moves or vertex_moves or rotations:
+                require_solver_moves_unlocked(ctx, moves, vertex_moves, rotations)
+                pending = ConstraintFollowCommand(moves, vertex_moves, rotations)
                 pending.execute()
                 follow = pending
         moved_lock = next(
@@ -647,14 +650,16 @@ def register_live_edit_with_solve(ctx: OpContext, item: Any, command: Command) -
     item_id = item_uuid(item)
     if graph is not None and graph.constraints and scene.views() and item_id is not None:
         component = graph.get_connected_component(item_id)
-        moves, vertex_moves = ctx.view._compute_constraint_solve_moves(scope_ids=component)
-        if moves or vertex_moves:
+        moves, vertex_moves, rotations = ctx.view._compute_constraint_solve_moves(
+            scope_ids=component
+        )
+        if moves or vertex_moves or rotations:
             try:
-                require_solver_moves_unlocked(ctx, moves, vertex_moves)
+                require_solver_moves_unlocked(ctx, moves, vertex_moves, rotations)
             except OperationRefused:
                 command.undo()  # The panel applied the resize before solving.
                 raise
-            follow = ConstraintFollowCommand(moves, vertex_moves)
+            follow = ConstraintFollowCommand(moves, vertex_moves, rotations)
             follow.execute()
             scene.update_dimension_lines()
     if follow is None:

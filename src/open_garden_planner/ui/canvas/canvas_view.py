@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -458,6 +459,15 @@ class CanvasView(QGraphicsView):
         self._constraint_propagated_starts: dict[QGraphicsItem, QPointF] = {}
         # Child items moved during bed drag (original positions)
         self._child_drag_origins: dict[QGraphicsItem, QPointF] = {}
+        # Rotation tracking (#1317): selected items' angles at press, propagated/soft
+        # items' angles before the solver first turned them, and carried children's
+        # original angles.
+        self._drag_rotation_starts: dict[QGraphicsItem, float] = {}
+        self._constraint_propagated_rotation_starts: dict[QGraphicsItem, float] = {}
+        self._child_drag_angle_origins: dict[QGraphicsItem, float] = {}
+        # Parents whose rotation has carried children this drag (#1317), so
+        # children are restored when a later frame no longer turns the parent.
+        self._drag_rotation_carried_parents: set[QGraphicsItem] = set()
         # (point, carrier) bound points carried by the drag; built once per
         # gesture, not on every mouse move (a 5,000-item scene scan is ~3 ms).
         self._drag_carried_points: dict[QGraphicsItem, QGraphicsItem] = {}
@@ -1292,6 +1302,10 @@ class CanvasView(QGraphicsView):
                 self._drag_start_positions = {pin: pin.pos()}
                 self._drag_start_undo_depth = self._command_manager.undo_depth
                 self._constraint_propagated_starts.clear()
+                self._drag_rotation_starts.clear()
+                self._constraint_propagated_rotation_starts.clear()
+                self._child_drag_angle_origins.clear()
+                self._drag_rotation_carried_parents.clear()
         self.refresh_input_anchor()
         event.accept()
 
@@ -1616,6 +1630,10 @@ class CanvasView(QGraphicsView):
             )
         # A rotation handle's release has now recorded its partner corrections.
         self._constraint_propagated_starts.clear()
+        self._constraint_propagated_rotation_starts.clear()
+        self._child_drag_angle_origins.clear()
+        self._drag_rotation_carried_parents.clear()
+        self._drag_rotation_starts.clear()
         scene = self.scene()
         if not self._touch_press_on_item and scene is not None:
             for item in self._touch_press_selection:
@@ -1635,6 +1653,8 @@ class CanvasView(QGraphicsView):
         geometry the handle applied, so only the move bookkeeping is cleared and
         the handle's own release commits the anchored edit as one step.
         """
+        from open_garden_planner.core.commands import _apply_item_angle
+
         if self._active_drag_handle is None:
             for moved in (
                 self._drag_start_positions,
@@ -1644,12 +1664,23 @@ class CanvasView(QGraphicsView):
                 for item, start in moved.items():
                     if item.scene() is not None:
                         item.setPos(start)
+            for item, start_angle in (
+                self._drag_rotation_starts
+                | self._constraint_propagated_rotation_starts
+                | self._child_drag_angle_origins
+            ).items():
+                if item.scene() is not None:
+                    _apply_item_angle(item, start_angle)
         self._drag_start_positions.clear()
         # Rotation history collects these snapshots on the synthetic release.
         # Keep them until the handle has committed angle and partners together.
         if self._rotating_item is None:
             self._constraint_propagated_starts.clear()
-        self._child_drag_origins.clear()
+            self._constraint_propagated_rotation_starts.clear()
+            self._child_drag_origins.clear()
+            self._child_drag_angle_origins.clear()
+            self._drag_rotation_carried_parents.clear()
+        self._drag_rotation_starts.clear()
         self._drag_carried_points.clear()
         self._drag_carried_points_built = False
         self._thaw_fixed_drag_items()
@@ -2133,25 +2164,32 @@ class CanvasView(QGraphicsView):
             scope_ids = self._canvas_scene.constraint_graph.get_connected_component(
                 item_id
             )
-        moves, vertex_moves = self._compute_constraint_solve_moves(
+        moves, vertex_moves, rotations = self._compute_constraint_solve_moves(
             scope_ids=scope_ids
         )
         # A one-shot solve is a parent translation too: carry the attached
         # points and place every captured item exactly (FR-REF-03, #666 review).
         from open_garden_planner.core.commands import (
             _apply_captured_position,
+            _apply_rotation_child_moves,
             _capture_bed_child_moves,
+            _capture_rotation_child_moves,
         )
 
-        carried = _capture_bed_child_moves(moves)
+        rotation_children = _capture_rotation_child_moves(rotations, moves)
+        excluded = {id(row[0]) for row in rotation_children}
+        carried = _capture_bed_child_moves(moves, exclude_ids=excluded)
         for move_item, _old, new in moves:
             _apply_captured_position(move_item, new)
+        for item, _old_angle, new_angle, apply_func in rotations:
+            apply_func(item, new_angle)
+        _apply_rotation_child_moves(rotation_children)
         for child, _old, new in carried:
             _apply_captured_position(child, new)
         for item, idx, _old_local, new_local in vertex_moves:
             if hasattr(item, "_move_vertex_to"):
                 item._move_vertex_to(idx, new_local)
-        if moves or vertex_moves:
+        if moves or vertex_moves or rotations:
             self._canvas_scene.update_dimension_lines()
 
     def _constraint_reference_pins(
@@ -2356,7 +2394,10 @@ class CanvasView(QGraphicsView):
             False — adding it would create an irresolvable conflict.
         """
         from open_garden_planner.core.constraints import ConstraintType
-        from open_garden_planner.core.measure_snapper import anchor_offset_table
+        from open_garden_planner.core.measure_snapper import (
+            anchor_offset_table,
+            constraint_solver_metadata,
+        )
         from open_garden_planner.core.reference_points import constraint_pins
         from open_garden_planner.ui.canvas.items import GardenItemMixin
         from open_garden_planner.ui.canvas.items.construction_item import (
@@ -2404,6 +2445,7 @@ class CanvasView(QGraphicsView):
                     construction_ids.add(uid)
 
         deformable_items, deformable_vertices = self._gather_deformable_info(item_map)
+        metadata = constraint_solver_metadata(item_map)
 
         return graph.validate_constraint(
             anchor_a=anchor_a,  # type: ignore[arg-type]
@@ -2418,6 +2460,7 @@ class CanvasView(QGraphicsView):
             # #670 cause 2: the trial must pin what the application pins.
             pinned_items=construction_ids | constraint_pins(item_map)
             | self._constraint_reference_pins(anchor_a, anchor_b),
+            **metadata,
         )
 
     # Coordinate conversion
@@ -3116,6 +3159,14 @@ class CanvasView(QGraphicsView):
             self._drag_start_positions = {
                 item: item.pos() for item in self.scene().selectedItems()
             }
+            from open_garden_planner.core.commands import _item_angle
+
+            self._drag_rotation_starts = {
+                item: _item_angle(item) for item in self._drag_start_positions
+            }
+            self._constraint_propagated_rotation_starts.clear()
+            self._child_drag_angle_origins.clear()
+            self._drag_rotation_carried_parents.clear()
             self._drag_locked_refusal = False
             self._drag_vertex_starts.clear()
             self._drag_start_undo_depth = self._command_manager.undo_depth
@@ -3513,6 +3564,171 @@ class CanvasView(QGraphicsView):
             moves.append((item, index, QPointF(before), QPointF(after)))
         return moves
 
+    def _rotation_partner_rotations(
+        self, rotated_item: QGraphicsItem
+    ) -> list[tuple[QGraphicsItem, float, float, Any]]:
+        """Rigid partner rotations a rotation gesture applied (#1317)."""
+        from open_garden_planner.core.commands import _item_angle
+        from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+        out: list[tuple[QGraphicsItem, float, float, Any]] = []
+        for item, start_angle in self._constraint_propagated_rotation_starts.items():
+            if item is rotated_item:
+                continue
+            if not callable(getattr(item, "_apply_rotation", None)):
+                continue
+            current = _item_angle(item)
+            if abs(current - start_angle) <= 1e-9:
+                continue
+            out.append((item, start_angle, current, apply_rotation))
+        return out
+
+    def _rotation_child_moves(
+        self,
+    ) -> list[tuple[QGraphicsItem, QPointF, QPointF, float, float]]:
+        """Plant-parent children / bound points moved by a rotation, old -> new."""
+        from open_garden_planner.core.commands import _item_angle
+
+        out: list[tuple[QGraphicsItem, QPointF, QPointF, float, float]] = []
+        for child, start_angle in self._child_drag_angle_origins.items():
+            old_pos = self._child_drag_origins.get(child)
+            if old_pos is None:
+                continue
+            new_pos = QPointF(child.pos())
+            current_angle = _item_angle(child)
+            if old_pos == new_pos and abs(current_angle - start_angle) <= 1e-9:
+                continue
+            out.append(
+                (child, QPointF(old_pos), new_pos, start_angle, current_angle)
+            )
+        return out
+
+    def _drag_rotation_changes(
+        self,
+    ) -> list[tuple[QGraphicsItem, float, float, Any]]:
+        """Every angle the live solve changed during the current drag (#1317)."""
+        from open_garden_planner.core.commands import _item_angle
+        from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+        starts: dict[QGraphicsItem, float] = {}
+        starts.update(self._constraint_propagated_rotation_starts)
+        starts.update(self._drag_rotation_starts)
+        out: list[tuple[QGraphicsItem, float, float, Any]] = []
+        for item, start_angle in starts.items():
+            if not callable(getattr(item, "_apply_rotation", None)):
+                continue
+            current = _item_angle(item)
+            if abs(current - start_angle) <= 1e-9:
+                continue
+            out.append((item, start_angle, current, apply_rotation))
+        return out
+
+    def _record_propagated_rotation_start(self, item: QGraphicsItem) -> None:
+        """Record ``item``'s pre-solver angle the first time the solver turns it."""
+        if item in self._constraint_propagated_rotation_starts:
+            return
+        from open_garden_planner.core.commands import _item_angle
+
+        start = self._drag_rotation_starts.get(item)
+        if start is None:
+            start = _item_angle(item)
+        self._constraint_propagated_rotation_starts[item] = start
+
+    def _propagate_rotated_children_during_drag(
+        self, rotated_parents: list[QGraphicsItem]
+    ) -> None:
+        """Turn the plants and bound points carried by rotated plant parents (#1317).
+
+        Also restores a parent's carried children to their start orientation when
+        a later frame no longer turns it, so the live preview never keeps a
+        rotation the solver withdrew.
+        """
+        from open_garden_planner.core.commands import (
+            _apply_item_angle,
+            _canonical_local_pivot,
+            _item_angle,
+            _rotated_child_position,
+        )
+        from open_garden_planner.core.object_types import is_plant_parent_type
+        from open_garden_planner.core.reference_points import carried_by_moved
+        from open_garden_planner.ui.canvas.items import GardenItemMixin
+        from open_garden_planner.ui.canvas.items.group_item import GroupItem
+
+        for parent in rotated_parents:
+            if parent is None or getattr(parent, "item_id", None) is None:
+                continue
+            if isinstance(parent, GroupItem):
+                continue
+            start_angle = self._drag_rotation_starts.get(parent)
+            if start_angle is None:
+                start_angle = self._constraint_propagated_rotation_starts.get(parent)
+            if start_angle is None and parent is self._rotating_item:
+                start_angle = self._rotation_initial_angle
+            if start_angle is None:
+                continue
+            current_angle = _item_angle(parent)
+            delta_deg = current_angle - start_angle
+            pivot_local = _canonical_local_pivot(parent)
+            if pivot_local is None:
+                continue
+            start_pos = self._drag_start_positions.get(parent)
+            if start_pos is None:
+                start_pos = self._constraint_propagated_starts.get(parent)
+            if start_pos is None:
+                start_pos = QPointF(parent.pos())
+            current_pos = QPointF(parent.pos())
+            pivot = QPointF(
+                start_pos.x() + pivot_local[0], start_pos.y() + pivot_local[1]
+            )
+            angle_rad = math.radians(delta_deg)
+            cos_a, sin_a = math.cos(angle_rad), math.sin(angle_rad)
+            shift = current_pos - start_pos
+
+            children: list[QGraphicsItem] = []
+            finder = getattr(self._canvas_scene, "find_item_by_id", None)
+            if (
+                isinstance(parent, GardenItemMixin)
+                and is_plant_parent_type(parent.object_type)
+                and callable(finder)
+            ):
+                from open_garden_planner.core.commands import bed_child_has_constraints
+
+                for child_id in parent.child_item_ids:
+                    child = finder(child_id)
+                    if (
+                        child is None
+                        or child in self._drag_start_positions
+                        or bed_child_has_constraints(self._canvas_scene, child_id)
+                    ):
+                        continue
+                    children.append(child)
+            for point, _carrier in carried_by_moved(self._canvas_scene, [parent]):
+                if point in self._drag_start_positions:
+                    continue
+                if all(point is not child for child in children):
+                    children.append(point)
+
+            if not children:
+                continue
+            self._drag_rotation_carried_parents.add(parent)
+            for child in children:
+                if child not in self._child_drag_origins:
+                    self._child_drag_origins[child] = QPointF(child.pos())
+                if child not in self._child_drag_angle_origins:
+                    self._child_drag_angle_origins[child] = _item_angle(child)
+                origin = self._child_drag_origins[child]
+                target_pos = _rotated_child_position(
+                    child, origin, pivot, cos_a, sin_a, shift
+                )
+                target_angle = self._child_drag_angle_origins[child] + delta_deg
+                if abs(target_angle - _item_angle(child)) > 1e-12:
+                    _apply_item_angle(child, target_angle)
+                exact = getattr(child, "set_pos_exact", None)
+                if callable(exact):
+                    exact(target_pos)
+                else:
+                    child.setPos(target_pos)
+
     def _ensure_rotation_undo(
         self,
         rotating_item: QGraphicsItem | None,
@@ -3653,9 +3869,7 @@ class CanvasView(QGraphicsView):
                 self._ensure_rotation_undo(
                     rotating_item, rotation_initial_angle, undo_depth_before
                 )
-                self._drag_start_positions.clear()
-                self._constraint_propagated_starts.clear()
-                self._drag_vertex_starts.clear()
+                self._clear_drag_tracking()
                 if was_vertex_drag:
                     self._deferring_vertex_undo = False
                 self._thaw_fixed_drag_items()
@@ -4053,7 +4267,11 @@ class CanvasView(QGraphicsView):
 
     def _compute_edge_length_constraint_moves(
         self, command: AddConstraintCommand
-    ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
+    ) -> tuple[
+        list[tuple[QGraphicsItem, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, float, float, Any]],
+    ]:
         from open_garden_planner.ui.constraint_solving import (
             compute_edge_length_constraint_moves,
         )
@@ -4066,7 +4284,11 @@ class CanvasView(QGraphicsView):
         scope_ids: set | None = None,
         *,
         require_converged: bool = False,
-    ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
+    ) -> tuple[
+        list[tuple[QGraphicsItem, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, float, float, Any]],
+    ]:
         from open_garden_planner.ui.constraint_solving import (
             compute_constraint_solve_moves,
         )
@@ -4083,9 +4305,10 @@ class CanvasView(QGraphicsView):
     ) -> tuple[
         list[tuple[QGraphicsItem, QPointF, QPointF]],
         list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, float, float, Any]],
         bool,
     ]:
-        """The committed solve with its verdict: moves, vertex moves, converged (#825).
+        """The committed solve with its verdict: moves, vertex moves, rotations, converged (#825).
 
         ``drop_below``: moves no longer than this (cm, per axis) are left out; the GUI's
         0.01, the agent's 0."""
@@ -4455,6 +4678,10 @@ class CanvasView(QGraphicsView):
         if not self._drag_start_positions:
             self._constraint_propagated_starts.clear()
             self._drag_vertex_starts.clear()
+            self._constraint_propagated_rotation_starts.clear()
+            self._drag_rotation_starts.clear()
+            self._child_drag_angle_origins.clear()
+            self._drag_rotation_carried_parents.clear()
             return
 
         # If a resize or rotate command was just pushed to the undo stack, the
@@ -4478,6 +4705,10 @@ class CanvasView(QGraphicsView):
                 self._drag_start_positions.clear()
                 self._constraint_propagated_starts.clear()
                 self._drag_vertex_starts.clear()
+                self._constraint_propagated_rotation_starts.clear()
+                self._drag_rotation_starts.clear()
+                self._child_drag_angle_origins.clear()
+                self._drag_rotation_carried_parents.clear()
                 self._drag_carried_points.clear()
                 self._drag_carried_points_built = False
                 self._thaw_fixed_drag_items()
@@ -4505,6 +4736,10 @@ class CanvasView(QGraphicsView):
             if delta.x() != 0 or delta.y() != 0:
                 item_deltas.append((item, delta))
 
+        rotations = self._drag_rotation_changes()
+        rotation_children = self._rotation_child_moves()
+        has_rotations = bool(rotations or rotation_children)
+
         # A lone object drag commits through the agent's move_object (#1256): the
         # live preview stays, the object goes back to where the gesture started, and
         # the operation makes the one MoveItemsCommand (links, children and the
@@ -4516,6 +4751,8 @@ class CanvasView(QGraphicsView):
             len(item_deltas) == 1
             and len(self._drag_start_positions) == 1
             and not self._constraint_propagated_starts
+            and not rotations
+            and not rotation_children
         ):
             from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
@@ -4554,7 +4791,7 @@ class CanvasView(QGraphicsView):
         # builder and its move is the operation's own command, built by the same helper,
         # so it rides in the selection's ONE undo step and saves the tool's position.
         image_commands, item_deltas = self._split_background_image_moves(item_deltas)
-        if image_commands and not item_deltas:
+        if image_commands and not item_deltas and not rotations and not rotation_children:
             # No object moved (a pinned one): the accepted images still commit as ONE step.
             from open_garden_planner.ui.operations.objects import execute_combined
 
@@ -4618,48 +4855,112 @@ class CanvasView(QGraphicsView):
                 continue
             child_start_positions[point] = self._child_drag_origins.get(point, point.pos())
 
-        if item_deltas:
+        if item_deltas or has_rotations:
             # Ask the LINK question where the drag left everything - the FINAL
             # positions: a bed dragged in the same gesture is at its new place, and
             # a plant that went with it keeps its bed (the old path's answer). Only
             # then reset for the move command, which re-applies the deltas.
             links = self._plant_bed_link_commands()
 
-            # Reset all items to their start positions. A bound point goes back
-            # EXACTLY: the parent is still at its dragged place here, so a
-            # projected setPos would snap the point onto the wrong contour
-            # before the command re-applies the parent's delta (#666 review).
+            # Reset angles and positions to the gesture start. A bound point goes
+            # back EXACTLY: the parent is still at its dragged place here, so a
+            # projected setPos would snap the point onto the wrong contour before
+            # the command re-applies the parent's delta (#666 review).
+            from open_garden_planner.core.commands import (
+                _apply_item_angle,
+                _item_angle,
+            )
+
+            angle_starts: dict[QGraphicsItem, float] = {}
+            angle_starts.update(self._drag_rotation_starts)
+            angle_starts.update(self._constraint_propagated_rotation_starts)
+            angle_starts.update(self._child_drag_angle_origins)
+            for item, start_angle in angle_starts.items():
+                if item.scene() is not None and abs(
+                    _item_angle(item) - start_angle
+                ) > 1e-12:
+                    _apply_item_angle(item, start_angle)
             for item, start_pos in self._drag_start_positions.items():
                 self._set_position_exact(item, start_pos)
             for item, start_pos in self._constraint_propagated_starts.items():
                 self._set_position_exact(item, start_pos)
             for item, start_pos in child_start_positions.items():
                 self._set_position_exact(item, start_pos)
+            for child, old_pos, _new_pos, _old_a, _new_a in rotation_children:
+                if (
+                    child not in self._drag_start_positions
+                    and child not in child_start_positions
+                ):
+                    self._set_position_exact(child, old_pos)
 
-            # Use AlignItemsCommand for per-item deltas (supports undo)
-            has_propagated = len(self._constraint_propagated_starts) > 0
-            has_children = len(child_start_positions) > 0
-            desc = (
-                QCoreApplication.translate("Commands", "Move items (constrained)")
-                if has_propagated
-                else QCoreApplication.translate("Commands", "Move item")
-            )
-            # A single item with a uniform delta is a MoveItemsCommand, anything
-            # else an AlignItemsCommand of per-item deltas; a plant dragged into (or
-            # out of) a bed is linked in the SAME step: two stack entries made the
-            # first Ctrl+Z undo only the link (#627). The builder is the agent's too.
-            command = move_command(
-                item_deltas,
-                delta_frame="local",
-                uniform=len(item_deltas) == 1 and not has_propagated and not has_children,
-                description=desc,
-                english_description=(
-                    "Move items (constrained)" if has_propagated else "Move item"
-                ),
-                links=[*links, *image_commands],
-                vertex_moves=self._rotation_partner_vertex_moves(),
-            )
-            self._command_manager.execute(command)
+            if item_deltas:
+                # Use AlignItemsCommand for per-item deltas (supports undo)
+                has_propagated = len(self._constraint_propagated_starts) > 0
+                has_children = len(child_start_positions) > 0
+                desc = (
+                    QCoreApplication.translate("Commands", "Move items (constrained)")
+                    if has_propagated or has_rotations
+                    else QCoreApplication.translate("Commands", "Move item")
+                )
+                # A single item with a uniform delta is a MoveItemsCommand, anything
+                # else an AlignItemsCommand of per-item deltas; a plant dragged into
+                # (or out of) a bed is linked in the SAME step: two stack entries made
+                # the first Ctrl+Z undo only the link (#627). The builder is the
+                # agent's too.
+                command = move_command(
+                    item_deltas,
+                    delta_frame="local",
+                    uniform=(
+                        len(item_deltas) == 1
+                        and not has_propagated
+                        and not has_children
+                        and not has_rotations
+                    ),
+                    description=desc,
+                    english_description=(
+                        "Move items (constrained)"
+                        if has_propagated or has_rotations
+                        else "Move item"
+                    ),
+                    links=[*links, *image_commands],
+                    vertex_moves=self._rotation_partner_vertex_moves(),
+                    rotations=rotations,
+                    rotation_children=rotation_children,
+                )
+                self._command_manager.execute(command)
+            else:
+                # A solver-rotated item can stay at its start position; its angle
+                # still needs its own undo step (#1317).
+                from open_garden_planner.core.commands import (
+                    CompoundCommand,
+                    MultiRotationCommand,
+                    MultiVertexMoveCommand,
+                )
+
+                parts: list[Any] = []
+                if rotations or rotation_children:
+                    parts.append(
+                        MultiRotationCommand(rotations, children=rotation_children)
+                    )
+                vertex_moves = self._rotation_partner_vertex_moves()
+                if vertex_moves:
+                    parts.append(MultiVertexMoveCommand(vertex_moves))
+                parts.extend(links)
+                parts.extend(image_commands)
+                if parts:
+                    if len(parts) == 1:
+                        self._command_manager.execute(parts[0])
+                    else:
+                        desc = QCoreApplication.translate(
+                            "Commands", "Move items (constrained)"
+                        )
+                        self._command_manager.execute(
+                            CompoundCommand(
+                                parts,
+                                desc,
+                                english_description="Move items (constrained)",
+                            )
+                        )
         elif self._drag_vertex_starts:
             # Returning to the origin creates no command. Discard any remaining
             # solver preview so the gesture cannot leave an unrecorded edit.
@@ -4729,6 +5030,15 @@ class CanvasView(QGraphicsView):
 
     def _revert_drag_to_starts(self) -> None:
         """Put every item a refused drag moved back where the gesture started (#1174)."""
+        from open_garden_planner.core.commands import _apply_item_angle, _item_angle
+
+        angle_starts: dict[QGraphicsItem, float] = {}
+        angle_starts.update(self._drag_rotation_starts)
+        angle_starts.update(self._constraint_propagated_rotation_starts)
+        angle_starts.update(self._child_drag_angle_origins)
+        for item, start_angle in angle_starts.items():
+            if item.scene() is not None and abs(_item_angle(item) - start_angle) > 1e-12:
+                _apply_item_angle(item, start_angle)
         starts: dict[QGraphicsItem, QPointF] = {}
         starts.update(self._drag_start_positions)
         starts.update(self._constraint_propagated_starts)
@@ -4744,6 +5054,10 @@ class CanvasView(QGraphicsView):
         self._drag_start_positions.clear()
         self._constraint_propagated_starts.clear()
         self._drag_vertex_starts.clear()
+        self._drag_rotation_starts.clear()
+        self._constraint_propagated_rotation_starts.clear()
+        self._child_drag_angle_origins.clear()
+        self._drag_rotation_carried_parents.clear()
         self._drag_carried_points.clear()
         self._drag_carried_points_built = False
         self._drag_locked_refusal = False
@@ -4812,9 +5126,6 @@ class CanvasView(QGraphicsView):
             )
             self._drag_carried_points_built = True
         for item, _start_pos in self._drag_start_positions.items():
-            delta = applied[item]
-            if delta.x() == 0 and delta.y() == 0:
-                continue
             for parent in iter_plant_parents([item]):
                 # The same contained plants the drop, the nudge and the agent's
                 # moves take (#813).

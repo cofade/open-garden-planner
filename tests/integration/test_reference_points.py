@@ -292,7 +292,9 @@ def test_apply_constraint_solver_carries_the_attached_point(canvas, monkeypatch)
     )
     move = (bed, QPointF(bed.pos()), QPointF(bed.pos()) + QPointF(30, 0))
     monkeypatch.setattr(
-        view, "_compute_constraint_solve_moves", lambda *_args, **_kwargs: ([move], [])
+        view,
+        "_compute_constraint_solve_moves",
+        lambda *_args, **_kwargs: ([move], [], []),
     )
 
     view.apply_constraint_solver(bed)

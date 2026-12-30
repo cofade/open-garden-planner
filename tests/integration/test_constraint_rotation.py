@@ -1,0 +1,511 @@
+"""#1317: rigid items rotate to satisfy several point-on-edge constraints.
+
+The real shared constraint operation, the real viewport drag and the real
+``CoincidentConstraintTool`` face a polygon greenhouse and a polygon house.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import pytest
+from PyQt6.QtCore import QPoint, QPointF, Qt
+from PyQt6.QtTest import QTest
+
+from open_garden_planner.core.commands import MoveItemsCommand
+from open_garden_planner.core.constraints import ConstraintType
+from open_garden_planner.core.measure_snapper import AnchorType, get_anchor_points
+from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.roof_ridge import compute_roof_ridge_endpoints
+from open_garden_planner.core.tools.constraint_tool import CoincidentConstraintTool
+from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.canvas.items import PolygonItem, RectangleItem
+from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
+from open_garden_planner.ui.constraint_presentation import constraint_satisfied
+from open_garden_planner.ui.operations import constraints as ops
+from open_garden_planner.ui.operations.constraints import ConstraintConflict
+from tests.constraint_tool_helpers import click
+
+SLANT_DEGREES = math.degrees(math.atan2(200.0, 400.0))
+
+
+def _make_pair(
+    canvas: CanvasView, *, ridges: bool = True
+) -> tuple[PolygonItem, PolygonItem, Any | None, Any | None]:
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    greenhouse = PolygonItem(
+        [QPointF(0.0, 0.0), QPointF(300.0, 0.0), QPointF(300.0, 200.0), QPointF(0.0, 200.0)],
+        object_type=ObjectType.GREENHOUSE,
+        layer_id=layer_id,
+    )
+    greenhouse.setPos(500.0, 400.0)
+    scene.addItem(greenhouse)
+    house = PolygonItem(
+        [QPointF(0.0, 0.0), QPointF(400.0, 200.0), QPointF(400.0, 400.0), QPointF(0.0, 400.0)],
+        object_type=ObjectType.HOUSE,
+        layer_id=layer_id,
+    )
+    house.setPos(1300.0, 900.0)
+    scene.addItem(house)
+    if not ridges:
+        return greenhouse, house, None, None
+    greenhouse_ridge = build_linked_ridge(greenhouse, layer_id)
+    house_ridge = build_linked_ridge(house, layer_id)
+    for ridge in (greenhouse_ridge, house_ridge):
+        if ridge is not None:
+            scene.addItem(ridge)
+    return greenhouse, house, greenhouse_ridge, house_ridge
+
+
+def _add_poe(ctx: Any, greenhouse: PolygonItem, house: PolygonItem, corner: int) -> Any:
+    return ops.add_constraint(
+        ctx,
+        constraint_type="POINT_ON_EDGE",
+        a_item_id=str(greenhouse.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=corner,
+        b_item_id=str(house.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=0,
+        c_item_id=str(house.item_id),
+        c_anchor_type="CORNER",
+        c_anchor_index=1,
+    )
+
+
+def _all_satisfied(scene: Any) -> bool:
+    return all(
+        constraint_satisfied(scene, constraint)
+        for constraint in scene.constraint_graph.constraints.values()
+    )
+
+
+def _polygon_points(item: PolygonItem) -> list[QPointF]:
+    return [QPointF(point) for point in item.polygon()]
+
+
+def _ridge_deviation(owner: PolygonItem, ridge: Any) -> float:
+    local_a, local_b = compute_roof_ridge_endpoints(owner.polygon(), QPointF(0.0, 0.0))
+    canonical_a = owner.mapToScene(local_a)
+    canonical_b = owner.mapToScene(local_b)
+    live_a = ridge.mapToScene(ridge.points[0])
+    live_b = ridge.mapToScene(ridge.points[-1])
+    return max(
+        math.hypot(live_a.x() - canonical_a.x(), live_a.y() - canonical_a.y()),
+        math.hypot(live_b.x() - canonical_b.x(), live_b.y() - canonical_b.y()),
+    )
+
+
+def test_two_point_on_edges_rotate_a_greenhouse_about_a_house(canvas: CanvasView) -> None:
+    ctx = canvas.operation_context
+    greenhouse, house, greenhouse_ridge, house_ridge = _make_pair(canvas)
+    assert greenhouse_ridge is not None and house_ridge is not None
+    scene = canvas.scene()
+    greenhouse_points = _polygon_points(greenhouse)
+    house_pose = (QPointF(house.pos()), house.rotation())
+    house_ridge_points = [QPointF(point) for point in house_ridge.points]
+    depth = canvas.command_manager.undo_depth
+
+    # One corner on the house line needs translation only: no rotation.
+    _add_poe(ctx, greenhouse, house, 0)
+    assert greenhouse.rotation() == pytest.approx(0.0, abs=1e-9)
+    assert greenhouse.pos() == pytest.approx(QPointF(460.0, 480.0))
+    assert _polygon_points(greenhouse) == greenhouse_points
+    assert _all_satisfied(scene)
+    assert _ridge_deviation(greenhouse, greenhouse_ridge) <= 0.05
+    assert (QPointF(house.pos()), house.rotation()) == house_pose
+    assert [QPointF(point) for point in house_ridge.points] == house_ridge_points
+    assert canvas.command_manager.undo_depth == depth + 1
+
+    # The second corner unlocks rotation: the rigid polygon turns about its
+    # canonical centre instead of deforming or jumping to the last constraint.
+    _add_poe(ctx, greenhouse, house, 1)
+    assert greenhouse.rotation() == pytest.approx(SLANT_DEGREES, abs=1e-6)
+    assert _polygon_points(greenhouse) == greenhouse_points
+    assert greenhouse.transformOriginPoint() == pytest.approx(
+        greenhouse.boundingRect().center()
+    )
+    assert _all_satisfied(scene)
+    assert _ridge_deviation(greenhouse, greenhouse_ridge) <= 0.05
+    assert (QPointF(house.pos()), house.rotation()) == house_pose
+    assert [QPointF(point) for point in house_ridge.points] == house_ridge_points
+    assert canvas.command_manager.undo_depth == depth + 2
+    rotated_pose = (QPointF(greenhouse.pos()), greenhouse.rotation())
+
+    # Adding the already-satisfied PARALLEL must not move the solved pose.
+    ops.add_constraint(
+        ctx,
+        constraint_type="PARALLEL",
+        a_item_id=str(greenhouse.item_id),
+        a_anchor_type="EDGE_TOP",
+        a_anchor_index=0,
+        b_item_id=str(house.item_id),
+        b_anchor_type="EDGE_TOP",
+        b_anchor_index=0,
+    )
+    assert (QPointF(greenhouse.pos()), greenhouse.rotation()) == rotated_pose
+    assert _polygon_points(greenhouse) == greenhouse_points
+    assert _all_satisfied(scene)
+    assert canvas.command_manager.undo_depth == depth + 3
+
+    # Every add is one atomic undo step; undo/redo keep the relation satisfied.
+    canvas.command_manager.undo()
+    assert (QPointF(greenhouse.pos()), greenhouse.rotation()) == rotated_pose
+    assert _all_satisfied(scene)
+    canvas.command_manager.undo()
+    assert greenhouse.rotation() == pytest.approx(0.0, abs=1e-9)
+    assert greenhouse.pos() == pytest.approx(QPointF(460.0, 480.0))
+    assert _all_satisfied(scene)
+    assert _ridge_deviation(greenhouse, greenhouse_ridge) <= 0.05
+    canvas.command_manager.redo()
+    assert greenhouse.rotation() == pytest.approx(SLANT_DEGREES, abs=1e-6)
+    assert _polygon_points(greenhouse) == greenhouse_points
+    assert _all_satisfied(scene)
+    assert _ridge_deviation(greenhouse, greenhouse_ridge) <= 0.05
+
+
+def test_parallel_first_then_two_point_on_edges_preserves_both_shapes(
+    canvas: CanvasView,
+) -> None:
+    ctx = canvas.operation_context
+    greenhouse, house, greenhouse_ridge, house_ridge = _make_pair(canvas)
+    assert greenhouse_ridge is not None and house_ridge is not None
+    scene = canvas.scene()
+    greenhouse_points = _polygon_points(greenhouse)
+    house_points = _polygon_points(house)
+    initial_greenhouse = (QPointF(greenhouse.pos()), greenhouse.rotation())
+    initial_house = (QPointF(house.pos()), house.rotation())
+    initial_greenhouse_ridge = [QPointF(point) for point in greenhouse_ridge.points]
+    initial_house_ridge = [QPointF(point) for point in house_ridge.points]
+    depth = canvas.command_manager.undo_depth
+
+    ops.add_constraint(
+        ctx,
+        constraint_type="PARALLEL",
+        a_item_id=str(greenhouse.item_id),
+        a_anchor_type="EDGE_TOP",
+        a_anchor_index=0,
+        b_item_id=str(house.item_id),
+        b_anchor_type="EDGE_TOP",
+        b_anchor_index=0,
+    )
+    assert _all_satisfied(scene)
+    _add_poe(ctx, greenhouse, house, 0)
+    _add_poe(ctx, greenhouse, house, 1)
+    assert _all_satisfied(scene)
+    assert _polygon_points(greenhouse) == greenhouse_points
+    assert _polygon_points(house) == house_points
+    assert _ridge_deviation(greenhouse, greenhouse_ridge) <= 0.05
+    assert _ridge_deviation(house, house_ridge) <= 0.05
+    assert canvas.command_manager.undo_depth == depth + 3
+
+    for _ in range(3):
+        canvas.command_manager.undo()
+    assert not scene.constraint_graph.constraints
+    assert (QPointF(greenhouse.pos()), greenhouse.rotation()) == initial_greenhouse
+    assert (QPointF(house.pos()), house.rotation()) == initial_house
+    assert [QPointF(point) for point in greenhouse_ridge.points] == initial_greenhouse_ridge
+    assert [QPointF(point) for point in house_ridge.points] == initial_house_ridge
+
+
+def test_dragging_the_rotated_greenhouse_keeps_both_edges_satisfied(
+    canvas: CanvasView, qtbot: Any
+) -> None:
+    ctx = canvas.operation_context
+    greenhouse, house, greenhouse_ridge, house_ridge = _make_pair(canvas)
+    assert greenhouse_ridge is not None and house_ridge is not None
+    scene = canvas.scene()
+    _add_poe(ctx, greenhouse, house, 0)
+    _add_poe(ctx, greenhouse, house, 1)
+    assert _all_satisfied(scene)
+    greenhouse_points = _polygon_points(greenhouse)
+    house_pose = (QPointF(house.pos()), house.rotation())
+    house_ridge_points = [QPointF(point) for point in house_ridge.points]
+    pose_before = (QPointF(greenhouse.pos()), greenhouse.rotation())
+    ridge_before = [QPointF(point) for point in greenhouse_ridge.points]
+    depth = canvas.command_manager.undo_depth
+
+    canvas.resize(1200, 900)
+    canvas.show()
+    qtbot.waitExposed(canvas)
+    drag_local = QPointF(75.0, 170.0)  # away from the ridge along y = 100
+    drag_scene = greenhouse.mapToScene(drag_local)
+    canvas.centerOn(drag_scene)
+    qtbot.wait(20)
+    press = canvas.mapFromScene(drag_scene)
+    QTest.mousePress(
+        canvas.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, press
+    )
+    qtbot.wait(10)
+    assert greenhouse in scene.selectedItems()
+
+    # A one-pixel drag must not flip which POE is satisfied: both hold, the
+    # rigid pose stays rigid, and the pose changes only along the edge.
+    one_pixel = press + QPoint(1, 0)
+    QTest.mouseMove(canvas.viewport(), one_pixel)
+    qtbot.wait(20)
+    assert _all_satisfied(scene)
+    assert _polygon_points(greenhouse) == greenhouse_points
+    assert greenhouse.rotation() == pytest.approx(pose_before[1], abs=1e-6)
+    pose_after_one_pixel = (QPointF(greenhouse.pos()), greenhouse.rotation())
+    assert pose_after_one_pixel != pose_before
+    assert _ridge_deviation(greenhouse, greenhouse_ridge) <= 0.05
+
+    QTest.mouseRelease(
+        canvas.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, one_pixel
+    )
+    qtbot.wait(20)
+    assert _all_satisfied(scene)
+    assert (QPointF(greenhouse.pos()), greenhouse.rotation()) == pose_after_one_pixel
+    assert canvas.command_manager.undo_depth == depth + 1
+    assert (QPointF(house.pos()), house.rotation()) == house_pose
+    assert [QPointF(point) for point in house_ridge.points] == house_ridge_points
+
+    # One undo restores the pre-drag pose and ridge; redo restores the drag.
+    canvas.command_manager.undo()
+    assert (QPointF(greenhouse.pos()), greenhouse.rotation()) == pose_before
+    assert [QPointF(point) for point in greenhouse_ridge.points] == ridge_before
+    assert _all_satisfied(scene)
+    canvas.command_manager.redo()
+    assert (QPointF(greenhouse.pos()), greenhouse.rotation()) == pose_after_one_pixel
+    assert _all_satisfied(scene)
+    assert _ridge_deviation(greenhouse, greenhouse_ridge) <= 0.05
+
+    # A longer drag along the same house edge also stays jointly satisfied.
+    drag_scene = greenhouse.mapToScene(drag_local)
+    canvas.centerOn(drag_scene)
+    qtbot.wait(20)
+    press = canvas.mapFromScene(drag_scene)
+    target = press + QPoint(60, 30)
+    QTest.mousePress(
+        canvas.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, press
+    )
+    qtbot.wait(10)
+    QTest.mouseMove(canvas.viewport(), target)
+    qtbot.wait(20)
+    assert _all_satisfied(scene)
+    assert _polygon_points(greenhouse) == greenhouse_points
+    assert greenhouse.rotation() == pytest.approx(pose_before[1], abs=1e-6)
+    QTest.mouseRelease(
+        canvas.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, target
+    )
+    qtbot.wait(20)
+    assert _all_satisfied(scene)
+    assert _polygon_points(greenhouse) == greenhouse_points
+    assert (QPointF(greenhouse.pos()), greenhouse.rotation()) != pose_after_one_pixel
+    assert canvas.command_manager.undo_depth == depth + 2
+    assert _ridge_deviation(greenhouse, greenhouse_ridge) <= 0.05
+    assert (QPointF(house.pos()), house.rotation()) == house_pose
+    assert [QPointF(point) for point in house_ridge.points] == house_ridge_points
+
+    canvas.command_manager.undo()
+    assert (QPointF(greenhouse.pos()), greenhouse.rotation()) == pose_after_one_pixel
+    assert _all_satisfied(scene)
+
+
+@pytest.mark.parametrize("rotation", [0.0, 25.0])
+@pytest.mark.parametrize("kind", ["rectangle", "polygon"])
+def test_the_poe_picker_prefers_the_edge_over_the_midpoint_anchor(
+    canvas: CanvasView, kind: str, rotation: float
+) -> None:
+    scene = canvas.scene()
+    if kind == "rectangle":
+        target = RectangleItem(0.0, 0.0, 400.0, 200.0)
+        target.setPos(1000.0, 700.0)
+        target.setTransformOriginPoint(target.rect().center())
+        target._apply_rotation(rotation)
+    else:
+        target = PolygonItem(
+            [QPointF(0.0, 0.0), QPointF(400.0, 0.0), QPointF(400.0, 200.0), QPointF(0.0, 200.0)]
+        )
+        target.setPos(1000.0, 700.0)
+        target._apply_rotation(rotation)
+    scene.addItem(target)
+    source = RectangleItem(0.0, 0.0, 100.0, 100.0)
+    source.setPos(300.0, 300.0)
+    scene.addItem(source)
+
+    tool = CoincidentConstraintTool(canvas)
+    tool.activate()
+    try:
+        source_anchor = next(
+            anchor
+            for anchor in get_anchor_points(source)
+            if anchor.anchor_type is AnchorType.CENTER
+        )
+        click(tool, source_anchor.point)
+        midpoint = target.mapToScene(QPointF(200.0, 0.0))
+        tool.mouse_move(None, midpoint)
+        assert tool._hovered_edge is not None
+        click(tool, midpoint)
+        constraints = list(scene.constraint_graph.constraints.values())
+        assert len(constraints) == 1
+        constraint = constraints[0]
+        assert constraint.constraint_type is ConstraintType.POINT_ON_EDGE
+        assert constraint.anchor_a.item_id == source.item_id
+        assert constraint.anchor_a.anchor_type is AnchorType.CENTER
+        assert constraint.anchor_b.item_id == target.item_id
+        assert constraint.anchor_b.anchor_type is AnchorType.CORNER
+        assert constraint.anchor_b.anchor_index == 0
+        assert constraint.anchor_c is not None
+        assert constraint.anchor_c.item_id == target.item_id
+        assert constraint.anchor_c.anchor_type is AnchorType.CORNER
+        assert constraint.anchor_c.anchor_index == 1
+    finally:
+        tool.cancel()
+
+
+@pytest.mark.parametrize("rotation", [0.0, 25.0])
+@pytest.mark.parametrize("kind", ["rectangle", "polygon"])
+def test_the_poe_picker_keeps_a_true_corner_within_the_snap_radius(
+    canvas: CanvasView, kind: str, rotation: float
+) -> None:
+    scene = canvas.scene()
+    if kind == "rectangle":
+        target = RectangleItem(0.0, 0.0, 400.0, 200.0)
+        target.setPos(1000.0, 700.0)
+        target.setTransformOriginPoint(target.rect().center())
+        target._apply_rotation(rotation)
+    else:
+        target = PolygonItem(
+            [QPointF(0.0, 0.0), QPointF(400.0, 0.0), QPointF(400.0, 200.0), QPointF(0.0, 200.0)]
+        )
+        target.setPos(1000.0, 700.0)
+        target._apply_rotation(rotation)
+    scene.addItem(target)
+    source = RectangleItem(0.0, 0.0, 100.0, 100.0)
+    source.setPos(300.0, 300.0)
+    scene.addItem(source)
+
+    tool = CoincidentConstraintTool(canvas)
+    tool.activate()
+    try:
+        source_anchor = next(
+            anchor
+            for anchor in get_anchor_points(source)
+            if anchor.anchor_type is AnchorType.CENTER
+        )
+        click(tool, source_anchor.point)
+        click(tool, target.mapToScene(QPointF(5.0, 0.0)))
+        constraints = list(scene.constraint_graph.constraints.values())
+        assert len(constraints) == 1
+        constraint = constraints[0]
+        assert constraint.constraint_type is ConstraintType.COINCIDENT
+        assert constraint.anchor_b.item_id == target.item_id
+        assert constraint.anchor_b.anchor_type is AnchorType.CORNER
+        assert constraint.anchor_b.anchor_index == 0
+        assert constraint.anchor_c is None
+    finally:
+        tool.cancel()
+
+
+def _plan_state(ctx: Any) -> tuple[Any, ...]:
+    shapes = []
+    for item in ctx.scene.items():
+        if getattr(item, "item_id", None) is None:
+            continue
+        geometry: Any = None
+        if hasattr(item, "polygon"):
+            geometry = tuple((p.x(), p.y()) for p in item.polygon())
+        elif hasattr(item, "rect"):
+            rect = item.rect()
+            geometry = (rect.x(), rect.y(), rect.width(), rect.height())
+        elif hasattr(item, "points"):
+            geometry = tuple((p.x(), p.y()) for p in item.points)
+        shapes.append(
+            (
+                str(item.item_id),
+                item.pos().x(),
+                item.pos().y(),
+                item.rotation(),
+                geometry,
+            )
+        )
+    graph = ctx.scene.constraint_graph
+    constraints = sorted((str(cid), c.to_dict()) for cid, c in graph.constraints.items())
+    manager = ctx.command_manager
+    return (
+        sorted(shapes),
+        constraints,
+        manager.undo_depth,
+        len(manager._redo_stack),
+    )
+
+
+def _put_one_step_on_redo(ctx: Any) -> None:
+    spare = RectangleItem(0.0, 0.0, 10.0, 10.0)
+    spare.setPos(2200.0, 500.0)
+    ctx.scene.addItem(spare)
+    ctx.command_manager.execute(MoveItemsCommand([spare], QPointF(1.0, 0.0)))
+    ctx.command_manager.undo()
+    assert len(ctx.command_manager._redo_stack) == 1
+
+
+@pytest.mark.parametrize("case", ["contradictory_orientation", "fixed_pair"])
+def test_a_conflicting_constraint_is_refused_without_changing_plan_or_history(
+    canvas: CanvasView, case: str
+) -> None:
+    ctx = canvas.operation_context
+    greenhouse, house, _, _ = _make_pair(canvas, ridges=False)
+    if case == "contradictory_orientation":
+        _add_poe(ctx, greenhouse, house, 0)
+        _add_poe(ctx, greenhouse, house, 1)
+        poe_ids = set(canvas.scene().constraint_graph.constraints)
+        _put_one_step_on_redo(ctx)
+        before = _plan_state(ctx)
+        with pytest.raises(ConstraintConflict) as caught:
+            ops.add_constraint(
+                ctx,
+                constraint_type="PARALLEL",
+                a_item_id=str(greenhouse.item_id),
+                a_anchor_type="EDGE_RIGHT",
+                a_anchor_index=1,
+                b_item_id=str(house.item_id),
+                b_anchor_type="EDGE_TOP",
+                b_anchor_index=0,
+            )
+        assert set(caught.value.conflict_ids) == poe_ids
+        assert _plan_state(ctx) == before
+    else:
+        ops.lock_object_position(ctx, item_id=str(greenhouse.item_id))
+        ops.lock_object_position(ctx, item_id=str(house.item_id))
+        _put_one_step_on_redo(ctx)
+        before = _plan_state(ctx)
+        with pytest.raises(OperationRefused) as caught:
+            ops.add_constraint(
+                ctx,
+                constraint_type="PARALLEL",
+                a_item_id=str(greenhouse.item_id),
+                a_anchor_type="EDGE_TOP",
+                a_anchor_index=0,
+                b_item_id=str(house.item_id),
+                b_anchor_type="EDGE_TOP",
+                b_anchor_index=0,
+            )
+        assert caught.value.code == "rotation_blocked"
+        assert _plan_state(ctx) == before
+
+
+def test_a_non_converged_solve_refuses_without_changing_plan_or_history(
+    canvas: CanvasView, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.canvas.drag_constraints import DragConstraints
+
+    ctx = canvas.operation_context
+    greenhouse, house, _, _ = _make_pair(canvas, ridges=False)
+    _put_one_step_on_redo(ctx)
+    before = _plan_state(ctx)
+
+    def not_converged(_self: Any, *_args: Any, **_kwargs: Any) -> tuple[Any, ...]:
+        return [], [], [], False
+
+    monkeypatch.setattr(
+        DragConstraints, "solve_with_convergence", not_converged
+    )
+    with pytest.raises(OperationRefused) as caught:
+        _add_poe(ctx, greenhouse, house, 0)
+    assert caught.value.code == "not_feasible"
+    assert _plan_state(ctx) == before

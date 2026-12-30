@@ -4,6 +4,7 @@ All modifications to the canvas are wrapped in commands that can be
 executed, undone, and redone.
 """
 
+import math
 import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
@@ -2508,6 +2509,7 @@ class RotateItemCommand(Command):
         partner_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] | None = None,
         partner_vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]] | None" = None,
         followers: "list[tuple[QGraphicsItem, QPointF, QPointF, float, float]] | None" = None,
+        partner_rotations: "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] | None" = None,
     ) -> None:
         """Initialize the rotate command.
 
@@ -2525,11 +2527,19 @@ class RotateItemCommand(Command):
             followers: Items carried by a group turn (a bed's top-level linked
                 plants), as ``(item, position_before, position_after,
                 angle_before, angle_after)``. They are part of the same undo step.
+            partner_rotations: Rigid partners the solver turned during the
+                gesture, as ``(item, old_angle, new_angle, apply_fn)`` (#1317).
         """
         self._item = item
         self._old_angle = old_angle
         self._new_angle = new_angle
         self._apply_func = apply_func
+        self._partner_rotations: list[
+            tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]
+        ] = [
+            (rotated_item, float(old), float(new), apply_fn)
+            for rotated_item, old, new, apply_fn in (partner_rotations or [])
+        ]
         self._partner_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = [
             (moved_item, QPointF(before), QPointF(after))
             for moved_item, before, after in (partner_moves or [])
@@ -2561,7 +2571,8 @@ class RotateItemCommand(Command):
             + [
                 moved_item
                 for moved_item, _index, _before, _after in self._partner_vertex_moves
-            ],
+            ]
+            + [rotated_item for rotated_item, _old, _new, _fn in self._partner_rotations],
         )
         from open_garden_planner.ui.canvas.items.group_item import (
             GroupItem,
@@ -2629,6 +2640,8 @@ class RotateItemCommand(Command):
         for moved_item, index, _before, after in self._partner_vertex_moves:
             if hasattr(moved_item, "_move_vertex_to"):
                 moved_item._move_vertex_to(index, after)
+        for rotated_item, _old, new, apply_fn in self._partner_rotations:
+            apply_fn(rotated_item, new)
         if not getattr(self._item, "_rotation_plan_active", False):
             # On the first agent execution the live plan already placed its
             # followers; re-applying the recorded poses would be a second
@@ -2649,6 +2662,8 @@ class RotateItemCommand(Command):
                 moved_item._move_vertex_to(index, before)
         for moved_item, before, _after in reversed(self._partner_moves):
             moved_item.setPos(before)
+        for rotated_item, old, _new, apply_fn in reversed(self._partner_rotations):
+            apply_fn(rotated_item, old)
         self._apply_func(self._item, self._old_angle)
         for follow_item, before, _after, old, _new in reversed(self._followers):
             if hasattr(follow_item, "_apply_rotation"):
@@ -3177,6 +3192,8 @@ class MultiVertexMoveCommand(Command):
 
 def _capture_bed_child_moves(
     item_moves: "list[tuple[QGraphicsItem, QPointF, QPointF]]",
+    *,
+    exclude_ids: set[int] | None = None,
 ) -> "list[tuple[QGraphicsItem, QPointF, QPointF]]":
     """Children a one-shot solver move must carry, as ``(child, before, after)``.
 
@@ -3184,10 +3201,13 @@ def _capture_bed_child_moves(
     satisfy a new relation directly (not through ``MoveItemsCommand``); a bed
     among them must take its plants along, or the next reconcile unlinks them
     while the panel still calls them contained (#443 (vi)).
+    ``exclude_ids`` holds children already captured with a rotation (their full
+    transform includes this translation).
     """
     from open_garden_planner.core.object_types import is_plant_parent_type
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
+    excluded = exclude_ids or set()
     moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
     moved_ids = {id(item) for item, _old, _new in item_moves}
     for item, old, new in item_moves:
@@ -3207,6 +3227,7 @@ def _capture_bed_child_moves(
             if (
                 child is None
                 or id(child) in moved_ids
+                or id(child) in excluded
                 or bed_child_has_constraints(scene, child_id)
             ):
                 # The solver already gave this child its own absolute move;
@@ -3225,12 +3246,203 @@ def _capture_bed_child_moves(
             continue
         delta = new - old
         for point, _carrier in carried_by_moved(scene, [item]):
-            if id(point) in moved_ids:
+            if id(point) in moved_ids or id(point) in excluded:
                 continue
             moved_ids.add(id(point))
             current = point.pos()
             moves.append((point, current, current + carried_delta(point, item, delta)))
     return moves
+
+
+def _canonical_local_pivot(item: QGraphicsItem) -> tuple[float, float] | None:
+    """The local rotation pivot canonical ``apply_rotation`` uses (#1317)."""
+    rect_fn = getattr(item, "rect", None)
+    if callable(rect_fn):
+        center = rect_fn().center()
+    else:
+        bounds_fn = getattr(item, "boundingRect", None)
+        center = bounds_fn().center() if callable(bounds_fn) else None
+    if center is None:
+        return None
+    return float(center.x()), float(center.y())
+
+
+def _item_angle(item: QGraphicsItem) -> float:
+    """Current angle of a rotatable canvas item, in degrees."""
+    angle = getattr(item, "rotation_angle", None)
+    if angle is not None:
+        try:
+            return float(angle)
+        except (TypeError, ValueError):
+            pass
+    return float(item.rotation())
+
+
+def _apply_item_angle(item: QGraphicsItem, angle: float) -> None:
+    """Apply ``angle`` through the canonical rotation path when available."""
+    from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+    if callable(getattr(item, "_apply_rotation", None)):
+        apply_rotation(item, angle)
+    else:
+        item.setRotation(angle)
+        if hasattr(item, "_rotation_angle"):
+            item._rotation_angle = angle
+
+
+def _capture_rotation_child_moves(
+    rotations: "list[tuple[Any, float, float, Any]]",
+    item_moves: "list[tuple[QGraphicsItem, QPointF, QPointF]] | None" = None,
+) -> "list[tuple[QGraphicsItem, QPointF, QPointF, float, float]]":
+    """Children and bound points carried by solver-rotated items (#1317).
+
+    A plant parent that turns carries its linked plants: the child's centre
+    maps by the parent's translation plus rotation around the parent's old
+    scene pivot (``old_parent_pos + canonical local pivot``), and the child's
+    angle changes by the parent's delta.  Solver-controlled children
+    (``bed_child_has_constraints``) and children already in the solver payload
+    are left alone.  Returns ``(child, old_pos, new_pos, old_angle, new_angle)``.
+
+    Must run before the parent's move/rotation is applied so ``item.pos()`` is
+    still the old position; ``item_moves`` supplies the old position too.
+    """
+    from open_garden_planner.core.object_types import is_plant_parent_type
+    from open_garden_planner.core.reference_points import carried_by_moved
+    from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    # ``item_rotations`` carries both true rotations and resizes (EQUAL, a
+    # rectangle's EDGE_LENGTH).  Only a canonical rotation turns children.
+    rotations = [
+        row for row in rotations if row[3] is apply_rotation
+    ]
+    move_map = {
+        id(item): (QPointF(old), QPointF(new))
+        for item, old, new in (item_moves or [])
+    }
+    payload_ids = {id(item) for item, _old, _new in (item_moves or [])}
+    payload_ids.update(id(item) for item, _old, _new, _fn in rotations)
+
+    captured: list[tuple[QGraphicsItem, QPointF, QPointF, float, float]] = []
+    seen: set[int] = set(payload_ids)
+
+    for item, old_angle, new_angle, _apply_fn in rotations:
+        delta_deg = float(new_angle) - float(old_angle)
+        if abs(delta_deg) < 1e-12:
+            continue
+        scene = item.scene()
+        if scene is None:
+            continue
+        pivot_local = _canonical_local_pivot(item)
+        if pivot_local is None:
+            continue
+        old_pos = QPointF(item.pos())
+        parent_delta = QPointF(0.0, 0.0)
+        if id(item) in move_map:
+            old_p, new_p = move_map[id(item)]
+            parent_delta = new_p - old_p
+            old_pos = old_p
+        pivot = QPointF(old_pos.x() + pivot_local[0], old_pos.y() + pivot_local[1])
+        angle_rad = math.radians(delta_deg)
+        cos_a, sin_a = math.cos(angle_rad), math.sin(angle_rad)
+
+        finder = getattr(scene, "find_item_by_id", None)
+        if (
+            isinstance(item, GardenItemMixin)
+            and is_plant_parent_type(item.object_type)
+            and callable(finder)
+        ):
+            for child_id in item.child_item_ids:
+                child = finder(child_id)
+                if (
+                    child is None
+                    or id(child) in seen
+                    or bed_child_has_constraints(scene, child_id)
+                ):
+                    continue
+                seen.add(id(child))
+                old_child_pos = QPointF(child.pos())
+                new_child_pos = _rotated_child_position(
+                    child, old_child_pos, pivot, cos_a, sin_a, parent_delta
+                )
+                child_old_angle = _item_angle(child)
+                captured.append((
+                    child,
+                    old_child_pos,
+                    new_child_pos,
+                    child_old_angle,
+                    child_old_angle + delta_deg,
+                ))
+        for point, _carrier in carried_by_moved(scene, [item]):
+            if id(point) in seen:
+                continue
+            seen.add(id(point))
+            old_point_pos = QPointF(point.pos())
+            point_old_angle = _item_angle(point)
+            captured.append((
+                point,
+                old_point_pos,
+                _rotated_child_position(
+                    point, old_point_pos, pivot, cos_a, sin_a, parent_delta
+                ),
+                point_old_angle,
+                point_old_angle + delta_deg,
+            ))
+    return captured
+
+
+def _rotate_point_about(
+    point: QPointF,
+    pivot: QPointF,
+    cos_a: float,
+    sin_a: float,
+    shift: QPointF,
+) -> QPointF:
+    """Rotate ``point`` around ``pivot`` by the precomputed cos/sin, then shift."""
+    vx = point.x() - pivot.x()
+    vy = point.y() - pivot.y()
+    return QPointF(
+        pivot.x() + cos_a * vx - sin_a * vy + shift.x(),
+        pivot.y() + sin_a * vx + cos_a * vy + shift.y(),
+    )
+
+
+def _rotated_child_position(
+    child: QGraphicsItem,
+    old_pos: QPointF,
+    pivot: QPointF,
+    cos_a: float,
+    sin_a: float,
+    shift: QPointF,
+) -> QPointF:
+    """New ``child.pos()`` after the carrier turns around ``pivot`` and shifts.
+
+    A child's ``pos()`` is not always its visual centre: a ``CircleItem``
+    keeps its centre in local rect coordinates (#1317).  Rotate the scene
+    centre (``pos + canonical local pivot``), then convert back to the child's
+    position coordinates so both kinds of child land where the solver put
+    them.
+    """
+    local = _canonical_local_pivot(child)
+    offset = QPointF(local[0], local[1]) if local is not None else QPointF(0.0, 0.0)
+    centre = QPointF(old_pos.x() + offset.x(), old_pos.y() + offset.y())
+    new_centre = _rotate_point_about(centre, pivot, cos_a, sin_a, shift)
+    return QPointF(new_centre.x() - offset.x(), new_centre.y() - offset.y())
+
+
+def _apply_rotation_child_moves(
+    children: "list[tuple[QGraphicsItem, QPointF, QPointF, float, float]]",
+    *,
+    undo: bool = False,
+) -> None:
+    """Apply or undo captured child transforms (absolute position and angle)."""
+    ordered = list(reversed(children)) if undo else list(children)
+    for child, old_pos, new_pos, old_angle, new_angle in ordered:
+        angle = old_angle if undo else new_angle
+        position = old_pos if undo else new_pos
+        if abs(new_angle - old_angle) > 1e-12:
+            _apply_item_angle(child, angle)
+        _apply_captured_position(child, position)
 
 
 def _apply_captured_position(item: QGraphicsItem, position: QPointF) -> None:
@@ -3260,13 +3472,23 @@ class ConstraintFollowCommand(Command):
         self,
         moves: list[tuple[QGraphicsItem, QPointF, QPointF]],
         vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]] | None" = None,
+        rotations: "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] | None" = None,
     ) -> None:
         self._moves = [(item, QPointF(old), QPointF(new)) for item, old, new in moves]
         self._vertex_moves = [
             (item, index, QPointF(old), QPointF(new))
             for item, index, old, new in (vertex_moves or [])
         ]
+        self._rotations: list[
+            tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]
+        ] = [
+            (item, float(old), float(new), apply_fn)
+            for item, old, new, apply_fn in (rotations or [])
+        ]
         self._child_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
+        self._rotation_child_moves: list[
+            tuple[QGraphicsItem, QPointF, QPointF, float, float]
+        ] = []
         self._children_captured = False
         self._membership: BedMembershipChange | None = None
 
@@ -3282,7 +3504,9 @@ class ConstraintFollowCommand(Command):
         for item in (
             [item for item, _old, _new in self._moves]
             + [item for item, _index, _old, _new in self._vertex_moves]
+            + [item for item, _old, _new, _fn in self._rotations]
             + [child for child, _old, _new in self._child_moves]
+            + [row[0] for row in self._rotation_child_moves]
         ):
             if id(item) not in seen:
                 seen.add(id(item))
@@ -3290,21 +3514,32 @@ class ConstraintFollowCommand(Command):
         return items
 
     def execute(self) -> None:
-        moved = [item for item, _old, _new in self._moves] + [
-            item for item, _index, _old, _new in self._vertex_moves
-        ]
+        moved = (
+            [item for item, _old, _new in self._moves]
+            + [item for item, _index, _old, _new in self._vertex_moves]
+            + [item for item, _old, _new, _fn in self._rotations]
+        )
         scene = moved[0].scene() if moved else None
         self._membership = _membership_change_for_move(scene, moved)
         if not self._children_captured:
             # Captured where the edit before this one left the children, so the
             # carried delta is the solver's, applied once (AddConstraintCommand's rule).
             self._children_captured = True
-            self._child_moves = _capture_bed_child_moves(self._moves)
+            self._rotation_child_moves = _capture_rotation_child_moves(
+                self._rotations, self._moves
+            )
+            excluded = {id(row[0]) for row in self._rotation_child_moves}
+            self._child_moves = _capture_bed_child_moves(
+                self._moves, exclude_ids=excluded
+            )
         for item, _old, new in self._moves:
             item.setPos(new)
+        for item, _old_angle, new_angle, apply_fn in self._rotations:
+            apply_fn(item, new_angle)
         for item, index, _old, new in self._vertex_moves:
             if hasattr(item, "_move_vertex_to"):
                 item._move_vertex_to(index, new)
+        _apply_rotation_child_moves(self._rotation_child_moves)
         for child, _old, new in self._child_moves:
             _apply_captured_position(child, new)
         if self._membership is not None:
@@ -3313,14 +3548,89 @@ class ConstraintFollowCommand(Command):
     def undo(self) -> None:
         if self._membership is not None:
             self._membership.restore()
+        _apply_rotation_child_moves(self._rotation_child_moves, undo=True)
         for child, old, _new in reversed(self._child_moves):
             _apply_captured_position(child, old)
         for item, index, old, _new in reversed(self._vertex_moves):
             if hasattr(item, "_move_vertex_to"):
                 item._move_vertex_to(index, old)
+        for item, old_angle, _new_angle, apply_fn in reversed(self._rotations):
+            apply_fn(item, old_angle)
         for item, old, _new in reversed(self._moves):
             item.setPos(old)
         self._membership = None
+
+
+class MultiRotationCommand(Command):
+    """One undo step for solver rotations of one or more rigid items (#1317).
+
+    ``rotations`` are ``(item, old_angle, new_angle, apply_fn)``.  When
+    ``children`` is omitted the command captures the plant-parent / reference-point
+    children the rotation carries at execute time; the drag finalizer passes the
+    children it already moved live (``(child, old_pos, new_pos, old_angle, new_angle)``)
+    so undo/redo restores them with the parents.
+    """
+
+    def __init__(
+        self,
+        rotations: "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]]",
+        children: "list[tuple[QGraphicsItem, QPointF, QPointF, float, float]] | None" = None,
+        description_text: str | None = None,
+        english_description: str | None = None,
+    ) -> None:
+        self._rotations: list[
+            tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]
+        ] = [
+            (item, float(old), float(new), apply_fn)
+            for item, old, new, apply_fn in rotations
+        ]
+        self._children: list[tuple[QGraphicsItem, QPointF, QPointF, float, float]] = [
+            (child, QPointF(old_pos), QPointF(new_pos), float(old_angle), float(new_angle))
+            for child, old_pos, new_pos, old_angle, new_angle in (children or [])
+        ]
+        self._children_captured = children is not None
+        self._description_text = description_text
+        self._english_description = english_description
+
+    @property
+    def description(self) -> str:
+        if self._description_text is not None:
+            return self._description_text
+        return QCoreApplication.translate("Commands", "Rotate items")
+
+    @property
+    def english_description(self) -> str:
+        if self._english_description is not None:
+            return self._english_description
+        if self._description_text is not None:
+            return self._description_text
+        return "Rotate items"
+
+    @property
+    def moved_items(self) -> list[QGraphicsItem]:
+        items: list[QGraphicsItem] = []
+        seen: set[int] = set()
+        for item in (
+            [item for item, _old, _new, _fn in self._rotations]
+            + [row[0] for row in self._children]
+        ):
+            if id(item) not in seen:
+                seen.add(id(item))
+                items.append(item)
+        return items
+
+    def execute(self) -> None:
+        if not self._children_captured:
+            self._children_captured = True
+            self._children = _capture_rotation_child_moves(self._rotations)
+        for item, _old, new, apply_fn in self._rotations:
+            apply_fn(item, new)
+        _apply_rotation_child_moves(self._children)
+
+    def undo(self) -> None:
+        _apply_rotation_child_moves(self._children, undo=True)
+        for item, old, _new, apply_fn in reversed(self._rotations):
+            apply_fn(item, old)
 
 
 class AddConstraintCommand(Command):
@@ -3360,6 +3670,9 @@ class AddConstraintCommand(Command):
         self._target_x = target_x
         self._target_y = target_y
         self._child_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
+        self._rotation_child_moves: list[
+            tuple[QGraphicsItem, QPointF, QPointF, float, float]
+        ] = []
         self._children_captured = False
         self._membership: BedMembershipChange | None = None
 
@@ -3419,6 +3732,7 @@ class AddConstraintCommand(Command):
             + [item for item, _old_a, _new_a, _fn in self._item_rotations]
             + [item for item, _idx, _old_l, _new_l in self._vertex_moves]
             + [child for child, _old, _new in self._child_moves]
+            + [row[0] for row in self._rotation_child_moves]
         ):
             if id(item) not in seen:
                 seen.add(id(item))
@@ -3457,6 +3771,15 @@ class AddConstraintCommand(Command):
             target_y=self._target_y,
         )
         self._constraint_id = c.constraint_id
+        if not self._children_captured:
+            self._children_captured = True
+            self._rotation_child_moves = _capture_rotation_child_moves(
+                self._item_rotations, self._item_moves
+            )
+            excluded = {id(row[0]) for row in self._rotation_child_moves}
+            self._child_moves = _capture_bed_child_moves(
+                self._item_moves, exclude_ids=excluded
+            )
         for item, _old, new in self._item_moves:
             item.setPos(new)
         for item, _old_angle, new_angle, apply_func in self._item_rotations:
@@ -3464,9 +3787,7 @@ class AddConstraintCommand(Command):
         for item, idx, _old_local, new_local in self._vertex_moves:
             if hasattr(item, '_move_vertex_to'):
                 item._move_vertex_to(idx, new_local)
-        if not self._children_captured:
-            self._children_captured = True
-            self._child_moves = _capture_bed_child_moves(self._item_moves)
+        _apply_rotation_child_moves(self._rotation_child_moves)
         for child, _old, new in self._child_moves:
             _apply_captured_position(child, new)
         if self._membership is not None:
@@ -3478,6 +3799,7 @@ class AddConstraintCommand(Command):
         if self._membership is not None:
             self._membership.restore()
         # Revert the carried children's positions first.
+        _apply_rotation_child_moves(self._rotation_child_moves, undo=True)
         for child, old, _new in self._child_moves:
             _apply_captured_position(child, old)
         # Revert vertex moves first (reverse order)
@@ -3493,6 +3815,7 @@ class AddConstraintCommand(Command):
         self._membership = None
         self._children_captured = False
         self._child_moves = []
+        self._rotation_child_moves = []
 
 
 class RemoveConstraintCommand(Command):
@@ -3929,6 +4252,7 @@ class EditConstraintDistanceCommand(Command):
         new_distance: float,
         item_moves: "list[tuple[QGraphicsItem, QPointF, QPointF]] | None" = None,
         vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]] | None" = None,
+        rotations: "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] | None" = None,
     ) -> None:
         """Initialize the command.
 
@@ -3941,6 +4265,8 @@ class EditConstraintDistanceCommand(Command):
                 items that need to move to satisfy the new distance.
             vertex_moves: Optional list of (item, index, old_local, new_local)
                 for any deformable vertices that need to move.
+            rotations: Optional list of (item, old_angle, new_angle, apply_fn)
+                for rigid items the solve turned (#1317).
         """
         self._graph = graph
         self._constraint_id = constraint_id
@@ -3948,7 +4274,16 @@ class EditConstraintDistanceCommand(Command):
         self._new_distance = new_distance
         self._item_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = list(item_moves) if item_moves else []
         self._vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]] = list(vertex_moves) if vertex_moves else []
+        self._rotations: list[
+            tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]
+        ] = [
+            (item, float(old), float(new), apply_fn)
+            for item, old, new, apply_fn in (rotations or [])
+        ]
         self._child_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
+        self._rotation_child_moves: list[
+            tuple[QGraphicsItem, QPointF, QPointF, float, float]
+        ] = []
         self._children_captured = False
         self._membership: BedMembershipChange | None = None
 
@@ -3956,6 +4291,7 @@ class EditConstraintDistanceCommand(Command):
         moved = (
             [item for item, _old, _new in self._item_moves]
             + [item for item, _index, _old_local, _new_local in self._vertex_moves]
+            + [item for item, _old_a, _new_a, _fn in self._rotations]
         )
         scene = moved[0].scene() if moved else None
         self._membership = _membership_change_for_move(scene, moved)
@@ -3969,14 +4305,23 @@ class EditConstraintDistanceCommand(Command):
         c = self._graph.constraints.get(self._constraint_id)
         if c:
             c.target_distance = self._new_distance
+        if not self._children_captured:
+            self._children_captured = True
+            self._rotation_child_moves = _capture_rotation_child_moves(
+                self._rotations, self._item_moves
+            )
+            excluded = {id(row[0]) for row in self._rotation_child_moves}
+            self._child_moves = _capture_bed_child_moves(
+                self._item_moves, exclude_ids=excluded
+            )
         for item, _old, new in self._item_moves:
             item.setPos(new)
+        for item, _old_angle, new_angle, apply_fn in self._rotations:
+            apply_fn(item, new_angle)
         for item, idx, _old_local, new_local in self._vertex_moves:
             if hasattr(item, '_move_vertex_to'):
                 item._move_vertex_to(idx, new_local)
-        if not self._children_captured:
-            self._children_captured = True
-            self._child_moves = _capture_bed_child_moves(self._item_moves)
+        _apply_rotation_child_moves(self._rotation_child_moves)
         for child, _old, new in self._child_moves:
             _apply_captured_position(child, new)
         if self._membership is not None:
@@ -3988,6 +4333,7 @@ class EditConstraintDistanceCommand(Command):
             c.target_distance = self._old_distance
         if self._membership is not None:
             self._membership.restore()
+        _apply_rotation_child_moves(self._rotation_child_moves, undo=True)
         for child, old, _new in self._child_moves:
             _apply_captured_position(child, old)
         for item, idx, old_local, _new_local in reversed(self._vertex_moves):
@@ -3995,9 +4341,12 @@ class EditConstraintDistanceCommand(Command):
                 item._move_vertex_to(idx, old_local)
         for item, old, _new in self._item_moves:
             item.setPos(old)
+        for item, old_angle, _new_angle, apply_fn in reversed(self._rotations):
+            apply_fn(item, old_angle)
         self._membership = None
         self._children_captured = False
         self._child_moves = []
+        self._rotation_child_moves = []
 
 
 class SetParentBedCommand(Command):
