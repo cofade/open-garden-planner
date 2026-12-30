@@ -25,11 +25,13 @@ height (ADR-037: the height is the ridge's).
   canvas, this module only consumes it and never derives one). A gable chosen
   for a house without a usable ridge runs along its footprint's long axis
   (``roofs.bounding_box_ridge``).
-- **GARAGE_SHED** has no ridge item; its ridge runs along the long axis of the
-  footprint's local bounding box. **TOOL_SHED** is drawn as a sprite whose ridge
-  runs along the sprite's height — the item's local y — whatever the
-  rectangle's proportions, so its 3D ridge does too (a polygon tool shed, which
-  shows no sprite, takes the long axis).
+- **GARAGE_SHED** and **TOOL_SHED** take their ridge from ``params["ridge"]``
+  like a house (#1318): the canvas materialises the linked ridge item for both
+  on load and on creation. Without a payload, a garage's ridge runs along the
+  long axis of the footprint's local bounding box while a **TOOL_SHED** — drawn
+  as a sprite whose ridge runs along the sprite's height, the item's local y,
+  whatever the rectangle's proportions — uses that long axis (a polygon tool
+  shed, which shows no sprite, takes the long axis too).
 - **The plain block is ``common.plain_block``**: ALL of the record's regions
   with their holes cut out — never ``footprints[0]`` alone. A roof needs ONE
   plain outline (``common.has_one_plain_ring``: one ring, no hole, not
@@ -51,6 +53,7 @@ from ...roof_style import (
     GABLE,
     HIP,
     SHED,
+    effective_roof_style,
     roof_overhang_cm,
     roof_pitch_deg,
     roof_style,
@@ -147,11 +150,17 @@ def door_wall_of(record: Record) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _has_live_ridge(record: Record) -> bool:
+    """Whether the record carries a usable live ridge (``params["ridge"]``)."""
+    return ridge_of(record.params.get(PARAM_RIDGE)) is not None
+
+
 def _ridge(record: Record) -> Ridge | None:
-    """The ridge a gable hangs on: a HOUSE's live ridge item; a tool shed's sprite
-    ridge (local y); else the long axis of the footprint's box."""
+    """The ridge a gable hangs on: the live ridge when the building has one; a tool
+    shed's sprite ridge (local y) when it has no live one; else the long axis of the
+    footprint's box."""
     footprint = footprint_of(record)
-    if record.kind == "HOUSE":
+    if record.kind in ("HOUSE", "GARAGE_SHED", "TOOL_SHED"):
         ridge = ridge_of(record.params.get(PARAM_RIDGE))
         if ridge is not None:
             return ridge
@@ -165,9 +174,9 @@ def _ridge(record: Record) -> Ridge | None:
 
 def _is_flat_roof(record: Record) -> bool:
     """True when ``record`` resolves to a flat roof (explicit ``flat`` or a ridge-less house)."""
-    chosen = chosen_style(record)
-    has_ridge = record.kind != "HOUSE" or ridge_of(record.params.get(PARAM_RIDGE)) is not None
-    return chosen == FLAT or (chosen is None and not has_ridge)
+    return effective_roof_style(
+        record.kind, record.params, has_live_ridge=_has_live_ridge(record)
+    ) == FLAT
 
 
 def _roof(record: Record, height_cm: float, base: RoofStyle) -> GableRoof | None:
@@ -401,11 +410,10 @@ def pitched_roof_triangles_for_record(
     h_cm = float(height_cm if height_cm is not None else (record.height_cm or 0.0))
     if h_cm <= 0.0:
         return ()
-    chosen = chosen_style(record)
-    has_ridge = record.kind != "HOUSE" or ridge_of(record.params.get(PARAM_RIDGE)) is not None
-    if chosen is None:
-        chosen = GABLE if has_ridge else FLAT
-    if chosen == FLAT:
+    chosen = effective_roof_style(
+        record.kind, record.params, has_live_ridge=_has_live_ridge(record)
+    )
+    if chosen in (None, FLAT):
         return ()
     base = HOUSE_ROOF if record.kind == "HOUSE" else SHED_ROOF
     built = _roof(record, h_cm, base)

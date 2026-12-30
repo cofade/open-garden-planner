@@ -170,18 +170,24 @@ def test_a_group_holding_a_constrained_member_refuses_the_nudge(
     assert all_satisfied(ctx)
 
 
-def test_the_nudge_keeps_a_deformable_partners_vertex_corrections(
+def test_the_nudge_moves_a_rigid_partner_in_the_same_step(
     ctx: OpContext, qtbot: Any
 ) -> None:
-    """Was a GUI defect (#825 weak spot 2): the nudge's propagation ignored the solver's
-    vertex deltas of a polygon with two constrained corners. ``move_objects`` applies
-    them in the same step, and one undo restores the polygon."""
+    """Was a GUI defect (#825 weak spot 2): the nudge's propagation ignored the
+    solver's corrections of a polygon with two constrained corners. Under the
+    rigid motion policy (#1317) the polygon keeps its shape, moves with the
+    nudge in the same step, and one undo restores its pose."""
     a, poly = deformable_partner(ctx)
-    before = [QPointF(p) for p in poly.polygon()]
+    before_vertices = [QPointF(p) for p in poly.polygon()]
+    before_pose = (QPointF(poly.pos()), float(poly.rotation()))
     depth = ctx.command_manager.undo_depth
     nudge(ctx, a)
-    assert [QPointF(p) for p in poly.polygon()] != before
+    assert [QPointF(p) for p in poly.polygon()] == before_vertices, (
+        "a partner constrained between two items moves rigidly, not by shear"
+    )
+    assert (QPointF(poly.pos()), float(poly.rotation())) != before_pose
     assert all_satisfied(ctx)
     assert ctx.command_manager.undo_depth == depth + 1
     ctx.command_manager.undo()
-    assert [QPointF(p) for p in poly.polygon()] == before
+    assert [QPointF(p) for p in poly.polygon()] == before_vertices
+    assert (QPointF(poly.pos()), float(poly.rotation())) == before_pose

@@ -76,7 +76,7 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   persisted field. Acceptance: `tests/integration/test_group_context_menu.py` (13 item types, real
   `contextMenuEvent`, menu matrix, the just-grouped state, nested one-level rule, one-step
   multi-group undo, selection normalisation and group-delete subtree cleanup).
-- **FR-EDIT-23** *(issue #665)*: A filled object's texture can be **turned, scaled and shifted**
+- **FR-EDIT-23** *(issues #665, #1320)*: A filled object's texture can be **turned, scaled and shifted**
   independently of its geometry from the Properties panel: **Pattern Angle** (degrees clockwise,
   0 = as authored), **Pattern Scale** (multiplier, 1.0 = authored tile), and **Pattern Offset X/Y**
   (centimetres, negative allowed), plus one **Reset Pattern** button. The values live in an
@@ -88,8 +88,23 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   Acceptance: `tests/unit/test_fill_transform.py` (model round-trip, malformed-file leniency,
   composition order, rendered clockwise sign and tile period) and
   `tests/integration/test_fill_transform.py` (panel spins + Reset, one command per change, geometry
-  unchanged, save/reload, copy appearance, roof composition). The 3D ground/faces keep their
-  existing untransformed sampling; the control is a 2D display property (ADR-071). A textured
+  unchanged, save/reload, copy appearance, roof composition). Since #1320 the same angle, scale
+  and offset reach 3D: the ground bake paints with the item's raw brush transform, a raised solid's
+  fill cap and every patterned surface sample the effective transform in the record's UV frame
+  (a circle's turn about its paint origin is folded in), and the custom fill shaders apply the
+  same mapping through `uFillTransform` (ADR-071 addendum). Wooden deck and raked-sand relief
+  turn, scale and shift their boards/ridges with the same transform (deck patterns and ground
+  raked sand; a raised sand court stays a material-only platform), clipped to the footprint with
+  partial edge boards kept and a solid sub-deck floor under raised decks; a raised deck whose
+  scaled gap leaves zero board rows falls back to the full-height textured platform so the
+  declared solid top is kept, and a styled textured
+  path (`GRAVEL_PATH`/`DIRT_PATH`) keeps the transform in the ground bake. A transform-only edit
+  is a material update, never a texture-picture upload (deck and ground-sand relief also re-key
+  their geometry); identity keeps the old sampling byte-for-byte. Pinned by
+  `tests/integration/test_scene3d_fill_phase.py`,
+  `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
+  `tests/unit/test_scene3d_l4_surfaces.py` (clipped relief bounds, closed raised sub-deck and
+  bounded board gaps), `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
   path/fence (gravel path, dirt path) exposes the same four controls, because its pattern stroke
   carries the same transform.
 - **FR-EDIT-24** *(issue #690)*: Converting a rectangle or polygon to **HOUSE** through the
@@ -164,10 +179,11 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   manual-task or task-state project data (`ProjectManager.has_item_references`). A bed,
   raised bed or other plant parent with a polygonal form IS eligible: its linked plants
   are re-homed to the piece that contains their standing point in the same undo step,
-  so no plant is orphaned. A house or a greenhouse is split like a garage: its linked
-  roof ridge leaves with it, every piece gets its own ridge, and undo restores the
-  original building and ridge. A building without a ridge (a flat roof) gives pieces
-  without one. A building whose ridge is constrained or on a locked layer is refused.
+  so no plant is orphaned. Any ridge-bearing building (a house, greenhouse, garage or
+  tool shed) is split through the same path: its linked roof ridge leaves with it,
+  every piece gets its own ridge, and undo restores the original building and ridge.
+  A building without a ridge (a flat roof) gives pieces without one. A building whose
+  ridge is constrained or on a locked layer is refused.
   A cut splits the eligible crossed shapes within its scope and
   reports how many crossed objects could not be split; when nothing can be split, the
   reason is shown to the user.
@@ -225,3 +241,82 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   tool, keeping the panel's anchor and live-constraint solve in one undo step. A lone
   object drag and the drill-down nudge/drag run `move_object`; the drawing tools finish
   through `create_object` (#1256, #1258).
+- **FR-EDIT-27** *(issues #1318, #1316)*: A garage or tool shed is ridge-bearing like a house or greenhouse:
+  drawing, converting, copying and the agent's `create_object` create its linked `ROOF_RIDGE` in the
+  same undo step, and the ridge is editable and draggable (endpoints constrained to the building
+  outline). A rectangle tool shed's automatic ridge is its sprite's vertical line; a garage or
+  polygon tool shed uses the builder's bounding-box long axis clipped to its outline; other
+  ridge-bearing kinds use the house rule. Switching between ridge-bearing kinds re-derives the kept
+  ridge for the new kind on execute/redo, and undo restores the exact pre-command ridge endpoints
+  (including a manually dragged custom ridge); a flat roof hides the cap but keeps the link. Opening a legacy
+  plan gives a non-flat garage/tool shed its canonical linked ridge without marking the project
+  dirty or adding undo history, and saving persists it once; the loaded 3D roof is identical to the
+  old automatic one. A greenhouse's roof style and pitch are edited through the same properties
+  and agent path (FR-3D-BUILT-02). Acceptance: `tests/integration/test_house_roof_ridge.py`,
+  `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
+  `tests/unit/test_shadow_geometry.py`.
+- **FR-EDIT-28** *(issue #1322)*: A raised bed's 3D soil and its frame are edited separately.
+  The item's fill colour, fill pattern and pattern transform show on its 3D soil; a new raised
+  bed defaults to the `SOIL` fill. The frame material is its own nullable property
+  (`raised_bed_frame_material`: `CORTEN`, `STONE`, `BRICK`, `FLAGSTONE`, `SLATE`, `CONCRETE`,
+  `CLAY`, `TERRACOTTA`, or `null` for the default wooden planks), offered as **Frame Material**
+  in the Properties panel and through `set_object_properties`/`list_object_properties`. Either
+  edit is one undo step. A soil colour, pattern or pattern-transform edit is a material update
+  without a geometry rebuild; changing the frame material is a build-only change that rebuilds
+  the 3D bed geometry (architectural frames change wall thickness and plank rows). A legacy raised bed
+  whose stored fill pattern named a frame material and has no frame key loads with that frame
+  material and a `SOIL` fill (a frame-coloured fill resets to the default soil `#8b5a2b`; a
+  soil-toned colour is kept); the architectural frame itself renders in its own baked palette
+  colour, never tinted by the soil, and the soil cap uses the matte `soil` surface. A new
+  unset-frame bed with such a soil pattern saves an explicit `null` marker so a reload does
+  not migrate it. No `FILE_VERSION` change.
+  Acceptance: `tests/integration/test_raised_bed_frame_and_soil.py`,
+  `tests/unit/test_raised_bed_frame.py`, `tests/unit/test_object_properties.py`,
+  `tests/parity/scenarios/properties.py`.
+- **FR-EDIT-29** *(issue #1317)*: Constraint solving treats a rigid item as a rigid pose:
+  translation, plus rotation about its canonical `apply_rotation` pivot only when translation
+  alone cannot satisfy the component. Two `POINT_ON_EDGE` constraints on one greenhouse (or
+  any rigid polygon paired with a house edge) therefore rotate the greenhouse so both corners
+  sit on the line and the edge between them overlaps it, keeping both shapes rigid and both
+  linked roof ridges attached; a single `POINT_ON_EDGE` still translates only. PARALLEL,
+  PERPENDICULAR and EQUAL are first-class solver residuals with the same shared angular scale
+  as ANGLE, and they run the same feasibility and conflict scan as every other type (against
+  the proposed geometry; `DIRECT_TYPES` is empty). A conflicting or non-converged add is
+  refused with the plan, constraint graph, undo stack and redo stack unchanged. Dragging a
+  constrained item that owns the constrained point (`anchor_a`) of a
+  `POINT_ON_EDGE`/`POINT_ON_CIRCLE` constraint against a non-dragged target solves the
+  component jointly once per frame with the cursor as warm start, scoped to the constraints
+  tying it to hard-pinned items or its incidence reference owners (`anchor_b`/`anchor_c`),
+  never pinning a free downstream follower into that pass, so a one-pixel drag keeps every
+  constraint satisfied instead of flipping which one holds and a `COINCIDENT`/`DISTANCE`
+  neighbour follows through normal propagation; dragging the edge owner
+  (`anchor_b`/`anchor_c`) or a transitive neighbour also propagates through the normal
+  follower pass and moves the component too. A polygon carrying an intra-object constraint
+  stays vertex-deformable even alongside inter-object constraints, so its
+  `EDGE_LENGTH`/`ANGLE` can be added and edited; the conflict scan computes that active
+  deformable set while the trial constraint is still present, and the add keeps the solver's
+  rigid-partner moves and runs the component solver whenever another constraint references the
+  edited item (including `anchor_c`/item-level constraints), so a free constrained partner
+  follows the new edge length instead of being left behind. A centre-preserving plan resize
+  (EQUAL or a rectangle's `EDGE_LENGTH`) is applied before solver moves and canonical
+  rotations, and its undo reverses that order; because a centre-preserving resize keeps
+  the parent's scene centre fixed, carried plants and bound reference points follow the
+  post-resize solver translation and turn around the post-resize scene centre, so EQUAL on
+  a constrained or plant-bearing shape (including rotated and shrunk beds) stays atomic,
+  keeps its plants inside the bed, and stays satisfied through undo/redo. Rotation and any carried
+  plants or bound reference points are ONE undo step, and `MultiRotationCommand`,
+  `ConstraintFollowCommand`, `AddConstraintCommand`, `EditConstraintDistanceCommand`,
+  `move_command` and `RotateItemCommand` restore them exactly on undo; children already carried
+  by a rotation are excluded from the translation command's expansion,
+  `MultiRotationCommand` reconciles and restores bed membership like its siblings, and a group
+  turn that rotates a partner bed in place keeps that bed's membership reconciliation. The point-on-edge
+  picker prefers the edge over a synthetic edge-midpoint anchor
+  while a true corner within the snap radius still wins, at 0° and rotated. The existing
+  refusals stay: a FIXED object is immobile, and the rotation handle / `rotate_object` still
+  refuse a direct turn of an object with an inter-object PARALLEL or PERPENDICULAR constraint
+  (a partner may rotate as the solver's consequence of another edit). No persisted pivot and
+  no `FILE_VERSION` change. Acceptance: `tests/unit/test_constraint_solver_rotation.py`,
+  `tests/unit/test_constraint_rotation_commands.py`,
+  `tests/integration/test_constraint_rotation.py`,
+  `tests/integration/test_constrained_gui_matrix.py`,
+  `tests/integration/test_constrained_agent_tools.py`.

@@ -104,8 +104,9 @@ def compute_constraint_solve_moves(
 ) -> tuple[
     list[tuple[QGraphicsItem, QPointF, QPointF]],
     list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+    list[tuple[QGraphicsItem, float, float, Any]],
 ]:
-    """Solve the constraint graph and return ``(item_moves, vertex_moves)``."""
+    """Solve the constraint graph and return ``(item_moves, vertex_moves, rotations)``."""
     return view.drag_constraints.compute_constraint_solve_moves(
         extra_pinned, scope_ids=scope_ids, require_converged=require_converged
     )
@@ -116,8 +117,9 @@ def compute_edge_length_constraint_moves(
 ) -> tuple[
     list[tuple[QGraphicsItem, QPointF, QPointF]],
     list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+    list[tuple[QGraphicsItem, float, float, Any]],
 ]:
-    """Compute item and vertex moves for a newly added ``EDGE_LENGTH`` constraint."""
+    """Compute item, vertex and rotation changes for a newly added ``EDGE_LENGTH`` constraint."""
     return view.drag_constraints.compute_edge_length_constraint_moves(command)
 
 

@@ -907,14 +907,18 @@ def _cached_glasshouse_frame(
     height: float,
     rotation_deg: float,
     ridge: tuple[tuple[float, float], tuple[float, float]] | None = None,
+    style: str | None = None,
+    pitch: float | None = None,
 ) -> OpenFrame | None:
-    """A greenhouse's frame alone for one geometry, turn and live ridge (#830),
-    cached like an open frame. An empty triangle set is a real answer — the glass
-    is transparent and this builder has no shadow-casting frame — and stays an
-    ``OpenFrame`` so the caster weighs it as 1.0 instead of falling back to the
-    solid prism. ``ridge`` must be in the local frame, as the plan's ridge is."""
+    """A greenhouse's frame alone for one geometry, turn, live ridge and roof
+    style/pitch (#830, #1316), cached like an open frame. An empty triangle set is
+    a real answer — the glass is transparent and this builder has no
+    shadow-casting frame — and stays an ``OpenFrame`` so the caster weighs it as
+    1.0 instead of falling back to the solid prism. ``ridge`` must be in the local
+    frame, as the plan's ridge is."""
     triangles = glasshouse_frame_triangles(
-        kind, shape, local_ring, height, radius_cm=radius_cm, ridge=ridge
+        kind, shape, local_ring, height, radius_cm=radius_cm, ridge=ridge,
+        style=style, pitch=pitch,
     )
     if triangles is None:
         return None
@@ -1006,13 +1010,17 @@ def _glasshouse_frame(
 
     ``ridge_item`` is the plan's live ridge: when it is off the box's natural axis
     the 3D builder draws a glass gable roof with no shadow-casting frame, and the
-    caster is transparent in 2D too (#830 review)."""
+    caster is transparent in 2D too (#830 review). The roof style and pitch
+    (#1316) are part of the cache key so an explicit roof is weighed anew."""
     if kind != "GREENHOUSE":
         return None
     ring = _frame_ring(item, at_date)
     if ring is None:
         return None
     ridge = _local_ridge(ridge_item, ring.frame)
+    metadata = getattr(item, "metadata", None)
+    style = roof_style(metadata)
+    pitch = roof_pitch_deg(metadata)
     try:
         return _cached_glasshouse_frame(
             kind, ring.shape,
@@ -1022,6 +1030,8 @@ def _glasshouse_frame(
                 (round(ridge[0][0], 6), round(ridge[0][1], 6)),
                 (round(ridge[1][0], 6), round(ridge[1][1], 6)),
             ),
+            style,
+            None if pitch is None else round(float(pitch), 6),
         )
     except Exception:  # a hostile outline must not take the overlay down
         return None

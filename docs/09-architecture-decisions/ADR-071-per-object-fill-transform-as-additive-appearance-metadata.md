@@ -66,3 +66,107 @@ measurements); *bake one texture per angle/scale* (combinatorial and still not
 user-adjustable); *do nothing* (the status quo the issue documents). A per-object
 key inside `metadata` was also rejected: this is appearance, and the existing
 appearance seams all operate on typed attributes, not free-form metadata.
+
+## ADR-071 addendum: the pattern transform reaches 3D materials (#1320)
+
+**Context:** The original decision kept 3D sampling on the untransformed tile
+ruler and called the transform a 2D display property. Issue #1320 shows the cost:
+a terrace whose boards were turned, scaled or shifted in 2D kept the authored
+board direction in 3D. The same omission affects every 3D fill: the ground bake
+painted the item untransformed, a raised solid's `fill_texture` cap ignored the
+pattern controls (#628 follow-up), and the custom fill shaders (`water.frag`,
+`water_door.frag`, `built_snow.frag`) sampled `UV0` directly.
+
+**Decision:** The value moves to the Qt-free
+`core/scene3d/fill_transform.py` (re-exported by `core/fill_patterns.py` so
+every existing import keeps working). The canvas builds its `QTransform` through
+a builder registered by `core/fill_patterns.py`, keeping `core/scene3d` free of
+Qt. One sampling contract connects the two worlds:
+
+```text
+t = R(-angle) * (p - offset) / (scale * 256 cm)
+```
+
+with `R(a)` the counter-clockwise rotation in the y-up plane. A record carries
+two plain values, both material data (never geometry identity):
+
+* `Material.fill_transform`: the item's raw transform. The ground bake paints
+  the item with `create_pattern_brush(pattern, colour, fill_transform)`, matching
+  the 2D canvas directly.
+* `Material.mesh_fill_transform`: the same transform folded into the record's
+  UV frame. Every shape except a circle has the same transform; a circle's
+  record has no turn because its footprint is a disc, and the turn lives in
+  `Paint.rotation_deg` about `paint_origin`. Folding it gives
+  `angle_eff = angle + turn` and `offset_eff = origin + R(turn) * (offset - origin)`.
+
+`FillTransform.texture_mapping()` converts the effective transform into Qt's
+`Texture` UV mapping (`rotationUV = -angle_deg`, `scaleUV = 1/scale`,
+`positionU/V` matching the formula above) for the principled material. The
+same values become the `uFillTransform` vec4 uniform for the custom fill
+shaders, whose `fillUV()` function applies the identical formula; ripples and
+normals stay in plan-space `UV0`. The Quick3D host shares the picture data per
+(pattern, colour) as before, creates a fresh mapped `Texture` wrapper per Model
+only when the effective transform is non-identity, and updates the wrapper or
+uniform on a transform-only material change with no picture upload and no
+geometry rebuild. Sanitising at the snapshot boundary uses the existing lenient
+`FillTransform.from_dict(to_dict())` round trip, so a NaN or non-finite value
+becomes the identity before it can reach a shader. Identity keeps the exact old
+picture, texture and uniform default.
+
+**Procedural relief and secondary ground-bake painters (3D reviews of #1326).**
+Two relief builders cannot express the transform in UVs alone: `surfaces._deck`
+and `surfaces._raked_sand` read the quantised `params["surface_fill_transform"]`
+(`PARAM_SURFACE_FILL_TRANSFORM`, in `BUILD_ONLY_PARAMS` and exempt from the length
+bound as `DIMENSIONLESS_PARAMS`), written by the snapshot only for
+`TERRACE_PATIO`/`DRIVEWAY` (`surfaces.RELIEF_TRANSFORM_KINDS`) with `DECK_PATTERNS`
+or ground-level `SAND` (`height is None`; a raised sand court takes the plain
+textured-platform branch, so its transform is material-only) when the folded
+transform is non-identity. The builder turns outer,
+hole and cut-out rings by `R(-angle)`, scales board/ridge width and spacing by
+`scale`, and takes the row phase from `R(-angle) * offset`. A transformed board
+or ridge row is an axis-aligned strip in that row frame: `_clipped_regions`
+calls `core.shadow_geometry.clip_relief_strip` (the scene3d package may not import
+`pyclipper` directly under ADR-048) to intersect the whole strip with the region
+outline minus holes and, for sand, minus cut-out rings on a fine 1e-6 cm grid,
+snaps boundary vertices back to the true ring edges, and turns the clipped slabs
+back by `R(+angle)`. Deck rows
+include partial bands at both edges (no dropped 10.5 cm offset slot or perimeter
+sawtooth), and a raised wooden deck gets a solid dark sub-deck cap under the
+boards (with the unrotated footprint's kerb) so gaps never expose the lawn
+through the hollow skirt. Raked-sand rows stay between `min(y) + width/2` and
+`max(y) - width/2`, so both ridge edges stay inside the court. Absent, malformed
+or identity input keeps the former board-run/ridge scan (and adds only the
+sub-deck cap to a raised deck); a raised deck whose scaled gap pushes every board
+row outside a narrow footprint falls back to the full-height textured platform so
+the declared solid top is preserved (zero-board height gate, 3D review round 8),
+and a deck/ground-sand transform edit is therefore
+`SceneDiff(geometry=..., material=...)`; every other patterned fill, including
+raised `SAND`, remains a material-only diff. The ground bake's styled polyline painter (`PathStylePaint`
+for `GRAVEL_PATH`/`DIRT_PATH`) receives `material.fill_transform` just as the
+canvas item does, so a rotated, scaled or shifted path texture agrees with 2D.
+
+**Consequences:** A transform-only edit is a material diff for every shape except
+the deck/sand relief above, which also re-keys geometry; a circle's turn is folded
+into material data (`SceneDiff(material=...)`). The 2D brush, the ground bake
+(including styled textured paths), raised caps, terraces, ponds, raked sand, deck
+boards and the snow-covered fill path all sample the same transform. FR-EDIT-23's
+2D-only wording is superseded; no `FILE_VERSION` change and no new persisted
+field. Pinned by
+`tests/unit/test_fill_transform.py` (Qt-free model, UV mapping formula, circle
+turn folding, material data), `tests/integration/test_scene3d_fill_phase.py`
+(the ground bake and a raised cap agree with 2D under angle, scale and offset),
+`tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`
+(deck/sand geometry re-key, material-only for other patterns),
+`tests/unit/test_scene3d_l4_surfaces.py` (relief identity exactness, transform
+turns/scales, clipped footprint overhang, closed raised sub-deck, bounded board
+gaps and zero-board raised-deck height), `tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`
+(styled path transform parity), `tests/unit/test_quick3d_adapter.py`,
+`tests/unit/test_quick3d_qml.py::test_a_pattern_transform_reaches_both_render_paths`
+and `tests/ui/test_quick3d_host.py`.
+
+**Alternatives rejected:** rotating the record transform (a circle's footprint
+still needs its own turn and every non-circular turn is geometry); baking one
+picture per transform (combinatorial and defeats per-object edits); applying the
+mapping only in the shaders (the principled `vcPart` path shares the same
+`patternMap`); keeping a second 3D-only transform format (two sources of truth
+for one user control).

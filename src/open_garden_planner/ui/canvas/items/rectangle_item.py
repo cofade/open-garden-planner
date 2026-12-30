@@ -34,13 +34,12 @@ from open_garden_planner.core.roof_style import roof_style
 from open_garden_planner.ui.canvas.roof_ridge_link import (
     linked_ridge,
     outline_polygon,
-    ridge_points_local,
 )
 from open_garden_planner.ui.operations.binding import bind_action, declare_key
 
 from .fill_paint import paint_shape
 from .garden_item import GardenItemMixin
-from .greenhouse_paint import paint_greenhouse
+from .greenhouse_paint import paint_greenhouse_roof
 from .pergola_paint import paint_pergola
 from .resize_handle import RectVertexEditMixin, ResizeHandlesMixin, RotationHandleMixin
 from .roof_paint import paint_building_roof
@@ -276,12 +275,7 @@ class RectangleItem(RectVertexEditMixin, RotationHandleMixin, ResizeHandlesMixin
             paint_shape(self, painter, option, widget, super().paint)
             polygon = outline_polygon(self)
             if polygon is not None:
-                paint_greenhouse(
-                    painter,
-                    polygon,
-                    self.pen(),
-                    ridge_points_local(self, linked_ridge(self)),
-                )
+                paint_greenhouse_roof(painter, self, polygon, linked_ridge(self))
         else:
             # The fill tile at the painter's resolution (#785); at 100 % zoom
             # this IS the base class's paint.

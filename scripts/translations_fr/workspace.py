@@ -629,6 +629,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Un membre de groupe reste sur le calque de son groupe"
         ),
         "Automatic": "Automatique",
+        "Frame Material:": "Matériau du cadre :",
         "Cannot resize this shape: its edge length is constrained. Remove the constraint first.": (
             "Impossible de redimensionner cette forme : la longueur de son côté est "
             "contrainte. Retirez d’abord la contrainte."
@@ -659,6 +660,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "The 2D plan draws the roof style. The sun study and 3D view also use pitch and overhang.": (
             "Le plan 2D dessine le style de toit. L’étude d’ensoleillement et la vue 3D "
             "utilisent aussi la pente et le débord."
+        ),
+        "The 2D plan draws the roof style. The sun study and 3D view also use pitch.": (
+            "Le plan 2D dessine le style de toit. L’étude d’ensoleillement et la vue 3D "
+            "utilisent aussi la pente."
         ),
         "Turns the 2D texture only; the object's geometry and measurements stay unchanged": (
             "Ne fait tourner que la texture 2D ; la géométrie et les mesures de l’objet "

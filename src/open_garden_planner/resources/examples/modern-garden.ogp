@@ -758,14 +758,15 @@
       "object_type": "RAISED_BED",
       "name": "Corten bed",
       "metadata": {
-        "object_height_cm": 50.0
+        "object_height_cm": 50.0,
+        "raised_bed_frame_material": "CORTEN"
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
       "label_visible": false,
-      "fill_color": "#ff8b4a2a",
+      "fill_color": "#ff8b5a2b",
       "stroke_color": "#ff000000",
       "stroke_width": 1.0,
-      "fill_pattern": "CORTEN",
+      "fill_pattern": "SOIL",
       "stroke_style": "SOLID",
       "child_item_ids": [
         "db68efd8-f399-5819-80bf-68700227467a",
@@ -961,14 +962,15 @@
       "object_type": "RAISED_BED",
       "name": "Corten bed",
       "metadata": {
-        "object_height_cm": 50.0
+        "object_height_cm": 50.0,
+        "raised_bed_frame_material": "CORTEN"
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
       "label_visible": false,
-      "fill_color": "#ff8b4a2a",
+      "fill_color": "#ff8b5a2b",
       "stroke_color": "#ff000000",
       "stroke_width": 1.0,
-      "fill_pattern": "CORTEN",
+      "fill_pattern": "SOIL",
       "stroke_style": "SOLID",
       "child_item_ids": [
         "b79d966c-560f-57d6-b5b8-44462357592a",
@@ -1359,14 +1361,15 @@
       "object_type": "RAISED_BED",
       "name": "Corten bed",
       "metadata": {
-        "object_height_cm": 50.0
+        "object_height_cm": 50.0,
+        "raised_bed_frame_material": "CORTEN"
       },
       "layer_id": "b397a8a3-d81a-51ad-b146-2ba6e788a7d7",
       "label_visible": false,
-      "fill_color": "#ff8b4a2a",
+      "fill_color": "#ff8b5a2b",
       "stroke_color": "#ff000000",
       "stroke_width": 1.0,
-      "fill_pattern": "CORTEN",
+      "fill_pattern": "SOIL",
       "stroke_style": "SOLID",
       "child_item_ids": [
         "14cbdc5b-4793-5af6-b29b-1696ed8f3810",

@@ -25,7 +25,9 @@ from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN, _run
 
-TODAY = datetime.date.today()
+#: A fixed plan day (pinned into the window's SimClock): the test must not drift
+#: when the suite runs across midnight.
+TODAY = datetime.date(2026, 6, 15)
 FROST_TODAY = {"frost_dates": {"last_spring_frost": TODAY.strftime("%m-%d")}}
 #: A tomato whose harvest window opens on the day of the last frost (as in
 #: test_calendar_task_convergence): with the frost date set to today the task is due now.
@@ -45,6 +47,7 @@ def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
                         lambda *_a, **_k: QMessageBox.StandardButton.Discard)
     win = GardenPlannerApp()
     qtbot.addWidget(win)
+    win._sim_clock.set_date(TODAY)
     win.canvas_view.set_snap_enabled(False)
     try:
         yield win
@@ -244,7 +247,7 @@ def test_an_agent_snoozes_dismisses_and_refuses(window: GardenPlannerApp, qtbot:
         ("set_task_status", {"task_id": task, "status": "dismissed"}),
         ("set_task_status", {"task_id": "no-such-task", "status": "done"}),
         ("set_task_status", {"task_id": task, "status": "done", "snooze_until": soon}),
-        ("get_tasks", {}),
+        ("get_tasks", {"today": TODAY.isoformat()}),
     ])
     assert ok(results[0])["snooze_until"] == soon
     assert "is not after the plan's current day" in refusal(results[1])

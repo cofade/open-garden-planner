@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -34,13 +34,21 @@ class NewProjectDialog(QDialog):
     MIN_SIZE_M = 1.0
     MAX_SIZE_M = 1000.0
 
-    def __init__(self, parent: object = None) -> None:
+    #: Emitted with ``(width_cm, height_cm)`` whenever a dimension changes (#1315).
+    dimensions_changed = pyqtSignal(float, float)
+
+    def __init__(
+        self, parent: object = None, *, canvas_size_only: bool = False
+    ) -> None:
         """Initialize the New Project dialog.
 
         Args:
             parent: Parent widget
+            canvas_size_only: Show only the canvas-size fields (Edit > Canvas Size):
+                hide the hint about resizing later and the unused garden-year group.
         """
         super().__init__(parent)
+        self._canvas_size_only = canvas_size_only
 
         self.setWindowTitle(self.tr("New Project"))
         self.setModal(True)
@@ -82,9 +90,22 @@ class NewProjectDialog(QDialog):
 
         layout.addWidget(dimensions_group)
 
+        # Connected after the initial values are set, so building the dialog
+        # never emits a size change for its own defaults.
+        bind_signal(
+            self.width_spinbox.valueChanged,
+            self._emit_dimensions_changed,
+            op="set_canvas_size",
+        )
+        bind_signal(
+            self.height_spinbox.valueChanged,
+            self._emit_dimensions_changed,
+            op="set_canvas_size",
+        )
+
         # Garden year group
-        year_group = QGroupBox(self.tr("Garden Year"))
-        year_layout = QVBoxLayout(year_group)
+        self.year_group = QGroupBox(self.tr("Garden Year"))
+        year_layout = QVBoxLayout(self.year_group)
 
         self._year_checkbox = QCheckBox(self.tr("Assign a year to this plan"))
         self._year_checkbox.setChecked(False)
@@ -106,15 +127,19 @@ class NewProjectDialog(QDialog):
             view_only="Enables the year field.",
         )
 
-        layout.addWidget(year_group)
+        layout.addWidget(self.year_group)
 
         # Info label
-        info_label = QLabel(
+        self.info_label = QLabel(
             self.tr("Tip: You can resize the canvas later from Edit > Canvas Size.")
         )
-        info_label.setProperty("secondary", True)
-        info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(info_label)
+        self.info_label.setProperty("secondary", True)
+        self.info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.info_label)
+
+        if self._canvas_size_only:
+            self.year_group.setVisible(False)
+            self.info_label.setVisible(False)
 
         # Add some spacing
         layout.addSpacing(10)
@@ -154,22 +179,30 @@ class NewProjectDialog(QDialog):
             return self._year_spinbox.value()
         return None
 
+    def _emit_dimensions_changed(self, _value: float = 0.0) -> None:
+        """Announce the dialog's current size in centimetres for the live preview."""
+        self.dimensions_changed.emit(self.width_cm, self.height_cm)
+
+    def _apply_dimensions(self, width_m: float, height_m: float) -> None:
+        """Set both fields without announcing a change (prefill is not an edit)."""
+        with QSignalBlocker(self.width_spinbox), QSignalBlocker(self.height_spinbox):
+            self.width_spinbox.setValue(width_m)
+            self.height_spinbox.setValue(height_m)
+
     def set_dimensions_m(self, width_m: float, height_m: float) -> None:
-        """Set the canvas dimensions in meters.
+        """Set the canvas dimensions in meters without emitting a change.
 
         Args:
             width_m: Width in meters
             height_m: Height in meters
         """
-        self.width_spinbox.setValue(width_m)
-        self.height_spinbox.setValue(height_m)
+        self._apply_dimensions(width_m, height_m)
 
     def set_dimensions_cm(self, width_cm: float, height_cm: float) -> None:
-        """Set the canvas dimensions in centimeters.
+        """Set the canvas dimensions in centimeters without emitting a change.
 
         Args:
             width_cm: Width in centimeters
             height_cm: Height in centimeters
         """
-        self.width_spinbox.setValue(width_cm / 100.0)
-        self.height_spinbox.setValue(height_cm / 100.0)
+        self._apply_dimensions(width_cm / 100.0, height_cm / 100.0)

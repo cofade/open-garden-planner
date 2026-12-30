@@ -195,7 +195,9 @@ class TestRaisedBedFillFrames:
     def test_raised_bed_frame_takes_architectural_fill_material(
         self, pattern: str, expected_surface: str
     ) -> None:
-        """#957: architectural fills build a tinted frame in the matching surface + soil."""
+        """#957/#1322: architectural frame materials build an untinted frame in their
+        baked palette colour and matching surface; the soil always shows the item's
+        own fill texture on the matte soil surface."""
         record = polygon_record(
             "RAISED_BED", rectangle(300.0, 120.0), 50.0,
             params={"surface_pattern": pattern},
@@ -203,21 +205,45 @@ class TestRaisedBedFillFrames:
         parts = verify_builder(REGISTRY.builder_for("RAISED_BED"), record, height_tolerance_cm=0.5)
         assert [part.name for part in parts] == ["walls", "soil"]
         walls_part, soil_part = parts
-        assert walls_part.tinted is True
+        assert walls_part.tinted is False
         assert walls_part.surface == expected_surface
-        assert soil_part.tinted is False
+        expected = np.asarray(getattr(palette, pattern).linear, dtype=np.float32)
+        assert np.allclose(walls_part.mesh.colors, expected, atol=1e-5)
+        assert soil_part.tinted is False and soil_part.fill_texture is True
+        assert soil_part.surface == "soil"
+        assert np.all(soil_part.mesh.colors == 1.0)
         assert float(soil_part.mesh.positions[:, 2].max()) == pytest.approx(
             soil_surface_cm("RAISED_BED", 50.0)
         )
         assert sum(p.mesh.triangle_count for p in parts) <= beds.triangle_budget(record, 50.0)
+
+    def test_the_soil_surface_is_strictly_matte(self) -> None:
+        """3D review of #1322: dark compost must not flash a grazing-sun specular sheen."""
+        assert SURFACES["soil"].roughness >= 0.85
+        assert SURFACES["soil"].specular == 0.0
+
+    @pytest.mark.parametrize("kind", [
+        "RAISED_BED", "GARDEN_BED", "CONTAINER", "WALL_PLANTER", "CONTAINER_ROUND",
+    ])
+    def test_every_soil_part_uses_the_matte_soil_surface(self, kind: str) -> None:
+        """3D review of #1322 (3D-004): every soil cap, not only the raised bed's."""
+        record = (circle_record("CONTAINER_ROUND", 30.0, 40.0) if kind == "CONTAINER_ROUND"
+                  else polygon_record(kind, rectangle(80.0, 60.0), 50.0))
+        parts = verify_builder(REGISTRY.builder_for(kind), record, height_tolerance_cm=0.5)
+        soil = next(part for part in parts if part.name == "soil")
+        assert soil.surface == "soil"
+        assert soil.fill_texture is (kind in {"RAISED_BED", "GARDEN_BED"})
 
     @pytest.mark.parametrize("pattern", [None, "SOLID", "WOOD", "DECKING", "BARK", "SOIL"])
     def test_raised_bed_default_and_wood_fills_stay_oak_planks(self, pattern: str | None) -> None:
         params = {} if pattern is None else {"surface_pattern": pattern}
         record = polygon_record("RAISED_BED", rectangle(300.0, 120.0), 50.0, params=params)
         parts = verify_builder(REGISTRY.builder_for("RAISED_BED"), record, height_tolerance_cm=0.5)
-        assert [part.name for part in parts] == ["bed"]
-        assert parts[0].tinted is False
+        assert [part.name for part in parts] == ["walls", "soil"]
+        walls_part, soil_part = parts
+        assert walls_part.tinted is False and not walls_part.fill_texture
+        assert soil_part.tinted is False and soil_part.fill_texture is True
+        assert np.all(soil_part.mesh.colors == 1.0)
 
 
 class TestFlatRoofHouseAndFacade:

@@ -55,3 +55,38 @@ QtSvg fits a group to the target rectangle. Using the full crown rectangle for a
 - **Legacy:** none (new entry)
 
 For a 4 cm seedling, `CircleItem.shape()` returned a 16 cm hit ellipse while `boundingRect()` remained 10.6 cm wide. Direct `item.shape().contains(pt)` passed at 6.5 cm from centre, yet real `scene.itemAt(pt, QTransform())` and `scene.items(pt)` missed the plant because Qt broad-phase checks `boundingRect()` first. Uniting the 16 cm hit rectangle onto `base` at the end of `CircleItem.boundingRect()` (after `_SPACING_RING_MAX_CM`) makes the full 16 cm target clickable without inflating grouped 10 cm perennials.
+
+### PF-CAN-86
+
+- **Rule:** A visible drag handle wins over constraint overlays: hit-test handles through the view's descending stack walk (`scene.items(point, IntersectsItemShape, DescendingOrder, viewportTransform())`), never a single `itemAt`, and let the handle press skip SelectTool box-select and constraint-line double-click while vertex editing.
+- **Pinned by:** `tests/integration/test_constrained_vertex_edit.py::test_constrained_vertex_drag_survives_overlay_at_handle`; `tests/integration/test_constrained_vertex_edit.py::test_double_click_constraint_line_edit_suppressed_during_vertex_edit`
+- **Source:** #1319
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Constraint dimension markers are top-level scene items at z=900/901; a polygon's
+`VertexHandle` lives at z=10002 relative to its parent, so `QGraphicsScene.itemAt`
+returns the marker and `SelectTool.mouse_press` saw an immovable overlay. It armed a
+pending box-select and `mouse_move` cleared the selection after 4 px, ending vertex
+edit mode mid-drag. `CanvasView.drag_handle_at()` walks the stack with the viewport
+transform and `SelectTool` returns `False` for a real handle before any selection
+logic; `CanvasView` uses the same helper for group drill-down and suppresses the
+constraint-line editor while a vertex edit session is active. Overlay z-order stays
+intact, and ordinary constraint-line editing outside vertex edit is unchanged.
+
+### PF-CAN-87
+
+- **Rule:** A ridge-bearing building's linked ridge must reproduce its automatic roof line in the item's own frame: a rectangle TOOL_SHED keeps its vertical sprite ridge, a GARAGE_SHED or polygon TOOL_SHED keeps `bounding_box_ridge` clipped to the outline, and every other kind uses `compute_roof_ridge_endpoints` (`roof_ridge_link.local_ridge_endpoints`). A legacy non-flat garage/tool shed gets that link materialized in the loader's dry-run after ridge sanitising, without dirtying the document or adding an undo step.
+- **Pinned by:** `tests/integration/test_house_roof_ridge.py::test_a_legacy_shed_loads_with_a_materialized_ridge_and_the_same_roof`; `tests/integration/test_house_roof_ridge.py::test_a_legacy_irregular_shed_keeps_its_automatic_roof_line`; `tests/integration/test_house_roof_ridge.py::test_switching_between_ridge_bearing_kinds_re_derives_the_same_ridge`
+- **Source:** #1318, ADR-046 addendum; debug-verbose case study 332
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Materializing a linked ridge with the house rule changes the 3D roof of an irregular
+garage or a rectangle tool shed on first load: the garage's builder used the clipped
+long-axis bounding-box line and the rectangle tool shed its vertical sprite axis.
+Running `materialize_linked_ridges` after `_sanitise_roof_ridge_links` keeps stale
+links from blocking or duplicating the new ridge, running it on the loader's dry-run
+list keeps load clean (not dirty, no undo entry), and saving persists the materialized
+ridge once. The 3D builders and the pitched-roof sun caster prefer the live ridge for
+sheds, so dragging it changes the same roof the old automatic line used to define.

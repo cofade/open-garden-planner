@@ -192,7 +192,7 @@ def create_object(
     linked_items: list[Any] = []
     from open_garden_planner.core.roof_style import is_ridge_bearing_kind
 
-    if is_ridge_bearing_kind(object_type):  # HOUSE, GREENHOUSE (#768)
+    if is_ridge_bearing_kind(object_type):  # HOUSE, GARAGE_SHED, TOOL_SHED, GREENHOUSE (#768, #1318)
         from open_garden_planner.ui.canvas.roof_ridge_link import (
             build_linked_ridge,
         )
@@ -770,6 +770,9 @@ def move_command(
     english_description: str | None = None,
     links: Sequence[Command] = (),
     vertex_moves: Sequence[tuple[Any, int, Any, Any]] = (),
+    rotations: Sequence[tuple[Any, float, float, Any]] = (),
+    rotation_children: Sequence[tuple[Any, Any, Any, float, float]] | None = None,
+    exclude_children: set[int] | None = None,
 ) -> Command:
     """ONE undo step for a move: the command the drag, the nudge and the agent build.
 
@@ -778,38 +781,70 @@ def move_command(
     item's own delta under ``description``. Bed-link commands decided for the same
     gesture (``bed_link_command``) ride in one ``CompoundCommand`` named after the
     move, so the first Ctrl+Z does not undo only the link (#627). The same
-    step records the drag solver's local vertex corrections (#826). ``delta_frame``
-    names the frame of the deltas: ``scene`` (a scene displacement) or ``local``
-    (parent-relative, PF-CAN-70).
+    step records the drag solver's local vertex corrections (#826) and rigid rotations
+    (#1317). ``item_deltas`` may be empty when rotations/vertex moves/links are the
+    whole edit (a solver-rotated item that stayed at its start position).
+    ``delta_frame`` names the frame of the deltas: ``scene`` (a scene displacement) or
+    ``local`` (parent-relative, PF-CAN-70).
     """
     from open_garden_planner.core.commands import (
         AlignItemsCommand,
         CompoundCommand,
         MoveItemsCommand,
+        MultiRotationCommand,
         MultiVertexMoveCommand,
     )
 
-    command: Command
-    if uniform:
-        command = MoveItemsCommand(
-            [item for item, _delta in item_deltas], item_deltas[0][1], delta_frame=delta_frame
+    parts: list[Command] = []
+    if item_deltas:
+        if uniform:
+            parts.append(
+                MoveItemsCommand(
+                    [item for item, _delta in item_deltas],
+                    item_deltas[0][1],
+                    delta_frame=delta_frame,
+                    exclude_children=exclude_children,
+                )
+            )
+        else:
+            parts.append(
+                AlignItemsCommand(
+                    item_deltas,
+                    description,
+                    english_description=english_description,
+                    delta_frame=delta_frame,
+                    exclude_children=exclude_children,
+                )
+            )
+    if rotations or rotation_children:
+        parts.append(
+            MultiRotationCommand(
+                list(rotations),
+                children=list(rotation_children) if rotation_children is not None else None,
+            )
         )
-    else:
-        command = AlignItemsCommand(
-            item_deltas,
+    if vertex_moves:
+        parts.append(MultiVertexMoveCommand(list(vertex_moves)))
+    parts.extend(links)
+    if not parts:
+        return AlignItemsCommand(
+            [],
             description,
             english_description=english_description,
             delta_frame=delta_frame,
         )
-    if vertex_moves:
-        links = [MultiVertexMoveCommand(list(vertex_moves)), *links]
-    if links:
-        command = CompoundCommand(
-            [command, *links],
-            command.description,
-            english_description=command.english_description,
-        )
-    return command
+    if len(parts) == 1:
+        return parts[0]
+    command = parts[0]
+    return CompoundCommand(
+        parts,
+        description if not item_deltas and description is not None else command.description,
+        english_description=(
+            english_description
+            if not item_deltas and english_description is not None
+            else command.english_description
+        ),
+    )
 
 
 def execute_combined(

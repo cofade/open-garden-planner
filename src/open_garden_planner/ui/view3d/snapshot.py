@@ -71,8 +71,11 @@ from open_garden_planner.core.plant_height_estimate import (
     ESTIMATED_HEIGHT_PARAM,
     estimated_height_cm,
 )
+from open_garden_planner.core.raised_bed_frame import frame_material as raised_bed_frame_material
 from open_garden_planner.core.roof_style import (
-    BUILDING_KINDS,
+    LIT_WINDOW_KINDS,
+    OVERHANG_KINDS,
+    ROOF_STYLE_KINDS,
     is_ridge_bearing_kind,
     roof_overhang_cm,
     roof_pitch_deg,
@@ -88,6 +91,8 @@ from open_garden_planner.core.scene3d import (
     PARAM_SPECIES_KEY,
     PARAM_SPECIES_NAME,
     PARAM_SPRITE_SPECIES,
+    PARAM_SURFACE_FILL_TRANSFORM,
+    FillTransform,
     LocalFrame,
     Material,
     Paint,
@@ -101,9 +106,16 @@ from open_garden_planner.core.scene3d import (
     group_rings,
     local_frame,
     quantize_cm,
+    quantize_deg,
     ring_area,
 )
-from open_garden_planner.core.scene3d.builders.surfaces import MEADOW_PATTERN, MOSS_PATTERN
+from open_garden_planner.core.scene3d.builders.surfaces import (
+    DECK_PATTERNS,
+    MEADOW_PATTERN,
+    MOSS_PATTERN,
+    RELIEF_TRANSFORM_KINDS,
+    SAND_PATTERN,
+)
 from open_garden_planner.core.scene3d.color import srgb8_to_linear
 from open_garden_planner.core.scene3d.context import with_context
 from open_garden_planner.core.scene3d.look import turf_tone_linear
@@ -832,8 +844,9 @@ def clear_outline_cache() -> None:
 
 @lru_cache(maxsize=1024)
 def _material(key: str, fill: Rgba | None, stroke: Rgba | None, pattern: str | None,
-              paint: Paint | None = None) -> Material:
-    return Material(key, fill, stroke, pattern, paint)
+              paint: Paint | None = None, fill_transform: FillTransform = FillTransform(),
+              mesh_fill_transform: FillTransform = FillTransform()) -> Material:
+    return Material(key, fill, stroke, pattern, paint, fill_transform, mesh_fill_transform)
 
 
 def _seasonal_fill(kind: str, fill: Rgba | None, at_date: date | None,
@@ -1099,17 +1112,18 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
         params[PARAM_PLANT_CATEGORY] = category.name
     if is_container_type(object_type):
         params[PARAM_CONTAINER_MATERIAL] = container_material(metadata)
-    if kind in BUILDING_KINDS:  # the roof the user chose (L4.1, core/roof_style)
+    if kind in ROOF_STYLE_KINDS:  # the roof the user chose (L4.1, #1316, core/roof_style)
         style = roof_style(metadata)
         if style is not None:
             params[PARAM_ROOF_STYLE] = style
         pitch = roof_pitch_deg(metadata)
         if pitch is not None:
             params[PARAM_ROOF_PITCH] = pitch
-        overhang = roof_overhang_cm(metadata)
-        if overhang is not None:
-            params[PARAM_ROOF_OVERHANG] = quantize_cm(overhang)
-        if windows_lit(metadata):  # #806: only when switched on - off adds nothing
+        if kind in OVERHANG_KINDS:
+            overhang = roof_overhang_cm(metadata)
+            if overhang is not None:
+                params[PARAM_ROOF_OVERHANG] = quantize_cm(overhang)
+        if kind in LIT_WINDOW_KINDS and windows_lit(metadata):  # #806: only when switched on
             params[PARAM_WINDOWS_LIT] = True
     if is_ridge_bearing_kind(kind) and not resolved:  # a drawn ridge belongs to the DRAWN outline
         ridge_id = metadata.get("ridge_item_id")
@@ -1156,10 +1170,64 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
     if refused is not None and (paint is None or height is not None):
         raise refused  # a solid needs regions: left out and reported, as before
     pattern = getattr(item, "fill_pattern", None)
-    if pattern is not None and (kind in _PATTERNED_SURFACES  # a deck's boards are geometry (L4.2)
-                                or (kind == "LAWN" and pattern.name in (MEADOW_PATTERN, MOSS_PATTERN))
-                                or (kind == "RAISED_BED" and pattern.name != "SOLID")):  # frame material (#957)
+    if kind == "RAISED_BED":
+        # #1322: the frame material is its own property, never the soil fill pattern.
+        frame_material = raised_bed_frame_material(metadata)
+        if frame_material is not None:
+            params[PARAM_SURFACE_PATTERN] = frame_material
+    elif pattern is not None and (
+        kind in _PATTERNED_SURFACES  # a deck's boards are geometry (L4.2)
+        or (kind == "LAWN" and pattern.name in (MEADOW_PATTERN, MOSS_PATTERN))
+    ):
         params[PARAM_SURFACE_PATTERN] = pattern.name
+    # #1320: the item's own fill-pattern transform (raw, for the ground bake's
+    # brush) and the effective transform in the record's UV frame (a circle's
+    # record transform does not carry its turn; Paint.rotation_deg does). Both
+    # are sanitised plain data so a NaN or non-finite value never enters a record.
+    raw_fill_value = getattr(item, "fill_transform", None)
+    raw_fill = (FillTransform.from_dict(raw_fill_value.to_dict())
+                if isinstance(raw_fill_value, FillTransform) else FillTransform())
+    origin = params.get(PARAM_PAINT_ORIGIN)
+    origin_x = 0.0
+    origin_y = 0.0
+    if isinstance(origin, tuple) and len(origin) == 2:
+        raw_x, raw_y = origin
+        if isinstance(raw_x, int | float) and not isinstance(raw_x, bool):
+            origin_x = float(raw_x)
+        if isinstance(raw_y, int | float) and not isinstance(raw_y, bool):
+            origin_y = float(raw_y)
+    turn = paint.rotation_deg if paint is not None else 0.0
+    if turn != 0.0:
+        folded = raw_fill.effective(turn, origin_x, origin_y)
+        mesh_fill = FillTransform(
+            angle_deg=quantize_deg(folded.angle_deg),
+            scale=folded.scale,
+            offset_x_cm=quantize_cm(folded.offset_x_cm),
+            offset_y_cm=quantize_cm(folded.offset_y_cm),
+        )
+    else:
+        mesh_fill = raw_fill
+    if (
+        kind in RELIEF_TRANSFORM_KINDS
+        and pattern is not None
+        and (
+            pattern.name in DECK_PATTERNS
+            or (pattern.name == SAND_PATTERN and height is None)
+        )
+    ):
+        # #1320: deck boards and ground raked-sand rows are procedural geometry,
+        # not only a fill texture: their builder must see the transform to re-key
+        # the mesh. A raised sand court takes the plain textured platform branch,
+        # so its transform is material-only (3D review round 8, 3D-010).
+        # Identity stays absent, as for every pre-#1320 deck/sand record.
+        relief_fill = (
+            quantize_deg(mesh_fill.angle_deg),
+            round(mesh_fill.scale, 9) + 0.0,
+            quantize_cm(mesh_fill.offset_x_cm),
+            quantize_cm(mesh_fill.offset_y_cm),
+        )
+        if relief_fill != (0.0, 1.0, 0.0, 0.0):
+            params[PARAM_SURFACE_FILL_TRANSFORM] = relief_fill
     parent = getattr(item, "parent_bed_id", None)
     base = item_base_cm(item, lookup, at_date) if parent is not None else 0.0
     holes = tuple(region_holes for _outer, region_holes in regions)
@@ -1174,7 +1242,8 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
                                season_date if season_date is not None else at_date, latitude_deg,
                                pattern.name if pattern is not None else None),
                            _rgba(stroke),
-                           pattern.name if pattern is not None else None, paint),
+                           pattern.name if pattern is not None else None, paint,
+                           raw_fill, mesh_fill),
         height_cm=height,
         path=path,
         path_width_cm=width,

@@ -3059,3 +3059,76 @@ def test_flat_roof_set_part_fill_switches_surface_without_rebuilding(host) -> No
     host.set_part_fill(handle, "CONCRETE", (160, 160, 160, 255))
     assert float(model.property("surfaceAlbedo")) == pytest.approx(SURFACES["flat_roof"].albedo_scale)
     assert host.part_count() == 1
+
+
+def test_a_pattern_transform_gets_a_mapped_texture_and_the_shader_uniform(host) -> None:
+    """#1320: a non-identity transform creates a fresh mapped Texture over the
+    shared picture data (never re-pointing a Texture), writes the GLSL uniform,
+    and a transform-only update replaces only the wrapper."""
+    from PyQt6 import sip
+    from PyQt6.QtCore import QCoreApplication, QEvent
+
+    from open_garden_planner.core.scene3d import (
+        FillTransform,
+        engine_buffers,
+        engine_pose,
+        prism_mesh,
+    )
+
+    def deliver_deferred_deletes() -> None:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+
+    buffers = engine_buffers(prism_mesh([SQUARE], 10.0))
+    handle = host.create_part(PartSpec("bed", 0, "vc", buffers, True, name="soil"),
+                              engine_pose(Transform()), (255, 255, 255, 255))
+    model = handle.model
+    assert model is not None
+    tint = (120, 80, 40, 255)
+    first = FillTransform(angle_deg=35.0, scale=2.0, offset_x_cm=12.0, offset_y_cm=-7.0)
+    host.set_part_fill(handle, "SOIL", tint, first)
+    wrapper = handle.fill_wrapper
+    shared, shared_data = host._fill_pictures[("SOIL", tint)]  # noqa: SLF001
+    assert wrapper is not None and wrapper is not shared
+    assert handle.fill_key == ("SOIL", tint) and handle.fill_transform == first
+    rotation_uv, scale_uv, position_u, position_v = first.texture_mapping()
+    assert float(wrapper.property("rotationUV")) == pytest.approx(rotation_uv)
+    assert float(wrapper.property("scaleU")) == pytest.approx(scale_uv)
+    assert float(wrapper.property("scaleV")) == pytest.approx(scale_uv)
+    assert float(wrapper.property("positionU")) == pytest.approx(position_u)
+    assert float(wrapper.property("positionV")) == pytest.approx(position_v)
+    assert wrapper.property("flipV") is False
+    assert wrapper.property("textureData") is not None
+    assert model.property("patternMap") is not None
+    uniform = model.property("fillTransform")
+    assert (uniform.x(), uniform.y(), uniform.z(), uniform.w()) == pytest.approx(
+        first.glsl_uniform())
+    assert model.property("tint") == QColor(255, 255, 255)
+
+    # The same (picture, transform) keeps its wrapper.
+    host.set_part_fill(handle, "SOIL", tint, first)
+    assert handle.fill_wrapper is wrapper
+
+    # Another transform makes a fresh wrapper; the old one is retired, the shared
+    # picture data is not.
+    second = FillTransform(angle_deg=-20.0, scale=0.5, offset_x_cm=-4.0, offset_y_cm=9.0)
+    host.set_part_fill(handle, "SOIL", tint, second)
+    newer = handle.fill_wrapper
+    assert newer is not None and newer is not wrapper and newer is not shared
+    assert handle.fill_transform == second
+    uniform = model.property("fillTransform")
+    assert (uniform.x(), uniform.y(), uniform.z(), uniform.w()) == pytest.approx(
+        second.glsl_uniform())
+    deliver_deferred_deletes()
+    assert sip.isdeleted(wrapper) and not sip.isdeleted(newer)
+    assert not sip.isdeleted(shared) and not sip.isdeleted(shared_data)
+    assert host._fill_pictures[("SOIL", tint)][0] is shared  # noqa: SLF001
+
+    # Identity returns to the shared Texture and drops the wrapper.
+    host.set_part_fill(handle, "SOIL", tint, FillTransform())
+    assert handle.fill_wrapper is None and handle.fill_transform == FillTransform()
+    uniform = model.property("fillTransform")
+    assert (uniform.x(), uniform.y(), uniform.z(), uniform.w()) == pytest.approx(
+        FillTransform().glsl_uniform())
+    deliver_deferred_deletes()
+    assert sip.isdeleted(newer)
+    assert not sip.isdeleted(shared)

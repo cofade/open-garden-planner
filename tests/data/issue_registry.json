@@ -321,18 +321,53 @@
   },
   "1309": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Plant size mismatch: footprint circle and Plant Details disagree with grown 2D/3D size; current width 0 jumps wider"
   },
   "1310": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D Apple tree swaps between two branch skeletons as growth crosses 2 % cache buckets"
   },
   "1311": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Tomato and sweet pepper: missing blossom stage, tiny 3D fruit, 2D/3D fruit stage mismatch, fruit gone weeks before frost"
+  },
+  "1316": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Roof shape missing for greenhouse"
+  },
+  "1317": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Unity constraint not working as expected"
+  },
+  "1318": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Garage is missing ridge"
+  },
+  "1319": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Constrained polygons can't be edited anymore"
+  },
+  "1320": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Pattern angle not reflected in 3D"
+  },
+  "1322": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Raised bed soil texture missing"
+  },
+  "1326": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "fix(#1315-#1322): canvas preview, building roofs/ridges, rigid constraints and 3D fill/raised-bed materials"
   },
   "16": {
     "is_pr": true,

@@ -328,3 +328,7 @@
 | Case study: a tree swapped branch scaffolds as growth crossed 2 % cache buckets, and the canonical angle/budget fixes (#1310) | [Read](328-case-study-tree-scaffold-swapped-across-growth-buckets-1310.md) |
 | Case study: tomato and pepper blossoms, fruit size/shape/phase, and the frost hold calendar (#1311) | [Read](329-case-study-tomato-pepper-blossom-and-fruit-calendar-1311.md) |
 | Case study: version-sync wording failed the release guard | [Read](330-case-study-version-sync-guard.md) |
+| Case study: constraint overlays stole vertex-handle presses through `itemAt` (#1319) | [Read](331-case-study-constraint-overlay-stole-vertex-handle-hit-test-1319.md) |
+| Case study: a materialized shed ridge changed the automatic roof, and a greenhouse had no roof controls (#1316, #1318) | [Read](332-case-study-shed-ridge-materialization-and-greenhouse-roof-1316-1318.md) |
+| Case study: pattern transforms stopped at the 3D border, and a raised bed's soil was baked brown (#1320, #1322) | [Read](333-case-study-fill-transform-3d-and-raised-bed-soil-1320-1322.md) |
+| Case study: rigid items could only translate, and two point-on-edge constraints flipped on drag (#1317) | [Read](334-case-study-rigid-items-translated-only-and-poe-flipped-1317.md) |

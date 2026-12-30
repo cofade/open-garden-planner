@@ -39,3 +39,18 @@ prefixes: ["FR-CANVAS", "FR-GRID", "FR-IMG"]
 - **FR-CANVAS-05** *(issue #1266)*: An open polyline's hit region is its stroked path,
   not the closed fill Qt's `QGraphicsPathItem.shape()` assumes; clicking inside a loop
   not on the stroke reaches the object underneath.
+- **FR-CANVAS-06** *(issue #1315)*: File > New Project and Edit > Canvas Size preview the
+  candidate canvas sheet, border, background-image clip and label bounds **live** while the
+  modal dialog is open. The preview is display-only (`CanvasScene.preview_canvas_size` /
+  `display_canvas_rect`): committed `width_cm`/`height_cm`/`canvas_rect`/`sceneRect`, the plan
+  revision, undo stack, dirty flag, autosave/recovery data and Agent API reads keep the
+  committed size until OK. Cancel, window close, refusal or failure clears the preview and
+  restores the exact previous display and view transform. OK on Canvas Size clears the
+  preview first and commits through the existing `set_canvas_size` operation (one
+  `ResizeCanvasCommand`; an unchanged size adds no step); OK on New Project clears it and runs
+  the existing `new_plan`. In Canvas Size mode the dialog hides the "resize later" hint and
+  the unused Garden Year group; prefill never emits a change, and the dialog's size signal
+  is centimetres through `bind_signal(..., op="set_canvas_size")`. No operation or MCP
+  surface change. Pinned by `tests/unit/test_canvas_size_preview.py`,
+  `tests/ui/test_new_project_dialog.py` and
+  `tests/integration/test_canvas_size_live_preview.py`.

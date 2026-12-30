@@ -28,9 +28,9 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/walk.md](3d/walk.md) | Walkthrough | FR-3D-WALK | 3 |
 | [3d/workspace.md](3d/workspace.md) | 3D workspace | FR-3D-WS | 14 |
 | [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 118 |
-| [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 23 |
+| [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 24 |
 | [distribution.md](distribution.md) | Distribution | FR-STATS | 4 |
-| [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 48 |
+| [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 51 |
 | [files-export.md](files-export.md) | Files, export and examples | FR-FILE, FR-EXP, FR-IMP, FR-SAFETY, FR-EXAMPLE | 41 |
 | [garden-records.md](garden-records.md) | Garden records | FR-SOIL, FR-HARVEST, FR-PEST, FR-JOURNAL, FR-SHOP, FR-TASK | 57 |
 | [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER, FR-MULCH | 47 |
@@ -58,11 +58,11 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-WS | [3d/workspace.md](3d/workspace.md) | 14 | FR-3D-WS-15 |
 | FR-AGENT | [agent-api.md](agent-api.md) | 118 | FR-AGENT-118 |
 | FR-BED | [objects-layers.md](objects-layers.md) | 5 | FR-BED-06 |
-| FR-CANVAS | [canvas.md](canvas.md) | 5 | FR-CANVAS-06 |
+| FR-CANVAS | [canvas.md](canvas.md) | 6 | FR-CANVAS-07 |
 | FR-CONTAINER | [objects-layers.md](objects-layers.md) | 9 | FR-CONTAINER-10 |
 | FR-DRAW | [editing.md](editing.md) | 14 | FR-DRAW-15 |
 | FR-DRILL | [editing.md](editing.md) | 3 | FR-DRILL-04 |
-| FR-EDIT | [editing.md](editing.md) | 26 | FR-EDIT-27 |
+| FR-EDIT | [editing.md](editing.md) | 29 | FR-EDIT-30 |
 | FR-EXAMPLE | [files-export.md](files-export.md) | 15 | FR-EXAMPLE-16 |
 | FR-EXP | [files-export.md](files-export.md) | 9 | FR-EXP-10 |
 | FR-FILE | [files-export.md](files-export.md) | 9 | FR-FILE-10 |

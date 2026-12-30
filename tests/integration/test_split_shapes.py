@@ -1121,7 +1121,9 @@ def _building(canvas, object_type: ObjectType, *, polygon: bool):
     return item, ridge
 
 
-@pytest.mark.parametrize("object_type", [ObjectType.HOUSE, ObjectType.GREENHOUSE])
+@pytest.mark.parametrize("object_type", [
+    ObjectType.HOUSE, ObjectType.GREENHOUSE, ObjectType.GARAGE_SHED,
+])
 @pytest.mark.parametrize("polygon", [True, False], ids=["polygon", "rectangle"])
 def test_a_building_with_a_ridge_splits_like_a_garage(
     canvas, mouse_event, tmp_path, object_type: ObjectType, polygon: bool

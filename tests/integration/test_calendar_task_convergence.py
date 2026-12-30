@@ -11,6 +11,7 @@ import datetime
 
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.project import ProjectManager
+from open_garden_planner.core.sim_clock import SimClock
 from open_garden_planner.models.plant_data import species_key
 from open_garden_planner.services.task_generator import build_plan_state, generate_all
 from open_garden_planner.services.task_status import effective_status
@@ -18,7 +19,9 @@ from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.views.planting_calendar_view import PlantingCalendarView
 
-TODAY = datetime.date.today()
+#: A fixed plan day (bound to the scene's SimClock): the test must not drift when
+#: the suite runs across midnight.
+TODAY = datetime.date(2026, 6, 15)
 
 _SPECIES = {
     "scientific_name": "Solanum lycopersicum",
@@ -36,6 +39,9 @@ def _harvest_id() -> str:
 
 def _build():
     scene = CanvasScene(width_cm=2000, height_cm=2000)
+    scene.bind_plan_clock(
+        SimClock(initial=datetime.datetime.combine(TODAY, datetime.time(12, 0)))
+    )
     plant = CircleItem(
         center_x=100, center_y=100, radius=20,
         object_type=ObjectType.TREE, name="Tomato",
@@ -53,7 +59,9 @@ def _calendar_tids(view: PlantingCalendarView) -> set[str]:
 
 def _tasks_tab_status(scene, pm, tid: str) -> str | None:
     """Mirror TasksView.refresh: generate from the unified engine, resolve status."""
-    tasks = generate_all(build_plan_state(scene, pm, frost_alerts=[], soil_service=None))
+    tasks = generate_all(
+        build_plan_state(scene, pm, frost_alerts=[], soil_service=None, today=TODAY)
+    )
     if not any(t.task_id == tid for t in tasks):
         return None
     return effective_status(pm.task_states.get(tid), TODAY)
@@ -73,7 +81,7 @@ class TestCalendarTasksTabConvergence:
 
         # (a) Done via the calendar's "Done" toggle (set_task_completion) →
         #     hidden on the calendar, "done" on the Tasks tab.
-        pm.set_task_completion(tid, True)
+        pm.set_task_completion(tid, True, done_date=TODAY)
         view.refresh()
         assert tid not in _calendar_tids(view)
         assert _tasks_tab_status(scene, pm, tid) == "done"

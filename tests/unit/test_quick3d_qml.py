@@ -425,7 +425,7 @@ def test_every_custom_shader_multiplies_with_the_tint() -> None:
         source = strip_comments((QML_DIR / name).read_text(encoding="utf-8"))
         assert re.search(r"vec3 base = VAR_COLOR\.rgb \* uTint;", source), name
         assert re.search(r"BASE_COLOR = vec4\(base, 1\.0\);", source), name
-        assert re.search(r"if \(uHasFill > 0\.5\)\s*\{[^}]*texture\(uFill, UV0\)", source), name
+        assert re.search(r"if \(uHasFill > 0\.5\)\s*\{[^}]*texture\(uFill, fillUV\(UV0\)\)", source), name
         # the flat tint is the value the picture overrides, never the reverse
         assert source.index("vec3 base = VAR_COLOR.rgb * uTint;") < source.index(
             "if (uHasFill > 0.5)")
@@ -738,6 +738,38 @@ def test_a_fill_part_shows_the_plans_own_picture() -> None:
     assert "flipV: false" in blocks["patternTexture"]
     assert re.search(r"function createPatternTexture\(data\)\s*\{\s*return patternTexture"
                      r"\.createObject\(view\.scene, \{\"textureData\": data\}\)", code)
+
+
+def test_a_pattern_transform_reaches_both_render_paths() -> None:
+    """#1320: the effective transform is a fresh mapped Texture for the principled
+    path and a ``uFillTransform`` uniform for every custom fill shader; the mapped
+    wrapper is never re-pointed."""
+    code = _scene()
+    blocks = {block.split()[0]: block for block in re.split(r"Component\s*\{\s*id:\s*", code)[1:]}
+    mapped = re.search(
+        r"function createMappedPatternTexture\(data, rotationUV, scaleUV, positionU, positionV\)"
+        r"\s*\{(.*?)\n\s*\}", code, re.DOTALL)
+    assert mapped is not None
+    body = mapped.group(1)
+    for key in ("textureData", "rotationUV", "scaleU", "scaleV", "positionU", "positionV"):
+        assert f'"{key}":' in body, key
+    for component, uniforms in (("vcPart", 2), ("roofPart", 1), ("waterPart", 2)):
+        block = blocks[component]
+        assert "property vector4d fillTransform: Qt.vector4d(0, 1, 0, 0)" in block, component
+        assert block.count("property vector4d uFillTransform: fillTransform") == uniforms, component
+    warmer = code[code.index("id: shaderWarmer"):]
+    assert warmer.count("property vector4d uFillTransform: Qt.vector4d(0, 1, 0, 0)") == 3
+
+    for shader_name in ("built_snow.frag", "water.frag", "water_door.frag"):
+        source = strip_comments((QML_DIR / shader_name).read_text(encoding="utf-8"))
+        assert re.search(
+            r"vec2 fillUV\(vec2 uv\)\s*\{\s*float angle = radians\(uFillTransform\.x\);"
+            r"\s*float c = cos\(angle\);\s*float s = sin\(angle\);"
+            r"\s*vec2 p = uv \* 256\.0 - uFillTransform\.zw;"
+            r"\s*return vec2\(c \* p\.x \+ s \* p\.y, -s \* p\.x \+ c \* p\.y\) "
+            r"/ \(max\(uFillTransform\.y, 1e-6\) \* 256\.0\);\s*\}", source), shader_name
+        assert source.count("fillUV(") == 2, shader_name  # definition + the picture sample
+        assert "texture(uFill, fillUV(UV0))" in source, shader_name
 
 
 @pytest.mark.parametrize("look", ["foliage.vert", "grass.vert"])

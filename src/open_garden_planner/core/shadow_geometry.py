@@ -508,6 +508,53 @@ def clip_to_rect(
     return [_from_int(path) for path in result]
 
 
+def clip_relief_strip(
+    rect: Sequence[Point],
+    outer: Sequence[Point],
+    holes: Sequence[Sequence[Point]] = (),
+    cutouts: Sequence[Sequence[Point]] = (),
+) -> list[Polygon]:
+    """``rect`` intersected with the region ``outer`` minus ``holes`` and ``cutouts``.
+
+    Used by the scene3d relief builders (``core/scene3d`` may not import pyclipper
+    itself: ADR-048's Qt-free package contract). Returns paths in cm, outers CCW and
+    holes CW. A finer 1e-6 cm grid than ``CLIPPER_SCALE`` keeps a clipped relief
+    edge on the footprint boundary; the caller snaps the last rounding dust to the
+    source rings.
+    """
+    scale = 1_000_000
+
+    def to_path(ring: Sequence[Point]) -> list[tuple[int, int]]:
+        return [(round(point[0] * scale), round(point[1] * scale)) for point in ring]
+
+    clipper = pyclipper.Pyclipper()
+    clipper.AddPath(to_path(rect), pyclipper.PT_SUBJECT, True)
+    clipper.AddPath(to_path(outer), pyclipper.PT_CLIP, True)
+    for hole in holes:
+        if len(hole) >= 3:
+            clipper.AddPath(to_path(hole), pyclipper.PT_CLIP, True)
+    try:
+        paths = clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD,
+                                pyclipper.PFT_EVENODD)
+    except pyclipper.ClipperException:
+        return []
+    if cutouts and paths:
+        difference = pyclipper.Pyclipper()
+        difference.AddPaths(paths, pyclipper.PT_SUBJECT, True)
+        for cutout in cutouts:
+            if len(cutout) >= 3:
+                path = to_path(cutout)
+                if pyclipper.Area(path) < 0:
+                    path.reverse()
+                difference.AddPath(path, pyclipper.PT_CLIP, True)
+        try:
+            paths = difference.Execute(pyclipper.CT_DIFFERENCE, pyclipper.PFT_NONZERO,
+                                       pyclipper.PFT_NONZERO)
+        except pyclipper.ClipperException:
+            return []
+    return [[(x / scale, y / scale) for x, y in path] for path in paths if len(path) >= 3]
+
+
 class OpenFrame:
     """The solid members of an OPEN FRAME — a pergola's timber, a trellis's lattice, a
     swing's legs and beam — in the frame's OWN coordinates (#698).

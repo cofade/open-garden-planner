@@ -25,6 +25,7 @@ from open_garden_planner.core.scene3d.builders.fences import (
     fence_transmittance,
 )
 from open_garden_planner.core.scene3d.record import (
+    PARAM_RIDGE,
     PARAM_ROOF_OVERHANG,
     PARAM_ROOF_PITCH,
     PARAM_ROOF_STYLE,
@@ -349,6 +350,25 @@ class TestPitchedRoofShadowGeometry:
         )
         assert len(shed_tris) > 0
         assert max(max(pt[2] for pt in tri) for tri in shed_tris) == pytest.approx(300.0, abs=1e-2)
+
+        # A live ridge reaches the shadow geometry of a garage/shed (#1318), so
+        # dragging it changes the roof the sun study casts.
+        dragged = {
+            "GARAGE_SHED": ((0.0, -400.0), (0.0, 400.0)),
+            "TOOL_SHED": ((-500.0, 0.0), (500.0, 0.0)),
+        }
+        for kind, ridge in dragged.items():
+            fallback = pitched_roof_triangles(kind, "rectangle", rect_pts, 300.0)
+            moved = pitched_roof_triangles(
+                kind,
+                "rectangle",
+                rect_pts,
+                300.0,
+                params={PARAM_RIDGE: ridge},
+            )
+            assert fallback and moved
+            assert moved != fallback
+            assert max(max(pt[2] for pt in tri) for tri in moved) == pytest.approx(300.0, abs=1e-2)
 
     def test_pitched_roof_grouped_caster_shadows(self) -> None:
         # Pitched roof grouped caster vs flat prism at 15°, 35°, 60°

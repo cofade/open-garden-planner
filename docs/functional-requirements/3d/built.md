@@ -35,15 +35,23 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   The canvas picture, the gallery thumbnail and the 3D frame read the same
   layout, so the 2D posts/rafters and the 3D ones cannot drift. No pergola
   sprite ships (the former fixed `pergola.svg` is retired).
-- **FR-3D-BUILT-01b** (#768, parametric glasshouse): A **Greenhouse** is a
+- **FR-3D-BUILT-01b** (#768, #1316, parametric glasshouse): A **Greenhouse** is a
   first-class ridge-bearing building: drawing a polygon or converting a shape
   creates the same linked `ROOF_RIDGE` a house gets (`core.roof_ridge`), and the
   ridge is anodised aluminium (`#B0B5B9` / `#9EA3A8`) rather than the house's
   brown. The canvas paints the glass fill plus aluminium glazing bars at the
-  same ~60 cm bays the 3D frame uses (`core/greenhouse.py`); the 3D builder keeps
-  the framed glasshouse when the live ridge is the footprint's natural long
-  axis, and otherwise builds the plan's own ridge as a glass gable roof. The
-  former fixed `greenhouse_gabled` smart symbol is not needed.
+  same ~60 cm bays the 3D frame uses (`core/greenhouse.py`). Automatic and gable
+  (default or explicit, with or without a pitch) on the natural box ridge keep the
+  framed glasshouse in 3D (a requested pitch lowers the eave) and the glazing bars
+  in 2D; hip, single slope or flat builds the shared glass roof (hip with the
+  non-convex gable fallback) in the glasshouse palette, with its top at the item's
+  height and the glasshouse's fixed 3.0 cm overhang (30° default pitch). A glass
+  glasshouse roof stays see-through from below: downward-facing non-glass roof-slab
+  underside triangles are dropped while fascia and caps remain, so it casts no solid
+  ceiling shadow. The plan paints the same gable bars, hip seams, single-slope shade
+  or flat glass fill through one helper for rectangles and polygons; a style without
+  a gable ridge hides the linked ridge cap. The former fixed `greenhouse_gabled`
+  smart symbol is not needed.
 - **FR-3D-BUILT-01c** (#776, sprite orientation): An illustrated object's
   picture TURNS with its footprint instead of being squashed. When the sprite's
   natural aspect and the item's rectangle are opposite (a portrait wheelbarrow
@@ -52,27 +60,34 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   builds the same turned model (`core/sprite_orientation.py` is the one rule).
   Near-square art or near-square targets never turn; a polygon whose local
   bounding box has the opposite aspect turns too.
-- **FR-3D-BUILT-02** (L4.1): A house, garage or tool shed has **Roof style**
-  (Automatic, Gable, Hip, Single slope, Flat), **Roof pitch** (Auto, 5–60°) and
-  **Roof overhang** (Auto, 0–150 cm) in the Properties panel. Each change is one
-  undo step and is saved with the plan; Automatic / Auto removes the value. The
-  roof's highest point stays the building's height, so a steeper pitch lowers the
-  eaves. Automatic is a gable along the house's ridge line, or a flat roof on a
-  house without one. A hip on an outline that is not convex is built as a gable.
-  An overhang never takes a roof edge lower than half the lowest eave the walls
-  may have (2.2 m, or three quarters of a lower building's height under its roof
-  slab) above the ground: at a steep pitch on a small building the overhang is
-  shortened, and the chosen style and pitch are kept. A building too low even for
-  that (a gabled house 18–22 cm tall) keeps its roof without an overhang.
-  The plan draws the chosen roof within the building outline. Gables use two
-  mirrored tile planes, hips show their eave-to-ridge seams, single slopes
-  fall from the high eave, and flat roofs show one surface. Automatic
-  garage/shed roofs use the long axis of the footprint. New garage/shed
-  objects default to gray roof tiles. Saved fill choices also apply to the
-  roof on the plan. In 3D an explicitly selected Flat roof uses the item's
-  fill on its top face and keeps the slab finish on its edges and underside.
-  An automatic flat house roof keeps the concrete slab finish. The roof-aware
-  sun study uses the 3D roof geometry including pitch and overhang (FR-SUN-03).
+- **FR-3D-BUILT-02** (L4.1, #1316, #1318): A house, garage or tool shed has
+  **Roof style** (Automatic, Gable, Hip, Single slope, Flat), **Roof pitch**
+  (Auto, 5–60°) and **Roof overhang** (Auto, 0–150 cm); a **greenhouse** has
+  **Roof style** and **Roof pitch** only (no overhang or lit-window rows, and a
+  stored overhang/lit key is ignored: its glasshouse overhang stays fixed and it
+  has no windows to light). Each change is one undo step and is saved with the
+  plan; Automatic / Auto removes the value. The roof's highest point stays the
+  building's height, so a steeper pitch lowers the eaves. Automatic is a gable
+  along the live ridge (a house without one is flat; a greenhouse is a gable).
+  A hip on an outline that is not convex is built as a gable. An overhang never
+  takes a roof edge lower than half the lowest eave the walls may have (2.2 m,
+  or three quarters of a lower building's height under its roof slab) above
+  the ground: at a steep pitch on a small building the overhang is shortened,
+  and the chosen style and pitch are kept. A building too low even for that (a
+  gabled house 18–22 cm tall) keeps its roof without an overhang. The plan draws
+  the chosen roof within the building outline. Gables use two mirrored tile
+  planes, hips show their eave-to-ridge seams, single slopes fall from the high
+  eave, and flat roofs show one surface. Automatic garage/shed roofs use the
+  long axis of the footprint (a rectangle tool shed keeps its sprite's vertical
+  ridge). New garage/shed objects default to gray roof tiles. Saved fill choices
+  also apply to the roof on the plan. In 3D an explicitly selected Flat roof
+  uses the item's fill on its top face and keeps the slab finish on its edges
+  and underside. An automatic flat house roof keeps the concrete slab finish.
+  The roof-aware sun study uses the 3D roof geometry including pitch and
+  overhang (FR-SUN-03). A garage or tool shed is ridge-bearing: its automatic
+  ridge is a linked, editable `ROOF_RIDGE` (FR-EDIT-27), and dragging it changes
+  the roof the plan, 3D view and sun study use; flat, hip and single-slope roofs
+  hide the ridge cap.
 - **FR-3D-BUILT-03** (L4.1, #965): A building has windows on its walls and a door on the
   wall that faces the nearest path (a garage: the nearest driveway, then path).
   On the door's wall the windows are spaced on each side of the door, so a long
@@ -128,7 +143,17 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   top (the height gates measure the solid, not the blades). This covers the kinds a
   height was newly reachable for (a lawn, path, terrace, driveway, generic shape, and
   a garden bed whose soil cap is its "Boden-Substrat", not a builder's palette soil
-  colour); a raised DECK keeps its boards instead, and a raised pond its water — the
+  colour); since #1322 a raised bed's soil also carries its own fill (its frame is
+  the separate `raised_bed_frame_material` property, FR-EDIT-28); its architectural
+  frame walls use their own baked palette colour, never the soil colour, and the
+  soil cap is matte (`surface="soil"`, specular 0). Since #1320 the fill pattern's
+  angle, scale and offset reach 3D (ADR-071 addendum): the ground bake (including
+  styled gravel/dirt paths), raised fill caps and patterned surfaces sample the same
+  transform as the canvas, wooden deck and raked-sand relief turn/scale/shift their
+  boards and ridges with every transformed strip clipped to the footprint (partial
+  edge boards kept, raised decks get a solid sub-deck cap, raked ridges stay inside
+  their half-width), and the custom fill shaders apply it through `uFillTransform`.
+  A raised DECK keeps its boards instead, and a raised pond its water — the
   plan's water picture, sampled by the water shader, lit and reflecting as water, with
   ripples and a soft sky/cloud reflection; a ground pond shows the same (#1273).
   The picture is cached per (pattern, colour) and shared, so a recolour is a material

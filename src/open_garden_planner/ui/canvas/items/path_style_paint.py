@@ -343,7 +343,8 @@ class PathStylePaint:
         if (clip is None) != (budget is None):
             raise ValueError("a clipped walk needs a budget, and a budget a clip")
         # A path's textured fill may carry the object's pattern transform
-        # (#665); the 3D ground bake passes None (its ruler is unchanged).
+        # (#665, #1320): both the canvas item and the 3D ground bake forward it
+        # so the textured path stays in the 2D brush's phase in every renderer.
         self._fill_transform = fill_transform
         # The canvas paints a textured line with the tile its painter's
         # resolution calls for (#785); the ground bake keeps the 256-px tile.

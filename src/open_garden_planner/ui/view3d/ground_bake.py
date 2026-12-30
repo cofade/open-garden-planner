@@ -364,7 +364,12 @@ def _brush(material: Material) -> QBrush:
         pattern = FillPattern[material.pattern] if material.pattern is not None else None
     except KeyError:
         pattern = None
-    return QBrush(color) if pattern is None else create_pattern_brush(pattern, color)
+    if pattern is None:
+        return QBrush(color)
+    # #1320: the raw canvas transform. The bake already turns a circle's item
+    # frame by Paint.rotation_deg, so the brush always gets the item's own raw
+    # transform (not the circle-folded effective one) to match 2D exactly.
+    return create_pattern_brush(pattern, color, material.fill_transform)
 
 
 def _pen(material: Material, paint: Paint, width_cm: float) -> QPen:
@@ -813,7 +818,8 @@ def _paint_polyline(painter: QPainter, record: Record, paint: Paint, ox: float, 
         clip = _element_clip(painter, width_cm, device)
         if clip is None:
             return
-        if PathStylePaint(points, pen, path, clip=clip, budget=budget).paint(painter, style):
+        if PathStylePaint(points, pen, path, clip=clip, budget=budget,
+                          fill_transform=material.fill_transform).paint(painter, style):
             return
     brush = _brush(material)  # none for a line; a filled one is filled, as on the canvas
     if whole and _is_dashed(pen) and not budget.take_dashes(

@@ -133,7 +133,12 @@ def plan_labels_shown(
         return []
     # Keep each owner's name/area stack together when an edge pushes it inward.
     # The plan's device rect moves with a pan: the kept layout remains reusable.
-    canvas = getattr(scene, "canvas_rect", None)
+    display_rect = getattr(scene, "display_canvas_rect", None)
+    canvas = (
+        display_rect()
+        if callable(display_rect)
+        else getattr(scene, "canvas_rect", None)
+    )
     if canvas is not None:
         bounds = world.mapRect(canvas)
         stacks: dict[object, list[int]] = {}

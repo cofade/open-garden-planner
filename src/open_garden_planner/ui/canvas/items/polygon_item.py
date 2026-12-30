@@ -30,12 +30,11 @@ from open_garden_planner.core.object_types import ObjectType, StrokeStyle, get_s
 from open_garden_planner.core.polygon_limits import (  # an explicit re-export
     MAX_POLYGON_VERTICES as MAX_POLYGON_VERTICES,
 )
-from open_garden_planner.ui.canvas.roof_ridge_link import ridge_points_local
 from open_garden_planner.ui.operations.binding import bind_action, declare_key
 
 from .fill_paint import paint_shape
 from .garden_item import GardenItemMixin, is_interactive_paint
-from .greenhouse_paint import paint_greenhouse
+from .greenhouse_paint import paint_greenhouse_roof
 from .resize_handle import ResizeHandlesMixin, RotationHandleMixin, VertexEditMixin
 from .roof_paint import paint_building_roof
 
@@ -433,12 +432,7 @@ class PolygonItem(VertexEditMixin, RotationHandleMixin, ResizeHandlesMixin, Gard
         # A GREENHOUSE's aluminium glazing bars over its glass fill (#768); the
         # ridge is the plan's linked one in the item's own frame.
         if self.object_type == ObjectType.GREENHOUSE:
-            paint_greenhouse(
-                painter,
-                poly,
-                self.pen(),
-                ridge_points_local(self, ridge),
-            )
+            paint_greenhouse_roof(painter, self, poly, ridge)
 
         # Draw square-foot grid overlay inside bed
         if self._grid_enabled and is_bed_type(self.object_type):

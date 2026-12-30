@@ -26,6 +26,7 @@ while its glass casts no shadow here (``ogp-lush-cinematic`` §4).
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Final
 
@@ -34,6 +35,7 @@ import numpy as np
 from ...greenhouse import bay_count
 from ...pergola import PergolaLayout
 from ...pergola import layout as pergola_layout
+from ...roof_style import FLAT, GABLE, HIP, SHED, roof_pitch_deg, roof_style
 from ..build import BuilderRegistry
 from ..mesh import Mesh, MeshPart
 from ..record import PARAM_RIDGE, Record
@@ -51,7 +53,17 @@ from .kit import (
     turned_mesh,
 )
 from .primitives import F64, flat_mesh, quad_triangles
-from .roofs import Ridge, RoofStyle, bounding_box_ridge, gable_roof, ridge_of
+from .roofs import (
+    GableRoof,
+    Ridge,
+    RoofStyle,
+    bounding_box_ridge,
+    flat_roof,
+    gable_roof,
+    hip_roof,
+    ridge_of,
+    shed_roof,
+)
 
 #: The kinds this module builds.
 KINDS: Final[tuple[str, ...]] = ("PERGOLA", "TRELLIS", "GREENHOUSE")
@@ -218,6 +230,12 @@ def _roof_glass_and_frame(mesh: Mesh) -> tuple[Mesh, Mesh]:
     tile = np.asarray(palette.GLASS.linear, dtype=np.float32)
     triangles = mesh.colors[mesh.indices]  # (n, 3, 4)
     is_glass = np.all(np.isclose(triangles, tile, atol=1e-5), axis=(1, 2))
+    # The roof slab's underside faces down (normal z <= 0; pitches 0-60 give
+    # n_z = -cos(pitch) <= -0.5): it is the slab's timber colour, not a frame.
+    # Glass is two-sided, so a greenhouse must stay see-through from below
+    # (3D review of #1316): drop every non-glass triangle that faces down while
+    # keeping the vertical fascia (n_z == 0) and the upward caps / gable ends.
+    tri_z = mesh.normals[mesh.indices][:, :, 2].mean(axis=1)
 
     def subset(mask: np.ndarray) -> Mesh:
         indices = mesh.indices[mask]
@@ -233,19 +251,32 @@ def _roof_glass_and_frame(mesh: Mesh) -> tuple[Mesh, Mesh]:
     if glass.vertex_count:
         white = np.broadcast_to(np.asarray(palette.TINT, dtype=np.float32), glass.colors.shape)
         glass = Mesh.from_arrays(glass.positions, glass.normals, white, glass.uvs, glass.indices)
-    return glass, subset(~is_glass)
+    return glass, subset(~is_glass & (tri_z >= -1e-3))
 
 
-def _greenhouse_box(box: ObjectBox, h: float) -> tuple[MeshPart, ...]:
-    """The aluminium-and-glass house on a box footprint, its ridge along the long side."""
+def _greenhouse_box(box: ObjectBox, h: float,
+                    pitch_deg: float | None = None) -> tuple[MeshPart, ...]:
+    """The aluminium-and-glass house on a box footprint, its ridge along the long side.
+
+    ``pitch_deg`` is the user's roof pitch (``roof_pitch_deg``): None keeps the
+    original eave share, while an explicit pitch lowers the eave to the height
+    that puts that slope over the box's short half-span (never under the kerb).
+    """
     along_x = box.width >= box.depth
     long_half = max(box.half_w, box.half_d)
     short_half = min(box.half_w, box.half_d)
     kerb = min(KERB_CM, 0.1 * h)
     bar = min(BAR_CM, 0.04 * min(box.width, box.depth))
     ridge_h = min(6.0, 0.05 * h)
-    eave = max(kerb + 10.0, EAVE_SHARE * h)
     ridge_axis = h - ridge_h / 2.0
+    eave = max(kerb + 10.0, EAVE_SHARE * h)
+    if pitch_deg is not None:
+        # Use the roof glass's own apex (ridge_axis - bar), not h: on a shallow
+        # pitch or narrow box a ridge cap's depth would otherwise put the eave
+        # above the glass apex and invert the roof slope.
+        apex = ridge_axis - bar
+        eave = max(kerb + 10.0,
+                   apex - short_half * math.tan(math.radians(pitch_deg)))
     concrete, alu, alu_light = palette.CONCRETE.linear, palette.STEEL.linear, palette.STEEL_LIGHT.linear
     L, S = long_half, short_half
     frame: list[Mesh] = [
@@ -299,30 +330,54 @@ def _greenhouse_box(box: ObjectBox, h: float) -> tuple[MeshPart, ...]:
             MeshPart(placed([glass], box), "glass", casts_shadow=False, tinted=True, name="glass"))
 
 
+def _greenhouse_roof(
+    footprint: tuple[tuple[float, float], ...], live: Ridge | None,
+    height_cm: float, chosen: str | None, style: RoofStyle,
+) -> GableRoof | None:
+    """The glasshouse roof the record asks for, through the shared roof builders."""
+    if chosen == FLAT:
+        return flat_roof(footprint, height_cm, style)
+    if chosen == HIP:
+        built = hip_roof(footprint, height_cm, style)
+        if built is not None:
+            return built
+    if chosen == SHED:
+        return shed_roof(footprint, height_cm, style)
+    ridge = live if live is not None else bounding_box_ridge(footprint)
+    return gable_roof(footprint, ridge, height_cm, style) if ridge is not None else None
+
+
 def _greenhouse(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     """The glasshouse (#768): the framed house where its live ridge is the box's
-    natural long axis, else the plan's own ridge under a glass gable roof."""
+    natural long axis and the style is automatic or gable (a requested pitch
+    lowers its eave), else the plan's own roof through the shared roof builders
+    (#1316)."""
     box = object_box(record)
     live = ridge_of(record.params.get(PARAM_RIDGE))
-    if box is not None and not box.round and (
+    chosen = roof_style(record.params)
+    pitch = roof_pitch_deg(record.params)
+    natural = box is not None and not box.round and (
         live is None or _same_ridge(live, _box_ridge(box))
-    ):
-        return _greenhouse_box(box, height_cm)
+    )
+    if box is not None and natural and chosen in (None, GABLE):
+        return _greenhouse_box(box, height_cm, pitch_deg=pitch)
     if not has_one_plain_ring(record):
         return plain_block(record, height_cm)
     footprint = footprint_of(record)
-    ridge = live if live is not None else bounding_box_ridge(footprint)
-    built = gable_roof(footprint, ridge, height_cm, GLASS_ROOF) if ridge is not None else None
+    style = GLASS_ROOF if pitch is None else dataclasses.replace(GLASS_ROOF, pitch_deg=pitch)
+    explicit = chosen is not None or pitch is not None
+    built = _greenhouse_roof(footprint, live, height_cm, chosen, style)
     if built is None:
         return plain_block(record, height_cm)
     # Walls in the item's glass tint; the roof's glass tiles take the same tint,
-    # while its aluminium cap/fascia stays grey (#768).
+    # while its aluminium cap/fascia stays grey (#768). Explicit styles/pitches
+    # cast their frame; the automatic off-axis glass gable keeps the old picture.
     glass_roof, frame_roof = _roof_glass_and_frame(built.roof)
     parts = [MeshPart(built.walls, "glass", casts_shadow=False, tinted=True, name="glass")]
     if glass_roof.vertex_count:
         parts.append(MeshPart(glass_roof, "glass", casts_shadow=False, tinted=True, name="glass"))
     if frame_roof.vertex_count:
-        parts.append(MeshPart(frame_roof, "roof", casts_shadow=False, name="roof"))
+        parts.append(MeshPart(frame_roof, "roof", casts_shadow=explicit, name="roof"))
     return tuple(parts)
 
 

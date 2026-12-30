@@ -79,6 +79,7 @@ CASES: dict[str, tuple[str, Any, Any]] = {
     "grid_enabled": ("bed", True, True),
     "grid_spacing_cm": ("bed", 45, 45.0),
     "soil_depth_cm": ("bed", 45, 45),
+    "raised_bed_frame_material": ("bed", "CORTEN", "CORTEN"),
     "container_material": ("container", "metal", "metal"),
     "container_drainage": ("container", False, False),
     "container_height_cm": ("container", 55, 55.0),

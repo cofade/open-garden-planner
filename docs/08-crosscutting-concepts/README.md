@@ -227,7 +227,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 - 256×256 px RGB, **1 px = 1 cm** on the canvas; strictly top-down, no directional light; seamless by construction on a torus, gated by `scripts/check_texture_tileability.py` for every file
 - Each texture also ships a **detail tile** `resources/textures/x2/<name>.png` (512×512, 2 px per cm): the generator's own canvas before the box downsample that makes the 256-px tile, under the same pixel gate. The canvas paints a fill with it above 100 % zoom (`brush_for_painter`, §8.9.14); at 100 % and below the 256-px tile is used unchanged
 - Loaded as `QPixmap` by `core/fill_patterns.py`, recoloured to the user's fill colour by a luminance map (except the patterns listed in `HUE_KEEP`, which keep their stones' own hues, ADR-058 addendum; `_tint_texture`: every pixel becomes the chosen colour scaled by the texture's relative luminance, so the colour reads and the detail survives - #502) and applied via `QBrush` texture pattern; the tint-readability band is gated
-- A filled object may **turn, scale and shift its own texture** without touching its geometry: `FillTransform` (`core/fill_patterns.py`) is an additive per-object `fill_transform` block applied as a brush transform (ADR-071, FR-EDIT-23). The identity is never saved; roof tiles compose the transform inside the canonical ridge frame. `core/item_look.fill_brush` / `restore_stored_look` / `_LOOK_ATTRIBUTES` are the one copy/restore path for it
+- A filled object may **turn, scale and shift its own texture** without touching its geometry: `FillTransform` (`core/scene3d/fill_transform.py`, re-exported by `core/fill_patterns.py`) is an additive per-object `fill_transform` block applied as a brush transform (ADR-071, FR-EDIT-23) and, since #1320, as the same sampling transform on 3D ground/face fills and fill shaders (ADR-071 addendum). The identity is never saved; roof tiles compose the transform inside the canonical ridge frame. `core/item_look.fill_brush` / `restore_stored_look` / `_LOOK_ATTRIBUTES` are the one copy/restore path for it
 - Provenance: `resources/textures/PROVENANCE.md` (generator = provenance, one register row per file)
 
 ### Object SVGs (`resources/objects/`, ADR-042 / #308)
@@ -1656,6 +1656,25 @@ The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked exa
 `tests/unit/test_action_binding.py` (the helpers),
 `tests/integration/test_garden_menu_declarations.py` (the menu behaves as before).
 
+### 8.9.24 A modal preview stays display-only (#1315)
+
+The canvas-size preview (`CanvasScene.preview_canvas_size` / `clear_canvas_preview` /
+`display_canvas_rect`) changes only what the scene paints: the beige sheet in
+`drawBackground`, the border and grid clip in `CanvasView`, the background-image clip
+shape and `plan_labels_shown` bounds. It never calls `resize_canvas()` or
+`note_plan_changed()`: committed `width_cm`/`height_cm`, `canvas_rect`, `sceneRect`,
+the plan revision, undo/redo, dirty state, autosave/recovery snapshots and the Agent
+API keep the committed values while the dialog is open. `GardenPlannerApp`
+`_exec_canvas_size_dialog` connects the dialog's `dimensions_changed` signal for the
+duration of `exec()` and clears the preview in `finally`; the normal commit path runs
+after that and owns the one undo step (or new document). Any future modal preview
+(state that is visible but not yet committed) must use the same pattern rather than
+mutating plan state and rolling it back.
+
+Pinned by `tests/unit/test_canvas_size_preview.py`,
+`tests/ui/test_new_project_dialog.py` and
+`tests/integration/test_canvas_size_live_preview.py`.
+
 ## 8.10 Integration Test Policy
 
 > **Agent parity (§8.38).** A new user action also needs its parity scenario in
@@ -2100,7 +2119,10 @@ rotation handle with `QTest`, moves it and asserts the partner moved **while the
 still down**, the relation at scene-space anchors (45°, 215°, a wrap-around angle), exactly
 one undo entry, and undo/redo restoring angle **and** partner. An angle returned to its start still records partner edits. A no-op with no geometry changes adds no
 entry; a FIXED partner stays pinned and the relation reads red; an inter-object
-PARALLEL/PERPENDICULAR still refuses the rotation. Partner-plant and partner-bed cases pin
+PARALLEL/PERPENDICULAR still refuses the rotation. A rigid partner's solver rotation
+is allowed only as a consequence of another edit (for example two `POINT_ON_EDGE`
+constraints on a greenhouse), and then rides in the same one undo step (#1317,
+`tests/integration/test_constraint_rotation.py`). Partner-plant and partner-bed cases pin
 that a correction which moves a partner also re-decides its membership / carries its
 plants, and a full-application variant saves and reloads the completed geometry.
 
@@ -4401,7 +4423,7 @@ existing count). The gate runs in CI (`types` job) and is pinned by the guard te
 
 ## 8.12 Constraint Solver Architecture
 
-The constraint solver lives in [`core/constraints.py`](../../src/open_garden_planner/core/constraints.py) and [`core/constraint_solver_newton.py`](../../src/open_garden_planner/core/constraint_solver_newton.py). It supports 17 constraint types and runs in two phases.
+The constraint solver lives in [`core/constraints.py`](../../src/open_garden_planner/core/constraints.py) and [`core/constraint_solver_newton.py`](../../src/open_garden_planner/core/constraint_solver_newton.py). It supports 17 constraint types and solves rigid items as rigid poses: translation, plus rotation about the canonical pivot when translation alone cannot satisfy the component (#1317).
 
 ### 8.12.1 Constraint types
 
@@ -4414,16 +4436,17 @@ Defined in `ConstraintType`. Grouped by the invariant they express:
 | Orientation (scale-invariant) | `HORIZONTAL`, `VERTICAL`, `PARALLEL`, `PERPENDICULAR`, `EQUAL` |
 | Contact direction | `TANGENT` (edge perpendicular to radius at contact; paired with `POINT_ON_CIRCLE`) |
 
-### 8.12.2 Two-phase solve
+### 8.12.2 Solve stages
 
-Every `solve_anchored` call runs in two phases:
+Every `solve_anchored` call runs in stages:
 
-1. **Gauss-Seidel warm start** — each constraint is resolved by a 1D projection along its own direction. Cheap, robust for decoupled systems, converges in O(N) iterations when the constraints don't share variables in geometrically independent directions.
-2. **Newton-Raphson refinement** — runs when the Gauss-Seidel residual exceeds tolerance. Treats the free variables as a single vector `x`, builds a residual vector `F(x)` from all non-orientation constraints, and takes damped Newton steps on `J · Δx = −F`. The Jacobian is computed numerically via central differences (`h = 1e-3 cm`); the step uses `numpy.linalg.lstsq` so rank-deficient systems yield a minimum-norm step. Armijo backtracking (α halves per failed step) accepts only moves that strictly reduce `max|F|`.
+1. **Gauss-Seidel warm start** — each constraint is resolved by a 1D projection along its own direction (translation and active intra-object vertices only). Cheap, robust for decoupled systems, converges in O(N) iterations when the constraints don't share variables in geometrically independent directions.
+2. **Newton-Raphson refinement** — runs when the Gauss-Seidel residual exceeds tolerance. Treats the free variables as a single vector `x`, builds a residual vector `F(x)` from every non-`FIXED` type (including `ANGLE`, `PARALLEL`, `PERPENDICULAR` and `EQUAL`), and takes damped Newton steps on `J · Δx = −F`. The Jacobian is computed numerically via central differences (`h = 1e-3 cm`); the step uses `numpy.linalg.lstsq` with `rcond = 1e-8`, so rank-deficient systems take a minimum-norm step and dependent rows do not amplify numerical noise into a huge null-direction move. Armijo backtracking (α halves per failed step) accepts only moves that strictly reduce `max|F|`.
+3. **Rigid-rotation stage** — only when stages 1–2 still exceed tolerance and at least one free rigid item has a rotation pivot (#1317). Rotation is unlocked for those items; Gauss-Seidel then turns a free item by the modulo-π orientation error, and Newton adds one rotation variable per free item (anchors rotate around the canonical pivot, `pivot + R(θ)·(offset − pivot)`). A single `POINT_ON_EDGE` is satisfied by translation in stage 1 and therefore does not rotate.
 
-Convergence criterion: `max|F| ≤ tolerance`. `solve` defaults to 0.1 cm and 20 warm-start iterations; `solve_anchored` defaults to 1.0 cm and 10. Newton defaults to 25 iterations and 15 backtracks. Caller tolerances govern the final physical error. With no movable variables, evaluate the fixed-state residual before reporting feasibility (#457).
+Convergence criterion: `max|F| ≤ tolerance` in solver units (cm; angles are radians × `ANGLE_RESIDUAL_SCALE = 100`). `solve` defaults to 0.1 cm and 20 warm-start iterations; `solve_anchored` defaults to 1.0 cm and 10. Newton defaults to 25 iterations and 15 backtracks. Caller tolerances govern the final physical error. With no movable variables, evaluate the fixed-state residual before reporting feasibility (#457).
 
-A **self-constraint on a rigid item** (a rectangle's own edge length, coincidence or symmetry) is measured but never moved: both anchors translate with the item, so a correction can never change the distance and would repeat every iteration. Its residual still counts towards `max|F|` (so `validate_constraint()` refuses it and the conflict dialog fires), but Newton does not receive it — a translation-invariant residual would sit as a constant floor and stop Armijo from refining the other constraints. The predicate is "neither anchor resolves to a deformable vertex", which is broader than "rigid item".
+A **self-constraint on a rigid item** (a rectangle's own edge length, coincidence or symmetry) is measured but never moved: both anchors translate with the item, so a correction can never change the distance and would repeat every iteration. Its residual still counts towards `max|F|` (so `validate_constraint()` refuses it and the conflict dialog fires), but Newton does not receive it — a translation-invariant residual would sit as a constant floor and stop Armijo from refining the other constraints. The predicate is "neither anchor resolves to a deformable vertex", which is broader than "rigid item". Per-vertex deformation is reserved for intra-object constraints on a vertex-backed item; a polygon or polyline taking part only in inter-object constraints moves as a rigid pose and keeps its shape (#1317). A polygon that also carries an intra-object constraint stays vertex-deformable, so mixed-inter-object `EDGE_LENGTH`/`ANGLE` adds and edits remain feasible; the conflict scan computes that active-deformable set while the trial constraint is still in the graph, so the verdict agrees with the trial solve.
 
 ### 8.12.3 Why two phases
 
@@ -4433,17 +4456,19 @@ Gauss-Seidel alone fails on coupled systems — the canonical case is two `EDGE_
 
 For the shared-vertex EDGE_LENGTH case, `two_circle_intersection()` in `constraint_solver_newton` provides a closed-form solution. Returns the intersection root nearest the current vertex; returns `None` for non-intersecting circles so the caller can fall back to Newton.
 
-### 8.12.5 Live vertex drag projection
+### 8.12.5 Live vertex and item drag projection
 
 `ConstraintGraph.project_to_feasible()` is called from the vertex-drag `mouseMove` path. It pins every variable except the moving vertex, runs Newton on just the constraints touching that vertex, and returns the closest feasible point to the raw cursor position. Short-circuits when no constraint touches the vertex — zero cost for unconstrained drags.
+
+An **item drag** with `POINT_ON_EDGE` or `POINT_ON_CIRCLE` constraints takes a different path (#1317) when a dragged item owns the constrained point (`anchor_a`) of a constraint whose target is not dragged: `ui/canvas/drag_constraints.py` solves jointly once per frame after Qt moves the selection, with the pointer position as the warm start, scoped to the constraints tying those dragged owners to hard-pinned items or their incidence reference owners (`anchor_b`/`anchor_c`). A free downstream follower (`COINCIDENT`/`DISTANCE` neighbour) is never pinned into that pass, so it follows through normal propagation; dragging the edge owner (`anchor_b`/`anchor_c`) or a transitive neighbour also skips the incidence pass and lets normal propagation move the followers, so the dragged item does not snap back to its old line. The solve may rotate a dragged rigid item around its canonical pivot as well as translate it. Each frame restarts from the press-time angles and re-carries bed children; a non-converged frame leaves the pointer position alone rather than picking one constraint to satisfy. This replaces the old per-constraint sequential projection, under which two `POINT_ON_EDGE` constraints took turns and a one-pixel drag flipped which one held. The drag's final command (`MultiRotationCommand`, or the move/rotate command already in use) records the total rotation and every carried child or bound reference point in the same one undo step; children already carried by a rotation are excluded from the translation command's expansion so compound undo restores them exactly.
 
 ### 8.12.6 Scale handle blocking
 
 `_has_blocking_constraints()` in `ui/canvas/items/resize_handle.py` guards bounding-box resize handles. Orientation-only constraint types (`HORIZONTAL`, `VERTICAL`, `PARALLEL`, `PERPENDICULAR`, `EQUAL`) are scale-invariant and permit resize; any other constraint — including `FIXED`, `EDGE_LENGTH`, `DISTANCE`, `ANGLE`, `SYMMETRY_*`, `COINCIDENT`, `POINT_ON_*` — blocks the drag and emits a translated status-bar hint.
 
-### 8.12.7 Conflict detection on add
+### 8.12.7 Conflict detection and atomic adds
 
-Before executing an `AddConstraintCommand`, the canvas view trial-runs the solver with the proposed constraint via `ConstraintGraph.find_conflicting_constraints()`. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged. The user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry.
+Before executing an `AddConstraintCommand`, `ui/operations/constraints.py` runs the feasibility check and `ConstraintGraph.find_conflicting_constraints()` against the **proposed** geometry: `_proposed_geometry()` applies the plan's centre-preserving resizes, moves, canonical rotations and vertex moves in the same order the command commits, evaluates the trial in that state, and restores every touched item exactly (including on error). All constraint types are scanned — `DIRECT_TYPES` is empty since #1317, so `PARALLEL`, `PERPENDICULAR` and `EQUAL` no longer bypass the solver. The scan records the active-deformable set while the trial constraint is still present, so a polygon's first intra-object constraint keeps the same vertex DOF as the trial solve. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged; the user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry. A committed solve that does not converge is refused (`not_feasible`) before any command executes, leaving the plan, constraint graph, undo stack and redo stack unchanged. The same shared residual definitions (`constraint_scalar_residual()`) drive this scan, the solver and the Constraints panel.
 
 ### 8.12.8 Residual formulas (per type, scaled to cm)
 
@@ -4459,8 +4484,21 @@ Before executing an `AddConstraintCommand`, the canvas view trial-runs the solve
 | `SYMMETRY_VERTICAL` | `(b_y − a_y, a_x + b_x − 2·axis_x)` |
 | `POINT_ON_EDGE` | perpendicular distance from point to edge |
 | `TANGENT` | radius `B−A` projected on the unit edge `A→C` |
-| `ANGLE` | `(acos(ba·bc / (|ba|·|bc|)) − θ_target) · min(|ba|, |bc|)` |
-| `PARALLEL`, `PERPENDICULAR`, `EQUAL`, `FIXED` | handled in warm-start; Newton skips |
+| `ANGLE` | `abs(acos(ba·bc / (len(ba)·len(bc))) − θ_target) × 100` (radians) |
+| `PARALLEL` | `wrap_parallel(θ_a − θ_b) × 100`, wrapped to `[−π/2, π/2)` |
+| `PERPENDICULAR` | `wrap_parallel(θ_a − θ_b − π/2) × 100` |
+| `EQUAL` | `abs(size_a − size_b)` (edge length or circle radius) |
+| `FIXED` | none — handled in the pre-pass by pinning the item |
+
+One scale serves every angular relation: `ANGLE_RESIDUAL_SCALE = 100` turns
+radians into cm-comparable units for `ANGLE`, `PARALLEL` and `PERPENDICULAR`.
+`constraint_scalar_residual()` is the single non-negative residual behind the
+solver, conflict scan and Constraints panel (`core.constraints`); `ANGLE` and the
+two orientation types use `angle_error_radians()` / `orientation_error_radians()`,
+so the three surfaces cannot drift apart (#1127, #1317). A self-constraint on a
+rigid item counts in the residual but is excluded from Newton's variable list; a
+rigid `EQUAL` has no size DOF, so a mismatch remains a residual and the add is
+refused/flagged rather than silently ignored.
 
 The three incidence types are computed by **one** function,
 `core.constraints.incidence_error()`, which the Gauss-Seidel pass, the
@@ -4480,6 +4518,58 @@ alone for those items (`core.measure_snapper.resolve_anchor_point()` and
 resolver serves the dimension lines, drag enforcement and the solver's offset
 table (#670 cause 6). A rectangle is not vertex-backed: all four of its edge
 midpoints share index 0, so it must keep type+index matching (#649).
+
+### 8.12.9 Rigid rotation, commands and the point-on-edge picker (#1317)
+
+`core.measure_snapper.constraint_solver_metadata()` derives the solver's rotation
+pivots, edge endpoints and EQUAL sizes from the live scene items on every solve.
+The pivot is the same local centre canonical `geometry_apply.apply_rotation` uses
+(`rect().center()`, else `boundingRect().center()`); solver results carry
+`item_rotation_deltas` and the canvas applies them through that one canonical
+path. No pivot or extra state is persisted and there is no `FILE_VERSION` change.
+A rotated plant parent carries its linked plants and bound reference points:
+`commands._capture_rotation_child_moves()` rotates a child's scene centre (a
+`CircleItem` keeps its centre in local rect coordinates) and its angle, and
+`MultiRotationCommand` / `ConstraintFollowCommand` / `AddConstraintCommand` /
+`EditConstraintDistanceCommand` / `move_command` / `RotateItemCommand` capture and
+restore them in ONE undo step; `MultiRotationCommand` also reconciles and restores
+bed membership through `_membership_change_for_move` like its sibling commands, so a
+rotation-only bed turn links or unlinks the plants it sweeps over. `ChangeObjectTypeCommand` snapshots a linked ridge's
+endpoints before re-deriving it for the new kind and restores them verbatim on undo,
+so a manually dragged ridge is not lost by a HOUSE/GARAGE/GARDEN_BED round trip.
+`RotateItemCommand` keeps partner-bed membership reconciliation when a group turn
+rotates a constrained partner bed in place.
+
+The polygon/polyline `EDGE_LENGTH` add path (`DragConstraints.compute_edge_length_constraint_moves`)
+runs the component solver whenever another constraint references the edited item on
+`anchor_a`, `anchor_b` or `anchor_c` (including item-level constraints) and keeps the
+solver's rigid-partner `item_moves` alongside the vertex moves and rotations. Adding a
+first edge length to a constrained polygon therefore moves a free `COINCIDENT`/`DISTANCE`
+partner or rotates it to keep a `POINT_ON_EDGE` reference satisfied, matching
+`edit_constraint_value()` and leaving the whole graph satisfied in one undo step.
+
+`ConstraintPlan.plan_resizes` carries the centre-preserving resize payloads (EQUAL and a
+rectangle's `EDGE_LENGTH`) separately from canonical `item_rotations`.
+`AddConstraintCommand.execute()` replays `plan_resizes -> item_moves -> canonical
+rotations -> vertex moves -> carried children`, and `undo()` reverses that sequence.
+A centre-preserving resize leaves the parent's scene centre fixed, so the command
+captures carried bed children and reference points after applying the plan resizes and
+before solver moves or rotations: `item_moves` supply the exact world-space translation
+(`new - old`, both post-resize) and canonical rotations pivot on the post-resize scene
+centre, never on pre-resize local positions (SR-011). `_proposed_geometry()` applies the
+same order for trial scans and restores every item exactly. An EQUAL add on a
+constrained or plant-bearing rectangle therefore leaves the whole graph satisfied and
+undoes exactly.
+
+The `CoincidentConstraintTool` (shared by the `POINT_ON_EDGE` picker) ignores
+synthetic edge-midpoint anchors on straight shapes when choosing an edge or circle:
+a true corner inside the snap radius still wins, but hovering the middle of an edge
+picks the edge at 0° or any rotation instead of hijacking the pick as a
+`COINCIDENT` anchor. Policy is unchanged: the rotation handle and the agent's
+`rotate_object` still refuse a direct turn of an object holding an inter-object
+`PARALLEL`/`PERPENDICULAR` constraint, and `FIXED` items remain immobile; the solver
+may rotate a partner as a consequence of another edit and records that in the same
+step.
 
 **Adding new checks:** If a feature introduces a new code pattern that warrants attention (e.g. cryptography, XML parsing, network server code), review the relevant Bandit rule IDs and verify the CI job covers them.
 
@@ -5833,7 +5923,12 @@ vertex leaves the serialized object byte-identical.
 move, resize, rotate, species assignment when it resizes, and the vertex writes. They
 run `ui/operations/constrained.plan_constrained`: the edit, then the committed solve of
 the affected component with the edited objects held still, checked on a trial and
-committed as one step. The check is one residual per constraint
+committed as one step. Since #1317 the committed solve is rotation-aware: a partner
+rigid item may turn about its canonical pivot as well as translate, and the rotation
+(plus any carried children and bound reference points) rides in the same
+`ConstraintFollowCommand` and one undo step; the held-residual check now judges the
+shared angular and `EQUAL` measures too, not only position. The check is one residual
+per constraint
 (`constraint_presentation.constraint_residual`, every type including SYMMETRY) measured
 before and after: a constraint that held may not end farther off than the larger of
 `APPLY_TOLERANCE_CM` and its residual before, plus the solver's noise floor: the
@@ -8956,7 +9051,7 @@ takes a raised bed and two real plants through both).
 | `GARAGE_SHED`, `TOOL_SHED` | `buildings`, `roofs` | `walls`: vc · `roof`: roof | walls tinted, roof = shingle |
 | `FENCE` | `lines` → `fences` / `walls` | `fence`: vc — or `hedge`: foliage (hedge style), `wall`: vc (stone style) | tinted (the item's stroke) |
 | `WALL` | `lines` → `walls` / `fences` | `wall`: vc — or the fence of its style | tinted |
-| `RAISED_BED` | `beds` | `bed`: vc (default/wood) · `walls` + `soil`: vc (architectural fill, #957) | baked oak planks + soil by default; tinted frame (`corten`/`masonry`/`concrete_wall`/`terracotta`) + baked soil for architectural 2D fills |
+| `RAISED_BED` | `beds` | `walls`: vc · `soil`: vc (`fill_texture`, #1322) | baked oak planks (default) or an untinted baked-palette frame from `raised_bed_frame_material` (`corten`/`masonry`/`concrete_wall`/`terracotta`); matte soil = the item's own fill |
 | `CONTAINER`, `WALL_PLANTER`, `CONTAINER_ROUND` | `beds` | `walls`: vc · `soil`: vc | walls tinted, soil baked (the palette's soil) |
 | a `GARDEN_BED` with a height | `beds` | `walls`: vc · `soil`: vc | walls tinted, soil = the item's own fill (`fill_texture`: its "Boden-Substrat") |
 | `HEDGE_SECTION`, `HEDGE_POLYGON` | `hedges` | `hedge`: foliage (the dark core and the leaf shell in one mesh) | baked: the hedge texture's greens |
@@ -8972,7 +9067,7 @@ brush uses, RGBA8, opaque, its mean the fill colour) through `vcPart`'s `baseCol
 (`patternMap`). One picture per (pattern, fill colour), shared and refcounted by the sink
 (`release_fill` with the last Model), so a recolour is a material update and a removed object
 leaves nothing behind. A SOLID fill has no picture and shows its colour through the same call.
-UVs are (position + paint_origin) / 256 on the CAP — the canvas's phase, the record's footprint being centred on its anchor (the forge's 256 px at 1 px = 1 cm, pinned against every texture). The SIDES are the item's tint, not the picture: the canvas paints no texture down an edge, and one fill prism smeared a lawn's grass and a bed's soil down the walls (the owner's second pass). A raised flat item keeps its RELIEF too — a lawn's blades ride the new top, and the height gates (`top_cm`/`fit_scale`, `verify_builder`) ignore `ground_detail` so they are not squashed under the requested height. A raised pool's water takes the same picture WITH plan UVs — without them `texture(uFill, UV0)` read one texel (the committed gate measures luma std 0.000 without the UVs — one value over 194,304 pixels — against 17.25 with them, on a 300 × 220 cm pond at 40 cm): `water.frag` samples it through `uFill` (linearised) and keeps its hue rule and reflection; since #1273 ground ponds do the same (fill_texture on their water part, natural ponds olive-weighted) and add ripples, tone and the soft sky/cloud reflection. Measured, Direct3D 11,
+UVs are (position + paint_origin) / 256 on the CAP — the canvas's phase, the record's footprint being centred on its anchor (the forge's 256 px at 1 px = 1 cm, pinned against every texture). Since #1320 the item's `fill_transform` is applied to the sampling too (`Material.mesh_fill_transform`, a circle's turn about its paint origin folded in, ADR-071 addendum): the principled path gets a mapped `Texture` wrapper (`rotationUV`/`scaleUV`/`positionU/V` from `FillTransform.texture_mapping`) over the shared picture data, and the custom shaders (`water.frag`, `water_door.frag`, `built_snow.frag`) apply the identical formula to `UV0` through `uFillTransform`. The ground bake paints with the raw brush transform (`Material.fill_transform`). The SIDES are the item's tint, not the picture: the canvas paints no texture down an edge, and one fill prism smeared a lawn's grass and a bed's soil down the walls (the owner's second pass). A raised flat item keeps its RELIEF too — a lawn's blades ride the new top, and the height gates (`top_cm`/`fit_scale`, `verify_builder`) ignore `ground_detail` so they are not squashed under the requested height. A raised pool's water takes the same picture WITH plan UVs — without them `texture(uFill, UV0)` read one texel (the committed gate measures luma std 0.000 without the UVs — one value over 194,304 pixels — against 17.25 with them, on a 300 × 220 cm pond at 40 cm): `water.frag` samples it through `uFill` (linearised) and keeps its hue rule and reflection; since #1273 ground ponds do the same (fill_texture on their water part, natural ponds olive-weighted) and add ripples, tone and the soft sky/cloud reflection. Measured, Direct3D 11,
 1000 × 400 top-down, two 300 cm squares at 40 cm: GRASS reads luma std 26.0, SOLID 0.0, at the
 same mean (121.3 / 120.8). The X-ray screen door does not sample the map, so a ghosted solid keeps
 its fill colour; PF-L3D-17 holds the two engine traps — a `var` map must bind as
@@ -10707,13 +10802,17 @@ in the family module, an entry in its `KINDS`, a `DEFAULT_HEIGHTS_CM` row, a row
 orientation against the sprite's top edge = local +y).
 
 **Roofs and facades.** `core/roof_style.py` owns the three optional metadata keys
-(`roof_style`, `roof_pitch_deg`, `roof_overhang_cm`) and their clamping readers; the
-snapshot copies them into the record's params for HOUSE, GARAGE_SHED and TOOL_SHED.
-`builders/roofs.py` builds gable, hip (lower envelope of the eave planes, convex
-footprints only), shed and flat roofs, each returning the walls' top as a function
-so the walls meet the roof. `builders/facade.py` puts windows on every wall that can
-hold one and the door on the wall `params["door_wall"]` names, batched into one mesh.
-The 2D plan, its ridge line and its sun study read none of this.
+(`roof_style`, `roof_pitch_deg`, `roof_overhang_cm`) and their clamping readers;
+`ROOF_STYLE_KINDS` is HOUSE, GARAGE_SHED, TOOL_SHED and GREENHOUSE (style and pitch),
+while `OVERHANG_KINDS` and `LIT_WINDOW_KINDS` stay the three opaque buildings. The
+snapshot copies style/pitch for every roof-styled kind and overhang/lit only for the
+opaque ones. `builders/roofs.py` builds gable, hip (lower envelope of the eave planes,
+convex footprints only), shed and flat roofs, each returning the walls' top as a
+function so the walls meet the roof. `builders/facade.py` puts windows on every wall
+that can hold one and the door on the wall `params["door_wall"]` names, batched into
+one mesh. The 2D plan paints the chosen roof style (ADR-076 addendum; a greenhouse
+through `greenhouse_paint.paint_greenhouse_roof`) and the roof-aware sun study
+(FR-SUN-12) casts the built roof geometry.
 
 **Context params.** `core/scene3d/context.py::with_context` runs once at the end of
 `snapshot_records`: it writes a building's door wall (the wall facing the nearest
@@ -10737,7 +10836,7 @@ forgets them with the plan (`clear_lawn_cache`).
 drawn, but it never makes its item a solid (`SceneSync.solid_ids`), the pick oracle
 and QML (`pickable && !groundDetail`) never pick it, and the info card still says the
 item lies on the ground. Paths get stones / planks / kerbs / a gravel edging per
-style (gravel and dirt are their textures, painted by the bake — L4 manual pass), terraces and driveways kerbs or deck boards (`surface_pattern` DECKING / WOOD),
+style (gravel and dirt are their textures, painted by the bake - L4 manual pass), terraces and driveways kerbs or deck boards (`surface_pattern` DECKING / WOOD, whose boards turn/scale/shift with `surface_fill_transform`),
 ponds water and coping, lawns blades. A surface with a height is a solid as before.
 Stepping stones follow the 2D painter's walk (`surfaces.walk_path` =
 `PathStylePaint._walk_path`); a stone that would hang past the path's end is slid half
@@ -10936,7 +11035,7 @@ not shimmer (#883). ONE path carries
 it: a palette entry names its surface (`builders/palette.py`, `SURFACE_BY_COLOUR`), a tinted
 part names its own in its builder (a house's walls `plaster`, a shed's `wood_cladding`, a
 garden wall `masonry`, a flat roof `flat_roof`, a ridge cap `roof_cap`, a raised bed frame by
-its 2D `FillPattern` such as `corten`/`masonry`/`concrete_wall`/`terracotta`, a fence by its style,
+its `raised_bed_frame_material` property (#1322) such as `corten`/`masonry`/`concrete_wall`/`terracotta`, a fence by its style,
 a container by its material, a deck `wood`),
 `builders.common.with_surfaces` writes a part's `surface` or — a trampoline is a rubber mat,
 a plastic pad and a steel frame — its `surface_runs` (its triangles grouped run by run; it
@@ -10977,6 +11076,84 @@ hostile input), `tests/integration/test_l4_built_world.py` (panel → undo → s
 context → production registry), the ground-bake and render tiers (the "ground alone"
 gates take the relief off: `ground_bake_render_driver._without_relief`) and the
 frozen self-test, whose High-preset frame compiles `ground.frag` from the bundle.
+
+**A greenhouse roof and editable shed ridges (#1316, #1318; ADR-065/046 addenda).**
+`core/roof_style.effective_roof_style` is the one automatic-style resolver: a stored
+style wins, else a HOUSE is gable with a live ridge and flat without one, and every
+other roof-styled building is a gable. A GREENHOUSE uses `ROOF_STYLE_KINDS` for style
+and pitch only (no overhang row, no lit-window switch; the snapshot drops a stored
+overhang/lit key); automatic and gable (default or explicit, with or without a
+pitch) on the natural box ridge keep the framed glasshouse, a requested pitch
+lowering the eave, while hip, single slope or flat builds the shared glass roof
+with the fixed 3.0 cm glasshouse overhang (30° default pitch). Downward-facing
+non-glass roof-slab underside triangles are dropped from the roof part so the
+two-sided glass stays see-through from below and casts no solid ceiling shadow.
+The 2D plan draws the same gable bars, hip seams, single-slope shade or flat glass fill
+through one helper for rectangles and polygons, hides the ridge cap for a styled
+non-gable roof, and the sun-study frame caster is keyed by style and pitch so an
+edit rewires it (the automatic off-axis glass gable remains transparent in both).
+GARAGE_SHED and TOOL_SHED join `RIDGE_BEARING_KINDS`, so their linked `ROOF_RIDGE`
+is created, copied, deleted, type-changed, moved and saved through the same paths as
+a house's. `roof_ridge_link.local_ridge_endpoints` is the one canonical line: a
+rectangle TOOL_SHED keeps its sprite's vertical ridge, a GARAGE_SHED or polygon
+TOOL_SHED keeps `bounding_box_ridge` clipped to its outline, every other kind uses
+`compute_roof_ridge_endpoints`; a dragged endpoint snaps to any owner's
+`outline_polygon`. `materialize_linked_ridges` runs in the loader's dry-run after
+ridge sanitising and gives a legacy non-flat shed its linked ridge without dirtying
+the document or adding undo history; the loaded 3D roof matches the old automatic
+roof, saving persists it, and a second load does not duplicate it. The 3D builders
+prefer the live ridge for garage and tool shed and the pitched-roof sun caster reads
+it too. Pinned by `tests/integration/test_house_roof_ridge.py`,
+`tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
+`tests/integration/test_l4_built_world.py`,
+`tests/integration/test_open_frame_shade.py` and `tests/unit/test_shadow_geometry.py`.
+
+**Fill transforms in 3D and a raised bed's own soil (#1320, #1322; ADR-071/065 addenda).**
+`core/scene3d/fill_transform.py` is the Qt-free `FillTransform` (the canvas brush
+builder registers into it from `core/fill_patterns.py`). The snapshot writes two
+material values: `Material.fill_transform` (raw, for the ground bake's brush) and
+`Material.mesh_fill_transform` (the transform in the record's UV frame; a circle's
+`Paint.rotation_deg` about `paint_origin` is folded in). Both are material data,
+so a transform-only edit is a `SceneDiff(material=...)` with no mesh rebuild,
+except for the procedural deck and ground raked-sand relief: the snapshot writes
+their non-identity quantized transform as build-only
+`params["surface_fill_transform"]` (`PARAM_SURFACE_FILL_TRANSFORM`) for deck
+patterns and ground-level `SAND` (a raised sand court takes the plain platform
+branch and stays material-only), and `surfaces._deck`/`_raked_sand` turn, scale
+and shift board/ridge rows with it (other patterned fills stay material-only).
+Their transformed row strips are clipped whole against the footprint (minus holes
+and cut-outs) so partial edge boards and ridges stay inside the outline; a raised
+deck also gets a solid sub-deck cap beneath its boards and gaps, and falls back to
+the full-height textured platform when a scaled gap leaves zero board rows so the
+declared top is kept. The ground bake's
+styled path painter (`PathStylePaint`) also receives the material transform, so
+gravel/dirt paths agree with 2D.
+`FillTransform.texture_mapping` maps to Qt's `Texture` UV mapping
+(`rotationUV=-angle`, `scaleUV=1/scale`, `positionU/V`) and `glsl_uniform` gives
+`uFillTransform` for the custom fill shaders. The host creates a fresh mapped
+`Texture` wrapper over the shared picture data only for a non-identity transform
+and updates it or the uniform without a picture upload. A `RAISED_BED`'s fill
+(colour, pattern, transform) is its 3D soil again: the builder emits a
+`fill_texture` matte `soil` cap (`surface="soil"`, specular 0) plus either the
+baked plank frame or the untinted baked-palette frame from
+`metadata["raised_bed_frame_material"]` (`core/raised_bed_frame.py`, absent
+or `null` = wood), whose token reaches the builder as `params["surface_pattern"]`.
+`core/object_properties.py` exposes the nullable choice to the panel and the
+agent API, `object_types` defaults a new raised bed to `SOIL`, and the loader
+migrates a legacy architectural-pattern raised bed (frame material plus `SOIL`,
+a frame-coloured fill reset to default soil `#8b5a2b`, a soil tone kept) while an
+unset-frame bed with an architectural-named soil saves an
+explicit `null` marker so reload does not migrate it. The bundled examples were
+regenerated. Pinned by `tests/unit/test_fill_transform.py`,
+`tests/unit/test_raised_bed_frame.py`,
+`tests/unit/test_scene3d_l4_surfaces.py`,
+`tests/unit/test_scene3d_materials_and_built_polish.py`,
+`tests/integration/test_scene3d_fill_phase.py`,
+`tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
+`tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`,
+`tests/integration/test_raised_bed_frame_and_soil.py`,
+`tests/unit/test_quick3d_adapter.py`, `tests/unit/test_quick3d_qml.py` and
+`tests/ui/test_quick3d_host.py`.
 
 ### 8.29.13 The living garden — playback, weather, particles, garden lights (L5, #389, ADR-070)
 

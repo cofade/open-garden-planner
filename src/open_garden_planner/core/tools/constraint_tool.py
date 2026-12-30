@@ -526,6 +526,38 @@ class CoincidentConstraintTool(ConstraintTool):
     def shortcut(self) -> str:
         return ""
 
+    @staticmethod
+    def _is_edge_midpoint_anchor(anchor: AnchorPoint) -> bool:
+        """Whether ``anchor`` is a synthetic midpoint anchor on a straight-edged shape."""
+        from open_garden_planner.core.measure_snapper import (
+            is_straight_edge_midpoint_anchor,
+        )
+
+        return is_straight_edge_midpoint_anchor(anchor)
+
+    def _find_nearest_true_anchor(self, scene_pos: QPointF) -> AnchorPoint | None:
+        """Nearest anchor ignoring the synthetic edge midpoints of straight shapes."""
+        scene = self._view.scene()
+        if not scene:
+            return None
+        from open_garden_planner.core.measure_snapper import get_anchor_points
+
+        best: AnchorPoint | None = None
+        best_dist = 15.0
+        for item in scene.items():
+            if not (item.flags() & QGraphicsItem.GraphicsItemFlag.ItemIsSelectable):
+                continue
+            for candidate in get_anchor_points(item):
+                if self._is_edge_midpoint_anchor(candidate):
+                    continue
+                dx = candidate.point.x() - scene_pos.x()
+                dy = candidate.point.y() - scene_pos.y()
+                dist = math.hypot(dx, dy)
+                if dist < best_dist:
+                    best_dist = dist
+                    best = candidate
+        return best
+
     def _reset(self) -> None:
         self._hovered_edge = None
         self._edge_highlight = None
@@ -544,10 +576,14 @@ class CoincidentConstraintTool(ConstraintTool):
             return True
 
         # Phase 2: check anchor, straight edge, and circle perimeter.
-        # Anchors always win; among curves/edges prefer the closer one.
+        # True vertex/endpoint/centre/circle anchors always win; midpoint
+        # EDGE_* anchors on a straight-edged shape must not hijack a point-on-edge
+        # pick near the edge they sit on (#1317).
         self._clear_anchor_indicators()
 
         anchor = self._find_nearest_anchor(scene_pos)
+        if anchor is not None and self._is_edge_midpoint_anchor(anchor):
+            anchor = self._find_nearest_true_anchor(scene_pos)
         edge = _find_nearest_edge(scene_pos, scene.items()) if anchor is None else None
         circle = (
             _find_nearest_circle_edge(scene_pos, scene.items())

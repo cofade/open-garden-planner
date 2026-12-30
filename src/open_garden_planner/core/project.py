@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import QGraphicsItem, QGraphicsScene
 
 from open_garden_planner.config.settings import active_language, get_settings
 from open_garden_planner.core import camera_tours as plan_tours
+from open_garden_planner.core import raised_bed_frame
 from open_garden_planner.core.fill_patterns import FillPattern
 from open_garden_planner.core.georeference import (
     GeoreferenceError,
@@ -1924,6 +1925,30 @@ class ProjectManager(QObject):
         return transform.to_dict()
 
     @staticmethod
+    def _serialized_metadata(item: Any) -> dict[str, Any] | None:
+        """The item's metadata for saving, or ``None`` when there is none to save.
+
+        A raised bed whose soil fill pattern is named like an architectural frame
+        material (CORTEN, STONE, ...) writes the ``raised_bed_frame_material`` key
+        as ``None`` when the item has no frame material set (#1322): loading must
+        not mistake that deliberate soil pattern for a legacy plan's #957 frame
+        pattern and migrate it. The default wooden frame with an ordinary soil
+        pattern writes no marker, so old plans stay byte-for-byte unchanged.
+        """
+        metadata = getattr(item, "metadata", None)
+        if not isinstance(metadata, dict):
+            return None
+        if (
+            getattr(getattr(item, "object_type", None), "name", None) == "RAISED_BED"
+            and raised_bed_frame.FRAME_MATERIAL_KEY not in metadata
+        ):
+            pattern = getattr(item, "fill_pattern", None)
+            if raised_bed_frame.is_frame_material(getattr(pattern, "name", None)):
+                metadata = dict(metadata)
+                metadata[raised_bed_frame.FRAME_MATERIAL_KEY] = None
+        return metadata or None
+
+    @staticmethod
     def _serialize_item_core(item: QGraphicsItem) -> dict[str, Any] | None:
         """Core serialization logic for a single graphics item."""
         for field_name, value in (("x", item.pos().x()), ("y", item.pos().y()),
@@ -1973,8 +1998,9 @@ class ProjectManager(QObject):
                 data["object_type"] = item.object_type.name
             if hasattr(item, "name") and item.name:
                 data["name"] = item.name
-            if hasattr(item, "metadata") and item.metadata:
-                data["metadata"] = item.metadata
+            metadata = ProjectManager._serialized_metadata(item)
+            if metadata:
+                data["metadata"] = metadata
             if hasattr(item, "layer_id") and item.layer_id:
                 data["layer_id"] = str(item.layer_id)
             if hasattr(item, "label_visible") and not item.label_visible:
@@ -2347,16 +2373,15 @@ class ProjectManager(QObject):
         # second would move the first. The later image gets a fresh id (#1188).
         from uuid import uuid4
 
-        from open_garden_planner.ui.canvas.items import BackgroundImageItem
-
         seen_image_ids: set[UUID] = set()
 
         def _repair_image_ids(items: list[QGraphicsItem]) -> None:
             for item in items:
-                if isinstance(item, BackgroundImageItem):
-                    if item.image_id in seen_image_ids:
+                image_id = getattr(item, "image_id", None)
+                if isinstance(image_id, UUID) and hasattr(item, "_image_id"):
+                    if image_id in seen_image_ids:
                         item._image_id = uuid4()
-                    seen_image_ids.add(item.image_id)
+                    seen_image_ids.add(image_id)
                 if hasattr(item, "childItems"):
                     _repair_image_ids(item.childItems())
 
@@ -2376,6 +2401,11 @@ class ProjectManager(QObject):
 
         # Sanitise legacy/stale roof ridge links (issue #712)
         self._sanitise_roof_ridge_links(deserialized_items)
+        # Legacy sheds predate editable ridges: materialise their linked ridge in
+        # the dry-run list, so saving persists it and 3D keeps its auto geometry (#1318).
+        from open_garden_planner.ui.canvas.roof_ridge_link import materialize_linked_ridges
+
+        deserialized_items.extend(materialize_linked_ridges(deserialized_items))
 
         # Parse and validate layers
         parsed_layers: list[Layer] | None = None
@@ -2450,10 +2480,11 @@ class ProjectManager(QObject):
 
         Plans written before type-change lifecycles can leave ``ridge_item_id``
         on items that are no longer ridge-bearing, or point to missing or dead
-        items. Drop ``ridge_item_id`` when the item is not a HOUSE or GREENHOUSE
-        (#768), or the named item is missing, not a ROOF_RIDGE, or owned by
-        someone else. Also clear stale ``owner_polygon_id`` on ROOF_RIDGE items
-        whose owner is dead or not ridge-bearing.
+        items. Drop ``ridge_item_id`` when the item is not ridge-bearing (a HOUSE,
+        GARAGE_SHED, TOOL_SHED or GREENHOUSE; #768, #1318), or the named item is
+        missing, not a ROOF_RIDGE, or owned by someone else. Also clear stale
+        ``owner_polygon_id`` on ROOF_RIDGE items whose owner is dead or not
+        ridge-bearing.
         """
         from open_garden_planner.core.object_types import ObjectType, is_ridge_bearing_type
         from open_garden_planner.ui.canvas.items.group_item import selection_tree
@@ -2905,7 +2936,8 @@ class ProjectManager(QObject):
                 object_type = None
 
         name = obj.get("name", "")
-        metadata = obj.get("metadata", {})
+        raw_metadata = obj.get("metadata", {})
+        metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
         label_visible = obj.get("label_visible", True)
         fill_pattern = None
         if "fill_pattern" in obj:
@@ -2973,6 +3005,34 @@ class ProjectManager(QObject):
                     hedge_item._apply_rotation(obj["rotation_angle"])
                 return hedge_item
 
+            look_obj = obj
+            if (
+                object_type == ObjectType.RAISED_BED
+                and isinstance(metadata, dict)
+                and raised_bed_frame.FRAME_MATERIAL_KEY not in metadata
+                and fill_pattern is not None
+                and raised_bed_frame.is_frame_material(fill_pattern.name)
+            ):
+                # #1322: before the frame material had its own property, an
+                # architectural fill pattern drove the 3D frame (#957) and the
+                # soil was baked. Migrate: the pattern becomes the frame material
+                # and the soil becomes SOIL.
+                legacy_material = fill_pattern.name
+                metadata = dict(metadata)
+                metadata[raised_bed_frame.FRAME_MATERIAL_KEY] = legacy_material
+                # If the stored fill colour was the architectural frame's own
+                # colour (rust corten, grey stone), it was never a soil tone:
+                # reset it to the default raised-bed soil colour.
+                stored_colour = obj.get("fill_color")
+                if isinstance(stored_colour, str):
+                    fill_qcolor = QColor(stored_colour)
+                    if fill_qcolor.isValid() and raised_bed_frame.is_frame_material_fill_colour(
+                        legacy_material,
+                        (fill_qcolor.red(), fill_qcolor.green(), fill_qcolor.blue()),
+                    ):
+                        look_obj = {**obj, "fill_color": raised_bed_frame.DEFAULT_SOIL_HEX}
+                fill_pattern = FillPattern.SOIL
+
             item = RectangleItem(
                 obj["x"],
                 obj["y"],
@@ -2990,16 +3050,16 @@ class ProjectManager(QObject):
                 item._item_id = UUID(obj["item_id"])
             # Restore the STORED appearance before deriving brush/pen from it
             # (issues #438/#469: the panel reads these attributes)
-            restore_stored_look(item, obj, fill_pattern=fill_pattern, stroke_style=stroke_style)
+            restore_stored_look(item, look_obj, fill_pattern=fill_pattern, stroke_style=stroke_style)
             # Restore custom colors if saved
-            if "fill_color" in obj:
+            if "fill_color" in look_obj:
                 # The brush: the saved colour in the item's pattern — the saved
                 # pattern, or the type's for a file that names none (what the
                 # constructor gave the item and what the next save writes).
                 # Recolouring the brush the constructor made left a TEXTURED
                 # fill at the type's tint until the plan had been saved and
                 # opened once more.
-                item.setBrush(fill_brush(item, QColor(obj["fill_color"])))
+                item.setBrush(fill_brush(item, QColor(look_obj["fill_color"])))
             if "stroke_color" in obj:
                 pen = item.pen()
                 pen.setColor(QColor(obj["stroke_color"]))

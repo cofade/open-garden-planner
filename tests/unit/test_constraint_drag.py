@@ -216,10 +216,10 @@ class TestSolveAnchored:
         assert len(result.item_deltas) == 0
 
     def test_over_constrained_detection(self, qtbot) -> None:
-        """Over-constrained items should be detected."""
+        """Rigid items have 3 DOF, so over-constraint starts at 4 connections."""
         graph = ConstraintGraph()
         id_center = uuid4()
-        id_1, id_2, id_3 = uuid4(), uuid4(), uuid4()
+        id_1, id_2, id_3, id_4 = uuid4(), uuid4(), uuid4(), uuid4()
         graph.add_constraint(
             AnchorRef(id_center, AnchorType.CENTER),
             AnchorRef(id_1, AnchorType.CENTER),
@@ -235,12 +235,18 @@ class TestSolveAnchored:
             AnchorRef(id_3, AnchorType.CENTER),
             100.0,
         )
+        graph.add_constraint(
+            AnchorRef(id_center, AnchorType.CENTER),
+            AnchorRef(id_4, AnchorType.CENTER),
+            100.0,
+        )
 
         positions = {
             id_center: (0.0, 0.0),
             id_1: (100.0, 0.0),
             id_2: (0.0, 100.0),
             id_3: (-100.0, 0.0),
+            id_4: (0.0, -100.0),
         }
         result = graph.solve_anchored(positions, {})
         assert id_center in result.over_constrained_items

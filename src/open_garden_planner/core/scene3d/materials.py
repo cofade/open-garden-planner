@@ -139,7 +139,9 @@ SURFACES: Final = MappingProxyType(dict((
              albedo_scale=0.85),
     _surface("flat_roof", 0.95, 0.0,       # #965: dark matte EPDM/gravel roof, no golden-hour lilac
              albedo_scale=0.45),
-    _surface("soil", 0.95, 0.10),          # §4 bark, soil, mulch 0.85-0.95
+    # §4 bark, soil, mulch 0.85-0.95; specular 0.0 keeps dark compost matte at
+    # grazing sun (3D review of #1322)
+    _surface("soil", 0.95, 0.0),
     # #888: a plant's wood (trunk, limbs, stems). It had the default 0.78 / 0.35, and a
     # birch's pale bark mirrored the blue sky: its shaded side read grey-blue
     _surface(BARK_SURFACE, 0.92, 0.10),

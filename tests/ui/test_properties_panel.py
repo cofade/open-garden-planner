@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.commands import CommandManager
 from open_garden_planner.core.object_types import ObjectType
-from open_garden_planner.core.roof_style import BUILDING_KINDS
+from open_garden_planner.core.roof_style import OVERHANG_KINDS, ROOF_STYLE_KINDS
 from open_garden_planner.ui.canvas.items import (
     CircleItem,
     PolygonItem,
@@ -739,23 +739,33 @@ def _building(kind: str, shape: str) -> object:
     return RectangleItem(0, 0, 400, 250, object_type=ObjectType[kind])
 
 
-#: Each building kind in the shape its tool draws (canvas_view: HOUSE and GARAGE_SHED by
-#: the polygon tool, TOOL_SHED by the rectangle tool), and a HOUSE given its type later.
+#: Each roof-styled kind in the shape its tool draws (canvas_view: HOUSE and
+#: GARAGE_SHED by the polygon tool, TOOL_SHED by the rectangle tool), a HOUSE and
+#: a GREENHOUSE given their type later, and a greenhouse polygon.
 ROOF_ROW_CASES = [("HOUSE", "polygon"), ("GARAGE_SHED", "polygon"), ("TOOL_SHED", "rectangle"),
-                  ("HOUSE", "rectangle")]
+                  ("HOUSE", "rectangle"), ("GREENHOUSE", "rectangle"),
+                  ("GREENHOUSE", "polygon")]
 
 
 class TestRoofRows:
-    """The roof rows (#388) share #596's control column; the 3D hint is on their labels."""
+    """The roof rows (#388) share #596's control column; the 3D hint is on their labels.
 
-    def test_the_cases_cover_every_building_kind(self) -> None:
-        assert {kind for kind, _shape in ROOF_ROW_CASES} == BUILDING_KINDS
+    A greenhouse gets style and pitch only (#1316): no overhang row, no windows
+    switch, and a hint that does not promise an overhang.
+    """
+
+    def test_the_cases_cover_every_roof_styled_kind(self) -> None:
+        assert {kind for kind, _shape in ROOF_ROW_CASES} == ROOF_STYLE_KINDS
 
     @pytest.mark.parametrize(("kind", "shape"), ROOF_ROW_CASES)
     def test_a_building_s_roof_rows_share_the_column(self, qtbot, kind: str, shape: str) -> None:
         # Written before #596's column, the rows missed it in the merge: style 111 px,
         # pitch 54 px, overhang 79 px under a 120 px height field.
-        assert kind in BUILDING_KINDS
+        assert kind in ROOF_STYLE_KINDS
+        has_overhang = kind in OVERHANG_KINDS
+        expected_labels = ["Roof style:", "Roof pitch:"]
+        if has_overhang:
+            expected_labels.append("Roof overhang:")
         panel = PropertiesPanel(CommandManager())
         qtbot.addWidget(panel)
         panel.set_selected_items([_building(kind, shape)])
@@ -765,12 +775,15 @@ class TestRoofRows:
             lambda: all(
                 label in TestObjectHeightField._fields(panel)
                 and TestObjectHeightField._fields(panel)[label].width() == FIELD_WIDTH
-                for label in ("Roof style:", "Roof pitch:", "Roof overhang:")
+                for label in expected_labels
             )
         )
 
         fields = TestObjectHeightField._fields(panel)
-        roof = [fields[label] for label in ("Roof style:", "Roof pitch:", "Roof overhang:")]
+        assert set(expected_labels) <= set(fields)
+        if not has_overhang:
+            assert "Roof overhang:" not in fields and "Windows:" not in fields
+        roof = [fields[label] for label in expected_labels]
         for field in roof:
             assert field.width() == FIELD_WIDTH, field
         for spin in panel.findChildren(QAbstractSpinBox):
@@ -785,6 +798,8 @@ class TestRoofRows:
         hints = {label.toolTip() for label in labels} | {field.accessibleDescription() for field in roof}
         assert hints == {
             "The 2D plan draws the roof style. The sun study and 3D view also use pitch and overhang."
+            if has_overhang
+            else "The 2D plan draws the roof style. The sun study and 3D view also use pitch."
         }
 
 

@@ -120,6 +120,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "stroke color": "Linienfarbe",
         "Resize item": "Objektgröße ändern",
         "Rotate item": "Objekt drehen",
+        "Rotate items": "Objekte drehen",
         "Move vertex": "Stützpunkt verschieben",
         "Reshape curve": "Kurve umformen",
         "Add vertex": "Stützpunkt hinzufügen",

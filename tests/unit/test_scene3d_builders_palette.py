@@ -116,7 +116,7 @@ def test_the_guard_reads_what_it_says_it_reads() -> None:
 
 def test_the_palette_is_complete_and_unique() -> None:
     names = [entry.name for entry in palette.ALL]
-    assert len(names) == len(set(names)) == 13 + len(palette.OBJECT_COLORS) == 72
+    assert len(names) == len(set(names)) == 13 + len(palette.FRAME_COLORS) + len(palette.OBJECT_COLORS) == 77
     declared = {value.name for value in vars(palette).values()
                 if isinstance(value, palette.PaletteColor)}
     declared |= {entry.name for entry in palette.HEDGE_LEAVES}

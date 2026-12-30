@@ -76,6 +76,7 @@ import numpy as np
 from open_garden_planner.core.scene3d import (
     EngineBuffers,
     EnginePose,
+    FillTransform,
     GroundSpec,
     GroundTile,
     Material,
@@ -181,11 +182,14 @@ class EngineScene(Protocol):
     def tint_part(self, handle: object, tint_rgba: Rgba) -> None:
         """Set the Model's tint (sRGB, 8 bit)."""
 
-    def set_part_fill(self, handle: object, pattern: str | None, tint_rgba: Rgba) -> None:
+    def set_part_fill(self, handle: object, pattern: str | None, tint_rgba: Rgba,
+                      transform: FillTransform = FillTransform()) -> None:
         """Show the item's own fill on this Model (``MeshPart.fill_texture``):
         ``pattern``'s texture tinted with ``tint_rgba``, or that colour alone for
-        ``None``/SOLID. The picture is cached per (pattern, colour); a recolour or
-        a pattern change is this call, never a rebuild."""
+        ``None``/SOLID, laid out by ``transform`` (the item's effective pattern
+        angle/scale/offset, #1320). The picture is cached per (pattern, colour);
+        a recolour, a pattern change or a pattern-transform change is this call,
+        never a rebuild."""
 
     def release_fill(self, pattern: str | None, tint_rgba: Rgba) -> None:
         """No Model shows that fill any more: let its picture go (a no-op when the
@@ -409,20 +413,24 @@ class Quick3DSink:
         previous = held.material
         held.material = material
         released: list[FillKey] = []
+        old_transform = previous.mesh_fill_transform
+        new_transform = material.mesh_fill_transform
         for part, handle in held.handles:
             if part.tinted:
                 self._scene.tint_part(handle, part_tint(part, material))
             if part.fill_texture:
                 old_key, new_key = _fill_key(part, previous), _fill_key(part, material)
-                if old_key != new_key:
+                key_changed = old_key != new_key
+                if key_changed or old_transform != new_transform:
                     if new_key is None:  # _fill_key always answers for a fill part
                         raise SinkProtocolError(
                             f"update_material(): fill part {part.name!r} has no fill key")
-                    # in the books BEFORE a Model can show it; a failed set poisons the
-                    # sync, whose reset() clears these books with the engine
-                    self._acquire(new_key)
-                    self._scene.set_part_fill(handle, *new_key)
-                    if old_key is not None:
+                    if key_changed:
+                        # in the books BEFORE a Model can show it; a failed set poisons
+                        # the sync, whose reset() clears these books with the engine
+                        self._acquire(new_key)
+                    self._scene.set_part_fill(handle, new_key[0], new_key[1], new_transform)
+                    if key_changed and old_key is not None:
                         released.append(old_key)
         for key in released:  # after EVERY Model shows its new picture, not between two of them
             self._release(key)
@@ -470,7 +478,7 @@ class Quick3DSink:
             key = _fill_key(part, held.material)
             if key is not None:
                 self._acquire(key)  # in the books before a Model shows it
-                self._scene.set_part_fill(handle, *key)
+                self._scene.set_part_fill(handle, key[0], key[1], held.material.mesh_fill_transform)
         for key in old_keys:  # after every Model shows its new picture
             self._release(key)
 
@@ -532,7 +540,7 @@ class Quick3DSink:
             self.geometry_uploads += 1
             key = _fill_key(part, held.material)
             if key is not None:
-                self._scene.set_part_fill(handle, *key)
+                self._scene.set_part_fill(handle, key[0], key[1], held.material.mesh_fill_transform)
                 self._acquire(key)
 
     def _fill_keys(self, held: _Held) -> list[FillKey]:

@@ -97,6 +97,18 @@ PLANK_GROOVE: Final = _sprite("PLANK_GROOVE", "#7d5029", "oak", "dark", "wood")
 #: Soil in beds and containers (the sprites' ``granular_fill`` base).
 SOIL: Final = _sprite("SOIL", "#573c26", "soil", "mid", "soil")
 
+# ── raised-bed architectural frame materials (#1322, #957) ───────────────────────────
+# The frame material used to tint the frame with the item's fill colour, which #1322
+# repurposed for the soil; that turned corten beds into rust boxes and stone walls
+# brown. Each architectural frame now has its own baked colour from the texture
+# forge's own tile base or tone list (``core.raised_bed_frame`` maps the tokens here).
+CORTEN: Final = _texture("CORTEN", (146, 90, 58), "generate_corten", "Tile base", "corten")
+BRICK: Final = _texture("BRICK", (180, 74, 56), "generate_brick", "reds[0]", "masonry")
+FLAGSTONE: Final = _texture("FLAGSTONE", (172, 164, 150), "generate_flagstone", "palette[0]", "masonry")
+SLATE: Final = _texture("SLATE", (76, 82, 92), "generate_slate", "tones[0]", "masonry")
+CLAY: Final = _texture("CLAY", (190, 124, 80), "generate_clay", "Tile base", "concrete_wall")
+FRAME_COLORS: Final[tuple[PaletteColor, ...]] = (CORTEN, BRICK, FLAGSTONE, SLATE, CLAY)
+
 # ── hedges ───────────────────────────────────────────────────────────────────
 #: The hedge texture (``FillPattern.HEDGE``): its ground and its four leaf greens.
 HEDGE_CORE: Final = _texture("HEDGE_CORE", (16, 52, 30), "generate_hedge", "Tile base", "leaf")
@@ -199,7 +211,7 @@ OBJECT_COLORS: Final[tuple[PaletteColor, ...]] = (
 #: Every mirrored colour — what the drift guard and gate G5 iterate.
 ALL: Final[tuple[PaletteColor, ...]] = (
     ROOF_TILE, ROOF_TILE_CAP, SHINGLE, SHINGLE_CAP, TIMBER, PLANK, PLANK_GROOVE, SOIL,
-    HEDGE_CORE, *HEDGE_LEAVES, *OBJECT_COLORS,
+    *FRAME_COLORS, HEDGE_CORE, *HEDGE_LEAVES, *OBJECT_COLORS,
 )
 
 

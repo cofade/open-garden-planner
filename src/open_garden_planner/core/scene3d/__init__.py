@@ -52,6 +52,7 @@ from .build import (
     verify_builder,
 )
 from .color import Rgba, srgb8_to_linear, srgb_channel_to_linear, srgb_to_linear
+from .fill_transform import FillTransform
 from .frame import (
     ENGINE_TO_SCENE,
     SCENE_TO_ENGINE,
@@ -132,6 +133,7 @@ from .record import (
     PARAM_SPECIES_KEY,
     PARAM_SPECIES_NAME,
     PARAM_SPRITE_SPECIES,
+    PARAM_SURFACE_FILL_TRANSFORM,
     PARAM_TRAITS3D_OVERRIDE,
     PATTERN_TILE_CM,
     SHAPE_CIRCLE,
@@ -187,6 +189,7 @@ __all__ = [
     "NORMAL_OFFSET",
     "PARAM_CALENDAR_ANCHOR",
     "PARAM_CONTAINER_MATERIAL",
+    "PARAM_SURFACE_FILL_TRANSFORM",
     "PARAM_OUTLINE_RESOLVED",
     "PARAM_PATH_STYLE",
     "PARAM_PLANT_CATEGORY",
@@ -218,6 +221,7 @@ __all__ = [
     "EngineBuffers",
     "EnginePose",
     "EngineSink",
+    "FillTransform",
     "GroundSpec",
     "LocalFrame",
     "Material",

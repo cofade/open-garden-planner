@@ -66,108 +66,298 @@ class DragConstraints:
 
 
     def _enforce_point_on_edge_positions(self) -> None:
-        """Project POINT_ON_EDGE-constrained anchors back onto their edge during drag.
+        """Solve POINT_ON_EDGE / POINT_ON_CIRCLE constraints during a drag in ONE pass.
 
-        Called immediately after _enforce_fixed_positions so that Qt's drag
-        cannot pull an anchor off its constrained edge line.  The anchor slides
-        freely along the edge but its perpendicular displacement is zeroed out.
+        Replaces the old per-constraint sequential projection (which moved the item
+        to each constraint in turn, so with two point-on-edge constraints the last
+        one won and a one-pixel drag could flip which somewhere else point stayed
+        satisfied, #1317).  Instead the component's constraints are solved jointly
+        with the dragged item(s) free and every other item pinned: the pointer
+        position is the warm start (soft target), and the solver may translate and,
+        when translation alone cannot satisfy the system, rotate the rigid item
+        around its canonical pivot.  Non-convergence leaves the pointer position
+        alone rather than picking a constraint to sacrifice.
         """
         host = self._host
-        if not host._drag_start_positions:
+        if not host._drag_start_positions or host._rotating_item is not None:
             return
 
-        from open_garden_planner.core.constraints import ConstraintType
-        from open_garden_planner.core.measure_snapper import resolve_anchor_point
+        from open_garden_planner.core.constraints import (
+            SOLVER_NOISE_FLOOR_CM,
+            ConstraintGraph,
+            ConstraintType,
+        )
+        from open_garden_planner.core.measure_snapper import (
+            anchor_offset_table,
+            constraint_solver_metadata,
+        )
         from open_garden_planner.ui.canvas.items import GardenItemMixin
+        from open_garden_planner.ui.canvas.items.construction_item import (
+            ConstructionCircleItem,
+            ConstructionLineItem,
+        )
 
         graph = host._canvas_scene.constraint_graph
+        dragged_ids = {
+            site
+            for item in host._drag_start_positions
+            if isinstance(item, (GardenItemMixin, ConstructionLineItem, ConstructionCircleItem))
+            and (site := getattr(item, "item_id", None)) is not None
+        }
+        if not dragged_ids:
+            return
 
-        import math as _math
+        # Only a dragged item that OWNS the constrained point (anchor_a) of an
+        # incidence constraint against a non-dragged target is solved here.
+        # Dragging the edge owner (anchor_b/anchor_c) or a transitive neighbour
+        # must stay free: the normal propagation pass moves the followers along
+        # (#1317 senior review SR-001). Solving every role sooner snapped the
+        # dragged item back to its old line.
+        incidence_dragged_ids = {
+            c.anchor_a.item_id
+            for c in graph.constraints.values()
+            if c.constraint_type in (
+                ConstraintType.POINT_ON_EDGE,
+                ConstraintType.POINT_ON_CIRCLE,
+            )
+            and c.anchor_a.item_id in dragged_ids
+            and c.anchor_b.item_id not in dragged_ids
+            and (c.anchor_c is None or c.anchor_c.item_id not in dragged_ids)
+        }
+        if not incidence_dragged_ids:
+            return
 
-        for c in graph.constraints.values():
-            if c.constraint_type not in (
+        from open_garden_planner.core.commands import _apply_item_angle, _item_angle
+
+        # Start each frame from the press-time orientation: a solver rotation is
+        # a total delta from the gesture start, recomputed with the cursor as the
+        # translation warm start.  Children carried by a previous frame's turn
+        # return to their unturned pose first, so an unsolved frame leaves a
+        # consistent pair behind.
+        for dragged_item, start_angle in host._drag_rotation_starts.items():
+            uid = getattr(dragged_item, "item_id", None)
+            if uid not in dragged_ids or dragged_item is host._rotating_item:
+                continue
+            if abs(_item_angle(dragged_item) - start_angle) > 1e-12:
+                _apply_item_angle(dragged_item, start_angle)
+        if host._drag_rotation_carried_parents:
+            host._propagate_rotated_children_during_drag(
+                list(host._drag_rotation_carried_parents)
+            )
+
+        component_ids: set[Any] = set()
+        for uid in dragged_ids:
+            component_ids.update(graph.get_connected_component(uid))
+        if not component_ids:
+            return
+
+        item_map: dict[Any, Any] = {}
+        construction_ids: set[Any] = set()
+        item_positions: dict[Any, tuple[float, float]] = {}
+        anchor_offsets: dict[Any, Any] = {}
+        for item in cast("CanvasScene", host.scene()).items():
+            is_garden = isinstance(item, GardenItemMixin)
+            is_construction = isinstance(item, (ConstructionLineItem, ConstructionCircleItem))
+            if not (is_garden or is_construction):
+                continue
+            uid = getattr(item, "item_id", None)
+            if uid not in component_ids:
+                continue
+            item_map[uid] = item
+            pos = item.pos()
+            item_positions[uid] = (pos.x(), pos.y())
+            for (anchor_type, anchor_index), offset in anchor_offset_table(item).items():
+                anchor_offsets[(uid, anchor_type, anchor_index)] = offset
+            if is_construction:
+                construction_ids.add(uid)
+        if not item_map:
+            return
+
+        free_ids = incidence_dragged_ids & set(item_map)
+        if not free_ids:
+            return
+        scene = cast("CanvasScene", host.scene())
+        fixed_ids = graph.fixed_item_ids()
+        locked_ids = {
+            uid
+            for uid, item in item_map.items()
+            if scene.is_layer_locked(getattr(item, "layer_id", None))
+        }
+        incidence_reference_ids: set[Any] = set()
+        for constraint in graph.constraints.values():
+            if constraint.constraint_type not in (
                 ConstraintType.POINT_ON_EDGE,
                 ConstraintType.POINT_ON_CIRCLE,
             ):
                 continue
-
-            # Only enforce when anchor_a's item is being dragged
-            item_a = None
-            for scene_item in cast("CanvasScene", host.scene()).items():
-                if (
-                    isinstance(scene_item, GardenItemMixin)
-                    and scene_item.item_id == c.anchor_a.item_id
-                ):
-                    item_a = scene_item
-                    break
-            if item_a is None or item_a not in host._drag_start_positions:
+            if constraint.anchor_a.item_id not in free_ids:
                 continue
-
-            # Get anchor_a's current scene position (post-drag)
-            anchor_a_scene = resolve_anchor_point(
-                item_a, c.anchor_a.anchor_type, c.anchor_a.anchor_index
+            if constraint.anchor_b.item_id not in dragged_ids:
+                incidence_reference_ids.add(constraint.anchor_b.item_id)
+            if (
+                constraint.anchor_c is not None
+                and constraint.anchor_c.item_id not in dragged_ids
+            ):
+                incidence_reference_ids.add(constraint.anchor_c.item_id)
+        hard_pinned_ids = (
+            construction_ids | fixed_ids | locked_ids | constraint_pins(item_map)
+        )
+        allowed_ids = (free_ids | incidence_reference_ids | hard_pinned_ids) & set(
+            item_map
+        )
+        # Solve only the constraints that tie the incidence-owning free items
+        # to hard-pinned items or their incidence reference owners. A free
+        # downstream follower (e.g. a COINCIDENT/DISTANCE neighbour) must stay
+        # out of this pass so `_propagate_constraints_during_drag` moves it
+        # along with the dragged owner instead of pinning it here (SR-001).
+        scope_graph = ConstraintGraph()
+        solve_ids: set[Any] = set()
+        for constraint in graph.constraints.values():
+            ids = {constraint.anchor_a.item_id, constraint.anchor_b.item_id}
+            if constraint.anchor_c is not None:
+                ids.add(constraint.anchor_c.item_id)
+            if not (ids & free_ids) or not ids <= allowed_ids:
+                continue
+            solve_ids.update(ids)
+            scope_graph.add_constraint(
+                anchor_a=constraint.anchor_a,
+                anchor_b=constraint.anchor_b,
+                target_distance=constraint.target_distance,
+                visible=constraint.visible,
+                constraint_id=constraint.constraint_id,
+                constraint_type=constraint.constraint_type,
+                anchor_c=constraint.anchor_c,
+                target_x=constraint.target_x,
+                target_y=constraint.target_y,
             )
-            if anchor_a_scene is None:
-                continue
+        if not solve_ids:
+            return
+        scoped_map = {uid: item_map[uid] for uid in solve_ids if uid in item_map}
+        scoped_positions = {uid: item_positions[uid] for uid in scoped_map}
+        scoped_offsets = {
+            key: offset for key, offset in anchor_offsets.items() if key[0] in scoped_map
+        }
+        pinned = (
+            (set(scoped_map) - free_ids)
+            | construction_ids
+            | fixed_ids
+            | constraint_pins(scoped_map)
+        )
+        deformable_items, deformable_vertices = host._gather_deformable_info(scoped_map)
+        metadata = constraint_solver_metadata(scoped_map)
+        result = scope_graph.solve_anchored(
+            item_positions=scoped_positions,
+            anchor_offsets=scoped_offsets,
+            pinned_items=pinned,
+            max_iterations=40,
+            tolerance=1e-3,
+            deformable_items=deformable_items,
+            deformable_vertices=deformable_vertices,
+            **metadata,
+        )
+        if not result.converged:
+            return
 
-            # Get item_b (the edge/circle owner)
-            item_b = None
-            for scene_item in cast("CanvasScene", host.scene()).items():
-                if (
-                    isinstance(scene_item, GardenItemMixin)
-                    and scene_item.item_id == c.anchor_b.item_id
-                ):
-                    item_b = scene_item
-                    break
-            if item_b is None:
+        targets: dict[QGraphicsItem, QPointF] = {}
+        for uid, (dx, dy) in result.item_deltas.items():
+            if uid not in free_ids or uid in construction_ids:
                 continue
+            target_item = scoped_map.get(uid)
+            if target_item is not None and (
+                abs(dx) > SOLVER_NOISE_FLOOR_CM or abs(dy) > SOLVER_NOISE_FLOOR_CM
+            ):
+                targets[target_item] = QPointF(target_item.pos()) + QPointF(dx, dy)
 
-            # Resolve anchor_b position (always needed)
-            pos_b = resolve_anchor_point(
-                item_b, c.anchor_b.anchor_type, c.anchor_b.anchor_index
+        from open_garden_planner.core.commands import _item_angle
+        from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+        rotation_targets: dict[QGraphicsItem, float] = {}
+        for uid, delta_deg in result.item_rotation_deltas.items():
+            if uid not in free_ids or uid in construction_ids:
+                continue
+            rotated_item = scoped_map.get(uid)
+            if rotated_item is None or not callable(getattr(rotated_item, "_apply_rotation", None)):
+                continue
+            current = _item_angle(rotated_item)
+            target_angle = current + delta_deg
+            if abs(target_angle - current) > 1e-9:
+                rotation_targets[rotated_item] = target_angle
+
+        vertex_moves = []
+        for (uid, vi), (vdx, vdy) in result.vertex_deltas.items():
+            vertex_item = scoped_map.get(uid)
+            if (
+                vertex_item is None
+                or uid not in free_ids
+                or uid in construction_ids
+                or not hasattr(vertex_item, "_move_vertex_to")
+            ):
+                continue
+            old_local = host._get_vertex_local(vertex_item, vi)
+            if old_local is None:
+                continue
+            new_local = vertex_item.mapFromScene(
+                vertex_item.mapToScene(old_local) + QPointF(vdx, vdy)
             )
-            if pos_b is None:
-                continue
+            if new_local != old_local:
+                vertex_moves.append((vertex_item, vi, old_local, new_local))
 
-            if c.constraint_type == ConstraintType.POINT_ON_CIRCLE:
-                # Project anchor_a radially onto circle centred at pos_b with radius = target_distance
-                radius = c.target_distance
-                adx = anchor_a_scene.x() - pos_b.x()
-                ady = anchor_a_scene.y() - pos_b.y()
-                a_dist = _math.sqrt(adx * adx + ady * ady)
-                if a_dist < 1e-9:
-                    proj_x, proj_y = pos_b.x() + radius, pos_b.y()
-                else:
-                    proj_x = pos_b.x() + (adx / a_dist) * radius
-                    proj_y = pos_b.y() + (ady / a_dist) * radius
-            else:
-                # POINT_ON_EDGE: project onto infinite line through pos_b → pos_c
-                if c.anchor_c is None:
-                    continue
-                # #670 cause 6: the stored edge type may no longer describe the
-                # edge's current direction; the shared resolver keeps the index
-                # alias, so the projection stays on the same edge.
-                pos_c = resolve_anchor_point(
-                    item_b, c.anchor_c.anchor_type, c.anchor_c.anchor_index
-                )
-                if pos_c is None:
-                    continue
-                edx = pos_c.x() - pos_b.x()
-                edy = pos_c.y() - pos_b.y()
-                line_len_sq = edx * edx + edy * edy
-                if line_len_sq < 1e-12:
-                    continue
-                t = (
-                    (anchor_a_scene.x() - pos_b.x()) * edx
-                    + (anchor_a_scene.y() - pos_b.y()) * edy
-                ) / line_len_sq
-                proj_x = pos_b.x() + t * edx
-                proj_y = pos_b.y() + t * edy
+        rotation_entries = [
+            (
+                rotation_item,
+                host._constraint_propagated_rotation_starts.get(
+                    rotation_item, _item_angle(rotation_item)
+                ),
+                rotation_target,
+                apply_rotation,
+            )
+            for rotation_item, rotation_target in rotation_targets.items()
+        ]
+        if rotation_entries:
+            for rotation_item in rotation_targets:
+                host._record_propagated_rotation_start(rotation_item)
+        if not self._check_solver_preview(targets, vertex_moves, rotation_entries):
+            return
 
-            # Reposition item_a so its constrained anchor lands exactly on the projection
-            local_x = anchor_a_scene.x() - item_a.pos().x()
-            local_y = anchor_a_scene.y() - item_a.pos().y()
-            item_a.setPos(QPointF(proj_x - local_x, proj_y - local_y))
+        for move_item, target_pos in targets.items():
+            move_item.setPos(target_pos)
+        for rotated_item, target_angle in rotation_targets.items():
+            _apply_item_angle(rotated_item, target_angle)
+        carried_parents = set(rotation_targets) | host._drag_rotation_carried_parents
+        if carried_parents:
+            host._propagate_rotated_children_during_drag(list(carried_parents))
+        if targets:
+            from open_garden_planner.core.commands import bed_child_has_constraints
+            from open_garden_planner.core.object_types import is_plant_parent_type
+
+            rotated_ids = {id(gitem) for gitem in rotation_targets}
+            for parent in targets:
+                if id(parent) in rotated_ids:
+                    continue
+                if not isinstance(parent, GardenItemMixin):
+                    continue
+                if not is_plant_parent_type(parent.object_type):
+                    continue
+                start = host._drag_start_positions.get(parent)
+                if start is None:
+                    continue
+                delta = parent.pos() - start
+                for child_id in parent.child_item_ids:
+                    child = host._canvas_scene.find_item_by_id(child_id)
+                    if (
+                        child is None
+                        or child in host._drag_start_positions
+                        or bed_child_has_constraints(host._canvas_scene, child_id)
+                    ):
+                        continue
+                    if child not in host._child_drag_origins:
+                        host._child_drag_origins[child] = child.pos()
+                    child.setPos(host._child_drag_origins[child] + delta)
+        for gitem, vi, old_local, new_local in vertex_moves:
+            host._drag_vertex_starts.setdefault(
+                (id(gitem), vi), (gitem, vi, QPointF(old_local))
+            )
+            gitem._move_vertex_to(vi, new_local)
 
 
     def _compute_constraint_propagation(
@@ -231,8 +421,12 @@ class DragConstraints:
         item_positions: dict[Any, Any] = {}
         anchor_offsets: dict[Any, Any] = {}
 
-        from open_garden_planner.core.measure_snapper import anchor_offset_table
+        from open_garden_planner.core.measure_snapper import (
+            anchor_offset_table,
+            constraint_solver_metadata,
+        )
 
+        metadata = constraint_solver_metadata(item_map)
         for uid, gitem in item_map.items():
             pos = gitem.pos()
             if uid in dragged_ids:
@@ -256,6 +450,7 @@ class DragConstraints:
             tolerance=1.0,
             deformable_items=deformable_items,
             deformable_vertices=deformable_vertices,
+            **metadata,
         )
 
         propagated_deltas: list[tuple[QGraphicsItem, QPointF]] = []
@@ -422,21 +617,45 @@ class DragConstraints:
 
         # Revert non-soft propagated garden items to start positions so the solver
         # computes deltas from a clean state each frame
+        from open_garden_planner.core.commands import _apply_item_angle, _item_angle
+
         for gitem, start_pos in host._constraint_propagated_starts.items():
+            uid = getattr(gitem, "item_id", None)
             if (
                 isinstance(gitem, GardenItemMixin)
-                and gitem.item_id in propagated_ids
-                and gitem.item_id not in soft_dragged
-                and gitem.item_id not in tangent_item_ids
+                and uid in propagated_ids
+                and uid not in soft_dragged
+                and uid not in tangent_item_ids
             ):
                 gitem.setPos(start_pos)
+        for gitem, start_angle in host._constraint_propagated_rotation_starts.items():
+            uid = getattr(gitem, "item_id", None)
+            if (
+                uid in propagated_ids
+                and uid not in soft_dragged
+                and uid not in tangent_item_ids
+                and abs(_item_angle(gitem) - start_angle) > 1e-12
+            ):
+                _apply_item_angle(gitem, start_angle)
+        for gitem, start_angle in host._drag_rotation_starts.items():
+            uid = getattr(gitem, "item_id", None)
+            if (
+                uid in soft_dragged
+                and uid not in tangent_item_ids
+                and abs(_item_angle(gitem) - start_angle) > 1e-12
+            ):
+                _apply_item_angle(gitem, start_angle)
 
         # Build item positions and anchor offsets
         item_positions: dict[Any, Any] = {}
         anchor_offsets: dict[Any, Any] = {}
 
-        from open_garden_planner.core.measure_snapper import anchor_offset_table
+        from open_garden_planner.core.measure_snapper import (
+            anchor_offset_table,
+            constraint_solver_metadata,
+        )
 
+        metadata = constraint_solver_metadata(item_map)
         for uid, gitem in item_map.items():
             pos = gitem.pos()
             item_positions[uid] = (pos.x(), pos.y())
@@ -458,6 +677,7 @@ class DragConstraints:
             tolerance=1.0,
             deformable_items=deformable_items,
             deformable_vertices=deformable_vertices,
+            **metadata,
         )
 
         # Check the proposed frame before writing any follower. A constrained
@@ -480,40 +700,85 @@ class DragConstraints:
             if new_local != old_local:
                 vertex_moves.append((gitem, vi, old_local, new_local))
 
-        if not self._check_solver_preview(targets, vertex_moves):
+        from open_garden_planner.core.constraints import SOLVER_NOISE_FLOOR_DEG
+        from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+        rotation_targets: dict[QGraphicsItem, float] = {}
+        for uid, delta_deg in result.item_rotation_deltas.items():
+            if uid in construction_ids:
+                continue
+            gitem = item_map.get(uid)
+            if gitem is None or not callable(getattr(gitem, "_apply_rotation", None)):
+                continue
+            current = _item_angle(gitem)
+            target = current + delta_deg
+            if abs(delta_deg) > SOLVER_NOISE_FLOOR_DEG and abs(target - current) > 1e-9:
+                rotation_targets[gitem] = target
+        rotation_entries = []
+        for rotation_item, target_angle in rotation_targets.items():
+            host._record_propagated_rotation_start(rotation_item)
+            rotation_entries.append(
+                (
+                    rotation_item,
+                    host._constraint_propagated_rotation_starts[rotation_item],
+                    target_angle,
+                    apply_rotation,
+                )
+            )
+
+        if not self._check_solver_preview(targets, vertex_moves, rotation_entries):
             return
-        for item, target in targets.items():
-            item.setPos(target)
+        for move_item, target_pos in targets.items():
+            move_item.setPos(target_pos)
+        for rotated_item, target_angle in rotation_targets.items():
+            _apply_item_angle(rotated_item, target_angle)
+        carried_parents = set(rotation_targets) | host._drag_rotation_carried_parents
+        if carried_parents:
+            host._propagate_rotated_children_during_drag(list(carried_parents))
 
         # A plant-parent the solver moved takes its plants along (#443 (vi)).
         # Positions are recomputed from each tracked start so a reverted parent
-        # cannot make a child drift by the accumulated frame deltas.
-        if targets:
-            from open_garden_planner.core.commands import bed_child_has_constraints
-            from open_garden_planner.core.object_types import (
-                is_plant_parent_type,
-            )
+        # cannot make a child drift by the accumulated frame deltas.  The loop
+        # also visits parents already tracked this drag, so a parent the solver
+        # returned to its start (no delta in ``targets``) brings its children
+        # back too (#1317 round-trip gesture).
+        from open_garden_planner.core.commands import bed_child_has_constraints
+        from open_garden_planner.core.object_types import (
+            is_plant_parent_type,
+        )
 
-            for parent in targets:
-                if not isinstance(parent, GardenItemMixin):
+        rotated_ids = {id(item) for item in rotation_targets}
+        translated_parents = set(targets)
+        translated_parents.update(
+            parent
+            for parent, _start in host._constraint_propagated_starts.items()
+            if isinstance(parent, GardenItemMixin)
+            and is_plant_parent_type(parent.object_type)
+        )
+        for parent in translated_parents:
+            if id(parent) in rotated_ids:
+                continue
+            if parent in host._drag_rotation_carried_parents:
+                continue
+            if not isinstance(parent, GardenItemMixin):
+                continue
+            if not is_plant_parent_type(parent.object_type):
+                continue
+            parent_start = host._constraint_propagated_starts.get(parent)
+            if parent_start is None:
+                continue
+            delta = parent.pos() - parent_start
+            for child_id in parent.child_item_ids:
+                child = host._canvas_scene.find_item_by_id(child_id)
+                if (
+                    child is None
+                    or child in host._drag_start_positions
+                    or bed_child_has_constraints(host._canvas_scene, child_id)
+                ):
                     continue
-                if not is_plant_parent_type(parent.object_type):
-                    continue
-                parent_start = host._constraint_propagated_starts.get(parent)
-                if parent_start is None:
-                    continue
-                delta = parent.pos() - parent_start
-                for child_id in parent.child_item_ids:
-                    child = host._canvas_scene.find_item_by_id(child_id)
-                    if (
-                        child is None
-                        or child in host._drag_start_positions
-                        or bed_child_has_constraints(host._canvas_scene, child_id)
-                    ):
-                        continue
-                    if child not in host._constraint_propagated_starts:
-                        host._constraint_propagated_starts[child] = child.pos()
-                    child.setPos(host._constraint_propagated_starts[child] + delta)
+                if child not in host._constraint_propagated_starts:
+                    host._constraint_propagated_starts[child] = child.pos()
+                child.setPos(host._constraint_propagated_starts[child] + delta)
 
         for gitem, vi, old_local, new_local in vertex_moves:
             # Keep the first frame's origin for rollback and rotation undo (#485).
@@ -526,6 +791,7 @@ class DragConstraints:
         self,
         targets: dict[QGraphicsItem, QPointF],
         vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        rotations: list[tuple[QGraphicsItem, float, float, Any]] | None = None,
     ) -> bool:
         """Check only changed objects, including beds carrying locked plants (#1174)."""
         from open_garden_planner.core.operations import OperationRefused
@@ -538,8 +804,15 @@ class DragConstraints:
             for item, start in starts.items()
             if (end := targets.get(item, item.pos())) != start
         ]
+        rotated = [
+            (item, old, new, apply_fn)
+            for item, old, new, apply_fn in (rotations or [])
+            if abs(new - old) > 1e-12
+        ]
         try:
-            require_solver_moves_unlocked(host.operation_context, moves, vertex_moves)
+            require_solver_moves_unlocked(
+                host.operation_context, moves, vertex_moves, rotated
+            )
         except OperationRefused as refused:
             host._drag_locked_refusal = True
             from open_garden_planner.core.tools.refusal_messages import message_for
@@ -612,21 +885,23 @@ class DragConstraints:
             for i, p in enumerate(host._iter_item_vertices(shape))
         ]
         try:
-            _item_moves, vertex_corrections, converged = self.solve_with_convergence(
-                scope_ids=scope_ids, drop_below=drop_below
+            _item_moves, vertex_corrections, rotations, converged = (
+                self.solve_with_convergence(scope_ids=scope_ids, drop_below=drop_below)
             )
             if not converged:
                 # The GUI rule (#1127): a solve that did not converge corrects nothing;
                 # the PARALLEL re-alignment below still runs, as on the release before.
-                vertex_corrections = []
-            if vertex_corrections:
+                _item_moves, vertex_corrections, rotations = [], [], []
+            if _item_moves or vertex_corrections or rotations:
                 # This release supplies its own follow-up to plan_constrained,
                 # bypassing that function's default solver and its lock guard.
                 from open_garden_planner.ui.operations.constrained import (
                     require_solver_moves_unlocked,
                 )
 
-                require_solver_moves_unlocked(host.operation_context, (), vertex_corrections)
+                require_solver_moves_unlocked(
+                    host.operation_context, _item_moves, vertex_corrections, rotations
+                )
             for gitem, idx, _old_local, new_local in vertex_corrections:
                 if hasattr(gitem, '_move_vertex_to'):
                     gitem._move_vertex_to(idx, new_local)
@@ -768,7 +1043,11 @@ class DragConstraints:
 
     def compute_edge_length_constraint_moves(
         self, command: AddConstraintCommand
-    ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
+    ) -> tuple[
+        list[tuple[QGraphicsItem, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, float, float, Any]],
+    ]:
         """Compute direct endpoint movement for a newly created edge-length constraint."""
         from open_garden_planner.ui.canvas.items import PolygonItem, PolylineItem
         from open_garden_planner.ui.constraint_solving import constraint_reference_pins
@@ -792,32 +1071,33 @@ class DragConstraints:
             None,
         )
         if item is None:
-            return [], []
+            return [], [], []
 
         if isinstance(item, PolygonItem):
             polygon = item.polygon()
             if not (0 <= anchor_a.anchor_index < polygon.count()):
-                return [], []
+                return [], [], []
             if not (0 <= anchor_b.anchor_index < polygon.count()):
-                return [], []
+                return [], [], []
         elif isinstance(item, PolylineItem):
             points = item.points
             if not (0 <= anchor_a.anchor_index < len(points)):
-                return [], []
+                return [], [], []
             if not (0 <= anchor_b.anchor_index < len(points)):
-                return [], []
+                return [], [], []
         else:
             return self.compute_constraint_solve_moves(
                 extra_pinned=(
                     constraint_reference_pins(scene, anchor_a, anchor_b) or None
                 ),
                 scope_ids=component,
+                require_converged=True,
             )
 
         old_local = self._vertex_local(item, anchor_a.anchor_index)
         ref_local = self._vertex_local(item, anchor_b.anchor_index)
         if old_local is None or ref_local is None:
-            return [], []
+            return [], [], []
 
         old_scene = item.mapToScene(old_local)
         ref_scene = item.mapToScene(ref_local)
@@ -841,20 +1121,23 @@ class DragConstraints:
         # deltas before restoring the pre-move state (the caller re-applies via
         # the command).
         moved_vertex_idx = anchor_a.anchor_index
+        # Any constraint that references the edited item (on anchor_a, anchor_b
+        # or anchor_c — e.g. POINT_ON_EDGE endpoint or item-level PARALLEL/
+        # EQUAL) can couple this edge move to other items or other vertices, so
+        # run the component solver instead of a direct single-vertex move
+        # (#1317 senior review SR-010).
+        touched_item_id = anchor_a.item_id
         has_other_touching = any(
-            c
+            c.constraint_id != command.constraint_id
+            and (
+                c.anchor_a.item_id == touched_item_id
+                or c.anchor_b.item_id == touched_item_id
+                or (c.anchor_c is not None and c.anchor_c.item_id == touched_item_id)
+            )
             for c in graph.constraints.values()
-            if (
-                c.anchor_a.item_id == anchor_a.item_id
-                and c.anchor_a.anchor_index == moved_vertex_idx
-            )
-            or (
-                c.anchor_b.item_id == anchor_a.item_id
-                and c.anchor_b.anchor_index == moved_vertex_idx
-            )
         )
-        if not has_other_touching or len(graph.constraints) <= 1:
-            return [], [(item, moved_vertex_idx, QPointF(old_local), new_local)]
+        if not has_other_touching:
+            return [], [(item, moved_vertex_idx, QPointF(old_local), new_local)], []
 
         # Apply the direct move temporarily, solve, capture final vertex positions.
         original_polygon = None
@@ -874,8 +1157,10 @@ class DragConstraints:
             extra_pinned = (
                 constraint_reference_pins(scene, anchor_a, anchor_b) or None
             )
-            _item_moves, vertex_moves = self.compute_constraint_solve_moves(
-                extra_pinned=extra_pinned, scope_ids=component
+            item_moves, vertex_moves, rotations = self.compute_constraint_solve_moves(
+                extra_pinned=extra_pinned,
+                scope_ids=component,
+                require_converged=True,
             )
         finally:
             if original_polygon is not None and isinstance(item, PolygonItem):
@@ -911,7 +1196,10 @@ class DragConstraints:
             final_vertex_moves.append(
                 (item, moved_vertex_idx, QPointF(old_local), new_local)
             )
-        return [], final_vertex_moves
+        # Keep the solver's rigid-partner moves too: an inter-object constraint
+        # such as COINCIDENT or DISTANCE on the edited vertex must be satisfied
+        # by moving its partner in the same command (#1317 SR-010).
+        return item_moves, final_vertex_moves, rotations
 
     _compute_edge_length_constraint_moves = compute_edge_length_constraint_moves
 
@@ -922,15 +1210,19 @@ class DragConstraints:
         scope_ids: set[Any] | None = None,
         *,
         require_converged: bool = False,
-    ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
-        """Run the constraint solver and return position changes.
+    ) -> tuple[
+        list[tuple[QGraphicsItem, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, float, float, Any]],
+    ]:
+        """Run the constraint solver and return position, vertex and rotation changes.
 
         :meth:`solve_with_convergence` with the GUI's rule for its verdict: moves of
         a solve that did not converge are never committed (e.g. an edit that conflicts
         with or collapses an ANGLE constraint, #1127), so it returns none, or, with
         ``require_converged``, refuses (``not_feasible``).
         """
-        moves, vertex_moves, converged = self.solve_with_convergence(
+        moves, vertex_moves, rotations, converged = self.solve_with_convergence(
             extra_pinned, scope_ids=scope_ids
         )
         if not converged:
@@ -942,8 +1234,8 @@ class DragConstraints:
                     "This constraint value cannot be satisfied with the existing "
                     "constraints or locked items.",
                 )
-            return [], []
-        return moves, vertex_moves
+            return [], [], []
+        return moves, vertex_moves, rotations
 
     _compute_constraint_solve_moves = compute_constraint_solve_moves
 
@@ -955,22 +1247,23 @@ class DragConstraints:
     ) -> tuple[
         list[tuple[QGraphicsItem, QPointF, QPointF]],
         list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, float, float, Any]],
         bool,
     ]:
-        """Run the committed constraint solve; return its moves and whether it converged.
+        """Run the committed constraint solve; return moves, rotations and convergence.
 
         Should be called while the constraint graph already has the desired
         target distances set.  Returns a list of (item, old_pos, new_pos) for
         every item that would move by more than ``drop_below`` cm on an axis (the
         GUI's 0.01 cm; the agent's constrained edits pass 0, so the solve's every
         correction is applied and the after-check needs no margin, #825), the
-        deformable items'
-        vertex moves, and whether the solve converged to ``APPLY_TOLERANCE_CM``.
-        The moves are returned whatever the verdict: the GUI's
-        :meth:`_compute_constraint_solve_moves` discards them when the solve did not
-        converge (#1127); an agent's constrained edit judges every constraint that held
-        before instead, by its residual (#825), since convergence also counts
-        pre-existing violations.
+        deformable items' vertex moves, the rigid items' rotation changes as
+        ``(item, old_angle, new_angle, apply_rotation)``, and whether the solve
+        converged to ``APPLY_TOLERANCE_CM``.  The moves are returned whatever
+        the verdict: the GUI's :meth:`_compute_constraint_solve_moves` discards
+        them when the solve did not converge (#1127); an agent's constrained
+        edit judges every constraint that held before instead, by its residual
+        (#825), since convergence also counts pre-existing violations.
 
         Args:
             extra_pinned: Additional item IDs to treat as pinned (immovable)
@@ -993,7 +1286,7 @@ class DragConstraints:
         scene = cast("CanvasScene", self._host.scene())
         graph = scene.constraint_graph
         if not graph.constraints:
-            return [], [], True
+            return [], [], [], True
 
         constrained_ids: set[Any] = set()
         for c in graph.constraints.values():
@@ -1009,7 +1302,10 @@ class DragConstraints:
         anchor_offsets: dict[Any, Any] = {}
         construction_ids: set[Any] = set()
 
-        from open_garden_planner.core.measure_snapper import anchor_offset_table
+        from open_garden_planner.core.measure_snapper import (
+            anchor_offset_table,
+            constraint_solver_metadata,
+        )
 
         for item in scene.items():
             is_garden = isinstance(item, GardenItemMixin)
@@ -1029,9 +1325,10 @@ class DragConstraints:
                     construction_ids.add(uid)
 
         if not item_positions:
-            return [], [], True
+            return [], [], [], True
 
         deformable_items, deformable_vertices = self.gather_deformable_info(item_map)
+        metadata = constraint_solver_metadata(item_map)
 
         # Construction items are always pinned — only garden items move.
         # extra_pinned allows callers to additionally pin a reference item so
@@ -1046,6 +1343,7 @@ class DragConstraints:
             tolerance=APPLY_TOLERANCE_CM,
             deformable_items=deformable_items,
             deformable_vertices=deformable_vertices,
+            **metadata,
         )
         moves: list[Any] = []
         for uid, (pdx, pdy) in result.item_deltas.items():
@@ -1084,6 +1382,27 @@ class DragConstraints:
             new_local = gitem.mapFromScene(new_scene)
             vertex_moves.append((gitem, vi, QPointF(old_local), new_local))
 
-        return moves, vertex_moves, result.converged
+        from open_garden_planner.core.constraints import SOLVER_NOISE_FLOOR_DEG
+        from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+        rotations: list[Any] = []
+        for uid, delta_deg in result.item_rotation_deltas.items():
+            if uid in construction_ids:
+                continue
+            gitem = item_map.get(uid)
+            if gitem is None or not callable(getattr(gitem, "_apply_rotation", None)):
+                continue
+            if abs(delta_deg) <= SOLVER_NOISE_FLOOR_DEG:
+                continue
+            old_angle = (
+                float(gitem.rotation_angle)
+                if hasattr(gitem, "rotation_angle")
+                else float(gitem.rotation())
+            )
+            rotations.append(
+                (gitem, old_angle, old_angle + delta_deg, apply_rotation)
+            )
+
+        return moves, vertex_moves, rotations, result.converged
 
 

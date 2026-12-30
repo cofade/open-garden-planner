@@ -6,6 +6,7 @@ The view handles the Y-flip for display.
 """
 
 import contextlib
+import math
 import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -340,6 +341,9 @@ class CanvasScene(QGraphicsScene):
         self._width_cm = width_cm
         self._surroundings = Surroundings()
         self._height_cm = height_cm
+        # Display-only candidate size while a canvas-size dialog is open (#1315).
+        # Never the plan's committed size: see ``preview_canvas_size``.
+        self._preview_size_cm: tuple[float, float] | None = None
 
         # Set scene rectangle (0,0 at top-left, dimensions in cm)
         # We use a larger rect to allow panning beyond canvas edges
@@ -485,14 +489,14 @@ class CanvasScene(QGraphicsScene):
         tint.setAlpha(155)
         painter.fillRect(rect, tint)
 
-        if self._surroundings.elevation_cm and not self.canvas_rect.contains(rect):
+        canvas_rect = self.display_canvas_rect()
+        if self._surroundings.elevation_cm and not canvas_rect.contains(rect):
             for overlay in self._live_ground_overlays():
                 paint = getattr(overlay, "paint_surroundings", None)
                 if paint is not None and overlay.isVisible():
                     paint(painter, rect)
 
         # Then draw canvas area (beige rectangle) on top
-        canvas_rect = QRectF(0, 0, self._width_cm, self._height_cm)
         painter.fillRect(canvas_rect, QBrush(self.CANVAS_COLOR))
 
     #: Object labels (``PlanLabelItem``) are painted by ``drawForeground`` here,
@@ -1212,6 +1216,61 @@ class CanvasScene(QGraphicsScene):
         """Get the actual canvas rectangle (not the scene rect with padding)."""
         return QRectF(0, 0, self._width_cm, self._height_cm)
 
+    def display_canvas_rect(self) -> QRectF:
+        """The canvas rectangle the canvas currently shows.
+
+        During a canvas-size dialog this is the preview size (#1315); otherwise
+        it is the committed ``canvas_rect``. Only display consumers use it.
+        """
+        if self._preview_size_cm is not None:
+            width, height = self._preview_size_cm
+            return QRectF(0, 0, width, height)
+        return self.canvas_rect
+
+    def preview_canvas_size(self, width_cm: float, height_cm: float) -> None:
+        """Show a candidate canvas size without changing the plan (#1315).
+
+        The committed size (``width_cm``/``height_cm``, ``canvas_rect``,
+        ``sceneRect``), the plan revision, undo stack, dirty flag, autosave and
+        Agent API all keep the committed size. Only painting changes; values
+        outside the shared canvas limits are ignored.
+        """
+        from open_garden_planner.core.plan_io import MAX_CANVAS_CM, MIN_CANVAS_CM
+
+        try:
+            width, height = float(width_cm), float(height_cm)
+        except (TypeError, ValueError):
+            return
+        if not (math.isfinite(width) and math.isfinite(height)):
+            return
+        if not (
+            MIN_CANVAS_CM <= width <= MAX_CANVAS_CM
+            and MIN_CANVAS_CM <= height <= MAX_CANVAS_CM
+        ):
+            return
+        if self._preview_size_cm == (width, height):
+            return
+        self._preview_size_cm = (width, height)
+        self.note_paint_changed()
+        self._repaint_canvas_sheet()
+
+    def clear_canvas_preview(self) -> None:
+        """Go back to showing the committed canvas size (#1315)."""
+        if self._preview_size_cm is None:
+            return
+        self._preview_size_cm = None
+        self.note_paint_changed()
+        self._repaint_canvas_sheet()
+
+    def _repaint_canvas_sheet(self) -> None:
+        """Repaint every view without moving its transform or changing the plan."""
+        self.update()
+        for view in self.views():
+            with contextlib.suppress(RuntimeError):
+                viewport = view.viewport()
+                if viewport is not None:
+                    viewport.update()
+
     def get_command_manager(self):
         """Get the command manager for undo/redo operations."""
         return self._command_manager
@@ -1474,6 +1533,7 @@ class CanvasScene(QGraphicsScene):
         """
         self._width_cm = width_cm
         self._height_cm = height_cm
+        self._preview_size_cm = None
         self._update_scene_rect()
         self.update()  # Trigger redraw
         self.note_plan_changed()
@@ -2629,6 +2689,7 @@ class CanvasScene(QGraphicsScene):
         self._plan_change_commit = False
         self._compare_items.clear()
         self._compare_overlay_visible = False
+        self._preview_size_cm = None
         self._calibration_markers.clear()
         self._calibration_points.clear()
         self._calibration_image = None

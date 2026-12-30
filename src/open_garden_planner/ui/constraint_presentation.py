@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QLineF
 
-from open_garden_planner.core.constraints import ConstraintType
+from open_garden_planner.core.constraints import (
+    ANGLE_RESIDUAL_SCALE,
+    ConstraintType,
+    orientation_error_radians,
+)
 from open_garden_planner.core.i18n import LocalizedNumber
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.units import LengthStyle
@@ -295,30 +299,29 @@ def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> b
     return abs(current_dist - constraint.target_distance) < 1.0
 
 
-#: The weight of an angle residual: 100 per angular unit. An ANGLE goes through the
-#: solver's own residual (``_static_self_residual``), RADIANS x 100 since #1127, so 0.05
-#: at ``APPLY_TOLERANCE_CM`` is 0.0005 rad (0.029 degrees); PARALLEL/PERPENDICULAR,
-#: which the solver does not place (they rotate), weigh DEGREES x 100, so 0.05 is
-#: 0.0005 degrees.
-ANGLE_RESIDUAL_SCALE = 100.0
+#: The weight of an angle residual: 100 per RADIAN for every angular relation
+#: (ANGLE, PARALLEL, PERPENDICULAR).  The scale lives in ``core.constraints`` so
+#: the solver, conflict scan and panel share one definition (#1127, #1317), so
+#: 0.05 at ``APPLY_TOLERANCE_CM`` is 0.0005 rad (0.029 degrees) for all three.
 
 
 def constraint_residual(scene: CanvasScene | None, constraint: Constraint) -> float | None:
-    """How far ``constraint`` is from holding now, in cm (ANGLE: radians x 100, as the
-    solver weighs it; PARALLEL/PERPENDICULAR: degrees x 100; a collapsed ANGLE ray: 1e6).
+    """How far ``constraint`` is from holding now, in solver units (cm; ANGLE,
+    PARALLEL and PERPENDICULAR: radians x 100; a collapsed ANGLE ray: 1e6).
 
     The ONE measure an agent's constrained edit compares before and after its trial
     (#825), at the committed solve's precision (``APPLY_TOLERANCE_CM``), for EVERY
     constraint type: the positional types and SYMMETRY_* through the solver's own
-    residual (``_static_self_residual``), PARALLEL/PERPENDICULAR through the edge angles
-    and EQUAL through the compared dimensions the panel reads, FIXED as the distance of
-    the object's ``pos()`` from its stored target. ``None`` when an anchor cannot be
-    resolved (the measure has nothing to compare). :func:`constraint_satisfied` is the
-    panel's coarser display test.
+    residual (``constraint_scalar_residual`` / ``_static_self_residual``),
+    PARALLEL/PERPENDICULAR through the shared ``orientation_error_radians`` edge
+    definition, and EQUAL through the compared dimensions the panel reads, FIXED as
+    the distance of the object's ``pos()`` from its stored target. ``None`` when an
+    anchor cannot be resolved (the measure has nothing to compare).
+    :func:`constraint_satisfied` is the panel's coarser display test.
     """
     import math
 
-    from open_garden_planner.core.constraints import ConstraintType, _static_self_residual
+    from open_garden_planner.core.constraints import _static_self_residual
 
     if scene is None:
         return None
@@ -344,11 +347,10 @@ def constraint_residual(scene: CanvasScene | None, constraint: Constraint) -> fl
             constraint.anchor_b.anchor_index)
         if alpha_a is None or alpha_b is None:
             return None
-        if kind == ConstraintType.PARALLEL:
-            off = abs((alpha_a - alpha_b + 90.0) % 180.0 - 90.0)
-        else:
-            off = abs(abs(alpha_a - alpha_b) % 180.0 - 90.0)
-        return float(off) * ANGLE_RESIDUAL_SCALE
+        off = orientation_error_radians(
+            kind, math.radians(alpha_a), math.radians(alpha_b)
+        )
+        return float(abs(off) * ANGLE_RESIDUAL_SCALE)
     if kind == ConstraintType.EQUAL:
         dim_a = dlm._compute_equal_dim_for_anchor(
             constraint.anchor_a.item_id, constraint.anchor_a.anchor_type,

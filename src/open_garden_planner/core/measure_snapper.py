@@ -6,9 +6,10 @@ scene position, enabling precise object-to-object distance measurement.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QGraphicsItem
@@ -155,6 +156,138 @@ def anchor_offset_table(
             for edge_type in EDGE_ANCHOR_TYPES:
                 table[(edge_type, anchor.anchor_index)] = offset
     return table
+
+
+def _is_polygon_shape(item: QGraphicsItem) -> bool:
+    """``PolygonItem`` by capability (no UI import; keeps core layering clean)."""
+    return callable(getattr(item, "polygon", None)) and callable(
+        getattr(item, "setPolygon", None)
+    )
+
+
+def _is_polyline_shape(item: QGraphicsItem) -> bool:
+    """``PolylineItem`` by capability: its ``points`` property returns a list."""
+    return isinstance(getattr(item, "points", None), list)
+
+
+def _is_rectangle_shape(item: QGraphicsItem) -> bool:
+    """``RectangleItem`` by capability: rect-backed and corner-edit ready."""
+    return (
+        callable(getattr(item, "rect", None))
+        and callable(getattr(item, "setRect", None))
+        and callable(getattr(item, "init_rect_vertex_edit", None))
+    )
+
+
+def _is_circle_shape(item: QGraphicsItem) -> bool:
+    """``CircleItem`` (and reference points) by its centre/radius bookkeeping."""
+    return hasattr(item, "_center") and hasattr(item, "_radius") and callable(
+        getattr(item, "rect", None)
+    )
+
+
+def is_straight_edge_midpoint_anchor(anchor: AnchorPoint) -> bool:
+    """Whether ``anchor`` is a synthetic midpoint on a straight-edged shape.
+
+    Rectangle, polygon and polyline edges are numbered (``anchor_index``), so a
+    point-on-edge pick near such an edge must prefer the real edge over its
+    midpoint placeholder (#1317).
+    """
+    return anchor.anchor_type in EDGE_ANCHOR_TYPES and (
+        _is_polygon_shape(anchor.item)
+        or _is_polyline_shape(anchor.item)
+        or _is_rectangle_shape(anchor.item)
+    )
+
+
+def constraint_solver_metadata(
+    item_map: Mapping[object, QGraphicsItem],
+) -> dict[str, Any]:
+    """Rotation, edge-endpoint and EQUAL-size metadata for ``solve_anchored`` (#1317).
+
+    Returns the three keyword dictionaries the solver accepts, keyed for
+    ``item_map`` (item UUID -> scene item):
+
+    * ``rotation_pivots``: local pivot per item, the same one canonical
+      ``geometry_apply.apply_rotation`` / ``RotationHandleMixin._apply_rotation``
+      turns around (``rect().center()`` when the item has a callable ``rect``,
+      else ``boundingRect().center()``). Items without a callable
+      ``_apply_rotation`` get no pivot and are never rotated by the solver.
+    * ``anchor_edge_endpoints``: for every edge anchor key, the two endpoint
+      vertex anchors ``((type, index), (type, index))`` defining the edge.
+      Rectangle corners follow ``_rect_anchors`` (0 TL, 1 TR, 2 BL, 3 BR):
+      TOP 0-1, BOTTOM 2-3, LEFT 0-2, RIGHT 1-3.  Polygon edge ``i`` is
+      ``i -> (i+1) % n`` and polyline segment ``i`` is ``i -> i+1``; every
+      ``EDGE_*`` alias is registered for the same index (stored edge types are
+      historical, the index identifies the edge).
+    * ``anchor_sizes``: fallback scalar size for EQUAL where no edge endpoints
+      exist (a circle's radius for each ``EDGE_*`` anchor).
+    """
+    pivots: dict[object, tuple[float, float]] = {}
+    endpoints: dict[
+        tuple[object, AnchorType, int],
+        tuple[tuple[AnchorType, int], tuple[AnchorType, int]],
+    ] = {}
+    sizes: dict[tuple[object, AnchorType, int], float] = {}
+
+    rect_edges: dict[AnchorType, tuple[int, int]] = {
+        AnchorType.EDGE_TOP: (0, 1),
+        AnchorType.EDGE_BOTTOM: (2, 3),
+        AnchorType.EDGE_LEFT: (0, 2),
+        AnchorType.EDGE_RIGHT: (1, 3),
+    }
+
+    for uid, item in item_map.items():
+        if callable(getattr(item, "_apply_rotation", None)):
+            rect_fn = getattr(item, "rect", None)
+            if callable(rect_fn):
+                center = rect_fn().center()
+            else:
+                bounds_fn = getattr(item, "boundingRect", None)
+                center = bounds_fn().center() if callable(bounds_fn) else None
+            if center is not None:
+                pivots[uid] = (float(center.x()), float(center.y()))
+
+        if _is_rectangle_shape(item):
+            for edge_type, (i0, i1) in rect_edges.items():
+                endpoints[(uid, edge_type, 0)] = (
+                    (AnchorType.CORNER, i0),
+                    (AnchorType.CORNER, i1),
+                )
+        elif _is_polygon_shape(item):
+            polygon = cast(Any, item).polygon()
+            count = polygon.count()
+            if count >= 2:
+                for i in range(count):
+                    pair = (
+                        (AnchorType.CORNER, i),
+                        (AnchorType.CORNER, (i + 1) % count),
+                    )
+                    for edge_type in EDGE_ANCHOR_TYPES:
+                        endpoints[(uid, edge_type, i)] = pair
+        elif _is_polyline_shape(item):
+            count = len(cast(Any, item).points)
+            if count >= 2:
+                for i in range(count - 1):
+                    pair = (
+                        (AnchorType.ENDPOINT, i),
+                        (AnchorType.ENDPOINT, i + 1),
+                    )
+                    for edge_type in EDGE_ANCHOR_TYPES:
+                        endpoints[(uid, edge_type, i)] = pair
+        elif _is_circle_shape(item):
+            radius = getattr(item, "_radius", None)
+            if radius is None:
+                rect = cast(Any, item).rect()
+                radius = rect.width() / 2.0
+            for edge_type in EDGE_ANCHOR_TYPES:
+                sizes[(uid, edge_type, 0)] = float(radius)
+
+    return {
+        "rotation_pivots": pivots,
+        "anchor_edge_endpoints": endpoints,
+        "anchor_sizes": sizes,
+    }
 
 
 def get_anchor_points(item: QGraphicsItem) -> list[AnchorPoint]:

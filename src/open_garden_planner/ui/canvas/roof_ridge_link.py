@@ -32,8 +32,18 @@ from open_garden_planner.core.greenhouse import (
     RIDGE_ALUMINIUM_SHADOW_HEX,
 )
 from open_garden_planner.core.object_types import ObjectType, is_ridge_bearing_type
-from open_garden_planner.core.roof_ridge import compute_roof_ridge_endpoints
-from open_garden_planner.core.roof_style import FLAT, HIP, SHED, roof_style
+from open_garden_planner.core.roof_ridge import (
+    compute_roof_ridge_endpoints,
+    intersect_line_polygon,
+)
+from open_garden_planner.core.roof_style import (
+    FLAT,
+    HIP,
+    ROOF_STYLE_KINDS,
+    SHED,
+    effective_roof_style,
+)
+from open_garden_planner.core.scene3d.builders.roofs import bounding_box_ridge
 
 #: ``metadata`` key saying which finish a ridge wears. Absent: a house's brown.
 RIDGE_FINISH_KEY: Final = "ridge_finish"
@@ -113,6 +123,20 @@ def linked_ridge(item: QGraphicsItem) -> QGraphicsItem | None:
     return ridge if is_owned_ridge(item, ridge) else None
 
 
+def restore_ridge_points(ridge: QGraphicsItem, points: list[QPointF]) -> bool:
+    """Restore a linked ridge's exact pre-command points (undo of a type change)."""
+    from open_garden_planner.ui.canvas.items import PolylineItem
+
+    if not isinstance(ridge, PolylineItem):
+        return False
+    ridge._points = [QPointF(point) for point in points]
+    ridge._rebuild_path()
+    if getattr(ridge, "is_vertex_edit_mode", False):
+        ridge._update_vertex_handles()
+    ridge._position_label()
+    return True
+
+
 def ridge_points_local(
     item: QGraphicsItem, ridge: QGraphicsItem | None
 ) -> tuple[QPointF, QPointF] | None:
@@ -135,11 +159,81 @@ def ridge_points_local(
 
 
 def ridge_cap_is_active(owner: QGraphicsItem | None) -> bool:
-    """Whether the stored ridge is the owner's currently displayed cap."""
-    return (
-        getattr(owner, "object_type", None) != ObjectType.HOUSE
-        or roof_style(getattr(owner, "metadata", None)) not in (FLAT, HIP, SHED)
+    """Whether the stored ridge is the owner's currently displayed cap.
+
+    Every roof-styled building (a HOUSE, a garage/shed, a GREENHOUSE) hides the cap
+    for styles that have no gable ridge. A non-styled or orphan owner keeps the
+    old rule (visible).
+    """
+    kind_name = getattr(getattr(owner, "object_type", None), "name", None)
+    if kind_name not in ROOF_STYLE_KINDS:
+        return True
+    style = effective_roof_style(
+        kind_name, getattr(owner, "metadata", None), has_live_ridge=True
     )
+    return style not in (FLAT, HIP, SHED)
+
+
+def _uses_sprite_ridge(item: QGraphicsItem) -> bool:
+    """Whether *item* is a rectangle TOOL_SHED whose automatic ridge is its sprite's
+    vertical (local y) one (#1318 keeps the existing sprite geometry)."""
+    return (
+        getattr(item, "object_type", None) is ObjectType.TOOL_SHED
+        and callable(getattr(item, "rect", None))
+        and not callable(getattr(item, "polygon", None))
+    )
+
+
+def _shed_ridge_endpoints(polygon: QPolygonF) -> tuple[QPointF, QPointF] | None:
+    """The shed builders' automatic ridge line, clipped to the footprint (#1318).
+
+    A GARAGE_SHED, or a TOOL_SHED drawn as a polygon, has always hung its gable on
+    ``bounding_box_ridge``. Materialising a linked ridge for such a building must
+    keep that exact line so an old plan's roof does not move; clipping the line to
+    the outline keeps the editable segment on the building.
+    """
+    points = tuple(
+        (point.x(), point.y()) for point in (polygon.at(index) for index in range(polygon.count()))
+    )
+    ends = bounding_box_ridge(points)
+    if ends is None:
+        return None
+    first, second = QPointF(*ends[0]), QPointF(*ends[1])
+    direction = QPointF(second.x() - first.x(), second.y() - first.y())
+    clipped = intersect_line_polygon(polygon, first, direction)
+    if clipped is not None:
+        return clipped
+    return first, second
+
+
+def local_ridge_endpoints(
+    item: QGraphicsItem, polygon: QPolygonF
+) -> tuple[QPointF, QPointF] | None:
+    """The item-local ridge of a ridge-bearing building, for build and update.
+
+    The one canonical rule: a rectangle TOOL_SHED keeps the vertical line its sprite
+    draws — through the middle of the outline's x bounds, from its minimum to its
+    maximum y; a GARAGE_SHED or polygon TOOL_SHED keeps the auto-gable's own line
+    (clipped to the footprint); every other building uses ``core.roof_ridge``'s
+    dominant axis. Returns None when the outline is degenerate.
+    """
+    if polygon.count() < 3:
+        return None
+    if _uses_sprite_ridge(item):
+        points = [polygon.at(index) for index in range(polygon.count())]
+        xs = [point.x() for point in points]
+        ys = [point.y() for point in points]
+        if not (max(xs) - min(xs) > 0.0 and max(ys) - min(ys) > 0.0):
+            return None
+        middle = (min(xs) + max(xs)) / 2.0
+        return QPointF(middle, min(ys)), QPointF(middle, max(ys))
+    kind = getattr(getattr(item, "object_type", None), "name", None)
+    if kind in ("GARAGE_SHED", "TOOL_SHED"):
+        shed = _shed_ridge_endpoints(polygon)
+        if shed is not None:
+            return shed
+    first, second = compute_roof_ridge_endpoints(polygon, QPointF(0.0, 0.0))
+    return QPointF(first), QPointF(second)
 
 
 def refresh_ridge_visibility(ridge: QGraphicsItem | None) -> None:
@@ -195,7 +289,10 @@ def build_linked_ridge(
         return None
     from open_garden_planner.ui.canvas.items import PolylineItem
 
-    local_1, local_2 = compute_roof_ridge_endpoints(polygon, QPointF(0.0, 0.0))
+    ends = local_ridge_endpoints(item, polygon)
+    if ends is None:
+        return None
+    local_1, local_2 = ends
     p1 = item.mapToScene(local_1)
     p2 = item.mapToScene(local_2)
     ridge = PolylineItem([p1, p2], object_type=ObjectType.ROOF_RIDGE, layer_id=layer_id)
@@ -203,6 +300,59 @@ def build_linked_ridge(
     item.set_metadata("ridge_item_id", str(ridge.item_id))
     apply_ridge_look(item, ridge)
     return ridge
+
+
+def materialize_linked_ridges(items: list[QGraphicsItem]) -> list[QGraphicsItem]:
+    """Give legacy GARAGE_SHED / TOOL_SHED buildings their linked ridge on load (#1318).
+
+    Before #1318 the sheds drew an automatic gable with no editable ridge. A
+    plan saved without one now gets the canonical linked ``ROOF_RIDGE`` in the
+    loader's dry-run phase, so saving persists it and the 3D builder keeps the
+    old automatic geometry (the ridge is computed in the same local frame). A
+    flat roof has no ridge to edit and gets none; a building that already names
+    a surviving ridge, or that an existing ROOF_RIDGE already owns, is left
+    alone. Returns the new ridges to append to the top-level deserialized items.
+    """
+    from open_garden_planner.ui.canvas.items.group_item import selection_tree
+
+    flat = selection_tree(items)
+    ridges_by_id = {
+        str(getattr(item, "item_id", "")): item
+        for item in flat
+        if getattr(item, "object_type", None) is ObjectType.ROOF_RIDGE
+    }
+    owned = set()
+    for existing in ridges_by_id.values():
+        metadata = getattr(existing, "metadata", None)
+        owner = metadata.get("owner_polygon_id") if isinstance(metadata, dict) else None
+        if owner:
+            owned.add(str(owner))
+
+    created: list[QGraphicsItem] = []
+    for item in flat:
+        object_type = getattr(item, "object_type", None)
+        kind = getattr(object_type, "name", None)
+        if kind not in ("GARAGE_SHED", "TOOL_SHED"):
+            continue
+        metadata = getattr(item, "metadata", None)
+        if not isinstance(metadata, dict):
+            continue
+        ridge_id = metadata.get("ridge_item_id")
+        if ridge_id and str(ridge_id) in ridges_by_id:
+            continue
+        owner_id = str(getattr(item, "item_id", ""))
+        if owner_id and owner_id in owned:
+            continue
+        if effective_roof_style(kind, metadata, has_live_ridge=False) == FLAT:
+            continue
+        ridge: Any = build_linked_ridge(item, getattr(item, "layer_id", None))
+        if ridge is None:
+            continue
+        created.append(ridge)
+        ridges_by_id[str(ridge.item_id)] = ridge
+        if owner_id:
+            owned.add(owner_id)
+    return created
 
 
 def build_copy_ridges(items: list[QGraphicsItem]) -> list[QGraphicsItem]:
@@ -263,23 +413,31 @@ def update_house_ridges_under(item: QGraphicsItem) -> None:
         update_house_ridges_under(child)
 
 
-def update_linked_ridge(item: QGraphicsItem) -> None:
+def update_linked_ridge(
+    item: QGraphicsItem, ridge: QGraphicsItem | None = None
+) -> None:
     """Re-derive a ridge-bearing building's linked ridge from its outline/transform.
 
     The ridge is *derived* geometry (ADR-046): recomputing it from the item is
     self-healing and undo-safe, and one function serves every item kind that can
     bear a ridge (a polygon and a converted rectangle) instead of one method per
-    class. A no-op when the item has no live linked ridge.
+    class. A no-op when the item has no live linked ridge. ``ridge`` lets a caller
+    that already holds the item's ridge (a type change in a detached graph) update
+    it without a scene lookup.
     """
     from open_garden_planner.ui.canvas.items import PolylineItem
 
-    ridge = linked_ridge(item)
+    if ridge is None:
+        ridge = linked_ridge(item)
     if not isinstance(ridge, PolylineItem):
         return
     polygon = outline_polygon(item)
     if polygon is None:
         return
-    local_1, local_2 = compute_roof_ridge_endpoints(polygon, QPointF(0.0, 0.0))
+    ends = local_ridge_endpoints(item, polygon)
+    if ends is None:
+        return
+    local_1, local_2 = ends
     new_points = [
         ridge.mapFromScene(item.mapToScene(local_1)),
         ridge.mapFromScene(item.mapToScene(local_2)),
@@ -289,3 +447,17 @@ def update_linked_ridge(item: QGraphicsItem) -> None:
     if getattr(ridge, "is_vertex_edit_mode", False):
         ridge._update_vertex_handles()
     ridge._position_label()
+
+
+def refresh_ridge_after_type_change(
+    item: QGraphicsItem, ridge: QGraphicsItem | None = None
+) -> None:
+    """Apply the owner's finish and re-derive the ridge geometry after a type change.
+
+    Switching between ridge-bearing kinds (for example a garage and a rectangle
+    tool shed) changes the finish and the ridge rule, so one call must update
+    both. Kept here so core commands need one UI helper instead of two calls.
+    """
+    resolved = ridge if ridge is not None else linked_ridge(item)
+    apply_ridge_look(item, resolved)
+    update_linked_ridge(item, resolved)

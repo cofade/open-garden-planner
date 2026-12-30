@@ -18,7 +18,16 @@ import math
 from typing import Final
 
 from PyQt6.QtCore import QPointF, Qt
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPolygonF,
+)
+from PyQt6.QtWidgets import QGraphicsItem
 
 from open_garden_planner.core.greenhouse import (
     RIDGE_ALUMINIUM_HEX,
@@ -26,6 +35,11 @@ from open_garden_planner.core.greenhouse import (
     bay_count,
 )
 from open_garden_planner.core.roof_ridge import compute_roof_ridge_endpoints
+from open_garden_planner.core.roof_style import FLAT, HIP, SHED, roof_style
+from open_garden_planner.core.scene3d.builders.primitives import ccw_ring
+from open_garden_planner.core.scene3d.builders.roofs import MAX_HIP_CORNERS, hip_plan, is_convex
+from open_garden_planner.core.scene3d.polygon import is_buildable_region
+from open_garden_planner.ui.canvas.roof_ridge_link import ridge_points_local
 
 #: Anodised aluminium (#768): the bar's body and its shadowed edge.
 ALUMINIUM: Final = QColor(RIDGE_ALUMINIUM_HEX)
@@ -126,4 +140,105 @@ def paint_greenhouse(
     painter.restore()
 
 
-__all__ = ["ALUMINIUM", "ALUMINIUM_DARK", "paint_greenhouse"]
+def _polygon_path(polygon: QPolygonF) -> QPainterPath:
+    path = QPainterPath()
+    path.addPolygon(polygon)
+    path.closeSubpath()
+    return path
+
+
+def _bar_width(polygon: QPolygonF) -> float:
+    bounds = _polygon_path(polygon).boundingRect()
+    return min(BAR_MAX_CM, max(BAR_MIN_CM, BAR_SHARE * min(bounds.width(), bounds.height())))
+
+
+def _hip_faces(polygon: QPolygonF) -> list[QPolygonF] | None:
+    """The 3D builder's hip partition as local polygons, or None for a fallback."""
+    if polygon.count() < 3 or polygon.count() > MAX_HIP_CORNERS:
+        return None
+    points = tuple((point.x(), point.y()) for point in (polygon.at(i) for i in range(polygon.count())))
+    if not is_buildable_region(points) or not is_convex(points):
+        return None
+    plan = hip_plan(ccw_ring(points))
+    if not plan.faces:
+        return None
+    return [QPolygonF([QPointF(x, y) for x, y in face]) for _index, face in plan.faces]
+
+
+def _paint_outline(painter: QPainter, polygon: QPolygonF, pen: QPen) -> None:
+    painter.save()
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(pen)
+    painter.drawPolygon(polygon)
+    painter.restore()
+
+
+def _paint_hip_seams(painter: QPainter, polygon: QPolygonF, faces: list[QPolygonF], pen: QPen) -> None:
+    bar = _bar_width(polygon)
+    seams = QPainterPath()
+    for face in faces:
+        seams.addPolygon(face)
+        seams.closeSubpath()
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setClipPath(_polygon_path(polygon), Qt.ClipOperation.IntersectClip)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QPen(ALUMINIUM_DARK, bar * 1.8))
+    painter.drawPath(seams)
+    painter.setPen(QPen(ALUMINIUM, bar * 0.8))
+    painter.drawPath(seams)
+    painter.restore()
+    _paint_outline(painter, polygon, pen)
+
+
+def _paint_shed_shade(painter: QPainter, polygon: QPolygonF, pen: QPen) -> None:
+    box = polygon.boundingRect()
+    high = QPointF(box.center().x(), box.bottom())
+    low = QPointF(high.x(), box.top())
+    shade = QLinearGradient(high, low)
+    tone = pen.color().darker(150)
+    tone.setAlpha(0)
+    shade.setColorAt(0.0, tone)
+    tone.setAlpha(42)
+    shade.setColorAt(1.0, tone)
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.fillPath(_polygon_path(polygon), QBrush(shade))
+    painter.restore()
+    _paint_outline(painter, polygon, pen)
+
+
+def paint_greenhouse_roof(
+    painter: QPainter,
+    item: QGraphicsItem,
+    polygon: QPolygonF,
+    ridge: QGraphicsItem | None = None,
+) -> None:
+    """Draw a greenhouse's roof picture for its chosen style (#1316).
+
+    Automatic and GABLE keep the existing glazing bars and ridge cap; FLAT leaves
+    the already-filled glass plan as it is; HIP draws the shared hip seams; SHED
+    draws the mono-pitch shade. Both item classes go through this one helper.
+    """
+    if polygon.count() < 3:
+        return
+    style = roof_style(getattr(item, "metadata", None))
+    pen_fn = getattr(item, "pen", None)
+    if not callable(pen_fn):
+        return
+    pen = pen_fn()
+    if style == FLAT:
+        return
+    if style == SHED:
+        _paint_shed_shade(painter, polygon, pen)
+        return
+    if style == HIP:
+        faces = _hip_faces(polygon)
+        if faces is not None:
+            _paint_hip_seams(painter, polygon, faces, pen)
+            return
+        # A non-convex or over-budget hip falls back to the gable, as in 3D.
+    paint_greenhouse(painter, polygon, pen, ridge_points_local(item, ridge))
+
+
+__all__ = ["ALUMINIUM", "ALUMINIUM_DARK", "paint_greenhouse", "paint_greenhouse_roof"]

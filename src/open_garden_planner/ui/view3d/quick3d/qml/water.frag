@@ -31,6 +31,19 @@ float waterLuma(vec3 c)
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
+// #1320: the item's effective pattern transform (angle_deg, scale, offset_x, offset_y):
+// matches the 2D canvas brush and the Texture UV mapping of the principled path.
+// Identity (0, 1, 0, 0) is exactly the raw UV0. Only the fill picture uses it; the
+// water's ripples and normal stay in plan-space UV0.
+vec2 fillUV(vec2 uv)
+{
+    float angle = radians(uFillTransform.x);
+    float c = cos(angle);
+    float s = sin(angle);
+    vec2 p = uv * 256.0 - uFillTransform.zw;
+    return vec2(c * p.x + s * p.y, -s * p.x + c * p.y) / (max(uFillTransform.y, 1e-6) * 256.0);
+}
+
 // #1273: the ripple field - three travelling waves whose wavelengths are ~69, 43
 // and 30 cm in plan space (UV0 is in 256 cm tiles), weighted 0.38 / 0.34 / 0.28 so
 // the first wave does not stripe a SOLID pond (3D review round 1). Returns the slope
@@ -88,7 +101,7 @@ void MAIN()
     vec3 base = VAR_COLOR.rgb * uTint;
     if (uHasFill > 0.5)
     {
-        vec3 srgb = texture(uFill, UV0).rgb;
+        vec3 srgb = texture(uFill, fillUV(UV0)).rgb;
         base = srgb * (srgb * (srgb * 0.305306011 + 0.682171111) + 0.012522878)
                * VAR_COLOR.rgb;
     }

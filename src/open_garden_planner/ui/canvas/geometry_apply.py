@@ -280,6 +280,12 @@ def apply_rotation(item: QGraphicsItem, angle: float) -> None:
     _update_house_ridge_if_any(item)
 
 
+#: Lets ``core.commands`` tell a canonical rotation applier apart from a resize
+#: applier without importing this UI layer (the core-to-UI budget is shrink-only).
+_rotation_wrapper: Any = apply_rotation
+_rotation_wrapper._is_canonical_rotation = True
+
+
 def register_rotation_command(
     item: QGraphicsItem,
     initial_angle: float,
@@ -317,20 +323,31 @@ def register_rotation_command(
     )
     partner_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
     partner_vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]] = []
+    partner_rotations: list[tuple[QGraphicsItem, float, float, Any]] = []
+    collected_followers: list[tuple[QGraphicsItem, QPointF, QPointF, float, float]] = []
     views = scene.views()
     if views:
-        collect = getattr(views[0], "_rotation_partner_moves", None)
+        view = views[0]
+        collect = getattr(view, "_rotation_partner_moves", None)
         if callable(collect):
             partner_moves = collect(item)
-        collect_vertices = getattr(views[0], "_rotation_partner_vertex_moves", None)
+        collect_vertices = getattr(view, "_rotation_partner_vertex_moves", None)
         if callable(collect_vertices):
             partner_vertex_moves = collect_vertices()
+        collect_rotations = getattr(view, "_rotation_partner_rotations", None)
+        if callable(collect_rotations):
+            partner_rotations = collect_rotations(item)
+        collect_children = getattr(view, "_rotation_child_moves", None)
+        if callable(collect_children):
+            collected_followers = collect_children()
 
+    all_followers = [*(followers or []), *collected_followers] or None
     if (
         is_zero_angle(initial_angle - current_angle)
         and not partner_moves
         and not partner_vertex_moves
-        and not followers
+        and not partner_rotations
+        and not all_followers
     ):
         return False
 
@@ -341,7 +358,8 @@ def register_rotation_command(
         apply_rotation,
         partner_moves=partner_moves or None,
         partner_vertex_moves=partner_vertex_moves or None,
-        followers=followers or None,
+        followers=all_followers,
+        partner_rotations=partner_rotations or None,
     )
     # Turning a BED turns its boundary: the plants it holds must be re-decided
     # in the same undo step (#443). The command carries that tracker itself;

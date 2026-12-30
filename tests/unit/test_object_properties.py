@@ -236,6 +236,13 @@ def test_choices_and_booleans_and_text() -> None:
     assert BY_KEY["frost_protection_needed"].validate(plant, None) is None
     with pytest.raises(PropertyRefused):
         BY_KEY["name"].validate(RECT, 5)
+    bed = POSITIVE["raised_bed_frame_material"]
+    frame = BY_KEY["raised_bed_frame_material"]
+    assert frame.validate(bed, None) is None
+    assert frame.validate(bed, "CORTEN") == "CORTEN"
+    for bad in ("Wood", "corten", 3):
+        with pytest.raises(PropertyRefused):
+            frame.validate(bed, bad)
 
 
 def test_a_choice_refusal_writes_json_not_python() -> None:
@@ -268,6 +275,10 @@ def test_describe_reports_type_limits_and_choices() -> None:
     row = BY_KEY["roof_style"].describe(POSITIVE["roof_style"])
     assert row["choices"] == [None, "gable", "hip", "shed", "flat"] and row["nullable"] is True
     assert BY_KEY["spacing_radius_cm"].describe(POSITIVE["spacing_radius_cm"])["exclusive_minimum"]
+    frame = BY_KEY["raised_bed_frame_material"].describe(POSITIVE["raised_bed_frame_material"])
+    assert frame["choices"] == [None, "CORTEN", "STONE", "BRICK", "FLAGSTONE", "SLATE",
+                                "CONCRETE", "CLAY", "TERRACOTTA"]
+    assert frame["nullable"] is True
 
 
 # ── The "shown for" rules: one object that has each property, one that does not ──
@@ -278,6 +289,8 @@ BED = ItemFacts(kind="rectangle", object_type="RAISED_BED", has_name=True, has_m
 CONTAINER = ItemFacts(kind="circle", object_type="CONTAINER_ROUND", has_name=True,
                       has_metadata=True, is_bed=True, is_container=True)
 HOUSE = ItemFacts(kind="rectangle", object_type="HOUSE", has_name=True, has_metadata=True)
+GREENHOUSE = ItemFacts(kind="rectangle", object_type="GREENHOUSE", has_name=True,
+                       has_metadata=True)
 TREE = ItemFacts(kind="circle", object_type="TREE", has_name=True, has_metadata=True,
                  is_plant=True, paints_sprite=True)
 GRAVEL = ItemFacts(kind="polyline", object_type="PATH", has_name=True,
@@ -302,9 +315,10 @@ POSITIVE: dict[str, ItemFacts] = {
     "fill_pattern_offset_x_cm": RECT, "fill_pattern_offset_y_cm": RECT,
     "stroke_color": GRAVEL, "stroke_width": RECT, "stroke_style": GRAVEL,
     "path_fence_style": GRAVEL, "grid_enabled": BED, "grid_spacing_cm": CONTAINER,
-    "soil_depth_cm": BED, "container_material": CONTAINER, "container_drainage": CONTAINER,
+    "soil_depth_cm": BED, "raised_bed_frame_material": BED,
+    "container_material": CONTAINER, "container_drainage": CONTAINER,
     "container_height_cm": CONTAINER, "container_soil_volume_l": CONTAINER,
-    "object_height_cm": BED, "roof_style": HOUSE, "roof_pitch_deg": HOUSE,
+    "object_height_cm": BED, "roof_style": GREENHOUSE, "roof_pitch_deg": GREENHOUSE,
     "roof_overhang_cm": HOUSE, "windows_lit": HOUSE, "spacing_radius_cm": TREE,
     "frost_protection_needed": TREE, "text_content": CALLOUT, "font_family": TEXT,
     "font_size_cm": TEXT, "bold": TEXT, "italic": TEXT, "text_color": TEXT,
@@ -316,11 +330,12 @@ NEGATIVE: dict[str, ItemFacts] = {
     "fill_pattern_scale": LIGHTS, "fill_pattern_offset_x_cm": TEXT,
     "fill_pattern_offset_y_cm": NOTHING, "stroke_color": CALLOUT, "stroke_width": TEXT,
     "stroke_style": REFERENCE, "path_fence_style": LIGHTS, "grid_enabled": HOUSE,
-    "grid_spacing_cm": RECT, "soil_depth_cm": CONTAINER, "container_material": BED,
+    "grid_spacing_cm": RECT, "soil_depth_cm": CONTAINER, "raised_bed_frame_material": HOUSE,
+    "container_material": BED,
     "container_drainage": HOUSE, "container_height_cm": BED,
     "container_soil_volume_l": TREE, "object_height_cm": REFERENCE,
-    "roof_style": BED, "roof_pitch_deg": GROUP, "roof_overhang_cm": TREE,
-    "windows_lit": RECT, "spacing_radius_cm": CONTAINER,
+    "roof_style": BED, "roof_pitch_deg": GROUP, "roof_overhang_cm": GREENHOUSE,
+    "windows_lit": GREENHOUSE, "spacing_radius_cm": CONTAINER,
     "frost_protection_needed": ItemFacts(kind="rectangle", object_type="TREE", is_plant=True),
     "text_content": RECT, "font_family": CALLOUT, "font_size_cm": RECT, "bold": CALLOUT,
     "italic": GROUP, "text_color": CALLOUT,
@@ -333,8 +348,31 @@ def test_a_callout_has_no_label_switch() -> None:
     assert BY_KEY["name"].applies(CALLOUT)
 
 
+def test_a_raised_bed_is_the_one_sprite_with_the_pattern_transform() -> None:
+    """#1322: a raised bed paints a 2D sprite, yet its 3D soil shows the item's fill,
+    so the pattern transform (and its own frame material) stay editable."""
+    sprite_bed = ItemFacts(kind="rectangle", object_type="RAISED_BED",
+                           has_metadata=True, has_fill_transform=True, is_bed=True,
+                           paints_sprite=True)
+    keys = {spec.key for spec in properties_for(sprite_bed)}
+    assert {"fill_pattern_angle_deg", "fill_pattern_scale",
+            "fill_pattern_offset_x_cm", "fill_pattern_offset_y_cm",
+            "raised_bed_frame_material"} <= keys
+    assert "fill_pattern_scale" not in {spec.key for spec in properties_for(SPRITE_RECT)}
+
+
 def test_every_key_has_a_rule_case() -> None:
     assert set(POSITIVE) == set(BY_KEY) == set(NEGATIVE)
+
+
+def test_a_greenhouse_gets_roof_style_and_pitch_but_no_overhang_or_windows() -> None:
+    assert BY_KEY["roof_style"].applies(GREENHOUSE)
+    assert BY_KEY["roof_pitch_deg"].applies(GREENHOUSE)
+    assert not BY_KEY["roof_overhang_cm"].applies(GREENHOUSE)
+    assert not BY_KEY["windows_lit"].applies(GREENHOUSE)
+    # The opaque buildings keep all four.
+    assert all(BY_KEY[key].applies(HOUSE) for key in (
+        "roof_style", "roof_pitch_deg", "roof_overhang_cm", "windows_lit"))
 
 
 @pytest.mark.parametrize("key", list(BY_KEY))

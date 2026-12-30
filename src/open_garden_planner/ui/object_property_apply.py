@@ -40,6 +40,7 @@ from PyQt6.QtWidgets import QGraphicsItem
 
 from open_garden_planner.core import container_model as cm
 from open_garden_planner.core import object_height as oh
+from open_garden_planner.core import raised_bed_frame as rbf
 from open_garden_planner.core import roof_style as rs
 from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY, windows_lit
 from open_garden_planner.core.commands import (
@@ -520,6 +521,11 @@ _ACCESS: dict[str, _Access] = {
         apply=_metadata_writer("soil_depth_cm"),
         native=lambda _it, v: _cm_value(v),
         shown=lambda it: it.metadata.get("soil_depth_cm", 30),
+    ),
+    "raised_bed_frame_material": _Access(
+        stored=lambda it: it.metadata.get(rbf.FRAME_MATERIAL_KEY),
+        apply=_metadata_writer(rbf.FRAME_MATERIAL_KEY),
+        shown=lambda it: rbf.frame_material(it.metadata),
     ),
     "container_material": _Access(
         stored=lambda it: it.metadata.get("container_material"),

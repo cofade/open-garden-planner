@@ -27,7 +27,8 @@ from __future__ import annotations
 
 import math
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -55,8 +56,9 @@ FEASIBILITY_CHECKED_TYPES: frozenset[ConstraintType] = frozenset({
     _CT.VERTICAL_DISTANCE, _CT.COINCIDENT, _CT.POINT_ON_EDGE, _CT.POINT_ON_CIRCLE,
     _CT.ANGLE,
 })
-#: Executed as built: no conflict scan, no solve (rotation or resize only).
-DIRECT_TYPES: frozenset[ConstraintType] = frozenset({_CT.PARALLEL, _CT.PERPENDICULAR, _CT.EQUAL})
+#: Executed as built: no conflict scan, no solve (legacy list; orientation and
+#: EQUAL now run the same conflict scan and solver as every other type, #1317).
+DIRECT_TYPES: frozenset[ConstraintType] = frozenset()
 #: Types whose target is a length the user types (the dialogs' 0.01-999.99 m).
 LENGTH_VALUE_TYPES: frozenset[ConstraintType] = frozenset({
     _CT.DISTANCE, _CT.HORIZONTAL_DISTANCE, _CT.VERTICAL_DISTANCE, _CT.EDGE_LENGTH,
@@ -114,11 +116,12 @@ class ConstraintConflict(OperationRefused):
 class ConstraintPlan:
     """Everything one new constraint needs before it is committed.
 
-    ``item_rotations`` is ``AddConstraintCommand``'s ``(item, old, new, apply)``
-    payload (a rotation, or a resize for EQUAL and a rectangle's EDGE_LENGTH);
-    ``vertex_moves`` its vertex payload. ``check_feasible`` and ``mode`` are the
-    per-type policy; ``conflicts_checked`` says a probe already scanned for
-    conflicts (a rectangle's EDGE_LENGTH).
+    ``plan_resizes`` is the centre-preserving resize payload (EQUAL and a
+    rectangle's EDGE_LENGTH) applied BEFORE solver moves; ``item_rotations`` is
+    the canonical ``apply_rotation`` payload; both share the ``(item, old, new,
+    apply)`` shape. ``vertex_moves`` its vertex payload. ``check_feasible`` and
+    ``mode`` are the per-type policy; ``conflicts_checked`` says a probe already
+    scanned for conflicts (a rectangle's EDGE_LENGTH).
     """
 
     constraint_type: ConstraintType
@@ -131,6 +134,7 @@ class ConstraintPlan:
     item_moves: list[Any] = field(default_factory=list)
     item_rotations: list[Any] = field(default_factory=list)
     vertex_moves: list[Any] = field(default_factory=list)
+    plan_resizes: list[Any] = field(default_factory=list)
     check_feasible: bool = False
     mode: Mode = "solve"
     conflicts_checked: bool = False
@@ -145,6 +149,79 @@ def _ref(point: AnchorPoint) -> AnchorRef:
         anchor_type=point.anchor_type,
         anchor_index=point.anchor_index,
     )
+
+
+@contextmanager
+def _proposed_geometry(plan: ConstraintPlan) -> Iterator[None]:
+    """Temporarily apply a plan's geometry payload (moves, rotations/resizes, vertices).
+
+    Conflict scans and feasibility probes ask what the plan's proposed geometry does to
+    existing constraints, so they must evaluate against that proposed state (#1317).
+    Every touched item is restored to its exact captured state on exit, including on
+    error; the constraint graph is not touched.
+    """
+    items: list[Any] = []
+    seen: set[int] = set()
+    for collection in (
+        plan.plan_resizes,
+        plan.item_moves,
+        plan.item_rotations,
+        plan.vertex_moves,
+    ):
+        for row in collection:
+            item = row[0]
+            if id(item) not in seen:
+                seen.add(id(item))
+                items.append(item)
+    if not items:
+        yield
+        return
+    from open_garden_planner.ui.operations.constrained import capture_state
+
+    states = [(item, capture_state(item)) for item in items]
+    try:
+        for item, _old, new, apply_fn in plan.plan_resizes:
+            apply_fn(item, new)
+        for item, _old, new in plan.item_moves:
+            item.setPos(new)
+        for item, _old, new, apply_fn in plan.item_rotations:
+            apply_fn(item, new)
+        for item, idx, _old, new in plan.vertex_moves:
+            if hasattr(item, "_move_vertex_to"):
+                item._move_vertex_to(idx, new)
+        yield
+    finally:
+        for item, state in reversed(states):
+            _restore_proposed_state(item, state)
+
+
+def _restore_proposed_state(item: Any, state: dict[str, Any]) -> None:
+    """Write a :func:`capture_state` snapshot back exactly (probe restore)."""
+    from open_garden_planner.ui.canvas.geometry_apply import (
+        apply_rect_like_geometry,
+        apply_rotation,
+    )
+
+    if state["rect"] is not None:
+        apply_rect_like_geometry(item, state["rect"])
+    if state["polygon"] is not None and callable(getattr(item, "setPolygon", None)):
+        item.setPolygon(state["polygon"])
+    if state["points"] is not None and callable(getattr(item, "_rebuild_path", None)):
+        item._points = [type(p)(p) for p in state["points"]]
+        item._rebuild_path()
+    if abs(item.rotation() - state["rotation"]) > 1e-9:
+        if callable(getattr(item, "_apply_rotation", None)):
+            apply_rotation(item, state["rotation"])
+        else:
+            item.setRotation(state["rotation"])
+            if hasattr(item, "_rotation_angle"):
+                item._rotation_angle = state["rotation"]
+    if item.pos() != state["pos"]:
+        exact = getattr(item, "set_pos_exact", None)
+        if callable(exact):
+            exact(state["pos"])
+        else:
+            item.setPos(state["pos"])
 
 
 def _same_anchor(a: AnchorPoint, b: AnchorPoint) -> bool:
@@ -310,7 +387,7 @@ def plan_constraint(
         return _plan_edge_length(ctx, a, value)
     if t == _CT.EQUAL:
         assert b is not None
-        return _plan_equal(a, b, value)
+        return _plan_equal(ctx, a, b, value)
     if t in (_CT.PARALLEL, _CT.PERPENDICULAR):
         assert b is not None
         return _plan_orientation(ctx, a, b, value, perpendicular=t == _CT.PERPENDICULAR)
@@ -403,10 +480,6 @@ def _plan_tangent(
 
 def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) -> ConstraintPlan:
     """EdgeLengthConstraintTool: a rectangle is resized (probed first); a polygon solved."""
-    from open_garden_planner.ui.canvas.geometry_apply import (
-        apply_rect_like_geometry,
-        capture_rect_like_geometry,
-    )
     from open_garden_planner.ui.canvas.items import RectangleItem
     from open_garden_planner.ui.constraint_solving import (
         build_equal_resize_fn,
@@ -427,7 +500,6 @@ def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) ->
     # the exact geometry on refusal or on a probe error.
     graph = ctx.scene.constraint_graph
     feasible = False
-    original_geometry = capture_rect_like_geometry(item)
     equal_dimensions = []
     for constraint in graph.constraints.values():
         if constraint.constraint_type != _CT.EQUAL:
@@ -441,34 +513,32 @@ def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) ->
             if candidate is not None:
                 equal_dimensions.append((candidate, compute_equal_dimension(candidate)))
     old_size, apply_size = build_equal_resize_fn(item, edge.anchor_type)
+    if old_size is not None and apply_size is not None:
+        plan.plan_resizes = [(item, old_size, target, apply_size)]
     # No event loop or modal callback may observe this proposal.
-    try:
-        if old_size is not None and apply_size is not None:
-            plan.item_rotations = [(item, old_size, target, apply_size)]
-            apply_size(item, target)
-            pos = item.pos()
-            violates_fixed = any(
-                c.constraint_type == _CT.FIXED
-                and c.anchor_a.item_id == item.item_id
-                and (abs(pos.x() - c.target_x) > 1e-9 or abs(pos.y() - c.target_y) > 1e-9)
-                for c in graph.constraints.values()
-                if c.target_x is not None and c.target_y is not None
+    with _proposed_geometry(plan):
+        pos = item.pos()
+        violates_fixed = any(
+            c.constraint_type == _CT.FIXED
+            and c.anchor_a.item_id == item.item_id
+            and (abs(pos.x() - c.target_x) > 1e-9 or abs(pos.y() - c.target_y) > 1e-9)
+            for c in graph.constraints.values()
+            if c.target_x is not None and c.target_y is not None
+        )
+        # EQUAL is evaluated by the solver now (#1317); an existing EQUAL whose
+        # dimension this resize changes is reported by the conflict scan below.
+        violates_equal = any(
+            before != compute_equal_dimension(candidate)
+            for candidate, before in equal_dimensions
+        )
+        feasible = (
+            not violates_fixed
+            and not violates_equal
+            and view.is_constraint_feasible(
+                plan.anchor_a, plan.anchor_b, target, _CT.EDGE_LENGTH
             )
-            # EQUAL is skipped by the solver. Refuse a changed shared dimension;
-            # unrelated equal dimensions remain valid.
-            violates_equal = any(
-                before != compute_equal_dimension(candidate)
-                for candidate, before in equal_dimensions
-            )
-            feasible = (
-                not violates_fixed and not violates_equal
-                and view.is_constraint_feasible(
-                    plan.anchor_a, plan.anchor_b, target, _CT.EDGE_LENGTH
-                )
-                and find_conflicts(ctx, plan, fail_closed=True) == []
-            )
-    finally:
-        apply_rect_like_geometry(item, original_geometry)
+            and find_conflicts(ctx, plan, fail_closed=True) == []
+        )
     if not feasible:
         raise OperationRefused(
             "not_feasible",
@@ -480,7 +550,9 @@ def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) ->
     return plan
 
 
-def _plan_equal(a: AnchorPoint, b: AnchorPoint, value: float | None) -> ConstraintPlan:
+def _plan_equal(
+    ctx: OpContext, a: AnchorPoint, b: AnchorPoint, value: float | None
+) -> ConstraintPlan:
     """EqualConstraintTool: B's matching size is set to A's (a circle or rectangle)."""
     from open_garden_planner.ui.constraint_solving import (
         build_equal_resize_fn,
@@ -503,8 +575,39 @@ def _plan_equal(a: AnchorPoint, b: AnchorPoint, value: float | None) -> Constrai
     item_sizes: list[Any] = []
     if apply_fn is not None and old_size_b is not None and abs(dim_a - old_size_b) > 0.01:
         item_sizes = [(b.item, old_size_b, dim_a, apply_fn)]
-    return ConstraintPlan(_CT.EQUAL, _ref(a), _ref(b), dim_a, item_rotations=item_sizes,
-                          mode="direct")
+    plan = ConstraintPlan(
+        _CT.EQUAL, _ref(a), _ref(b), dim_a, plan_resizes=item_sizes, mode="solve"
+    )
+    if item_sizes:
+        graph = ctx.scene.constraint_graph
+        with _proposed_geometry(plan):
+            pos = b.item.pos()
+            violates_fixed = any(
+                c.constraint_type == _CT.FIXED
+                and c.anchor_a.item_id == item_uuid(b.item)
+                and (
+                    abs(pos.x() - c.target_x) > 1e-9
+                    or abs(pos.y() - c.target_y) > 1e-9
+                )
+                for c in graph.constraints.values()
+                if c.target_x is not None and c.target_y is not None
+            )
+            feasible = (
+                not violates_fixed
+                and ctx.view.is_constraint_feasible(
+                    plan.anchor_a, plan.anchor_b, dim_a, _CT.EQUAL
+                )
+                and find_conflicts(ctx, plan, fail_closed=True) == []
+            )
+        if not feasible:
+            raise OperationRefused(
+                "not_feasible",
+                "This size conflicts with the object's lock, an EQUAL constraint or other "
+                "existing constraints; the plan is unchanged. Remove the conflicting "
+                "constraint first.",
+            )
+        plan.conflicts_checked = True
+    return plan
 
 
 def _plan_orientation(
@@ -550,7 +653,7 @@ def _plan_orientation(
         )
     target_rotation, item_rotations = plan
     return ConstraintPlan(kind, _ref(a), _ref(b), target_rotation,
-                          item_rotations=list(item_rotations), mode="direct")
+                          item_rotations=list(item_rotations), mode="solve")
 
 
 def _vertex_accessors(item: Any) -> tuple[int, Any, Any, AnchorType]:
@@ -655,7 +758,7 @@ def _plan_intraobject_parallel(a: AnchorPoint, b: AnchorPoint) -> ConstraintPlan
     return ConstraintPlan(
         _CT.PARALLEL, _ref(a), _ref(b), float(getattr(item, "rotation_angle", 0.0)),
         vertex_moves=[(item, vertex_idx, local(vertex_idx), item.mapFromScene(new_b2))],
-        mode="direct",
+        mode="solve",
     )
 
 
@@ -699,7 +802,10 @@ def find_conflicts(
     refusal (``conflict_scan_failed``) by default (#1127). ``fail_closed=True``
     (the rectangle size probe) reports a failed scan as ``[uuid.UUID(int=0)]``.
     """
-    from open_garden_planner.core.measure_snapper import anchor_offset_table
+    from open_garden_planner.core.measure_snapper import (
+        anchor_offset_table,
+        constraint_solver_metadata,
+    )
     from open_garden_planner.core.reference_points import constraint_pins
     from open_garden_planner.ui.canvas.items import GardenItemMixin
     from open_garden_planner.ui.canvas.items.construction_item import (
@@ -724,36 +830,41 @@ def find_conflicts(
         target_x=plan.target_x,
         target_y=plan.target_y,
     )
-    item_positions: dict[Any, tuple[float, float]] = {}
-    item_map: dict[Any, Any] = {}
-    anchor_offsets: dict[Any, Any] = {}
-    construction_ids: set[Any] = set()
-    for item in ctx.scene.items():
-        is_garden = isinstance(item, GardenItemMixin)
-        is_construction = isinstance(item, (ConstructionLineItem, ConstructionCircleItem))
-        if not (is_garden or is_construction):
-            continue
-        uid = item_uuid(item)
-        item_map[uid] = item
-        pos = item.pos()
-        item_positions[uid] = (pos.x(), pos.y())
-        for (anchor_type, anchor_index), offset in anchor_offset_table(item).items():
-            anchor_offsets[(uid, anchor_type, anchor_index)] = offset
-        if is_construction:
-            construction_ids.add(uid)
-    deformable_items, deformable_vertices = gather_deformable_info(item_map)
     try:
-        conflict_ids = graph.find_conflicting_constraints(
-            trial_constraint=trial,
-            item_positions=item_positions,
-            anchor_offsets=anchor_offsets,
-            deformable_items=deformable_items,
-            deformable_vertices=deformable_vertices,
-            tolerance=1.0,
-            # #670 review P1: the scan must pin what the application pins.
-            pinned_items=construction_ids | constraint_pins(item_map)
-            | constraint_reference_pins(ctx.scene, plan.anchor_a, plan.anchor_b),
-        )
+        with _proposed_geometry(plan):
+            item_positions: dict[Any, tuple[float, float]] = {}
+            item_map: dict[Any, Any] = {}
+            anchor_offsets: dict[Any, Any] = {}
+            construction_ids: set[Any] = set()
+            for item in ctx.scene.items():
+                is_garden = isinstance(item, GardenItemMixin)
+                is_construction = isinstance(
+                    item, (ConstructionLineItem, ConstructionCircleItem)
+                )
+                if not (is_garden or is_construction):
+                    continue
+                uid = item_uuid(item)
+                item_map[uid] = item
+                pos = item.pos()
+                item_positions[uid] = (pos.x(), pos.y())
+                for (anchor_type, anchor_index), offset in anchor_offset_table(item).items():
+                    anchor_offsets[(uid, anchor_type, anchor_index)] = offset
+                if is_construction:
+                    construction_ids.add(uid)
+            deformable_items, deformable_vertices = gather_deformable_info(item_map)
+            metadata = constraint_solver_metadata(item_map)
+            conflict_ids = graph.find_conflicting_constraints(
+                trial_constraint=trial,
+                item_positions=item_positions,
+                anchor_offsets=anchor_offsets,
+                deformable_items=deformable_items,
+                deformable_vertices=deformable_vertices,
+                tolerance=1.0,
+                # #670 review P1: the scan must pin what the application pins.
+                pinned_items=construction_ids | constraint_pins(item_map)
+                | constraint_reference_pins(ctx.scene, plan.anchor_a, plan.anchor_b),
+                **metadata,
+            )
     except Exception:
         return [uuid.UUID(int=0)] if fail_closed else None
     return list(conflict_ids)
@@ -783,10 +894,11 @@ def _feasible_without(
     for removal in removals:
         removal.execute()
     try:
-        return bool(ctx.view.is_constraint_feasible(
-            plan.anchor_a, plan.anchor_b, plan.target, plan.constraint_type,
-            anchor_c=plan.anchor_c,
-        ))
+        with _proposed_geometry(plan):
+            return bool(ctx.view.is_constraint_feasible(
+                plan.anchor_a, plan.anchor_b, plan.target, plan.constraint_type,
+                anchor_c=plan.anchor_c,
+            ))
     finally:
         for removal in reversed(removals):
             removal.undo()
@@ -840,6 +952,57 @@ def _uses_group_member(ctx: OpContext, plan: ConstraintPlan) -> Any | None:
         if getattr(item, "item_id", None) in item_ids and is_group_member(item):
             return item
     return None
+
+
+def _merge_item_moves(plan_moves: list[Any], solver_moves: list[Any]) -> list[Any]:
+    """``plan_moves`` and solver moves as one per-item ``(item, old, new)`` list."""
+    merged: list[Any] = []
+    index: dict[int, int] = {}
+    for item, old, new in [*plan_moves, *solver_moves]:
+        key = id(item)
+        if key in index:
+            pos = index[key]
+            merged[pos] = (merged[pos][0], merged[pos][1], new)
+        else:
+            index[key] = len(merged)
+            merged.append((item, old, new))
+    return merged
+
+
+def _merge_vertex_moves(plan_moves: list[Any], solver_moves: list[Any]) -> list[Any]:
+    """``plan_moves`` and solver vertex moves merged per ``(item, vertex_index)``."""
+    merged: list[Any] = []
+    index: dict[tuple[int, int], int] = {}
+    for item, idx, old, new in [*plan_moves, *solver_moves]:
+        key = (id(item), idx)
+        if key in index:
+            pos = index[key]
+            merged[pos] = (merged[pos][0], merged[pos][1], merged[pos][2], new)
+        else:
+            index[key] = len(merged)
+            merged.append((item, idx, old, new))
+    return merged
+
+
+def _merge_rotations(plan_rotations: list[Any], solver_rotations: list[Any]) -> list[Any]:
+    """``plan_rotations`` and solver rotations merged per item where compatible.
+
+    A solver rotation entry is absolute (its old angle is the state after the plan's
+    rotation was applied on trial), so combining keeps the plan's original old value
+    and the solver's new value. Entries with different apply functions (a resize and a
+    rotation on one item) stay separate.
+    """
+    merged: list[Any] = []
+    index: dict[tuple[int, int], int] = {}
+    for item, old, new, apply_fn in [*plan_rotations, *solver_rotations]:
+        key = (id(item), id(apply_fn))
+        if key in index:
+            pos = index[key]
+            merged[pos] = (merged[pos][0], merged[pos][1], new, apply_fn)
+        else:
+            index[key] = len(merged)
+            merged.append((item, old, new, apply_fn))
+    return merged
 
 
 def commit_plan(
@@ -950,6 +1113,8 @@ def commit_plan(
     removals = [RemoveConstraintCommand(graph, graph.constraints[cid]) for cid in remove_ids]
     moves: list[Any] = list(plan.item_moves)
     vertex_moves: list[Any] = list(plan.vertex_moves)
+    rotations: list[Any] = list(plan.item_rotations)
+    plan_resizes: list[Any] = list(plan.plan_resizes)
     if plan.mode != "direct":
         trial_command = AddConstraintCommand(
             graph=graph,
@@ -960,6 +1125,7 @@ def commit_plan(
             anchor_c=plan.anchor_c,
             item_moves=list(plan.item_moves),
             item_rotations=list(plan.item_rotations),
+            plan_resizes=list(plan.plan_resizes),
             target_x=plan.target_x,
             target_y=plan.target_y,
             vertex_moves=list(plan.vertex_moves),
@@ -977,21 +1143,43 @@ def commit_plan(
                 # #670 review P0: solve only the component the trial answered for.
                 component = graph.get_connected_component(plan.anchor_a.item_id)
                 if plan.mode == "edge_length":
-                    moves, vertex_moves = compute_edge_length_constraint_moves(
-                        view, trial_command
+                    solver_moves, solver_vertex_moves, solver_rotations = (
+                        compute_edge_length_constraint_moves(view, trial_command)
                     )
                 else:
-                    moves, vertex_moves = compute_constraint_solve_moves(
-                        view, extra_pinned=extra_pinned, scope_ids=component
+                    solver_moves, solver_vertex_moves, solver_rotations = (
+                        compute_constraint_solve_moves(
+                            view,
+                            extra_pinned=extra_pinned,
+                            scope_ids=component,
+                            require_converged=True,
+                        )
                     )
-                require_solver_moves_unlocked(ctx, moves, vertex_moves, plan.item_rotations)
+                moves = _merge_item_moves(list(plan.item_moves), list(solver_moves))
+                vertex_moves = _merge_vertex_moves(
+                    list(plan.vertex_moves), list(solver_vertex_moves)
+                )
+                rotations = _merge_rotations(
+                    list(plan.item_rotations), list(solver_rotations)
+                )
+                require_solver_moves_unlocked(
+                    ctx,
+                    moves,
+                    vertex_moves,
+                    [*plan_resizes, *rotations],
+                )
             finally:
                 trial_command.undo()
         finally:
             for removal in reversed(removals):
                 removal.undo()
     else:
-        require_solver_moves_unlocked(ctx, moves, vertex_moves, plan.item_rotations)
+        require_solver_moves_unlocked(
+            ctx,
+            moves,
+            vertex_moves,
+            [*plan_resizes, *rotations],
+        )
 
     command = AddConstraintCommand(
         graph=graph,
@@ -1001,7 +1189,8 @@ def commit_plan(
         constraint_type=plan.constraint_type,
         anchor_c=plan.anchor_c,
         item_moves=moves,
-        item_rotations=list(plan.item_rotations),
+        item_rotations=rotations,
+        plan_resizes=plan_resizes,
         target_x=plan.target_x,
         target_y=plan.target_y,
         vertex_moves=vertex_moves,
@@ -1391,12 +1580,12 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
     scope_ids = graph.get_connected_component(constraint.anchor_a.item_id)
     constraint.target_distance = new_value
     try:
-        item_moves, vertex_moves = compute_constraint_solve_moves(
+        item_moves, vertex_moves, rotations = compute_constraint_solve_moves(
             view, extra_pinned=extra_pinned, scope_ids=scope_ids, require_converged=True
         )
     finally:
         constraint.target_distance = old_value  # the command sets it
-    require_solver_moves_unlocked(ctx, item_moves, vertex_moves)
+    require_solver_moves_unlocked(ctx, item_moves, vertex_moves, rotations)
     command = EditConstraintDistanceCommand(
         graph=graph,
         constraint_id=cid,
@@ -1404,10 +1593,12 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
         new_distance=new_value,
         item_moves=item_moves,
         vertex_moves=vertex_moves,
+        rotations=rotations,
     )
     ctx.command_manager.execute(command)
     moved = {getattr(item, "item_id", None) for item, *_rest in item_moves}
     moved |= {getattr(item, "item_id", None) for item, *_rest in vertex_moves}
+    moved |= {getattr(item, "item_id", None) for item, *_rest in rotations}
     return {
         "action": "edit_constraint_value",
         "undo_description": command.english_description,

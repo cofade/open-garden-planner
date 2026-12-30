@@ -142,6 +142,7 @@ from open_garden_planner.core.plain_text import log_text
 from open_garden_planner.core.scene3d import (
     EngineBuffers,
     EnginePose,
+    FillTransform,
     Rgba,
     engine_buffers,
     engine_to_scene_points,
@@ -347,7 +348,8 @@ class _Part:
     The HOST owns both (``Quick3DHost._parts``); a sink holds handles as names.
     """
 
-    __slots__ = ("active_surface", "geometry", "item_id", "kind", "model", "surface")
+    __slots__ = ("active_surface", "fill_key", "fill_transform", "fill_wrapper",
+                 "geometry", "item_id", "kind", "model", "surface")
 
     def __init__(self, model: QObject, geometry: BufferGeometry, kind: str,
                  item_id: str = "", surface: str = "") -> None:
@@ -357,10 +359,17 @@ class _Part:
         self.item_id = item_id
         self.surface = surface
         self.active_surface = surface
+        # #1320: a mapped fill Texture wrapper this Model OWNS (created fresh when
+        # the effective fill transform is not identity; never re-pointed) and the
+        # picture key / transform it was made for. None: the shared identity picture.
+        self.fill_wrapper: QObject | None = None
+        self.fill_key: tuple[str, Rgba] | None = None
+        self.fill_transform = FillTransform()
 
     def forget(self) -> None:
         self.model = None
         self.geometry = None
+        self.fill_wrapper = None
 
 
 #: The events of a view that can change what a frame of it is.
@@ -853,13 +862,20 @@ class Quick3DHost:
         _set(model, "tint", QColor(tint_rgba[0], tint_rgba[1], tint_rgba[2]))
         _set(model, "tintLinear", QVector3D(*tint_uniform(tint_rgba)))
 
-    def set_part_fill(self, handle: object, pattern: str | None, tint_rgba: Rgba) -> None:
-        """Show the item's own fill on one Model (#628 follow-up).
+    def set_part_fill(self, handle: object, pattern: str | None, tint_rgba: Rgba,
+                      transform: FillTransform = FillTransform()) -> None:
+        """Show the item's own fill on one Model (#628 follow-up, #1320).
 
         ``pattern``'s texture tinted with ``tint_rgba``, or that colour alone for
         SOLID/None (or a texture that cannot be built — the honest flat fill). The
         picture is cached per (pattern, colour) and shared by every Model that shows
         it; the sink releases it with the last user.
+
+        ``transform`` is the item's effective pattern angle/scale/offset. Identity
+        uses the shared ``Texture``; any other transform gets a fresh mapped
+        ``Texture`` wrapper over the SAME picture data (never re-point an existing
+        Texture) owned by this Model, and the GLSL uniform ``uFillTransform`` is
+        written for the custom shaders. A transform change never uploads a picture.
         """
         self._open("set_part_fill")
         part = self._part(handle)
@@ -869,17 +885,71 @@ class Quick3DHost:
             self._apply_surface_look(model, part.kind, effective)
             part.active_surface = effective
         fill = pattern_from_name(pattern)
-        texture = self._fill_texture(fill, tint_rgba) if fill is not None else None
+        texture: QObject | None = None
+        wrapper: QObject | None = None
+        if fill is not None:
+            if transform.is_identity:
+                texture = self._fill_texture(fill, tint_rgba)
+            else:
+                key = (fill.name, tint_rgba)
+                existing = part.fill_wrapper
+                if (existing is not None and not sip.isdeleted(existing)
+                        and part.fill_key == key and part.fill_transform == transform):
+                    texture = existing   # same picture and mapping: keep the wrapper
+                else:
+                    wrapper = self._mapped_fill_texture(fill, tint_rgba, transform)
+                    texture = wrapper
         if texture is None:
+            self._drop_fill_wrapper(part)
             _set(model, "patternMap", None)
+            _set(model, "fillTransform", QVector4D(0.0, 1.0, 0.0, 0.0))
+            part.fill_key = None
+            part.fill_transform = FillTransform()
             _set(model, "tint", QColor(tint_rgba[0], tint_rgba[1], tint_rgba[2]))
             _set(model, "tintLinear", QVector3D(*tint_uniform(tint_rgba)))
             return
+        assert fill is not None
+        key = (fill.name, tint_rgba)
+        if wrapper is not None:
+            # A wrapper is fixed to its TextureData and its mapping for life: a
+            # new (picture, transform) makes a new wrapper; the old is retired
+            # only after the Model has switched to the new one.
+            old = part.fill_wrapper
+            part.fill_wrapper = wrapper
+            part.fill_key = key
+            part.fill_transform = transform
+            if old is not None and old is not wrapper and not sip.isdeleted(old):
+                old.deleteLater()
+        elif transform.is_identity:
+            self._drop_fill_wrapper(part)
+            part.fill_key = key
+            part.fill_transform = transform
         _set(model, "patternMap", texture)
+        _set(model, "fillTransform", QVector4D(*transform.glsl_uniform()))
         _set(model, "tint", QColor(255, 255, 255))       # the picture carries the colour
         # ... but a FADED part is a screen door with no picture (vcScreen samples no map):
         # it ghosts in the fill colour, not white (FR-3D-BUILT-09)
         _set(model, "tintLinear", QVector3D(*tint_uniform(tint_rgba)))
+
+    def _drop_fill_wrapper(self, part: _Part) -> None:
+        """Retire ``part``'s own mapped fill Texture (the shared picture stays)."""
+        wrapper, part.fill_wrapper = part.fill_wrapper, None
+        if wrapper is not None and not sip.isdeleted(wrapper):
+            wrapper.deleteLater()
+
+    def _mapped_fill_texture(self, fill: FillPattern, tint_rgba: Rgba,
+                             transform: FillTransform) -> QObject | None:
+        """A fresh Texture over the shared picture's data with ``transform``'s UV
+        mapping (#1320). None when the pattern's picture cannot be built."""
+        if self._fill_texture(fill, tint_rgba) is None:
+            return None
+        _texture, texture_data = self._fill_pictures[(fill.name, tint_rgba)]
+        rotation, scale_uv, position_u, position_v = transform.texture_mapping()
+        return cast(
+            "QObject | None",
+            self._call("createMappedPatternTexture", texture_data, rotation, scale_uv,
+                       position_u, position_v),
+        )
 
     def release_fill(self, pattern: str | None, tint_rgba: Rgba) -> None:
         """No Model shows that fill any more: let its picture (and data) go."""
@@ -2291,10 +2361,12 @@ class Quick3DHost:
             raise EngineError("the scene's destroyPart() did not retire the Model — it failed "
                               "(see health().qml_warnings); the engine still holds it")
         self._parts.discard(part)
+        self._drop_fill_wrapper(part)
         part.forget()
 
     def _forget_parts(self) -> None:
         for part in self._parts:
+            self._drop_fill_wrapper(part)
             part.forget()
         self._parts.clear()
 

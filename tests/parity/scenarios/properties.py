@@ -18,12 +18,17 @@ BED_KEYS: dict[str, tuple[type, ...]] = {
     "area_label_visible": (bool,),
     "fill_color": (str,),
     "fill_pattern": (str,),
+    "fill_pattern_angle_deg": (int, float),
+    "fill_pattern_scale": (int, float),
+    "fill_pattern_offset_x_cm": (int, float),
+    "fill_pattern_offset_y_cm": (int, float),
     "stroke_color": (str,),
     "stroke_width": (int, float),
     "stroke_style": (str,),
     "grid_enabled": (bool,),
     "grid_spacing_cm": (int, float),
     "soil_depth_cm": (int, float),
+    "raised_bed_frame_material": (str, type(None)),
     "object_height_cm": (int, float, type(None)),
 }
 #: The JSON type of each declared value type of a row.
@@ -93,6 +98,12 @@ def _check_three_beds(h: Harness, bag: Bag, result: Result) -> None:
     for item_id in bag["beds"]:
         values = _values(h, item_id)
         assert (values["name"], values["fill_color"]) == ("North", "#2E7D32"), values
+
+
+def _check_bed_frame_material(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value()["changed_item_ids"] == [bag["beds"][0]]
+    assert _values(h, bag["beds"][0])["raised_bed_frame_material"] == "CORTEN"
+    assert _values(h, bag["beds"][1])["raised_bed_frame_material"] is None
 
 
 def _check_preset(h: Harness, bag: Bag, result: Result) -> None:
@@ -271,6 +282,10 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_ids": [bag["bench"]],
                                  "properties": {"fill_color": "#FF0000"}},
                     setup=grouped_pair),
+            # #1322: a raised bed's frame material is its own property, not a fill pattern
+            Variant(lambda bag: {"item_ids": [bag["beds"][0]],
+                                 "properties": {"raised_bed_frame_material": "CORTEN"}},
+                    check=_check_bed_frame_material),
         ),
         refusals=(
             Refusal(lambda bag: {"item_ids": bag["beds"], "properties": {"moon_phase": 3}},
