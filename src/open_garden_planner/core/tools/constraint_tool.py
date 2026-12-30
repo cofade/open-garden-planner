@@ -529,16 +529,11 @@ class CoincidentConstraintTool(ConstraintTool):
     @staticmethod
     def _is_edge_midpoint_anchor(anchor: AnchorPoint) -> bool:
         """Whether ``anchor`` is a synthetic midpoint anchor on a straight-edged shape."""
-        from open_garden_planner.core.measure_snapper import EDGE_ANCHOR_TYPES
-        from open_garden_planner.ui.canvas.items import (
-            PolygonItem,
-            PolylineItem,
-            RectangleItem,
+        from open_garden_planner.core.measure_snapper import (
+            is_straight_edge_midpoint_anchor,
         )
 
-        return anchor.anchor_type in EDGE_ANCHOR_TYPES and isinstance(
-            anchor.item, (PolygonItem, PolylineItem, RectangleItem)
-        )
+        return is_straight_edge_midpoint_anchor(anchor)
 
     def _find_nearest_true_anchor(self, scene_pos: QPointF) -> AnchorPoint | None:
         """Nearest anchor ignoring the synthetic edge midpoints of straight shapes."""
@@ -546,19 +541,10 @@ class CoincidentConstraintTool(ConstraintTool):
         if not scene:
             return None
         from open_garden_planner.core.measure_snapper import get_anchor_points
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-        from open_garden_planner.ui.canvas.items.construction_item import (
-            ConstructionCircleItem,
-            ConstructionLineItem,
-        )
 
         best: AnchorPoint | None = None
         best_dist = 15.0
         for item in scene.items():
-            if not isinstance(
-                item, (GardenItemMixin, ConstructionLineItem, ConstructionCircleItem)
-            ):
-                continue
             if not (item.flags() & QGraphicsItem.GraphicsItemFlag.ItemIsSelectable):
                 continue
             for candidate in get_anchor_points(item):

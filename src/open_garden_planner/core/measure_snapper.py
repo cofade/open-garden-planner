@@ -158,6 +158,48 @@ def anchor_offset_table(
     return table
 
 
+def _is_polygon_shape(item: QGraphicsItem) -> bool:
+    """``PolygonItem`` by capability (no UI import; keeps core layering clean)."""
+    return callable(getattr(item, "polygon", None)) and callable(
+        getattr(item, "setPolygon", None)
+    )
+
+
+def _is_polyline_shape(item: QGraphicsItem) -> bool:
+    """``PolylineItem`` by capability: its ``points`` property returns a list."""
+    return isinstance(getattr(item, "points", None), list)
+
+
+def _is_rectangle_shape(item: QGraphicsItem) -> bool:
+    """``RectangleItem`` by capability: rect-backed and corner-edit ready."""
+    return (
+        callable(getattr(item, "rect", None))
+        and callable(getattr(item, "setRect", None))
+        and callable(getattr(item, "init_rect_vertex_edit", None))
+    )
+
+
+def _is_circle_shape(item: QGraphicsItem) -> bool:
+    """``CircleItem`` (and reference points) by its centre/radius bookkeeping."""
+    return hasattr(item, "_center") and hasattr(item, "_radius") and callable(
+        getattr(item, "rect", None)
+    )
+
+
+def is_straight_edge_midpoint_anchor(anchor: AnchorPoint) -> bool:
+    """Whether ``anchor`` is a synthetic midpoint on a straight-edged shape.
+
+    Rectangle, polygon and polyline edges are numbered (``anchor_index``), so a
+    point-on-edge pick near such an edge must prefer the real edge over its
+    midpoint placeholder (#1317).
+    """
+    return anchor.anchor_type in EDGE_ANCHOR_TYPES and (
+        _is_polygon_shape(anchor.item)
+        or _is_polyline_shape(anchor.item)
+        or _is_rectangle_shape(anchor.item)
+    )
+
+
 def constraint_solver_metadata(
     item_map: Mapping[object, QGraphicsItem],
 ) -> dict[str, Any]:
@@ -181,13 +223,6 @@ def constraint_solver_metadata(
     * ``anchor_sizes``: fallback scalar size for EQUAL where no edge endpoints
       exist (a circle's radius for each ``EDGE_*`` anchor).
     """
-    from open_garden_planner.ui.canvas.items import (
-        CircleItem,
-        PolygonItem,
-        PolylineItem,
-        RectangleItem,
-    )
-
     pivots: dict[object, tuple[float, float]] = {}
     endpoints: dict[
         tuple[object, AnchorType, int],
@@ -213,14 +248,14 @@ def constraint_solver_metadata(
             if center is not None:
                 pivots[uid] = (float(center.x()), float(center.y()))
 
-        if isinstance(item, RectangleItem):
+        if _is_rectangle_shape(item):
             for edge_type, (i0, i1) in rect_edges.items():
                 endpoints[(uid, edge_type, 0)] = (
                     (AnchorType.CORNER, i0),
                     (AnchorType.CORNER, i1),
                 )
-        elif isinstance(item, PolygonItem):
-            polygon = item.polygon()
+        elif _is_polygon_shape(item):
+            polygon = cast(Any, item).polygon()
             count = polygon.count()
             if count >= 2:
                 for i in range(count):
@@ -230,8 +265,8 @@ def constraint_solver_metadata(
                     )
                     for edge_type in EDGE_ANCHOR_TYPES:
                         endpoints[(uid, edge_type, i)] = pair
-        elif isinstance(item, PolylineItem):
-            count = len(item.points)
+        elif _is_polyline_shape(item):
+            count = len(cast(Any, item).points)
             if count >= 2:
                 for i in range(count - 1):
                     pair = (
@@ -240,10 +275,10 @@ def constraint_solver_metadata(
                     )
                     for edge_type in EDGE_ANCHOR_TYPES:
                         endpoints[(uid, edge_type, i)] = pair
-        elif isinstance(item, CircleItem):
+        elif _is_circle_shape(item):
             radius = getattr(item, "_radius", None)
             if radius is None:
-                rect = item.rect()
+                rect = cast(Any, item).rect()
                 radius = rect.width() / 2.0
             for edge_type in EDGE_ANCHOR_TYPES:
                 sizes[(uid, edge_type, 0)] = float(radius)

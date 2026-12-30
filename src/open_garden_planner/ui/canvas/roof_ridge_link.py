@@ -433,3 +433,17 @@ def update_linked_ridge(
     if getattr(ridge, "is_vertex_edit_mode", False):
         ridge._update_vertex_handles()
     ridge._position_label()
+
+
+def refresh_ridge_after_type_change(
+    item: QGraphicsItem, ridge: QGraphicsItem | None = None
+) -> None:
+    """Apply the owner's finish and re-derive the ridge geometry after a type change.
+
+    Switching between ridge-bearing kinds (for example a garage and a rectangle
+    tool shed) changes the finish and the ridge rule, so one call must update
+    both. Kept here so core commands need one UI helper instead of two calls.
+    """
+    resolved = ridge if ridge is not None else linked_ridge(item)
+    apply_ridge_look(item, resolved)
+    update_linked_ridge(item, resolved)

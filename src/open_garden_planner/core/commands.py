@@ -2177,10 +2177,9 @@ class ChangeObjectTypeCommand(Command):
 
     def _execute_type(self) -> None:
         from open_garden_planner.ui.canvas.roof_ridge_link import (
-            apply_ridge_look,
             build_linked_ridge,
             linked_ridge,
-            update_linked_ridge,
+            refresh_ridge_after_type_change,
         )
 
         scene = self._item.scene() or self._scene
@@ -2195,13 +2194,12 @@ class ChangeObjectTypeCommand(Command):
                 ridge = self._created_ridge
             if ridge is not None:
                 self._link(ridge)
-                apply_ridge_look(self._item, ridge)
                 if ridge.scene() is None and scene is not None:
                     scene.addItem(ridge)
                 # A ridge kept across a type change must follow the new kind's
-                # rule (a rectangle TOOL_SHED's sprite ridge differs from a
-                # garage's long axis; an irregular garage differs from a house).
-                update_linked_ridge(self._item, ridge)
+                # finish and rule (a rectangle TOOL_SHED's sprite ridge differs from
+                # a garage's long axis; an irregular garage differs from a house).
+                refresh_ridge_after_type_change(self._item, ridge)
             return
         if was_ridge_bearing:
             ridge = linked_ridge(self._item) or self._created_ridge or self._removed_ridge
@@ -2225,9 +2223,7 @@ class ChangeObjectTypeCommand(Command):
     def _undo_type(self) -> None:
         from open_garden_planner.core.object_types import is_ridge_bearing_type
         from open_garden_planner.ui.canvas.roof_ridge_link import (
-            apply_ridge_look,
-            linked_ridge,
-            update_linked_ridge,
+            refresh_ridge_after_type_change,
         )
 
         scene = self._item.scene() or self._scene
@@ -2245,8 +2241,7 @@ class ChangeObjectTypeCommand(Command):
             if self._removed_ridge.scene() is None and scene is not None:
                 scene.addItem(self._removed_ridge)
             self._link(self._removed_ridge)
-            apply_ridge_look(self._item, self._removed_ridge)  # brown vs aluminium
-            update_linked_ridge(self._item, self._removed_ridge)
+            refresh_ridge_after_type_change(self._item, self._removed_ridge)
             _restore_constraints(self._ridge_constraints)
             return
         if self._created_ridge is not None:
@@ -2257,17 +2252,13 @@ class ChangeObjectTypeCommand(Command):
             created_scene = self._created_ridge.scene()
             if created_scene is not None:
                 created_scene.removeItem(self._created_ridge)
-        else:
-            # The item kept its ridge through the change (GREENHOUSE <-> HOUSE,
-            # #768): its finish follows the type undo restores.
-            apply_ridge_look(self._item, linked_ridge(self._item))
         # A HOUSE whose link predates this command: restore exactly that key.
         self._restore_old_link()
         if self._created_ridge is None:
-            # Switching between ridge-bearing kinds can change the ridge rule
-            # (a TOOL_SHED's sprite ridge, an irregular garage's auto line): put
-            # the restored kind's geometry back.
-            update_linked_ridge(self._item)
+            # Switching between ridge-bearing kinds can change the finish and
+            # ridge rule (a TOOL_SHED's sprite ridge, an irregular garage's auto
+            # line): put the restored kind's look and geometry back.
+            refresh_ridge_after_type_change(self._item)
 
 
 class ApplySpeciesCommand(Command):
@@ -3279,11 +3270,10 @@ def _item_angle(item: QGraphicsItem) -> float:
 
 
 def _apply_item_angle(item: QGraphicsItem, angle: float) -> None:
-    """Apply ``angle`` through the canonical rotation path when available."""
-    from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
-
-    if callable(getattr(item, "_apply_rotation", None)):
-        apply_rotation(item, angle)
+    """Apply ``angle`` through the item's rotation capability when available."""
+    apply_fn = getattr(item, "_apply_rotation", None)
+    if callable(apply_fn):
+        apply_fn(angle)
     else:
         item.setRotation(angle)
         if hasattr(item, "_rotation_angle"):
@@ -3308,13 +3298,12 @@ def _capture_rotation_child_moves(
     """
     from open_garden_planner.core.object_types import is_plant_parent_type
     from open_garden_planner.core.reference_points import carried_by_moved
-    from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     # ``item_rotations`` carries both true rotations and resizes (EQUAL, a
-    # rectangle's EDGE_LENGTH).  Only a canonical rotation turns children.
+    # rectangle's EDGE_LENGTH).  Only a canonical rotation turns children; the
+    # canonical ``apply_rotation`` wrapper carries this marker (#1317).
     rotations = [
-        row for row in rotations if row[3] is apply_rotation
+        row for row in rotations if getattr(row[3], "_is_canonical_rotation", False)
     ]
     move_map = {
         id(item): (QPointF(old), QPointF(new))
@@ -3348,8 +3337,8 @@ def _capture_rotation_child_moves(
 
         finder = getattr(scene, "find_item_by_id", None)
         if (
-            isinstance(item, GardenItemMixin)
-            and is_plant_parent_type(item.object_type)
+            is_plant_parent_type(getattr(item, "object_type", None))
+            and hasattr(item, "child_item_ids")
             and callable(finder)
         ):
             for child_id in item.child_item_ids:

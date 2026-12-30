@@ -280,6 +280,12 @@ def apply_rotation(item: QGraphicsItem, angle: float) -> None:
     _update_house_ridge_if_any(item)
 
 
+#: Lets ``core.commands`` tell a canonical rotation applier apart from a resize
+#: applier without importing this UI layer (the core-to-UI budget is shrink-only).
+_rotation_wrapper: Any = apply_rotation
+_rotation_wrapper._is_canonical_rotation = True
+
+
 def register_rotation_command(
     item: QGraphicsItem,
     initial_angle: float,

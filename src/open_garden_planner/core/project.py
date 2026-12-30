@@ -2373,16 +2373,15 @@ class ProjectManager(QObject):
         # second would move the first. The later image gets a fresh id (#1188).
         from uuid import uuid4
 
-        from open_garden_planner.ui.canvas.items import BackgroundImageItem
-
         seen_image_ids: set[UUID] = set()
 
         def _repair_image_ids(items: list[QGraphicsItem]) -> None:
             for item in items:
-                if isinstance(item, BackgroundImageItem):
-                    if item.image_id in seen_image_ids:
+                image_id = getattr(item, "image_id", None)
+                if isinstance(image_id, UUID) and hasattr(item, "_image_id"):
+                    if image_id in seen_image_ids:
                         item._image_id = uuid4()
-                    seen_image_ids.add(item.image_id)
+                    seen_image_ids.add(image_id)
                 if hasattr(item, "childItems"):
                     _repair_image_ids(item.childItems())
 
