@@ -116,11 +116,12 @@ class ConstraintConflict(OperationRefused):
 class ConstraintPlan:
     """Everything one new constraint needs before it is committed.
 
-    ``item_rotations`` is ``AddConstraintCommand``'s ``(item, old, new, apply)``
-    payload (a rotation, or a resize for EQUAL and a rectangle's EDGE_LENGTH);
-    ``vertex_moves`` its vertex payload. ``check_feasible`` and ``mode`` are the
-    per-type policy; ``conflicts_checked`` says a probe already scanned for
-    conflicts (a rectangle's EDGE_LENGTH).
+    ``plan_resizes`` is the centre-preserving resize payload (EQUAL and a
+    rectangle's EDGE_LENGTH) applied BEFORE solver moves; ``item_rotations`` is
+    the canonical ``apply_rotation`` payload; both share the ``(item, old, new,
+    apply)`` shape. ``vertex_moves`` its vertex payload. ``check_feasible`` and
+    ``mode`` are the per-type policy; ``conflicts_checked`` says a probe already
+    scanned for conflicts (a rectangle's EDGE_LENGTH).
     """
 
     constraint_type: ConstraintType
@@ -133,6 +134,7 @@ class ConstraintPlan:
     item_moves: list[Any] = field(default_factory=list)
     item_rotations: list[Any] = field(default_factory=list)
     vertex_moves: list[Any] = field(default_factory=list)
+    plan_resizes: list[Any] = field(default_factory=list)
     check_feasible: bool = False
     mode: Mode = "solve"
     conflicts_checked: bool = False
@@ -160,7 +162,12 @@ def _proposed_geometry(plan: ConstraintPlan) -> Iterator[None]:
     """
     items: list[Any] = []
     seen: set[int] = set()
-    for collection in (plan.item_moves, plan.item_rotations, plan.vertex_moves):
+    for collection in (
+        plan.plan_resizes,
+        plan.item_moves,
+        plan.item_rotations,
+        plan.vertex_moves,
+    ):
         for row in collection:
             item = row[0]
             if id(item) not in seen:
@@ -173,6 +180,8 @@ def _proposed_geometry(plan: ConstraintPlan) -> Iterator[None]:
 
     states = [(item, capture_state(item)) for item in items]
     try:
+        for item, _old, new, apply_fn in plan.plan_resizes:
+            apply_fn(item, new)
         for item, _old, new in plan.item_moves:
             item.setPos(new)
         for item, _old, new, apply_fn in plan.item_rotations:
@@ -505,7 +514,7 @@ def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) ->
                 equal_dimensions.append((candidate, compute_equal_dimension(candidate)))
     old_size, apply_size = build_equal_resize_fn(item, edge.anchor_type)
     if old_size is not None and apply_size is not None:
-        plan.item_rotations = [(item, old_size, target, apply_size)]
+        plan.plan_resizes = [(item, old_size, target, apply_size)]
     # No event loop or modal callback may observe this proposal.
     with _proposed_geometry(plan):
         pos = item.pos()
@@ -567,7 +576,7 @@ def _plan_equal(
     if apply_fn is not None and old_size_b is not None and abs(dim_a - old_size_b) > 0.01:
         item_sizes = [(b.item, old_size_b, dim_a, apply_fn)]
     plan = ConstraintPlan(
-        _CT.EQUAL, _ref(a), _ref(b), dim_a, item_rotations=item_sizes, mode="solve"
+        _CT.EQUAL, _ref(a), _ref(b), dim_a, plan_resizes=item_sizes, mode="solve"
     )
     if item_sizes:
         graph = ctx.scene.constraint_graph
@@ -1105,6 +1114,7 @@ def commit_plan(
     moves: list[Any] = list(plan.item_moves)
     vertex_moves: list[Any] = list(plan.vertex_moves)
     rotations: list[Any] = list(plan.item_rotations)
+    plan_resizes: list[Any] = list(plan.plan_resizes)
     if plan.mode != "direct":
         trial_command = AddConstraintCommand(
             graph=graph,
@@ -1115,6 +1125,7 @@ def commit_plan(
             anchor_c=plan.anchor_c,
             item_moves=list(plan.item_moves),
             item_rotations=list(plan.item_rotations),
+            plan_resizes=list(plan.plan_resizes),
             target_x=plan.target_x,
             target_y=plan.target_y,
             vertex_moves=list(plan.vertex_moves),
@@ -1151,14 +1162,24 @@ def commit_plan(
                 rotations = _merge_rotations(
                     list(plan.item_rotations), list(solver_rotations)
                 )
-                require_solver_moves_unlocked(ctx, moves, vertex_moves, rotations)
+                require_solver_moves_unlocked(
+                    ctx,
+                    moves,
+                    vertex_moves,
+                    [*plan_resizes, *rotations],
+                )
             finally:
                 trial_command.undo()
         finally:
             for removal in reversed(removals):
                 removal.undo()
     else:
-        require_solver_moves_unlocked(ctx, moves, vertex_moves, rotations)
+        require_solver_moves_unlocked(
+            ctx,
+            moves,
+            vertex_moves,
+            [*plan_resizes, *rotations],
+        )
 
     command = AddConstraintCommand(
         graph=graph,
@@ -1169,6 +1190,7 @@ def commit_plan(
         anchor_c=plan.anchor_c,
         item_moves=moves,
         item_rotations=rotations,
+        plan_resizes=plan_resizes,
         target_x=plan.target_x,
         target_y=plan.target_y,
         vertex_moves=vertex_moves,

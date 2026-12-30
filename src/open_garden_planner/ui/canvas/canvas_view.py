@@ -2239,6 +2239,7 @@ class CanvasView(QGraphicsView):
             item_moves=command.item_moves,
             item_rotations=command.item_rotations,
             vertex_moves=command.vertex_moves,
+            plan_resizes=command.plan_resizes,
             mode=_mode_for(command.constraint_type),
             conflicts_checked=conflicts_checked,
         )

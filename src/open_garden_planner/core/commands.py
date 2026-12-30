@@ -3344,14 +3344,17 @@ def _capture_rotation_child_moves(
     """Children and bound points carried by solver-rotated items (#1317).
 
     A plant parent that turns carries its linked plants: the child's centre
-    maps by the parent's translation plus rotation around the parent's old
-    scene pivot (``old_parent_pos + canonical local pivot``), and the child's
+    maps by the parent's translation plus rotation around the parent's scene
+    pivot (``old_parent_pos + current canonical local pivot``), and the child's
     angle changes by the parent's delta.  Solver-controlled children
     (``bed_child_has_constraints``) and children already in the solver payload
     are left alone.  Returns ``(child, old_pos, new_pos, old_angle, new_angle)``.
 
-    Must run before the parent's move/rotation is applied so ``item.pos()`` is
-    still the old position; ``item_moves`` supplies the old position too.
+    Must run before the parent's rotation is applied (and before children move);
+    ``item_moves`` supplies the net ``(old, new)`` parent displacement, so a
+    parent resized first by ``AddConstraintCommand`` uses its pre-resize old
+    position and current post-resize local pivot. ``item.pos()`` supplies the
+    old position only for a rotated item absent from ``item_moves``.
     """
     from open_garden_planner.core.object_types import is_plant_parent_type
     from open_garden_planner.core.reference_points import carried_by_moved
@@ -3710,6 +3713,7 @@ class AddConstraintCommand(Command):
         target_x: float | None = None,
         target_y: float | None = None,
         vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]] | None" = None,
+        plan_resizes: "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] | None" = None,
     ) -> None:
         from open_garden_planner.core.constraints import ConstraintType
         self._graph = graph
@@ -3720,7 +3724,21 @@ class AddConstraintCommand(Command):
         self._anchor_c = anchor_c
         self._constraint_id: UUID | None = None
         self._item_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = list(item_moves) if item_moves else []
-        self._item_rotations: list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] = list(item_rotations) if item_rotations else []
+        raw_rotations = list(item_rotations) if item_rotations else []
+        # Centre-preserving plan resizes (EQUAL / rectangle EDGE_LENGTH) are
+        # applied BEFORE the solver's moves and canonical rotations, matching
+        # the trial solve; a legacy caller passing a resize callback in
+        # ``item_rotations`` is classified by the canonical-rotation marker
+        # (#1317 senior review SR-011).
+        self._plan_resizes: list[
+            tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]
+        ] = list(plan_resizes) if plan_resizes else []
+        self._item_rotations: list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]] = []
+        for row in raw_rotations:
+            if getattr(row[3], "_is_canonical_rotation", False):
+                self._item_rotations.append(row)
+            else:
+                self._plan_resizes.append(row)
         self._vertex_moves: list[tuple[QGraphicsItem, int, QPointF, QPointF]] = list(vertex_moves) if vertex_moves else []
         self._target_x = target_x
         self._target_y = target_y
@@ -3774,6 +3792,12 @@ class AddConstraintCommand(Command):
         return list(self._item_rotations)
 
     @property
+    def plan_resizes(
+        self,
+    ) -> "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]]":
+        return list(self._plan_resizes)
+
+    @property
     def vertex_moves(self) -> "list[tuple[QGraphicsItem, int, QPointF, QPointF]]":
         return list(self._vertex_moves)
 
@@ -3784,6 +3808,7 @@ class AddConstraintCommand(Command):
         seen: set[int] = set()
         for item in (
             [item for item, _old, _new in self._item_moves]
+            + [item for item, _old_s, _new_s, _fn in self._plan_resizes]
             + [item for item, _old_a, _new_a, _fn in self._item_rotations]
             + [item for item, _idx, _old_l, _new_l in self._vertex_moves]
             + [child for child, _old, _new in self._child_moves]
@@ -3803,6 +3828,7 @@ class AddConstraintCommand(Command):
         """
         moved = (
             [item for item, _old, _new in self._item_moves]
+            + [item for item, _old_size, _new_size, _fn in self._plan_resizes]
             + [item for item, _old_angle, _new_angle, _fn in self._item_rotations]
             + [item for item, _index, _old_local, _new_local in self._vertex_moves]
         )
@@ -3828,15 +3854,35 @@ class AddConstraintCommand(Command):
         self._constraint_id = c.constraint_id
         if not self._children_captured:
             self._children_captured = True
+            pre_positions = {
+                id(item): QPointF(item.pos())
+                for collection in (
+                    self._plan_resizes,
+                    self._item_moves,
+                    self._item_rotations,
+                )
+                for item, *_rest in collection
+            }
+            for item, _old_size, new_size, apply_func in self._plan_resizes:
+                apply_func(item, new_size)
+            for item, _old, new in self._item_moves:
+                item.setPos(new)
+            net_moves = [
+                (item, pre_positions.get(id(item), old), new)
+                for item, old, new in self._item_moves
+            ]
             self._rotation_child_moves = _capture_rotation_child_moves(
-                self._item_rotations, self._item_moves
+                self._item_rotations, net_moves
             )
             excluded = {id(row[0]) for row in self._rotation_child_moves}
             self._child_moves = _capture_bed_child_moves(
-                self._item_moves, exclude_ids=excluded
+                net_moves, exclude_ids=excluded
             )
-        for item, _old, new in self._item_moves:
-            item.setPos(new)
+        else:
+            for item, _old_size, new_size, apply_func in self._plan_resizes:
+                apply_func(item, new_size)
+            for item, _old, new in self._item_moves:
+                item.setPos(new)
         for item, _old_angle, new_angle, apply_func in self._item_rotations:
             apply_func(item, new_angle)
         for item, idx, _old_local, new_local in self._vertex_moves:
@@ -3861,10 +3907,12 @@ class AddConstraintCommand(Command):
         for item, idx, old_local, _new_local in reversed(self._vertex_moves):
             if hasattr(item, '_move_vertex_to'):
                 item._move_vertex_to(idx, old_local)
-        for item, old, _new in self._item_moves:
-            item.setPos(old)
-        for item, old_angle, _new_angle, apply_func in self._item_rotations:
+        for item, old_angle, _new_angle, apply_func in reversed(self._item_rotations):
             apply_func(item, old_angle)
+        for item, old, _new in reversed(self._item_moves):
+            item.setPos(old)
+        for item, old_size, _new_size, apply_func in reversed(self._plan_resizes):
+            apply_func(item, old_size)
         # A later redo re-prepares from the payload and the restored links; the
         # trial execute/undo of the constraint tool relies on this reset.
         self._membership = None

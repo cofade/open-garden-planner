@@ -4468,7 +4468,7 @@ An **item drag** with `POINT_ON_EDGE` or `POINT_ON_CIRCLE` constraints takes a d
 
 ### 8.12.7 Conflict detection and atomic adds
 
-Before executing an `AddConstraintCommand`, `ui/operations/constraints.py` runs the feasibility check and `ConstraintGraph.find_conflicting_constraints()` against the **proposed** geometry: `_proposed_geometry()` applies the plan's moves, rotations/resizes and vertex moves, evaluates the trial in that state, and restores every touched item exactly (including on error). All constraint types are scanned — `DIRECT_TYPES` is empty since #1317, so `PARALLEL`, `PERPENDICULAR` and `EQUAL` no longer bypass the solver. The scan records the active-deformable set while the trial constraint is still present, so a polygon's first intra-object constraint keeps the same vertex DOF as the trial solve. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged; the user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry. A committed solve that does not converge is refused (`not_feasible`) before any command executes, leaving the plan, constraint graph, undo stack and redo stack unchanged. The same shared residual definitions (`constraint_scalar_residual()`) drive this scan, the solver and the Constraints panel.
+Before executing an `AddConstraintCommand`, `ui/operations/constraints.py` runs the feasibility check and `ConstraintGraph.find_conflicting_constraints()` against the **proposed** geometry: `_proposed_geometry()` applies the plan's centre-preserving resizes, moves, canonical rotations and vertex moves in the same order the command commits, evaluates the trial in that state, and restores every touched item exactly (including on error). All constraint types are scanned — `DIRECT_TYPES` is empty since #1317, so `PARALLEL`, `PERPENDICULAR` and `EQUAL` no longer bypass the solver. The scan records the active-deformable set while the trial constraint is still present, so a polygon's first intra-object constraint keeps the same vertex DOF as the trial solve. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged; the user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry. A committed solve that does not converge is refused (`not_feasible`) before any command executes, leaving the plan, constraint graph, undo stack and redo stack unchanged. The same shared residual definitions (`constraint_scalar_residual()`) drive this scan, the solver and the Constraints panel.
 
 ### 8.12.8 Residual formulas (per type, scaled to cm)
 
@@ -4547,6 +4547,15 @@ solver's rigid-partner `item_moves` alongside the vertex moves and rotations. Ad
 first edge length to a constrained polygon therefore moves a free `COINCIDENT`/`DISTANCE`
 partner or rotates it to keep a `POINT_ON_EDGE` reference satisfied, matching
 `edit_constraint_value()` and leaving the whole graph satisfied in one undo step.
+
+`ConstraintPlan.plan_resizes` carries the centre-preserving resize payloads (EQUAL and a
+rectangle's `EDGE_LENGTH`) separately from canonical `item_rotations`.
+`AddConstraintCommand.execute()` replays `plan_resizes -> item_moves -> canonical
+rotations -> vertex moves -> carried children`, and `undo()` reverses that sequence.
+Children and bound reference points of a resized/moved parent follow the net
+displacement from the pre-resize position; `_proposed_geometry()` applies the same order
+for trial scans and restores every item exactly. An EQUAL add on a constrained or
+plant-bearing rectangle therefore leaves the whole graph satisfied and undoes exactly.
 
 The `CoincidentConstraintTool` (shared by the `POINT_ON_EDGE` picker) ignores
 synthetic edge-midpoint anchors on straight shapes when choosing an edge or circle:

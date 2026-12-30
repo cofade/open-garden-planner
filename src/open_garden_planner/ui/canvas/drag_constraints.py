@@ -1128,12 +1128,15 @@ class DragConstraints:
         # (#1317 senior review SR-010).
         touched_item_id = anchor_a.item_id
         has_other_touching = any(
-            c.anchor_a.item_id == touched_item_id
-            or c.anchor_b.item_id == touched_item_id
-            or (c.anchor_c is not None and c.anchor_c.item_id == touched_item_id)
+            c.constraint_id != command.constraint_id
+            and (
+                c.anchor_a.item_id == touched_item_id
+                or c.anchor_b.item_id == touched_item_id
+                or (c.anchor_c is not None and c.anchor_c.item_id == touched_item_id)
+            )
             for c in graph.constraints.values()
         )
-        if not has_other_touching or len(graph.constraints) <= 1:
+        if not has_other_touching:
             return [], [(item, moved_vertex_idx, QPointF(old_local), new_local)], []
 
         # Apply the direct move temporarily, solve, capture final vertex positions.

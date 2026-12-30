@@ -125,3 +125,28 @@
 - **Lesson:** A positive constraint-add test must assert the whole graph is
   satisfied and every expected partner moved, plus undo/redo — an edge-length check
   alone hides a dropped partner move.
+
+## Senior round 4 follow-up (#1317, PR #1326)
+
+- **Symptoms:** Adding `EQUAL(A_fixed, B_rect)` left a `50.00 cm` residual on B's
+  existing `COINCIDENT` constraint at 0° and 30° (also on redo); a plant-bearing
+  `RAISED_BED` moved the bed `-50 cm` while the carried plant moved `+50 cm`
+  (`100 cm` drift); `2xPOINT_ON_EDGE` on a rotated greenhouse broke by `9.40 cm`.
+- **Key evidence:** `AddConstraintCommand` stored plan resize callbacks (EQUAL /
+  rectangle EDGE_LENGTH) in `_item_rotations`, applied `_item_moves` before them,
+  and undid rotations forward. The trial had run the resize first, so solver moves
+  were computed against post-resize geometry, but execute replayed move-then-resize
+  and the resize overwrote `pos()`. Bed-child deltas used the post-resize old
+  position (`new - pos_after_resize`), pushing plants opposite to the resize shift.
+- **Fix:** Added `ConstraintPlan.plan_resizes`; `AddConstraintCommand` executes
+  `plan_resizes -> item_moves -> canonical rotations -> vertex moves -> carried
+  children`, reverses that on undo, and captures pre-resize parent positions so
+  child/reference moves use the net `new_pos - before_resize_pos` displacement.
+  `_proposed_geometry` uses the same order. Also exclude the command's own
+  constraint id when deciding whether another constraint touches the edited item in
+  `compute_edge_length_constraint_moves`.
+- **Lesson:** When a command bundles multiple geometry transforms, its execute and
+  undo order must mirror the trial that computed the solver moves, and child
+  carry deltas must be measured from the pre-command state, not an intermediate
+  resize state. Pin EQUAL-on-constrained-shape and plant-bearing fixtures with
+  full-graph satisfaction, relative-position and undo/redo assertions.

@@ -1041,7 +1041,7 @@ class TestThenTheFixHoldsEverywhere:
     def test_a_rotation_only_constraint_payload_redecides_membership(
         self, canvas: CanvasView
     ) -> None:
-        """EQUAL/EDGE_LENGTH inject `_item_rotations` after construction.
+        """A rotation-only constraint payload redecides membership.
 
         A solver-controlled plant stays where its own constraints put it (#1317
         carries only unconstrained bed children), so the bed's turn must still

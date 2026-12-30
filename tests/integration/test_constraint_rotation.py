@@ -22,6 +22,7 @@ from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.roof_ridge import compute_roof_ridge_endpoints
 from open_garden_planner.core.tools.constraint_tool import CoincidentConstraintTool
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
 from open_garden_planner.ui.canvas.items import CircleItem, PolygonItem, RectangleItem
 from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
 from open_garden_planner.ui.constraint_presentation import (
@@ -86,6 +87,23 @@ def _all_satisfied(scene: Any) -> bool:
         constraint_satisfied(scene, constraint)
         for constraint in scene.constraint_graph.constraints.values()
     )
+
+
+def _max_residual(scene: Any) -> float:
+    return max(
+        (
+            constraint_residual(scene, constraint)
+            for constraint in scene.constraint_graph.constraints.values()
+        ),
+        default=0.0,
+    )
+
+
+def _corner_scene(item: Any, index: int) -> QPointF:
+    for anchor in get_anchor_points(item):
+        if anchor.anchor_type == AnchorType.CORNER and anchor.anchor_index == index:
+            return QPointF(anchor.point)
+    raise AssertionError(f"corner {index} not found")
 
 
 def _polygon_points(item: PolygonItem) -> list[QPointF]:
@@ -841,6 +859,311 @@ def test_first_edge_length_keeps_anchor_c_point_on_edge_satisfied(
     assert _polygon_points(polygon) == after_points
     assert QPointF(polygon.pos()) == after_polygon_pos
     assert QPointF(box.pos()) == after_box_pos
+
+
+@pytest.mark.parametrize("rotated", [False, True])
+def test_equal_resize_on_coincident_rect_stays_satisfied_through_undo_redo(
+    canvas: CanvasView, rotated: bool
+) -> None:
+    """#1317 senior review SR-011: EQUAL resize runs before solver moves/rotations."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    source = RectangleItem(0.0, 0.0, 200.0, 100.0, layer_id=layer_id)
+    source.setPos(100.0, 100.0)
+    scene.addItem(source)
+    anchor_box = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=layer_id)
+    anchor_box.setPos(500.0, 100.0)
+    scene.addItem(anchor_box)
+    partner = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=layer_id)
+    partner.setPos(500.0, 300.0)
+    scene.addItem(partner)
+    if rotated:
+        apply_rotation(partner, 30.0)
+    ops.lock_object_position(ctx, item_id=str(source.item_id))
+    ops.lock_object_position(ctx, item_id=str(anchor_box.item_id))
+    ops.add_constraint(
+        ctx,
+        constraint_type="COINCIDENT",
+        a_item_id=str(partner.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=0,
+        b_item_id=str(anchor_box.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=1,
+    )
+    assert _all_satisfied(scene)
+    before_pos = QPointF(partner.pos())
+    before_rect = partner.rect()
+
+    result = ops.add_constraint(
+        ctx,
+        constraint_type="EQUAL",
+        a_item_id=str(source.item_id),
+        a_anchor_type="EDGE_TOP",
+        a_anchor_index=0,
+        b_item_id=str(partner.item_id),
+        b_anchor_type="EDGE_TOP",
+        b_anchor_index=0,
+    )
+
+    assert result["constraint_id"]
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert partner.rect().width() == pytest.approx(200.0, abs=1e-2)
+    assert partner.rotation() == pytest.approx(30.0 if rotated else 0.0, abs=1e-9)
+    after_pos = QPointF(partner.pos())
+    after_rect = partner.rect()
+
+    canvas.command_manager.undo()
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert QPointF(partner.pos()) == before_pos
+    assert partner.rect() == before_rect
+
+    canvas.command_manager.redo()
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert QPointF(partner.pos()) == after_pos
+    assert partner.rect() == after_rect
+
+
+def test_equal_resize_on_plant_bed_keeps_plant_relative_position(
+    canvas: CanvasView,
+) -> None:
+    """#1317 senior review SR-011: bed children follow the pre-resize net delta."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    source = RectangleItem(0.0, 0.0, 200.0, 100.0, layer_id=layer_id)
+    source.setPos(100.0, 100.0)
+    scene.addItem(source)
+    anchor_box = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=layer_id)
+    anchor_box.setPos(1000.0, 300.0)
+    scene.addItem(anchor_box)
+    bed = RectangleItem(
+        0.0,
+        0.0,
+        100.0,
+        100.0,
+        object_type=ObjectType.RAISED_BED,
+        layer_id=layer_id,
+    )
+    bed.setPos(1100.0, 300.0)
+    canvas.command_manager.execute(CreateItemCommand(scene, bed, "bed"))
+    plant = CircleItem(
+        1150.0, 350.0, 10.0, object_type=ObjectType.PERENNIAL, layer_id=layer_id
+    )
+    canvas.command_manager.execute(CreateItemCommand(scene, plant, "plant"))
+    assert plant.parent_bed_id == bed.item_id
+    ops.lock_object_position(ctx, item_id=str(source.item_id))
+    ops.lock_object_position(ctx, item_id=str(anchor_box.item_id))
+    ops.add_constraint(
+        ctx,
+        constraint_type="COINCIDENT",
+        a_item_id=str(bed.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=0,
+        b_item_id=str(anchor_box.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=1,
+    )
+    assert _all_satisfied(scene)
+    before_bed_pos = QPointF(bed.pos())
+    before_bed_rect = bed.rect()
+    before_plant_centre = plant.mapToScene(plant.rect().center())
+    before_relative = before_plant_centre - before_bed_pos
+
+    result = ops.add_constraint(
+        ctx,
+        constraint_type="EQUAL",
+        a_item_id=str(source.item_id),
+        a_anchor_type="EDGE_TOP",
+        a_anchor_index=0,
+        b_item_id=str(bed.item_id),
+        b_anchor_type="EDGE_TOP",
+        b_anchor_index=0,
+    )
+
+    assert result["constraint_id"]
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert bed.rect().width() == pytest.approx(200.0, abs=1e-2)
+    after_bed_pos = QPointF(bed.pos())
+    after_bed_rect = bed.rect()
+    after_plant_centre = plant.mapToScene(plant.rect().center())
+    assert plant.parent_bed_id == bed.item_id
+    assert after_plant_centre - after_bed_pos == pytest.approx(before_relative)
+
+    canvas.command_manager.undo()
+    assert _all_satisfied(scene)
+    assert QPointF(bed.pos()) == before_bed_pos
+    assert bed.rect() == before_bed_rect
+    assert plant.mapToScene(plant.rect().center()) == before_plant_centre
+
+    canvas.command_manager.redo()
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert QPointF(bed.pos()) == after_bed_pos
+    assert bed.rect() == after_bed_rect
+    assert plant.mapToScene(plant.rect().center()) == after_plant_centre
+    assert plant.mapToScene(plant.rect().center()) - QPointF(bed.pos()) == pytest.approx(
+        before_relative
+    )
+
+
+def test_equal_resize_on_two_point_on_edges_keeps_both_satisfied(
+    canvas: CanvasView,
+) -> None:
+    """#1317 senior review SR-011: resize + solver replay keeps both POE holds."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    source = RectangleItem(0.0, 0.0, 200.0, 100.0, layer_id=layer_id)
+    source.setPos(100.0, 100.0)
+    scene.addItem(source)
+    house = RectangleItem(0.0, 0.0, 400.0, 200.0, layer_id=layer_id)
+    house.setPos(1000.0, 1000.0)
+    scene.addItem(house)
+    apply_rotation(house, 20.0)
+    greenhouse = RectangleItem(
+        0.0,
+        0.0,
+        100.0,
+        80.0,
+        object_type=ObjectType.GREENHOUSE,
+        layer_id=layer_id,
+    )
+    greenhouse.setPos(0.0, 0.0)
+    scene.addItem(greenhouse)
+    apply_rotation(greenhouse, 20.0)
+    greenhouse.setPos(_corner_scene(house, 0) - (_corner_scene(greenhouse, 0) - greenhouse.pos()))
+    ops.lock_object_position(ctx, item_id=str(source.item_id))
+    ops.lock_object_position(ctx, item_id=str(house.item_id))
+    for corner in (0, 1):
+        ops.add_constraint(
+            ctx,
+            constraint_type="POINT_ON_EDGE",
+            a_item_id=str(greenhouse.item_id),
+            a_anchor_type="CORNER",
+            a_anchor_index=corner,
+            b_item_id=str(house.item_id),
+            b_anchor_type="CORNER",
+            b_anchor_index=0,
+            c_item_id=str(house.item_id),
+            c_anchor_type="CORNER",
+            c_anchor_index=1,
+        )
+    assert _all_satisfied(scene)
+    before_pos = QPointF(greenhouse.pos())
+    before_rect = greenhouse.rect()
+
+    result = ops.add_constraint(
+        ctx,
+        constraint_type="EQUAL",
+        a_item_id=str(source.item_id),
+        a_anchor_type="EDGE_TOP",
+        a_anchor_index=0,
+        b_item_id=str(greenhouse.item_id),
+        b_anchor_type="EDGE_LEFT",
+        b_anchor_index=0,
+    )
+
+    assert result["constraint_id"]
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert greenhouse.rect().height() == pytest.approx(200.0, abs=1e-2)
+    after_pos = QPointF(greenhouse.pos())
+    after_rect = greenhouse.rect()
+
+    canvas.command_manager.undo()
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert QPointF(greenhouse.pos()) == before_pos
+    assert greenhouse.rect() == before_rect
+
+    canvas.command_manager.redo()
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert QPointF(greenhouse.pos()) == after_pos
+    assert greenhouse.rect() == after_rect
+
+
+def test_equal_resize_with_coincident_and_distance_moves_and_rotates(
+    canvas: CanvasView,
+) -> None:
+    """#1317 senior review SR-011: resize + solver move + rotation undo exactly."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    source = RectangleItem(0.0, 0.0, 200.0, 100.0, layer_id=layer_id)
+    source.setPos(100.0, 100.0)
+    scene.addItem(source)
+    post_a = RectangleItem(0.0, 0.0, 20.0, 20.0, layer_id=layer_id)
+    post_a.setPos(1000.0, 1000.0)
+    scene.addItem(post_a)
+    post_b = RectangleItem(0.0, 0.0, 20.0, 20.0, layer_id=layer_id)
+    post_b.setPos(1300.0, 1000.0)
+    scene.addItem(post_b)
+    partner = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=layer_id)
+    partner.setPos(1000.0, 1000.0)
+    scene.addItem(partner)
+    for locked in (source, post_a, post_b):
+        ops.lock_object_position(ctx, item_id=str(locked.item_id))
+    ops.add_constraint(
+        ctx,
+        constraint_type="COINCIDENT",
+        a_item_id=str(partner.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=0,
+        b_item_id=str(post_a.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=0,
+    )
+    ops.add_constraint(
+        ctx,
+        constraint_type="DISTANCE",
+        a_item_id=str(partner.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=1,
+        b_item_id=str(post_b.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=0,
+        value=200.0,
+    )
+    assert _all_satisfied(scene)
+    before_pose = (QPointF(partner.pos()), partner.rotation(), partner.rect())
+
+    result = ops.add_constraint(
+        ctx,
+        constraint_type="EQUAL",
+        a_item_id=str(source.item_id),
+        a_anchor_type="EDGE_TOP",
+        a_anchor_index=0,
+        b_item_id=str(partner.item_id),
+        b_anchor_type="EDGE_TOP",
+        b_anchor_index=0,
+    )
+
+    assert result["constraint_id"]
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert partner.rect().width() == pytest.approx(200.0, abs=1e-2)
+    assert abs(partner.rotation()) > 1.0
+    after_pose = (QPointF(partner.pos()), partner.rotation(), partner.rect())
+
+    canvas.command_manager.undo()
+    assert _all_satisfied(scene)
+    assert QPointF(partner.pos()) == before_pose[0]
+    assert partner.rotation() == pytest.approx(before_pose[1], abs=1e-9)
+    assert partner.rect() == before_pose[2]
+
+    canvas.command_manager.redo()
+    assert _all_satisfied(scene)
+    assert _max_residual(scene) <= 0.1
+    assert QPointF(partner.pos()) == after_pose[0]
+    assert partner.rotation() == pytest.approx(after_pose[1], abs=1e-9)
+    assert partner.rect() == after_pose[2]
 
 
 def test_first_edge_length_conflict_with_pinned_corners_is_reported(

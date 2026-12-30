@@ -201,9 +201,17 @@ canonical pivot, without changing the solver's two-phase architecture.
    than silently skipped; a rigid self-constraint is measured but never moved.
 4. **Every add is trial-checked and atomic.** `DIRECT_TYPES` is empty: PARALLEL,
    PERPENDICULAR and EQUAL run the same feasibility and conflict scan as every other
-   type. `_proposed_geometry()` applies a plan's moves, rotations/resizes and vertex
-   moves before both the feasibility check and the conflict scan, then restores every
-   touched item exactly, including on error. A non-converged committed solve is
+   type. `_proposed_geometry()` applies a plan's centre-preserving resizes, moves,
+   canonical rotations and vertex moves — in the same order the command commits —
+   before both the feasibility check and the conflict scan, then restores every
+   touched item exactly, including on error. `ConstraintPlan.plan_resizes` holds the
+   centre-preserving resizes (EQUAL and a rectangle's EDGE_LENGTH) separately from
+   canonical `item_rotations`; `AddConstraintCommand.execute()` replays
+   `plan_resizes -> item_moves -> canonical rotations -> vertex moves -> carried
+   children`, and `undo()` reverses that sequence. A moved or resized parent's
+   carried bed children and reference points use the net displacement from the
+   pre-resize position, so a centre-preserving resize cannot push plants the wrong
+   way or strand a constrained partner (SR-011). A non-converged committed solve is
    refused (`not_feasible`) with the plan, constraint graph, undo stack and redo stack
    unchanged. The conflict scan computes the active deformable set from the same
    constraint set the trial solve sees (the trial constraint is still in the graph),
