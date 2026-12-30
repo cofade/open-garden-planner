@@ -55,3 +55,15 @@
   give each architectural frame a baked palette colour (untinted walls) and reset
   legacy frame-coloured fills to default soil `#8b5a2b` (soil tones kept). Pin each
   sibling path with its own deterministic regression test.
+- **3D review round 2 (PR #1326, 3D-007/3D-008):** The transform check passed its
+  orientation test but the rotated/scaled `_deck` scan emitted unclipped rectangular
+  boards over a hollow skirt: offset_y 10 dropped a partial board and opened a 10.5 cm
+  full-length hole to the grass, and angled raised decks showed perimeter sawtooth
+  holes (up to 16,139 cm² uncovered). `_raked_sand` intersected only the ridge
+  centreline and anchored rows at `min(ys)`, so transformed ridges protruded
+  0.70–1.34 cm outside the court. Fix: clip each whole row strip against outer minus
+  holes/cut-outs with `pyclipper` on a fine grid, snap boundary vertices to the true
+  edges, scan partial deck bands from before the footprint, add a solid dark sub-deck
+  cap under raised decks (0.05 cm below the boards to avoid z-fighting with kerb tops),
+  and constrain raked rows to `min(y)+width/2 .. max(y)-width/2`. Pin vertex overhang,
+  raised-floor coverage and row gaps in `test_scene3d_l4_surfaces.py`.

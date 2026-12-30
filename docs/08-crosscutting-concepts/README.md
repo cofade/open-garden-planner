@@ -11091,9 +11091,12 @@ so a transform-only edit is a `SceneDiff(material=...)` with no mesh rebuild,
 except for the procedural deck/raked-sand relief: the snapshot writes their
 non-identity quantized transform as build-only `params["surface_fill_transform"]`
 (`PARAM_SURFACE_FILL_TRANSFORM`), and `surfaces._deck`/`_raked_sand` turn, scale and
-shift board/ridge rows with it (other patterned fills stay material-only). The
-ground bake's styled path painter (`PathStylePaint`) also receives the material
-transform, so gravel/dirt paths agree with 2D.
+shift board/ridge rows with it (other patterned fills stay material-only). Their
+transformed row strips are clipped whole against the footprint (minus holes and
+cut-outs) so partial edge boards and ridges stay inside the outline; a raised
+deck also gets a solid sub-deck cap beneath its boards and gaps. The ground bake's
+styled path painter (`PathStylePaint`) also receives the material transform, so
+gravel/dirt paths agree with 2D.
 `FillTransform.texture_mapping` maps to Qt's `Texture` UV mapping
 (`rotationUV=-angle`, `scaleUV=1/scale`, `positionU/V`) and `glsl_uniform` gives
 `uFillTransform` for the custom fill shaders. The host creates a fresh mapped

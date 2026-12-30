@@ -66,7 +66,12 @@ from numpy.typing import NDArray
 
 from ...object_height import POND_GROUND_WATER_CM, raised_pond_water_cm
 from ...plant_art import FLOWERS
-from ...shadow_geometry import ROUND_ARC_TOLERANCE_CM, _offset_line, polyline_round_outline
+from ...shadow_geometry import (
+    ROUND_ARC_TOLERANCE_CM,
+    _offset_line,
+    clip_relief_strip,
+    polyline_round_outline,
+)
 from ..build import (
     BuilderRegistry,
     default_builder,
@@ -77,7 +82,7 @@ from ..build import (
 )
 from ..color import srgb_to_linear
 from ..mesh import Mesh, MeshPart
-from ..polygon import cut_region
+from ..polygon import cut_region, group_rings
 from ..record import (
     PARAM_LAWN_CUTOUTS,
     PARAM_PATH_STYLE,
@@ -95,7 +100,7 @@ from ..record import (
 from . import palette
 from .common import centre_line, footprint_of, has_one_plain_ring, nominal_height_cm, surfaced
 from .kit import MIN_DETAIL_DIMENSION_CM, beam
-from .primitives import F64, bevelled_boxes, ccw_ring, flat_mesh, signed_area, sweep
+from .primitives import F64, bevelled_boxes, ccw_ring, flat_mesh, prism, signed_area, sweep
 
 #: The kinds this module builds.
 KINDS: Final[tuple[str, ...]] = (
@@ -621,6 +626,135 @@ def _board_runs(edges: F64, y: float, half: float) -> list[tuple[float, float]]:
     return runs
 
 
+def _boundary_segments(rings: tuple[Ring, ...]) -> F64:
+    """Every edge of ``rings`` as ``(x1, y1, x2, y2)`` rows."""
+    rows: list[F64] = []
+    for ring in rings:
+        points = np.asarray(ring, dtype=np.float64)
+        if len(points) >= 2:
+            rows.append(np.column_stack([points, np.roll(points, -1, axis=0)]))
+    return np.concatenate(rows, axis=0) if rows else np.zeros((0, 4), dtype=np.float64)
+
+
+def _snap_to_boundary(ring: Ring, segments: F64) -> Ring:
+    """Move clipper-rounded vertices within 0.001 cm back onto the true boundary edge.
+
+    The clipper answers on an integer grid: an intersection vertex can sit up to half
+    a grid step outside the outline. Snapping those vertices to the source segments
+    keeps ``max_overhang_cm == 0`` while leaving vertices inside the strip untouched.
+    """
+    if len(ring) < 3 or not len(segments):
+        return ring
+    starts = segments[:, :2]
+    deltas = segments[:, 2:] - starts
+    length2 = np.maximum((deltas * deltas).sum(axis=1), 1e-18)
+    tol = 0.001
+    snapped: list[tuple[float, float]] = []
+    for x, y in ring:
+        point = np.array((x, y), dtype=np.float64)
+        along = np.clip(((point - starts) * deltas).sum(axis=1) / length2, 0.0, 1.0)
+        closest = starts + along[:, None] * deltas
+        distance = np.linalg.norm(closest - point, axis=1)
+        index = int(distance.argmin())
+        if float(distance[index]) <= tol:
+            snapped.append((float(closest[index, 0]), float(closest[index, 1])))
+        else:
+            snapped.append((float(x), float(y)))
+    return tuple(snapped)
+
+
+def _clipped_regions(
+    rect: Ring,
+    outer: Ring,
+    holes: tuple[Ring, ...],
+    cutouts: tuple[Ring, ...] = (),
+) -> list[tuple[Ring, tuple[Ring, ...]]]:
+    """The part of the strip ``rect`` inside ``outer`` minus ``holes`` and ``cutouts``.
+
+    A transformed board or sand ridge is the intersection of an axis-aligned strip in
+    the pattern's row frame with the item's footprint. Clipping the whole strip (not
+    just its centre line) keeps every vertex inside the outline and miter-cuts partial
+    edge pieces flush to it (3D review round 2 of #1326, 3D-007/3D-008). The clipper
+    call lives in ``core.shadow_geometry`` because the scene3d package may not import
+    pyclipper itself (ADR-048).
+    """
+    paths = clip_relief_strip(rect, outer, holes, cutouts)
+    if not paths:
+        return []
+    rings: list[Ring] = []
+    for path in paths:
+        ring = tuple((float(x), float(y)) for x, y in path)
+        if len(ring) >= 3 and abs(signed_area(ring)) > 1e-9:
+            rings.append(ring)
+    if not rings:
+        return []
+    try:
+        grouped = group_rings(rings)
+    except ValueError:
+        return []
+    boundary = _boundary_segments((outer, *holes, *cutouts))
+    if len(boundary):
+        grouped = tuple(
+            (_snap_to_boundary(piece_outer, boundary),
+             tuple(_snap_to_boundary(hole, boundary) for hole in piece_holes))
+            for piece_outer, piece_holes in grouped
+        )
+    return list(grouped)
+
+
+def _oriented_ring(ring: Ring, *, ccw: bool) -> tuple[tuple[float, float], ...]:
+    points = [(float(x), float(y)) for x, y in ring]
+    if len(points) < 3:
+        return ()
+    if (signed_area(points) > 0.0) != ccw:
+        points.reverse()
+    return tuple(points)
+
+
+def _extruded_polygon(outer: Ring, holes: tuple[Ring, ...], z0: float, z1: float,
+                      color: Color) -> Mesh:
+    """A clipped plan region extruded from ``z0`` to ``z1`` (top cap and side walls)."""
+    outer_ring = _oriented_ring(outer, ccw=True)
+    hole_rings = tuple(ring for ring in (_oriented_ring(hole, ccw=False) for hole in holes)
+                       if len(ring) >= 3)
+    if len(outer_ring) < 3 or z1 <= z0:
+        return Mesh.empty()
+    if not hole_rings:
+        return prism(outer_ring, z0, z1, color)
+    try:
+        vertices, faces = cut_region(outer_ring, hole_rings)
+    except ValueError:
+        return Mesh.empty()
+    if not faces:
+        return Mesh.empty()
+    plan = np.asarray(vertices, dtype=np.float64)[np.asarray(faces, dtype=np.int64)]
+    top = np.concatenate([plan, np.full((len(plan), 3, 1), float(z1))], axis=2)
+    meshes = [flat_mesh(top, color, outward=(0.0, 0.0, 1.0))]
+    for ring in (outer_ring, *hole_rings):
+        points = np.asarray(ring, dtype=np.float64)
+        low = np.column_stack([points, np.full(len(points), float(z0))])
+        high = np.column_stack([points, np.full(len(points), float(z1))])
+        quads = np.stack([low, np.roll(low, -1, axis=0), np.roll(high, -1, axis=0),
+                          high], axis=1)
+        triangles = quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3, 3)
+        meshes.append(flat_mesh(triangles, color))
+    return Mesh.merge(meshes)
+
+
+def _world_ring(ring: Ring, cos_a: float, sin_a: float) -> Ring:
+    return tuple((cos_a * x - sin_a * y, sin_a * x + cos_a * y) for x, y in ring)
+
+
+def _subdeck_cap(record: Record, z: float, color: Color) -> Mesh:
+    """A solid floor under a raised deck's boards so inter-board gaps never look
+    straight through the skirt to the lawn (3D review round 2 of #1326, 3D-007)."""
+    triangles = _region_triangles(record)
+    if triangles is None or not len(triangles):
+        return Mesh.empty()
+    lifted = np.concatenate([triangles, np.full((len(triangles), 3, 1), float(z))], axis=2)
+    return flat_mesh(lifted, color, outward=(0.0, 0.0, 1.0))
+
+
 def _deck(record: Record, top: float, solid: bool) -> list[Mesh] | None:
     """Boards across the outline (along its local x), their top at ``top``. A deck on the
     ground lies on it (its boards were 1.25 cm off it: 3D review of #388); a raised deck's
@@ -636,53 +770,82 @@ def _deck(record: Record, top: float, solid: bool) -> list[Mesh] | None:
     radians = math.radians(angle_deg)
     cos_a, sin_a = math.cos(radians), math.sin(radians)
     offset_ry = -sin_a * offset_x_cm + cos_a * offset_y_cm
-    boards: list[tuple[float, float, float, float, int]] = []   # x0, x1, y, width, row
-    rows_scanned = 0
-    for outer, holes in record.regions:
-        local_outer = outer if identity else _turned_ring(outer, cos_a, sin_a, False)
-        local_holes = (holes if identity else
-                       tuple(_turned_ring(hole, cos_a, sin_a, False) for hole in holes))
-        xs, ys = [x for x, _y in local_outer], [y for _x, y in local_outer]
-        if max(xs) - min(xs) < 1.0 or max(ys) - min(ys) < 1.0:
-            continue   # narrower than a board run: no row can hold one
-        edges = _region_edges(local_outer, local_holes)
-        base_board = max(14.0, (max(ys) - min(ys)) / MAX_BOARDS - gap)
-        board = base_board * scale
-        spacing = (base_board + gap) * scale
-        phase = 0.0 if identity else offset_ry % spacing
-        first = min(ys) + board / 2.0 + 0.5 + phase
-        if identity:
-            y = first
-        else:
-            y = first + math.ceil((min(ys) - first) / spacing) * spacing
-            if y < min(ys):
-                y += spacing
-        row = 0
-        while y + board / 2.0 <= max(ys) - 0.5:
-            rows_scanned += 1
-            if rows_scanned > MAX_DECK_ROWS:
-                return None
-            for x0, x1 in _board_runs(edges, y, board / 2.0):
-                boards.append((x0, x1, y, board, row))
-                if len(boards) > MAX_DECK_BOARDS:
-                    return None
-            y += spacing
-            row += 1
-    across = (0.0, 1.0, 0.0) if identity else (-sin_a, cos_a, 0.0)
     meshes: list[Mesh] = []
-    for x0, x1, y, width, row in boards:
-        x_start, x_end = x0 + 0.5, x1 - 0.5
-        if identity:
+    if identity:
+        boards: list[tuple[float, float, float, float, int]] = []   # x0, x1, y, width, row
+        rows_scanned = 0
+        for outer, holes in record.regions:
+            xs, ys = [x for x, _y in outer], [y for _x, y in outer]
+            if max(xs) - min(xs) < 1.0 or max(ys) - min(ys) < 1.0:
+                continue   # narrower than a board run: no row can hold one
+            edges = _region_edges(outer, holes)
+            base_board = max(14.0, (max(ys) - min(ys)) / MAX_BOARDS - gap)
+            board = base_board
+            spacing = base_board + gap
+            y = min(ys) + board / 2.0 + 0.5
+            row = 0
+            while y + board / 2.0 <= max(ys) - 0.5:
+                rows_scanned += 1
+                if rows_scanned > MAX_DECK_ROWS:
+                    return None
+                for x0, x1 in _board_runs(edges, y, board / 2.0):
+                    boards.append((x0, x1, y, board, row))
+                    if len(boards) > MAX_DECK_BOARDS:
+                        return None
+                y += spacing
+                row += 1
+        across = (0.0, 1.0, 0.0)
+        for x0, x1, y, width, row in boards:
+            x_start, x_end = x0 + 0.5, x1 - 0.5
             start: tuple[float, float, float] = (x_start, y, top - thick / 2.0)
             end: tuple[float, float, float] = (x_end, y, top - thick / 2.0)
-        else:
-            start = (cos_a * x_start - sin_a * y, sin_a * x_start + cos_a * y,
-                     top - thick / 2.0)
-            end = (cos_a * x_end - sin_a * y, sin_a * x_end + cos_a * y,
-                   top - thick / 2.0)
-        meshes.append(beam(start, end, width, thick,
-                           _shade(0.95 + 0.05 * (((row * 7) % 5) - 2) / 2.0), across=across))
-    if solid:  # a raised deck: a skirt round it, from the ground to under the boards
+            meshes.append(beam(start, end, width, thick,
+                               _shade(0.95 + 0.05 * (((row * 7) % 5) - 2) / 2.0), across=across))
+    else:
+        rows_scanned = 0
+        pieces = 0
+        for outer, holes in record.regions:
+            local_outer = _turned_ring(outer, cos_a, sin_a, False)
+            local_holes = tuple(_turned_ring(hole, cos_a, sin_a, False) for hole in holes)
+            xs, ys = [x for x, _y in local_outer], [y for _x, y in local_outer]
+            if max(xs) - min(xs) < 1.0 or max(ys) - min(ys) < 1.0:
+                continue
+            xmin, xmax = min(xs) - 1.0, max(xs) + 1.0
+            min_y, max_y = min(ys), max(ys)
+            base_board = max(14.0, (max_y - min_y) / MAX_BOARDS - gap)
+            board = base_board * scale
+            spacing = (base_board + gap) * scale
+            phase = offset_ry % spacing
+            grid_start = min_y + 0.5 + phase
+            first = math.floor((min_y - board - grid_start) / spacing) + 1
+            lower = grid_start + first * spacing
+            row = 0
+            while lower < max_y:
+                rows_scanned += 1
+                if rows_scanned > MAX_DECK_ROWS:
+                    return None
+                upper = lower + board
+                if upper > min_y:
+                    rect = ((xmin, lower), (xmax, lower), (xmax, upper), (xmin, upper))
+                    for piece_outer, piece_holes in _clipped_regions(
+                            rect, local_outer, local_holes):
+                        world_outer = _world_ring(piece_outer, cos_a, sin_a)
+                        world_holes = tuple(_world_ring(hole, cos_a, sin_a)
+                                            for hole in piece_holes)
+                        weight = 0.95 + 0.05 * (((row * 7) % 5) - 2) / 2.0
+                        mesh = _extruded_polygon(world_outer, world_holes, top - thick,
+                                                 top, _shade(weight))
+                        if mesh.vertex_count:
+                            meshes.append(mesh)
+                            pieces += 1
+                            if pieces > MAX_DECK_BOARDS:
+                                return None
+                lower += spacing
+                row += 1
+    if solid:  # a raised deck: a floor under the boards and a skirt down to the ground
+        cap = _subdeck_cap(record, max(top - thick - 0.05, 0.0), _shade(0.55))
+        if cap.vertex_count:
+            meshes.append(cap)
         meshes += _kerbs(record, max(top - thick, 0.5), 3.0, _shade(0.78))
     return meshes
 
@@ -700,58 +863,89 @@ def _raked_sand(record: Record) -> list[Mesh]:
     spacing = RAKED_SAND_SPACING_CM * scale
     width = RAKED_SAND_WIDTH_CM * scale
     height = RAKED_SAND_HEIGHT_CM
-    # #960 review round 2: a flat item painted above the court (a moss island, a path,
-    # a bed) cuts the rake. The cut-out rings are in this record's own frame; rotate
-    # them into the pattern's row frame alongside the court outline.
-    cut_edges = [
-        _region_edges(_turned_ring(tuple((float(x), float(y)) for x, y in ring),
-                                   cos_a, sin_a, identity), ())
+    if identity:
+        # #960 review round 2: a flat item painted above the court (a moss island, a path,
+        # a bed) cuts the rake. The cut-out rings are in this record's own frame; rotate
+        # them into the pattern's row frame alongside the court outline.
+        cut_edges = [
+            _region_edges(_turned_ring(tuple((float(x), float(y)) for x, y in ring),
+                                       cos_a, sin_a, True), ())
+            for ring in _cutouts(record)
+        ]
+        runs: list[tuple[float, float, float, int]] = []
+        rows = 0
+        for outer, holes in record.regions:
+            xs, ys = [x for x, _y in outer], [y for _x, y in outer]
+            if not xs or max(xs) - min(xs) < width:
+                continue
+            edges = _region_edges(outer, holes)
+            y = min(ys) + spacing / 2.0
+            while y <= max(ys) - spacing / 2.0:
+                rows += 1
+                if rows > MAX_RAKED_ROWS:
+                    return []
+                cut = [interval for cut_edge in cut_edges for interval in _inside_at(cut_edge, y)]
+                for x0, x1 in _inside_at(edges, y):
+                    for a, b in _subtract_runs((x0, x1), cut):
+                        # A ridge wider than its run would overhang the court's own outline.
+                        if b - a <= width:
+                            continue
+                        runs.append((a, b, y, rows))
+                        if len(runs) > MAX_RAKED_RIDGES:
+                            return []
+                y += spacing
+        across = (0.0, 1.0, 0.0)
+        meshes: list[Mesh] = []
+        for x0, x1, y, row in runs:
+            x_start, x_end = x0 + 0.5, x1 - 0.5
+            start: tuple[float, float, float] = (x_start, y, height / 2.0)
+            end: tuple[float, float, float] = (x_end, y, height / 2.0)
+            meshes.append(beam(start, end, width, height,
+                               _shade(1.0 if row % 2 else 0.78), across=across))
+        return meshes
+    cut_rings = tuple(
+        _turned_ring(tuple((float(x), float(y)) for x, y in ring), cos_a, sin_a, False)
         for ring in _cutouts(record)
-    ]
-    runs: list[tuple[float, float, float, int]] = []
+    )
+    meshes = []
+    ridges = 0
     rows = 0
     for outer, holes in record.regions:
-        local_outer = outer if identity else _turned_ring(outer, cos_a, sin_a, False)
-        local_holes = (holes if identity else
-                       tuple(_turned_ring(hole, cos_a, sin_a, False) for hole in holes))
+        local_outer = _turned_ring(outer, cos_a, sin_a, False)
+        local_holes = tuple(_turned_ring(hole, cos_a, sin_a, False) for hole in holes)
         xs, ys = [x for x, _y in local_outer], [y for _x, y in local_outer]
-        if not xs or max(xs) - min(xs) < width:
+        if not xs:
             continue
-        edges = _region_edges(local_outer, local_holes)
-        phase = 0.0 if identity else offset_ry % spacing
-        anchor = min(ys) + spacing / 2.0 + phase
-        if identity:
-            y = anchor
-        else:
-            y = anchor + math.ceil((min(ys) - anchor) / spacing) * spacing
-            if y < min(ys):
-                y += spacing
-        while y <= max(ys) - spacing / 2.0:
+        min_y, max_y = min(ys), max(ys)
+        if max(xs) - min(xs) < width or max_y - min_y < width:
+            continue
+        xmin, xmax = min(xs) - width - 1.0, max(xs) + width + 1.0
+        phase = offset_ry % spacing
+        anchor = min_y + spacing / 2.0 + phase
+        y = anchor + math.ceil((min_y - anchor) / spacing) * spacing
+        min_center = min_y + width / 2.0
+        if y < min_center:
+            y += math.ceil((min_center - y) / spacing) * spacing
+        max_center = max_y - width / 2.0
+        while y <= max_center + 1e-9:
             rows += 1
             if rows > MAX_RAKED_ROWS:
                 return []
-            cut = [interval for cut_edge in cut_edges for interval in _inside_at(cut_edge, y)]
-            for x0, x1 in _inside_at(edges, y):
-                for a, b in _subtract_runs((x0, x1), cut):
-                    # A ridge wider than its run would overhang the court's own outline.
-                    if b - a <= width:
-                        continue
-                    runs.append((a, b, y, rows))
-                    if len(runs) > MAX_RAKED_RIDGES:
+            rect = ((xmin, y - width / 2.0), (xmax, y - width / 2.0),
+                    (xmax, y + width / 2.0), (xmin, y + width / 2.0))
+            weight = 1.0 if rows % 2 else 0.78
+            for piece_outer, piece_holes in _clipped_regions(rect, local_outer, local_holes,
+                                                             cut_rings):
+                world_outer = _world_ring(piece_outer, cos_a, sin_a)
+                world_holes = tuple(_world_ring(hole, cos_a, sin_a) for hole in piece_holes)
+                mesh = _extruded_polygon(world_outer, world_holes, 0.0, height,
+                                         _shade(weight))
+                if mesh.vertex_count:
+                    meshes.append(mesh)
+                    ridges += 1
+                    if ridges > MAX_RAKED_RIDGES:
                         return []
             y += spacing
-    across = (0.0, 1.0, 0.0) if identity else (-sin_a, cos_a, 0.0)
-    meshes: list[Mesh] = []
-    for x0, x1, y, row in runs:
-        x_start, x_end = x0 + 0.5, x1 - 0.5
-        if identity:
-            start: tuple[float, float, float] = (x_start, y, height / 2.0)
-            end: tuple[float, float, float] = (x_end, y, height / 2.0)
-        else:
-            start = (cos_a * x_start - sin_a * y, sin_a * x_start + cos_a * y, height / 2.0)
-            end = (cos_a * x_end - sin_a * y, sin_a * x_end + cos_a * y, height / 2.0)
-        meshes.append(beam(start, end, width, height,
-                           _shade(1.0 if row % 2 else 0.78), across=across))
     return meshes
 
 

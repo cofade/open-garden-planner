@@ -113,7 +113,7 @@ geometry rebuild. Sanitising at the snapshot boundary uses the existing lenient
 becomes the identity before it can reach a shader. Identity keeps the exact old
 picture, texture and uniform default.
 
-**Procedural relief and secondary ground-bake painters (3D review of #1326).**
+**Procedural relief and secondary ground-bake painters (3D reviews of #1326).**
 Two relief builders cannot express the transform in UVs alone: `surfaces._deck`
 and `surfaces._raked_sand` read the quantised `params["surface_fill_transform"]`
 (`PARAM_SURFACE_FILL_TRANSFORM`, in `BUILD_ONLY_PARAMS` and exempt from the length
@@ -121,13 +121,23 @@ bound as `DIMENSIONLESS_PARAMS`), written by the snapshot only for
 `TERRACE_PATIO`/`DRIVEWAY` (`surfaces.RELIEF_TRANSFORM_KINDS`) with `DECK_PATTERNS`
 or `SAND` when the folded transform is non-identity. The builder turns outer,
 hole and cut-out rings by `R(-angle)`, scales board/ridge width and spacing by
-`scale`, takes the row phase from `R(-angle) * offset`, then turns each beam and
-its `across` vector back by `R(+angle)`; absent, malformed or identity input
-reproduces the exact former geometry, and a raised deck's kerb stays on the
-unrotated footprint. A deck/sand transform edit is therefore
+`scale`, and takes the row phase from `R(-angle) * offset`. A transformed board
+or ridge row is an axis-aligned strip in that row frame: `_clipped_regions`
+calls `core.shadow_geometry.clip_relief_strip` (the scene3d package may not import
+`pyclipper` directly under ADR-048) to intersect the whole strip with the region
+outline minus holes and, for sand, minus cut-out rings on a fine 1e-6 cm grid,
+snaps boundary vertices back to the true ring edges, and turns the clipped slabs
+back by `R(+angle)`. Deck rows
+include partial bands at both edges (no dropped 10.5 cm offset slot or perimeter
+sawtooth), and a raised wooden deck gets a solid dark sub-deck cap under the
+boards (with the unrotated footprint's kerb) so gaps never expose the lawn
+through the hollow skirt. Raked-sand rows stay between `min(y) + width/2` and
+`max(y) - width/2`, so both ridge edges stay inside the court. Absent, malformed
+or identity input keeps the former board-run/ridge scan (and adds only the
+sub-deck cap to a raised deck); a deck/sand transform edit is therefore
 `SceneDiff(geometry=..., material=...)`; every other patterned fill remains a
 material-only diff. The ground bake's styled polyline painter (`PathStylePaint`
-for `GRAVEL_PATH`/`DIRT_PATH`) now receives `material.fill_transform` just as the
+for `GRAVEL_PATH`/`DIRT_PATH`) receives `material.fill_transform` just as the
 canvas item does, so a rotated, scaled or shifted path texture agrees with 2D.
 
 **Consequences:** A transform-only edit is a material diff for every shape except
@@ -142,8 +152,9 @@ turn folding, material data), `tests/integration/test_scene3d_fill_phase.py`
 (the ground bake and a raised cap agree with 2D under angle, scale and offset),
 `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`
 (deck/sand geometry re-key, material-only for other patterns),
-`tests/unit/test_scene3d_l4_surfaces.py` (relief identity exactness and transform
-turns/scales), `tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`
+`tests/unit/test_scene3d_l4_surfaces.py` (relief identity exactness, transform
+turns/scales, clipped footprint overhang, closed raised sub-deck and bounded board
+gaps), `tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`
 (styled path transform parity), `tests/unit/test_quick3d_adapter.py`,
 `tests/unit/test_quick3d_qml.py::test_a_pattern_transform_reaches_both_render_paths`
 and `tests/ui/test_quick3d_host.py`.

@@ -93,12 +93,15 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   fill cap and every patterned surface sample the effective transform in the record's UV frame
   (a circle's turn about its paint origin is folded in), and the custom fill shaders apply the
   same mapping through `uFillTransform` (ADR-071 addendum). Wooden deck and raked-sand relief
-  turn, scale and shift their boards/ridges with the same transform, and a styled textured path
-  (`GRAVEL_PATH`/`DIRT_PATH`) keeps it in the ground bake. A transform-only edit is a material
-  update, never a texture-picture upload (deck/sand relief also re-keys its geometry); identity
-  keeps the old sampling byte-for-byte. Pinned by `tests/integration/test_scene3d_fill_phase.py`,
+  turn, scale and shift their boards/ridges with the same transform, clipped to the footprint
+  with partial edge boards kept and a solid sub-deck floor under raised decks; a styled textured
+  path (`GRAVEL_PATH`/`DIRT_PATH`) keeps the transform in the ground bake. A transform-only edit
+  is a material update, never a texture-picture upload (deck/sand relief also re-keys its
+  geometry); identity keeps the old sampling byte-for-byte. Pinned by
+  `tests/integration/test_scene3d_fill_phase.py`,
   `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
-  `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
+  `tests/unit/test_scene3d_l4_surfaces.py` (clipped relief bounds, closed raised sub-deck and
+  bounded board gaps), `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
   path/fence (gravel path, dirt path) exposes the same four controls, because its pattern stroke
   carries the same transform.
 - **FR-EDIT-24** *(issue #690)*: Converting a rectangle or polygon to **HOUSE** through the

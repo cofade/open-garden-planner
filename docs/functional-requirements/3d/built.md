@@ -150,7 +150,9 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   angle, scale and offset reach 3D (ADR-071 addendum): the ground bake (including
   styled gravel/dirt paths), raised fill caps and patterned surfaces sample the same
   transform as the canvas, wooden deck and raked-sand relief turn/scale/shift their
-  boards and ridges, and the custom fill shaders apply it through `uFillTransform`.
+  boards and ridges with every transformed strip clipped to the footprint (partial
+  edge boards kept, raised decks get a solid sub-deck cap, raked ridges stay inside
+  their half-width), and the custom fill shaders apply it through `uFillTransform`.
   A raised DECK keeps its boards instead, and a raised pond its water — the
   plan's water picture, sampled by the water shader, lit and reflecting as water, with
   ripples and a soft sky/cloud reflection; a ground pond shows the same (#1273).

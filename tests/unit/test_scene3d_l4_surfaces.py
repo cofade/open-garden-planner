@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 from types import SimpleNamespace
 
 import numpy as np
@@ -704,6 +705,161 @@ def test_a_raked_sand_relief_follows_the_fill_transform() -> None:
     assert np.array_equal(base.mesh.positions, twin.mesh.positions)
     assert not np.array_equal(base.mesh.positions, turned_part.mesh.positions)
     assert base.mesh.triangle_count != turned_part.mesh.triangle_count
+
+
+def _rect_overhang(points: np.ndarray, width: float, depth: float) -> float:
+    """How far any plan point stands outside a centred ``width`` x ``depth`` rect."""
+    return float(max(0.0,
+                     np.max(np.abs(points[:, 0])) - width / 2.0,
+                     np.max(np.abs(points[:, 1])) - depth / 2.0))
+
+
+def _raised_deck_cap_area(mesh: Mesh, cap_z: float) -> float:
+    positions = mesh.positions.astype(np.float64)
+    triangles = positions[mesh.indices].reshape(-1, 3, 3)
+    at_cap = triangles[np.abs(triangles[:, :, 2] - cap_z).max(axis=1) < 1e-4]
+    if not len(at_cap):
+        return 0.0
+    xy = at_cap[:, :, :2]
+    cross = ((xy[:, 1, 0] - xy[:, 0, 0]) * (xy[:, 2, 1] - xy[:, 0, 1])
+             - (xy[:, 1, 1] - xy[:, 0, 1]) * (xy[:, 2, 0] - xy[:, 0, 0]))
+    return float(np.abs(cross).sum() / 2.0)
+
+
+def _max_row_gap_cm(mesh: Mesh, top: float, angle_deg: float, width: float,
+                    depth: float) -> tuple[float, float]:
+    """Longest uncovered stretch and covered share along the pattern-row centre line
+    inside the deck footprint, from the topmost board triangles only."""
+    positions = mesh.positions.astype(np.float64)
+    triangles = positions[mesh.indices].reshape(-1, 3, 3)
+    board_tops = triangles[np.abs(triangles[:, :, 2] - top).max(axis=1) < 1e-4]
+    step = 0.05
+    limit = math.hypot(width, depth) / 2.0
+    samples = np.arange(-limit + step, limit, step)
+    radians = math.radians(angle_deg)
+    cos_a, sin_a = math.cos(radians), math.sin(radians)
+    # Pattern-row centre line (x_row = 0) mapped back into the record's frame.
+    px = -sin_a * samples
+    py = cos_a * samples
+    inside = (np.abs(px) <= width / 2.0 - 1e-6) & (np.abs(py) <= depth / 2.0 - 1e-6)
+    covered = np.zeros(len(samples), dtype=bool)
+    for triangle in board_tops:
+        a, b, c = triangle[0, :2], triangle[1, :2], triangle[2, :2]
+        v0, v1 = b - a, c - a
+        den = float(v0[0] * v1[1] - v0[1] * v1[0])
+        if abs(den) < 1e-12:
+            continue
+        dx, dy = px - a[0], py - a[1]
+        u = (dx * v1[1] - dy * v1[0]) / den
+        v = (v0[0] * dy - v0[1] * dx) / den
+        covered |= (u >= -1e-7) & (v >= -1e-7) & (u + v <= 1.0 + 1e-7)
+    longest = 0.0
+    run = 0.0
+    for is_inside, is_covered in zip(inside, covered, strict=True):
+        if not is_inside:
+            run = 0.0
+            continue
+        if is_covered:
+            run = 0.0
+        else:
+            run += step
+            longest = max(longest, run)
+    share = float(covered[inside].mean()) if inside.any() else 0.0
+    return longest, share
+
+
+@pytest.mark.parametrize(
+    ("transform", "scale"),
+    [
+        ((0.0, 1.0, 0.0, 10.0), 1.0),
+        ((45.0, 1.0, 0.0, 0.0), 1.0),
+        ((35.0, 1.5, 20.0, 15.0), 1.5),
+    ],
+    ids=["offset-y10", "angle45", "angle35-scale1.5"],
+)
+@pytest.mark.parametrize("height", [None, 40.0], ids=["ground", "raised"])
+def test_transformed_deck_relief_stays_inside_and_closes_a_raised_floor(
+    transform: tuple[float, float, float, float], scale: float, height: float | None,
+) -> None:
+    """3D review round 2 of #1326 (3D-007): a turned, scaled or offset deck must
+    not drop partial edge boards or open perimeter/offset holes through a raised
+    deck. Every clipped vertex stays in the footprint, the solid deck has a full
+    sub-deck floor, and board gaps stay at the pattern's 0.8 cm * scale."""
+    width, depth = 380.0, 300.0
+    record = polygon_record(
+        "TERRACE_PATIO", rectangle(width, depth), height,
+        params={"surface_pattern": "DECKING", "surface_fill_transform": transform},
+    )
+    (part,) = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), record,
+                             plan_margin_cm=0.5)
+    positions = part.mesh.positions.astype(np.float64)
+    assert _rect_overhang(positions, width, depth) <= 5e-5
+    top = 40.0 if height is not None else surfaces.DECK_TOP_CM
+    longest, share = _max_row_gap_cm(part.mesh, top, transform[0], width, depth)
+    assert longest <= 0.8 * scale + 1.0
+    assert share >= 0.9
+    if height is not None:
+        thick = min(3.0, 0.5 * height)
+        cap_z = max(height - thick - 0.05, 0.0)
+        assert _raised_deck_cap_area(part.mesh, cap_z) == pytest.approx(width * depth,
+                                                                       rel=0.01)
+
+
+@pytest.mark.parametrize(
+    "transform",
+    [
+        (0.0, 1.0, 0.0, 7.0),
+        (35.0, 1.4, 0.0, 6.0),
+        (45.0, 2.0, 0.0, 0.0),
+        (30.0, 1.75, 20.0, 10.0),
+    ],
+    ids=["offset-y7", "angle35-scale1.4", "angle45-scale2", "angle30-scale1.75"],
+)
+def test_transformed_raked_sand_ridges_stay_inside_the_court(
+    transform: tuple[float, float, float, float],
+) -> None:
+    """3D review round 2 of #1326 (3D-008): transformed rake ridges are clipped to
+    the court footprint on both edges, never protruding onto the surrounding lawn."""
+    width, depth = 480.0, 340.0
+    record = polygon_record(
+        "TERRACE_PATIO", rectangle(width, depth), None,
+        params={"surface_pattern": "SAND", "surface_fill_transform": transform},
+    )
+    beams = surfaces._raked_sand(record)
+    assert beams
+    positions = np.concatenate([beam.positions for beam in beams]).astype(np.float64)
+    assert _rect_overhang(positions, width, depth) <= 5e-5
+
+
+def test_a_transformed_raked_court_still_cuts_its_island() -> None:
+    """The clipped ridge strips subtract the rotatable cut-out rings too."""
+    ring = ((-40.0, 30.0), (40.0, 30.0), (40.0, -30.0), (-40.0, -30.0))
+    base = polygon_record(
+        "TERRACE_PATIO", rectangle(480.0, 340.0), None,
+        params={"surface_pattern": "SAND", "surface_fill_transform": (30.0, 1.75, 20.0, 10.0)},
+    )
+    record = dataclasses.replace(
+        base, params=base.params.merged({"lawn_cutouts": (ring,)}),
+    )
+    beams = surfaces._raked_sand(record)
+    assert beams
+    grid_x, grid_y = np.meshgrid(
+        np.arange(-38.0, 39.0, 2.0), np.arange(-28.0, 29.0, 2.0))
+    sample_x, sample_y = grid_x.reshape(-1), grid_y.reshape(-1)
+    for beam in beams:
+        positions = beam.positions.astype(np.float64)
+        triangles = positions[beam.indices].reshape(-1, 3, 3)
+        for triangle in triangles:
+            a, b, c = triangle[0, :2], triangle[1, :2], triangle[2, :2]
+            v0, v1 = b - a, c - a
+            den = float(v0[0] * v1[1] - v0[1] * v1[0])
+            if abs(den) < 1e-12:
+                continue
+            dx, dy = sample_x - a[0], sample_y - a[1]
+            u = (dx * v1[1] - dy * v1[0]) / den
+            v = (v0[0] * dy - v0[1] * dx) / den
+            covered = (u >= -1e-7) & (v >= -1e-7) & (u + v <= 1.0 + 1e-7)
+            assert not covered.any(), "a transformed ridge crosses the cut-out island"
 
 
 def comb(teeth: int, width: float = 4000.0, depth: float = 3000.0) -> list[tuple[float, float]]:
