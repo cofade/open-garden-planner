@@ -25,11 +25,13 @@ height (ADR-037: the height is the ridge's).
   canvas, this module only consumes it and never derives one). A gable chosen
   for a house without a usable ridge runs along its footprint's long axis
   (``roofs.bounding_box_ridge``).
-- **GARAGE_SHED** has no ridge item; its ridge runs along the long axis of the
-  footprint's local bounding box. **TOOL_SHED** is drawn as a sprite whose ridge
-  runs along the sprite's height — the item's local y — whatever the
-  rectangle's proportions, so its 3D ridge does too (a polygon tool shed, which
-  shows no sprite, takes the long axis).
+- **GARAGE_SHED** and **TOOL_SHED** take their ridge from ``params["ridge"]``
+  like a house (#1318): the canvas materialises the linked ridge item for both
+  on load and on creation. Without a payload, a garage's ridge runs along the
+  long axis of the footprint's local bounding box while a **TOOL_SHED** — drawn
+  as a sprite whose ridge runs along the sprite's height, the item's local y,
+  whatever the rectangle's proportions — uses that long axis (a polygon tool
+  shed, which shows no sprite, takes the long axis too).
 - **The plain block is ``common.plain_block``**: ALL of the record's regions
   with their holes cut out — never ``footprints[0]`` alone. A roof needs ONE
   plain outline (``common.has_one_plain_ring``: one ring, no hole, not

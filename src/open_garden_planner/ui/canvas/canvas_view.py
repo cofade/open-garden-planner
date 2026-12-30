@@ -4902,42 +4902,41 @@ class CanvasView(QGraphicsView):
                 ):
                     self._set_position_exact(child, old_pos)
 
-            if item_deltas or has_rotations:
-                # A single item with a uniform delta is a MoveItemsCommand, anything
-                # else an AlignItemsCommand of per-item deltas; a plant dragged into
-                # (or out of) a bed is linked in the SAME step: two stack entries made
-                # the first Ctrl+Z undo only the link (#627). The builder is the
-                # agent's too. A solver-rotated item can stay at its start position;
-                # its angle still needs its own undo step (#1317), built here too.
-                has_propagated = len(self._constraint_propagated_starts) > 0
-                has_children = len(child_start_positions) > 0
-                desc = (
-                    QCoreApplication.translate("Commands", "Move items (constrained)")
+            # A single item with a uniform delta is a MoveItemsCommand, anything
+            # else an AlignItemsCommand of per-item deltas; a plant dragged into
+            # (or out of) a bed is linked in the SAME step: two stack entries made
+            # the first Ctrl+Z undo only the link (#627). The builder is the
+            # agent's too. A solver-rotated item can stay at its start position;
+            # its angle still needs its own undo step (#1317), built here too.
+            has_propagated = len(self._constraint_propagated_starts) > 0
+            has_children = len(child_start_positions) > 0
+            desc = (
+                QCoreApplication.translate("Commands", "Move items (constrained)")
+                if has_propagated or has_rotations
+                else QCoreApplication.translate("Commands", "Move item")
+            )
+            command = move_command(
+                item_deltas,
+                delta_frame="local",
+                uniform=(
+                    len(item_deltas) == 1
+                    and not has_propagated
+                    and not has_children
+                    and not has_rotations
+                ),
+                description=desc,
+                english_description=(
+                    "Move items (constrained)"
                     if has_propagated or has_rotations
-                    else QCoreApplication.translate("Commands", "Move item")
-                )
-                command = move_command(
-                    item_deltas,
-                    delta_frame="local",
-                    uniform=(
-                        len(item_deltas) == 1
-                        and not has_propagated
-                        and not has_children
-                        and not has_rotations
-                    ),
-                    description=desc,
-                    english_description=(
-                        "Move items (constrained)"
-                        if has_propagated or has_rotations
-                        else "Move item"
-                    ),
-                    links=[*links, *image_commands],
-                    vertex_moves=self._rotation_partner_vertex_moves(),
-                    rotations=rotations,
-                    rotation_children=rotation_children,
-                    exclude_children=rotation_child_ids,
-                )
-                self._command_manager.execute(command)
+                    else "Move item"
+                ),
+                links=[*links, *image_commands],
+                vertex_moves=self._rotation_partner_vertex_moves(),
+                rotations=rotations,
+                rotation_children=rotation_children,
+                exclude_children=rotation_child_ids,
+            )
+            self._command_manager.execute(command)
         elif self._drag_vertex_starts:
             # Returning to the origin creates no command. Discard any remaining
             # solver preview so the gesture cannot leave an unrecorded edit.

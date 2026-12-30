@@ -296,9 +296,11 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   edited item (including `anchor_c`/item-level constraints), so a free constrained partner
   follows the new edge length instead of being left behind. A centre-preserving plan resize
   (EQUAL or a rectangle's `EDGE_LENGTH`) is applied before solver moves and canonical
-  rotations, and its undo reverses that order; carried plants and bound reference points
-  follow the net displacement from the pre-resize position, so EQUAL on a constrained or
-  plant-bearing shape stays atomic and satisfied through undo/redo. Rotation and any carried
+  rotations, and its undo reverses that order; because a centre-preserving resize keeps
+  the parent's scene centre fixed, carried plants and bound reference points follow the
+  post-resize solver translation and turn around the post-resize scene centre, so EQUAL on
+  a constrained or plant-bearing shape (including rotated and shrunk beds) stays atomic,
+  keeps its plants inside the bed, and stays satisfied through undo/redo. Rotation and any carried
   plants or bound reference points are ONE undo step, and `MultiRotationCommand`,
   `ConstraintFollowCommand`, `AddConstraintCommand`, `EditConstraintDistanceCommand`,
   `move_command` and `RotateItemCommand` restore them exactly on undo; children already carried

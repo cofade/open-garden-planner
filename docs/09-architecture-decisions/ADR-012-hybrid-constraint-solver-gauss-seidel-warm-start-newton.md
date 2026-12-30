@@ -208,10 +208,13 @@ canonical pivot, without changing the solver's two-phase architecture.
    centre-preserving resizes (EQUAL and a rectangle's EDGE_LENGTH) separately from
    canonical `item_rotations`; `AddConstraintCommand.execute()` replays
    `plan_resizes -> item_moves -> canonical rotations -> vertex moves -> carried
-   children`, and `undo()` reverses that sequence. A moved or resized parent's
-   carried bed children and reference points use the net displacement from the
-   pre-resize position, so a centre-preserving resize cannot push plants the wrong
-   way or strand a constrained partner (SR-011). A non-converged committed solve is
+   children`, and `undo()` reverses that sequence. A centre-preserving resize leaves
+   the parent's scene centre stationary, so the command captures carried bed children
+   and reference points *after* applying the plan resizes and *before* moves or
+   rotations: solver `item_moves` supply the exact world-space translation (`new -
+   old`, both post-resize) and canonical rotations pivot on the post-resize scene
+   centre. Pre-resize local positions are never mixed into the child delta or pivot
+   (SR-011). A non-converged committed solve is
    refused (`not_feasible`) with the plan, constraint graph, undo stack and redo stack
    unchanged. The conflict scan computes the active deformable set from the same
    constraint set the trial solve sees (the trial constraint is still in the graph),

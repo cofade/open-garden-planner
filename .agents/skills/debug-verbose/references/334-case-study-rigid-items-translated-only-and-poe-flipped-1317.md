@@ -138,15 +138,44 @@
   were computed against post-resize geometry, but execute replayed move-then-resize
   and the resize overwrote `pos()`. Bed-child deltas used the post-resize old
   position (`new - pos_after_resize`), pushing plants opposite to the resize shift.
-- **Fix:** Added `ConstraintPlan.plan_resizes`; `AddConstraintCommand` executes
-  `plan_resizes -> item_moves -> canonical rotations -> vertex moves -> carried
-  children`, reverses that on undo, and captures pre-resize parent positions so
-  child/reference moves use the net `new_pos - before_resize_pos` displacement.
+- **Fix (round 4 attempt, partly wrong):** Added `ConstraintPlan.plan_resizes`;
+  `AddConstraintCommand` executes `plan_resizes -> item_moves -> canonical rotations
+  -> vertex moves -> carried children`, reverses that on undo. It also captured
+  pre-resize parent positions for child deltas — which round 5 proved wrong.
   `_proposed_geometry` uses the same order. Also exclude the command's own
   constraint id when deciding whether another constraint touches the edited item in
   `compute_edge_length_constraint_moves`.
 - **Lesson:** When a command bundles multiple geometry transforms, its execute and
-  undo order must mirror the trial that computed the solver moves, and child
-  carry deltas must be measured from the pre-command state, not an intermediate
-  resize state. Pin EQUAL-on-constrained-shape and plant-bearing fixtures with
-  full-graph satisfaction, relative-position and undo/redo assertions.
+  undo order must mirror the trial that computed the solver moves. Pin
+  EQUAL-on-constrained-shape and plant-bearing fixtures with full-graph satisfaction,
+  relative-position and undo/redo assertions.
+
+## Senior round 5 follow-up (#1317, PR #1326)
+
+- **Symptoms (isolated probes on `868d1940`):** a `90°`-rotated `RAISED_BED`
+  expanded by `EQUAL` flung its centre plant from `(1050, 1050)` to `(950, 1150)`
+  (50 cm outside the bed, `parent_bed_id=None`); a `0°` right-pinned `EQUAL` shrink
+  flung the plant to `(1250, 1050)` (50 cm outside); a `90°` move+rotate `EQUAL`
+  bed landed the plant 50 cm off centre. The round-4 test missed it because an
+  unrotated left-pinned expansion happens to have `new_pos == pre_resize_pos`.
+- **Key evidence:** the round-4 "pre-resize net delta" substituted
+  `pre_positions[id(item)]` (pre-resize local origin) for the solver's post-resize
+  `old` position. A centre-preserving resize shifts `item.pos()` by
+  `-(new_rect_center - old_rect_center)` in unrotated local coordinates while
+  keeping the scene centre fixed, so that substitution injected the local-origin
+  shift into world-space child deltas and paired a pre-resize `old_pos` with the
+  post-resize canonical local pivot.
+- **Fix:** drop `pre_positions`/`net_moves`. Apply `plan_resizes`, then capture
+  `_capture_rotation_child_moves(self._item_rotations, self._item_moves)` and
+  `_capture_bed_child_moves(self._item_moves, exclude_ids=...)` from the
+  post-resize `item_moves` before applying moves/rotations: `new - old` is the exact
+  world-space translation and rotations pivot on the post-resize scene centre.
+  Replaced the single test with a parametrised matrix (0° expand, 0° right-pinned
+  shrink, 90° rotated expand, 90° move+rotate) asserting the bed-local offset from
+  the bed's scene centre, `parent_bed_id`, full-graph satisfaction and exact
+  undo/redo.
+- **Lesson:** A centre-preserving resize is a local-origin change, not a world
+  translation of the item; derive child deltas from the solver's post-resize
+  `new - old` pair and capture children after applying the resize, never from
+  pre-resize `pos()`. Test rotated, shrunk and move+rotate parents, not only the
+  one orientation where the local-origin shift cancels.

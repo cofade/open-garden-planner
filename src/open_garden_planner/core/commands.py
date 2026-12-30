@@ -3350,11 +3350,12 @@ def _capture_rotation_child_moves(
     (``bed_child_has_constraints``) and children already in the solver payload
     are left alone.  Returns ``(child, old_pos, new_pos, old_angle, new_angle)``.
 
-    Must run before the parent's rotation is applied (and before children move);
-    ``item_moves`` supplies the net ``(old, new)`` parent displacement, so a
-    parent resized first by ``AddConstraintCommand`` uses its pre-resize old
-    position and current post-resize local pivot. ``item.pos()`` supplies the
-    old position only for a rotated item absent from ``item_moves``.
+    Must run after any centre-preserving plan resize has been applied and before
+    the parent's move/rotation is applied (and before children move) so ``old``
+    in ``item_moves``, ``item.pos()`` and ``_canonical_local_pivot(item)`` all
+    describe the same post-resize geometry; ``new - old`` is the exact
+    world-space parent translation. ``item.pos()`` supplies the old position for
+    a rotated item absent from ``item_moves``.
     """
     from open_garden_planner.core.object_types import is_plant_parent_type
     from open_garden_planner.core.reference_points import carried_by_moved
@@ -3854,35 +3855,25 @@ class AddConstraintCommand(Command):
         self._constraint_id = c.constraint_id
         if not self._children_captured:
             self._children_captured = True
-            pre_positions = {
-                id(item): QPointF(item.pos())
-                for collection in (
-                    self._plan_resizes,
-                    self._item_moves,
-                    self._item_rotations,
-                )
-                for item, *_rest in collection
-            }
             for item, _old_size, new_size, apply_func in self._plan_resizes:
                 apply_func(item, new_size)
-            for item, _old, new in self._item_moves:
-                item.setPos(new)
-            net_moves = [
-                (item, pre_positions.get(id(item), old), new)
-                for item, old, new in self._item_moves
-            ]
+            # Capture from the post-resize geometry, before the solver moves
+            # or turns the parents: a centre-preserving resize leaves the scene
+            # centre stationary, so the solver's ``new - old`` is the true
+            # world-space translation and ``old`` pairs with the post-resize
+            # local pivot (senior review round 5 SR-011).
             self._rotation_child_moves = _capture_rotation_child_moves(
-                self._item_rotations, net_moves
+                self._item_rotations, self._item_moves
             )
             excluded = {id(row[0]) for row in self._rotation_child_moves}
             self._child_moves = _capture_bed_child_moves(
-                net_moves, exclude_ids=excluded
+                self._item_moves, exclude_ids=excluded
             )
         else:
             for item, _old_size, new_size, apply_func in self._plan_resizes:
                 apply_func(item, new_size)
-            for item, _old, new in self._item_moves:
-                item.setPos(new)
+        for item, _old, new in self._item_moves:
+            item.setPos(new)
         for item, _old_angle, new_angle, apply_func in self._item_rotations:
             apply_func(item, new_angle)
         for item, idx, _old_local, new_local in self._vertex_moves:

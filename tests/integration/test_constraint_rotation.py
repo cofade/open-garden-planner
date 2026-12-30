@@ -928,34 +928,77 @@ def test_equal_resize_on_coincident_rect_stays_satisfied_through_undo_redo(
     assert partner.rect() == after_rect
 
 
-def test_equal_resize_on_plant_bed_keeps_plant_relative_position(
+def _bed_centred_offset(bed: Any, plant: Any) -> QPointF:
+    """Plant centre offset from the bed's scene centre, in the bed's local frame."""
+    centre = bed.mapToScene(bed.rect().center())
+    plant_centre = plant.mapToScene(plant.rect().center())
+    delta = plant_centre - centre
+    angle = math.radians(-bed.rotation())
+    return QPointF(
+        delta.x() * math.cos(angle) - delta.y() * math.sin(angle),
+        delta.x() * math.sin(angle) + delta.y() * math.cos(angle),
+    )
+
+
+@pytest.mark.parametrize(
+    (
+        "scenario",
+        "bed_width",
+        "bed_height",
+        "rotation_deg",
+        "source_width",
+        "expected_width",
+    ),
+    [
+        ("expand_unrotated", 100.0, 100.0, 0.0, 200.0, 200.0),
+        ("shrink_right_pinned", 200.0, 100.0, 0.0, 100.0, 100.0),
+        ("expand_rotated_90", 100.0, 100.0, 90.0, 300.0, 300.0),
+        ("move_rotate_rotated_90", 100.0, 100.0, 90.0, 200.0, 200.0),
+    ],
+)
+def test_equal_resize_on_plant_bed_keeps_plant_centred_position(
     canvas: CanvasView,
+    scenario: str,
+    bed_width: float,
+    bed_height: float,
+    rotation_deg: float,
+    source_width: float,
+    expected_width: float,
 ) -> None:
-    """#1317 senior review SR-011: bed children follow the pre-resize net delta."""
+    """#1317 senior review SR-011: resize keeps the scene centre, children follow translation/rotation."""
     ctx = canvas.operation_context
     scene = canvas.scene()
     layer_id = scene.active_layer.id
-    source = RectangleItem(0.0, 0.0, 200.0, 100.0, layer_id=layer_id)
+    source = RectangleItem(0.0, 0.0, source_width, 100.0, layer_id=layer_id)
     source.setPos(100.0, 100.0)
     scene.addItem(source)
-    anchor_box = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=layer_id)
-    anchor_box.setPos(1000.0, 300.0)
-    scene.addItem(anchor_box)
     bed = RectangleItem(
         0.0,
         0.0,
-        100.0,
-        100.0,
+        bed_width,
+        bed_height,
         object_type=ObjectType.RAISED_BED,
         layer_id=layer_id,
     )
-    bed.setPos(1100.0, 300.0)
+    bed.setPos(1000.0, 300.0)
     canvas.command_manager.execute(CreateItemCommand(scene, bed, "bed"))
+    if rotation_deg:
+        apply_rotation(bed, rotation_deg)
+    bed_centre = bed.mapToScene(bed.rect().center())
     plant = CircleItem(
-        1150.0, 350.0, 10.0, object_type=ObjectType.PERENNIAL, layer_id=layer_id
+        bed_centre.x() + 5.0,
+        bed_centre.y() + 5.0,
+        10.0,
+        object_type=ObjectType.PERENNIAL,
+        layer_id=layer_id,
     )
     canvas.command_manager.execute(CreateItemCommand(scene, plant, "plant"))
     assert plant.parent_bed_id == bed.item_id
+
+    pin_corner = 1 if scenario == "shrink_right_pinned" else 0
+    anchor_box = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=layer_id)
+    anchor_box.setPos(_corner_scene(bed, pin_corner))
+    scene.addItem(anchor_box)
     ops.lock_object_position(ctx, item_id=str(source.item_id))
     ops.lock_object_position(ctx, item_id=str(anchor_box.item_id))
     ops.add_constraint(
@@ -963,16 +1006,34 @@ def test_equal_resize_on_plant_bed_keeps_plant_relative_position(
         constraint_type="COINCIDENT",
         a_item_id=str(bed.item_id),
         a_anchor_type="CORNER",
-        a_anchor_index=0,
+        a_anchor_index=pin_corner,
         b_item_id=str(anchor_box.item_id),
         b_anchor_type="CORNER",
-        b_anchor_index=1,
+        b_anchor_index=0,
     )
+    if scenario == "move_rotate_rotated_90":
+        second_post = RectangleItem(0.0, 0.0, 20.0, 20.0, layer_id=layer_id)
+        bed_corner_1 = _corner_scene(bed, 1)
+        second_post.setPos(bed_corner_1 + QPointF(200.0, 0.0))
+        scene.addItem(second_post)
+        ops.lock_object_position(ctx, item_id=str(second_post.item_id))
+        ops.add_constraint(
+            ctx,
+            constraint_type="DISTANCE",
+            a_item_id=str(bed.item_id),
+            a_anchor_type="CORNER",
+            a_anchor_index=1,
+            b_item_id=str(second_post.item_id),
+            b_anchor_type="CORNER",
+            b_anchor_index=0,
+            value=200.0,
+        )
     assert _all_satisfied(scene)
     before_bed_pos = QPointF(bed.pos())
     before_bed_rect = bed.rect()
+    before_bed_rotation = bed.rotation()
     before_plant_centre = plant.mapToScene(plant.rect().center())
-    before_relative = before_plant_centre - before_bed_pos
+    before_offset = _bed_centred_offset(bed, plant)
 
     result = ops.add_constraint(
         ctx,
@@ -988,28 +1049,33 @@ def test_equal_resize_on_plant_bed_keeps_plant_relative_position(
     assert result["constraint_id"]
     assert _all_satisfied(scene)
     assert _max_residual(scene) <= 0.1
-    assert bed.rect().width() == pytest.approx(200.0, abs=1e-2)
+    assert bed.rect().width() == pytest.approx(expected_width, abs=1e-2)
+    if scenario == "move_rotate_rotated_90":
+        assert abs(bed.rotation() - rotation_deg) > 1.0
     after_bed_pos = QPointF(bed.pos())
     after_bed_rect = bed.rect()
+    after_bed_rotation = bed.rotation()
     after_plant_centre = plant.mapToScene(plant.rect().center())
     assert plant.parent_bed_id == bed.item_id
-    assert after_plant_centre - after_bed_pos == pytest.approx(before_relative)
+    assert _bed_centred_offset(bed, plant) == pytest.approx(before_offset, abs=1e-6)
 
     canvas.command_manager.undo()
     assert _all_satisfied(scene)
     assert QPointF(bed.pos()) == before_bed_pos
     assert bed.rect() == before_bed_rect
+    assert bed.rotation() == pytest.approx(before_bed_rotation, abs=1e-9)
     assert plant.mapToScene(plant.rect().center()) == before_plant_centre
+    assert plant.parent_bed_id == bed.item_id
 
     canvas.command_manager.redo()
     assert _all_satisfied(scene)
     assert _max_residual(scene) <= 0.1
     assert QPointF(bed.pos()) == after_bed_pos
     assert bed.rect() == after_bed_rect
+    assert bed.rotation() == pytest.approx(after_bed_rotation, abs=1e-9)
     assert plant.mapToScene(plant.rect().center()) == after_plant_centre
-    assert plant.mapToScene(plant.rect().center()) - QPointF(bed.pos()) == pytest.approx(
-        before_relative
-    )
+    assert plant.parent_bed_id == bed.item_id
+    assert _bed_centred_offset(bed, plant) == pytest.approx(before_offset, abs=1e-6)
 
 
 def test_equal_resize_on_two_point_on_edges_keeps_both_satisfied(

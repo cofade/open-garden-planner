@@ -4552,10 +4552,14 @@ partner or rotates it to keep a `POINT_ON_EDGE` reference satisfied, matching
 rectangle's `EDGE_LENGTH`) separately from canonical `item_rotations`.
 `AddConstraintCommand.execute()` replays `plan_resizes -> item_moves -> canonical
 rotations -> vertex moves -> carried children`, and `undo()` reverses that sequence.
-Children and bound reference points of a resized/moved parent follow the net
-displacement from the pre-resize position; `_proposed_geometry()` applies the same order
-for trial scans and restores every item exactly. An EQUAL add on a constrained or
-plant-bearing rectangle therefore leaves the whole graph satisfied and undoes exactly.
+A centre-preserving resize leaves the parent's scene centre fixed, so the command
+captures carried bed children and reference points after applying the plan resizes and
+before solver moves or rotations: `item_moves` supply the exact world-space translation
+(`new - old`, both post-resize) and canonical rotations pivot on the post-resize scene
+centre, never on pre-resize local positions (SR-011). `_proposed_geometry()` applies the
+same order for trial scans and restores every item exactly. An EQUAL add on a
+constrained or plant-bearing rectangle therefore leaves the whole graph satisfied and
+undoes exactly.
 
 The `CoincidentConstraintTool` (shared by the `POINT_ON_EDGE` picker) ignores
 synthetic edge-midpoint anchors on straight shapes when choosing an edge or circle:
