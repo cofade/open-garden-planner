@@ -205,25 +205,31 @@ canonical pivot, without changing the solver's two-phase architecture.
    moves before both the feasibility check and the conflict scan, then restores every
    touched item exactly, including on error. A non-converged committed solve is
    refused (`not_feasible`) with the plan, constraint graph, undo stack and redo stack
-   unchanged. The established refusals remain: FIXED items stay pinned, and the
+   unchanged. The conflict scan computes the active deformable set from the same
+   constraint set the trial solve sees (the trial constraint is still in the graph),
+   so a polygon's first intra-object constraint keeps its vertex degrees of freedom in
+   the verdict. The established refusals remain: FIXED items stay pinned, and the
    rotation handle / agent `rotate_object` still refuse a direct turn of an object
    holding an inter-object PARALLEL or PERPENDICULAR constraint (the solver may rotate
    a partner as the consequence of another edit).
 5. **Joint live drag and one-step rotations.** During a drag,
-   `_enforce_point_on_edge_positions` solves the component once with those items free,
-   every other item pinned and the pointer position as the warm start, instead of
-   projecting each constraint in turn — but only for dragged items that own the
-   constrained point (`anchor_a`) of a `POINT_ON_EDGE`/`POINT_ON_CIRCLE` constraint
-   against a non-dragged target. Dragging the edge owner (`anchor_b`/`anchor_c`) or a
-   transitive neighbour stays free and propagates through the normal follower pass, so
-   it moves the whole component instead of snapping back to its old line (senior
-   review of #1317, SR-001). Each frame restarts from the press-time angles and
-   re-carries children, so a non-converged frame leaves the pointer position alone
+   `_enforce_point_on_edge_positions` solves jointly once per frame with the pointer
+   position as warm start, instead of projecting each constraint in turn — but only
+   when a dragged item owns the constrained point (`anchor_a`) of a
+   `POINT_ON_EDGE`/`POINT_ON_CIRCLE` constraint against a non-dragged target. Its
+   solve is scoped to the constraints tying those dragged owners to hard-pinned items
+   or to their incidence reference owners (`anchor_b`/`anchor_c`); a free downstream
+   follower is never pinned into that pass, so it follows through the normal
+   propagation pass. Dragging the edge owner (`anchor_b`/`anchor_c`) or a transitive
+   neighbour skips the incidence pass and also propagates through the follower pass
+   (senior review of #1317, SR-001). Each frame restarts from the press-time angles
+   and re-carries children, so a non-converged frame leaves the pointer position alone
    rather than sacrificing one constraint; a one-pixel drag keeps both
    `POINT_ON_EDGE` constraints satisfied. Children already carried by a rotation are
    excluded from the translation command's bed-child/reference expansion, so a parent
    that both translates and rotates records each child once (SR-002).
-   `MultiRotationCommand` (drag finalisation), `ConstraintFollowCommand`,
+   `MultiRotationCommand` (drag finalisation) reconciles and restores bed membership
+   like its sibling commands (SR-009); it, `ConstraintFollowCommand`,
    `AddConstraintCommand`, `EditConstraintDistanceCommand`, `move_command` and
    `RotateItemCommand` carry solver rotations plus the plant-parent children and bound
    reference points they carry in ONE undo step, restoring exact positions and angles

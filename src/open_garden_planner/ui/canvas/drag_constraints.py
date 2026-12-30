@@ -84,6 +84,7 @@ class DragConstraints:
 
         from open_garden_planner.core.constraints import (
             SOLVER_NOISE_FLOOR_CM,
+            ConstraintGraph,
             ConstraintType,
         )
         from open_garden_planner.core.measure_snapper import (
@@ -175,16 +176,78 @@ class DragConstraints:
         free_ids = incidence_dragged_ids & set(item_map)
         if not free_ids:
             return
-        pinned = (
-            (set(item_map) - free_ids)
-            | construction_ids
-            | constraint_pins(item_map)
+        scene = cast("CanvasScene", host.scene())
+        fixed_ids = graph.fixed_item_ids()
+        locked_ids = {
+            uid
+            for uid, item in item_map.items()
+            if scene.is_layer_locked(getattr(item, "layer_id", None))
+        }
+        incidence_reference_ids: set[Any] = set()
+        for constraint in graph.constraints.values():
+            if constraint.constraint_type not in (
+                ConstraintType.POINT_ON_EDGE,
+                ConstraintType.POINT_ON_CIRCLE,
+            ):
+                continue
+            if constraint.anchor_a.item_id not in free_ids:
+                continue
+            if constraint.anchor_b.item_id not in dragged_ids:
+                incidence_reference_ids.add(constraint.anchor_b.item_id)
+            if (
+                constraint.anchor_c is not None
+                and constraint.anchor_c.item_id not in dragged_ids
+            ):
+                incidence_reference_ids.add(constraint.anchor_c.item_id)
+        hard_pinned_ids = (
+            construction_ids | fixed_ids | locked_ids | constraint_pins(item_map)
         )
-        deformable_items, deformable_vertices = host._gather_deformable_info(item_map)
-        metadata = constraint_solver_metadata(item_map)
-        result = graph.solve_anchored(
-            item_positions=item_positions,
-            anchor_offsets=anchor_offsets,
+        allowed_ids = (free_ids | incidence_reference_ids | hard_pinned_ids) & set(
+            item_map
+        )
+        # Solve only the constraints that tie the incidence-owning free items
+        # to hard-pinned items or their incidence reference owners. A free
+        # downstream follower (e.g. a COINCIDENT/DISTANCE neighbour) must stay
+        # out of this pass so `_propagate_constraints_during_drag` moves it
+        # along with the dragged owner instead of pinning it here (SR-001).
+        scope_graph = ConstraintGraph()
+        solve_ids: set[Any] = set()
+        for constraint in graph.constraints.values():
+            ids = {constraint.anchor_a.item_id, constraint.anchor_b.item_id}
+            if constraint.anchor_c is not None:
+                ids.add(constraint.anchor_c.item_id)
+            if not (ids & free_ids) or not ids <= allowed_ids:
+                continue
+            solve_ids.update(ids)
+            scope_graph.add_constraint(
+                anchor_a=constraint.anchor_a,
+                anchor_b=constraint.anchor_b,
+                target_distance=constraint.target_distance,
+                visible=constraint.visible,
+                constraint_id=constraint.constraint_id,
+                constraint_type=constraint.constraint_type,
+                anchor_c=constraint.anchor_c,
+                target_x=constraint.target_x,
+                target_y=constraint.target_y,
+            )
+        if not solve_ids:
+            return
+        scoped_map = {uid: item_map[uid] for uid in solve_ids if uid in item_map}
+        scoped_positions = {uid: item_positions[uid] for uid in scoped_map}
+        scoped_offsets = {
+            key: offset for key, offset in anchor_offsets.items() if key[0] in scoped_map
+        }
+        pinned = (
+            (set(scoped_map) - free_ids)
+            | construction_ids
+            | fixed_ids
+            | constraint_pins(scoped_map)
+        )
+        deformable_items, deformable_vertices = host._gather_deformable_info(scoped_map)
+        metadata = constraint_solver_metadata(scoped_map)
+        result = scope_graph.solve_anchored(
+            item_positions=scoped_positions,
+            anchor_offsets=scoped_offsets,
             pinned_items=pinned,
             max_iterations=40,
             tolerance=1e-3,
@@ -197,9 +260,9 @@ class DragConstraints:
 
         targets: dict[QGraphicsItem, QPointF] = {}
         for uid, (dx, dy) in result.item_deltas.items():
-            if uid in construction_ids:
+            if uid not in free_ids or uid in construction_ids:
                 continue
-            target_item = item_map.get(uid)
+            target_item = scoped_map.get(uid)
             if target_item is not None and (
                 abs(dx) > SOLVER_NOISE_FLOOR_CM or abs(dy) > SOLVER_NOISE_FLOOR_CM
             ):
@@ -210,9 +273,9 @@ class DragConstraints:
 
         rotation_targets: dict[QGraphicsItem, float] = {}
         for uid, delta_deg in result.item_rotation_deltas.items():
-            if uid in construction_ids:
+            if uid not in free_ids or uid in construction_ids:
                 continue
-            rotated_item = item_map.get(uid)
+            rotated_item = scoped_map.get(uid)
             if rotated_item is None or not callable(getattr(rotated_item, "_apply_rotation", None)):
                 continue
             current = _item_angle(rotated_item)
@@ -222,9 +285,10 @@ class DragConstraints:
 
         vertex_moves = []
         for (uid, vi), (vdx, vdy) in result.vertex_deltas.items():
-            vertex_item = item_map.get(uid)
+            vertex_item = scoped_map.get(uid)
             if (
                 vertex_item is None
+                or uid not in free_ids
                 or uid in construction_ids
                 or not hasattr(vertex_item, "_move_vertex_to")
             ):

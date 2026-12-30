@@ -3635,6 +3635,7 @@ class MultiRotationCommand(Command):
             for child, old_pos, new_pos, old_angle, new_angle in (children or [])
         ]
         self._children_captured = children is not None
+        self._membership: BedMembershipChange | None = None
         self._description_text = description_text
         self._english_description = english_description
 
@@ -3666,17 +3667,25 @@ class MultiRotationCommand(Command):
         return items
 
     def execute(self) -> None:
+        rotated = [item for item, _old, _new, _fn in self._rotations]
+        scene = rotated[0].scene() if rotated else None
+        self._membership = _membership_change_for_move(scene, rotated)
         if not self._children_captured:
             self._children_captured = True
             self._children = _capture_rotation_child_moves(self._rotations)
         for item, _old, new, apply_fn in self._rotations:
             apply_fn(item, new)
         _apply_rotation_child_moves(self._children)
+        if self._membership is not None:
+            self._membership.reconcile()
 
     def undo(self) -> None:
+        if self._membership is not None:
+            self._membership.restore()
         _apply_rotation_child_moves(self._children, undo=True)
         for item, old, _new, apply_fn in reversed(self._rotations):
             apply_fn(item, old)
+        self._membership = None
 
 
 class AddConstraintCommand(Command):

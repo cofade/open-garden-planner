@@ -281,17 +281,23 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   the proposed geometry; `DIRECT_TYPES` is empty). A conflicting or non-converged add is
   refused with the plan, constraint graph, undo stack and redo stack unchanged. Dragging a
   constrained item that owns the constrained point (`anchor_a`) of a
-  `POINT_ON_EDGE`/`POINT_ON_CIRCLE` constraint against a non-dragged target solves the component
-  once per frame with the cursor as warm start, so a one-pixel drag keeps every constraint
-  satisfied instead of flipping which one holds; dragging the edge owner (`anchor_b`/`anchor_c`)
-  or a transitive neighbour propagates through the normal follower pass and moves the component
-  too. A polygon carrying an intra-object constraint stays vertex-deformable even alongside
-  inter-object constraints, so its `EDGE_LENGTH`/`ANGLE` can be added and edited. Rotation and any
-  carried plants or bound reference points are ONE undo step, and `MultiRotationCommand`,
+  `POINT_ON_EDGE`/`POINT_ON_CIRCLE` constraint against a non-dragged target solves the
+  component jointly once per frame with the cursor as warm start, scoped to the constraints
+  tying it to hard-pinned items or its incidence reference owners (`anchor_b`/`anchor_c`),
+  never pinning a free downstream follower into that pass, so a one-pixel drag keeps every
+  constraint satisfied instead of flipping which one holds and a `COINCIDENT`/`DISTANCE`
+  neighbour follows through normal propagation; dragging the edge owner
+  (`anchor_b`/`anchor_c`) or a transitive neighbour also propagates through the normal
+  follower pass and moves the component too. A polygon carrying an intra-object constraint
+  stays vertex-deformable even alongside inter-object constraints, so its
+  `EDGE_LENGTH`/`ANGLE` can be added and edited; the conflict scan computes that active
+  deformable set while the trial constraint is still present. Rotation and any carried plants
+  or bound reference points are ONE undo step, and `MultiRotationCommand`,
   `ConstraintFollowCommand`, `AddConstraintCommand`, `EditConstraintDistanceCommand`,
   `move_command` and `RotateItemCommand` restore them exactly on undo; children already carried
-  by a rotation are excluded from the translation command's expansion, and a group turn that
-  rotates a partner bed in place keeps that bed's membership reconciliation. The point-on-edge
+  by a rotation are excluded from the translation command's expansion,
+  `MultiRotationCommand` reconciles and restores bed membership like its siblings, and a group
+  turn that rotates a partner bed in place keeps that bed's membership reconciliation. The point-on-edge
   picker prefers the edge over a synthetic edge-midpoint anchor
   while a true corner within the snap radius still wins, at 0° and rotated. The existing
   refusals stay: a FIXED object is immobile, and the rotation handle / `rotate_object` still

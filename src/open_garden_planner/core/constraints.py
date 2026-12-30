@@ -2258,6 +2258,7 @@ class ConstraintGraph:
             target_x=trial_constraint.target_x,
             target_y=trial_constraint.target_y,
         )
+        active_deformable: set[UUID] = set()
         try:
             component = self.get_connected_component(trial_constraint.anchor_a.item_id)
             scoped_positions = {
@@ -2293,6 +2294,13 @@ class ConstraintGraph:
                 for key, size in (anchor_sizes or {}).items()
                 if key[0] in component
             }
+            # Compute deformability while the trial constraint is still in the
+            # graph: the solve below sees it, and removing it before this line
+            # discarded vertex deltas for a polygon's first intra-object
+            # constraint (#1317 senior review SR-003).
+            active_deformable = _deform_active_items(
+                self._constraints.values(), scoped_deformable, scoped_vertices
+            )
             result = self.solve_anchored(
                 item_positions=scoped_positions,
                 anchor_offsets=scoped_offsets,
@@ -2307,10 +2315,6 @@ class ConstraintGraph:
             )
         finally:
             self.remove_constraint(temp.constraint_id)
-
-        active_deformable = _deform_active_items(
-            self._constraints.values(), scoped_deformable, scoped_vertices
-        )
 
         # Rebuild resolved anchor positions from deltas (translation, rotation
         # around the canonical pivot, and pure vertex deformation).

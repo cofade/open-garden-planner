@@ -23,8 +23,12 @@ from open_garden_planner.core.tools.constraint_tool import CoincidentConstraintT
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import CircleItem, PolygonItem, RectangleItem
 from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
-from open_garden_planner.ui.constraint_presentation import constraint_satisfied
+from open_garden_planner.ui.constraint_presentation import (
+    constraint_residual,
+    constraint_satisfied,
+)
 from open_garden_planner.ui.operations import constraints as ops
+from open_garden_planner.ui.operations import objects as object_ops
 from open_garden_planner.ui.operations.constraints import ConstraintConflict
 from tests.constraint_tool_helpers import click
 
@@ -588,6 +592,212 @@ def test_dragging_a_distance_linked_neighbour_moves_the_component(
     assert QPointF(house.pos()) == house_before
     assert QPointF(greenhouse.pos()) == greenhouse_before
     assert _all_satisfied(scene)
+
+
+@pytest.mark.parametrize("link", ["coincident", "coincident_reverse", "distance"])
+def test_dragging_anchor_a_with_a_free_downstream_follower_matches_move_object(
+    canvas: CanvasView, qtbot: Any, link: str
+) -> None:
+    """#1317 senior review SR-001: a free follower must not pin the dragged owner."""
+    ctx = canvas.operation_context
+    greenhouse, house, _, _ = _make_pair(canvas, ridges=False)
+    scene = canvas.scene()
+    _add_poe(ctx, greenhouse, house, 0)
+    assert _all_satisfied(scene)
+    corner_1 = greenhouse.mapToScene(QPointF(300.0, 0.0))
+    shed = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=scene.active_layer.id)
+    if link == "distance":
+        shed.setPos(corner_1.x() + 100.0, corner_1.y())
+        scene.addItem(shed)
+        ops.add_constraint(
+            ctx,
+            constraint_type="DISTANCE",
+            a_item_id=str(shed.item_id),
+            a_anchor_type="CORNER",
+            a_anchor_index=0,
+            b_item_id=str(greenhouse.item_id),
+            b_anchor_type="CORNER",
+            b_anchor_index=1,
+            value=100.0,
+        )
+    else:
+        shed.setPos(corner_1.x(), corner_1.y())
+        scene.addItem(shed)
+        if link == "coincident":
+            a_id, a_index, b_id, b_index = (
+                greenhouse.item_id,
+                1,
+                shed.item_id,
+                0,
+            )
+        else:
+            a_id, a_index, b_id, b_index = (
+                shed.item_id,
+                0,
+                greenhouse.item_id,
+                1,
+            )
+        ops.add_constraint(
+            ctx,
+            constraint_type="COINCIDENT",
+            a_item_id=str(a_id),
+            a_anchor_type="CORNER",
+            a_anchor_index=a_index,
+            b_item_id=str(b_id),
+            b_anchor_type="CORNER",
+            b_anchor_index=b_index,
+        )
+    assert _all_satisfied(scene)
+    greenhouse_before = QPointF(greenhouse.pos())
+    house_before = QPointF(house.pos())
+    shed_before = QPointF(shed.pos())
+    depth = canvas.command_manager.undo_depth
+
+    _drag_item_by(canvas, qtbot, greenhouse, QPointF(100.0, 100.0), QPoint(60, 0))
+
+    assert max(
+        constraint_residual(scene, constraint)
+        for constraint in scene.constraint_graph.constraints.values()
+    ) <= 1.0
+    gui_greenhouse = QPointF(greenhouse.pos())
+    gui_shed = QPointF(shed.pos())
+    assert gui_greenhouse.x() - greenhouse_before.x() > 5.0
+    assert QPointF(house.pos()) == house_before
+    assert (gui_shed - shed_before).manhattanLength() > 1.0
+    assert canvas.command_manager.undo_depth == depth + 1
+
+    canvas.command_manager.undo()
+    assert QPointF(greenhouse.pos()) == greenhouse_before
+    assert QPointF(shed.pos()) == shed_before
+    assert QPointF(house.pos()) == house_before
+    assert _all_satisfied(scene)
+
+    delta = gui_greenhouse - greenhouse_before
+    object_ops.move_object(
+        ctx, item_id=str(greenhouse.item_id), dx=delta.x(), dy=delta.y()
+    )
+    assert QPointF(greenhouse.pos()).x() == pytest.approx(gui_greenhouse.x(), abs=1.0)
+    assert QPointF(greenhouse.pos()).y() == pytest.approx(gui_greenhouse.y(), abs=1.0)
+    assert QPointF(shed.pos()).x() == pytest.approx(gui_shed.x(), abs=1.5)
+    assert QPointF(shed.pos()).y() == pytest.approx(gui_shed.y(), abs=1.5)
+    assert _all_satisfied(scene)
+
+
+def _polygon_with_free_coincident(
+    canvas: CanvasView,
+) -> tuple[PolygonItem, RectangleItem]:
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    polygon = PolygonItem(
+        [
+            QPointF(0.0, 0.0),
+            QPointF(100.0, 0.0),
+            QPointF(100.0, 100.0),
+            QPointF(0.0, 100.0),
+        ],
+        object_type=ObjectType.GARDEN_BED,
+        layer_id=layer_id,
+    )
+    polygon.setPos(2000.0, 2000.0)
+    scene.addItem(polygon)
+    free_box = RectangleItem(0.0, 0.0, 50.0, 50.0, layer_id=layer_id)
+    free_box.setPos(2000.0, 2000.0)
+    scene.addItem(free_box)
+    ops.add_constraint(
+        ctx,
+        constraint_type="COINCIDENT",
+        a_item_id=str(free_box.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=0,
+        b_item_id=str(polygon.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=0,
+    )
+    assert _all_satisfied(scene)
+    return polygon, free_box
+
+
+def test_first_edge_length_on_polygon_with_a_free_partner_is_feasible(
+    canvas: CanvasView,
+) -> None:
+    """#1317 senior review SR-003: conflict scan keeps the trial's vertex DOF."""
+    ctx = canvas.operation_context
+    polygon, _free_box = _polygon_with_free_coincident(canvas)
+
+    result = ops.add_constraint(
+        ctx,
+        constraint_type="EDGE_LENGTH",
+        a_item_id=str(polygon.item_id),
+        a_anchor_type="EDGE_TOP",
+        a_anchor_index=0,
+        value=200.0,
+    )
+
+    assert result["constraint_id"]
+    points = _polygon_points(polygon)
+    edge_length = math.hypot(
+        points[1].x() - points[0].x(), points[1].y() - points[0].y()
+    )
+    assert edge_length == pytest.approx(200.0, abs=1e-2)
+
+
+def test_first_edge_length_conflict_with_pinned_corners_is_reported(
+    canvas: CanvasView,
+) -> None:
+    """#1317 senior review SR-003: an infeasible first edge length names conflicts."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    polygon = PolygonItem(
+        [
+            QPointF(0.0, 0.0),
+            QPointF(100.0, 0.0),
+            QPointF(100.0, 100.0),
+            QPointF(0.0, 100.0),
+        ],
+        object_type=ObjectType.GARDEN_BED,
+        layer_id=layer_id,
+    )
+    polygon.setPos(2000.0, 2000.0)
+    scene.addItem(polygon)
+    fixed_a = RectangleItem(0.0, 0.0, 20.0, 20.0, layer_id=layer_id)
+    fixed_a.setPos(2000.0, 2000.0)
+    scene.addItem(fixed_a)
+    fixed_b = RectangleItem(0.0, 0.0, 20.0, 20.0, layer_id=layer_id)
+    fixed_b.setPos(2100.0, 2000.0)
+    scene.addItem(fixed_b)
+    ops.lock_object_position(ctx, item_id=str(fixed_a.item_id))
+    ops.lock_object_position(ctx, item_id=str(fixed_b.item_id))
+    coincidences = [
+        ops.add_constraint(
+            ctx,
+            constraint_type="COINCIDENT",
+            a_item_id=str(polygon.item_id),
+            a_anchor_type="CORNER",
+            a_anchor_index=index,
+            b_item_id=str(fixed.item_id),
+            b_anchor_type="CORNER",
+            b_anchor_index=0,
+        )
+        for index, fixed in enumerate((fixed_a, fixed_b))
+    ]
+    assert _all_satisfied(scene)
+    before = _plan_state(ctx)
+
+    with pytest.raises(ConstraintConflict) as caught:
+        ops.add_constraint(
+            ctx,
+            constraint_type="EDGE_LENGTH",
+            a_item_id=str(polygon.item_id),
+            a_anchor_type="EDGE_TOP",
+            a_anchor_index=0,
+            value=200.0,
+        )
+
+    expected = {str(row["constraint_id"]) for row in coincidences}
+    assert {str(cid) for cid in caught.value.conflict_ids} == expected
+    assert _plan_state(ctx) == before
 
 
 @pytest.mark.parametrize("order", ["incidence_first", "length_first"])

@@ -81,3 +81,27 @@
   third neighbour) and both orders of mixed intra/inter constraints; verify compound
   edits through undo/redo, not only forward execute. See lesson
   `constraint-drag-roles.md`.
+
+## Senior round 2 follow-up (#1317, PR #1326)
+
+- **Symptoms:** Dragging anchor_a (the greenhouse) with a free downstream
+  `COINCIDENT`/`DISTANCE` neighbour froze the pair or teleported the greenhouse;
+  adding a polygon's first `EDGE_LENGTH` with a free inter-object partner was still
+  refused, and an infeasible first edge length against pinned corners reported no
+  conflict; rotating a bed over a stationary plant left the plant unlinked.
+- **Key evidence:** `_enforce_point_on_edge_positions` still pinned
+  `set(item_map) - free_ids` across the whole connected component, including the free
+  follower; `find_conflicting_constraints()` recomputed `_deform_active_items` after
+  the `finally` that removed the trial constraint, so the first intra-object trial
+  lost its vertex DOF; `MultiRotationCommand` lacked the `_membership_change_for_move`
+  lifecycle present in every sibling command.
+- **Fixes:** Build a scoped `ConstraintGraph` containing only constraints whose
+  endpoints are the dragged anchor_a owners plus hard-pinned items
+  (construction/FIXED/locked/reference-point carriers) or their incidence reference
+  owners (`anchor_b`/`anchor_c`); compute `active_deformable` inside the trial while
+  the trial constraint is still in the graph; reconcile/restore bed membership in
+  `MultiRotationCommand`.
+- **Lesson:** A partial fix must audit the whole mechanism, not only the probe's
+  case: scoping a drag pass means scoping both its items and its constraints, and a
+  trial/conflict scan must share the exact active-variable set of the solve it
+  mirrors. Audit sibling commands for shared lifecycles (membership, children, undo).

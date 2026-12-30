@@ -329,6 +329,46 @@ def test_move_command_with_rotation_only_is_one_undo_step(canvas: Any) -> None:
     _assert_bed_rotated(bed, plant, stake, 90.0, PLANT_NEW_90, STAKE_NEW_90)
 
 
+def test_multi_rotation_command_reconciles_bed_membership(canvas: Any) -> None:
+    """#1317 senior review SR-009: rotation-only bed turns reconcile plant links."""
+    scene, view = canvas
+    manager = view.command_manager
+    bed = PolygonItem(
+        [
+            QPointF(0.0, 0.0),
+            QPointF(200.0, 0.0),
+            QPointF(200.0, 60.0),
+            QPointF(0.0, 60.0),
+        ],
+        object_type=ObjectType.GARDEN_BED,
+        layer_id=scene.active_layer.id,
+    )
+    bed.setPos(500.0, 500.0)
+    scene.addItem(bed)
+    plant = CircleItem(
+        600.0,
+        610.0,
+        10.0,
+        object_type=ObjectType.PERENNIAL,
+        layer_id=scene.active_layer.id,
+    )
+    scene.addItem(plant)
+    assert plant.parent_bed_id is None
+
+    command = MultiRotationCommand([(bed, 0.0, 90.0, apply_rotation)])
+    manager.execute(command)
+    assert bed.rotation() == pytest.approx(90.0, abs=1e-6)
+    assert plant.parent_bed_id == bed.item_id
+
+    manager.undo()
+    assert bed.rotation() == pytest.approx(0.0, abs=1e-6)
+    assert plant.parent_bed_id is None
+
+    manager.redo()
+    assert bed.rotation() == pytest.approx(90.0, abs=1e-6)
+    assert plant.parent_bed_id == bed.item_id
+
+
 def test_rotate_item_command_applies_partner_rotation_and_followers(canvas: Any) -> None:
     _scene, view = canvas
     bed, plant, stake = _bed_with_children(view)
