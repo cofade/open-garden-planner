@@ -84,6 +84,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         'Reshape curve': 'Remodelar curva',
         'Resize item': 'Redimensionar elemento',
         'Rotate item': 'Rotar elemento',
+        'Rotate items': 'Rotar elementos',
         'Send {count} item(s) backward': 'Enviar {count} elemento(s) atrás',
         'Send {count} item(s) to back': 'Enviar {count} elemento(s) al fondo',
         "Set opacity of layer '{name}' to {pct}%": "Establecer opacidad de capa '{name}' en {pct}%",

@@ -72,6 +72,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "Edit plant details": "Modifier les détails de la plante",
         "Re-link plants to beds": "Relier à nouveau les plantes aux massifs",
         "Rename camera tour": "Renommer la visite de caméra",
+        "Rotate items": "Tourner les éléments",
         "Save camera tour": "Enregistrer la visite de caméra",
         "Set north orientation": "Définir l’orientation du nord",
         "Split shape": "Diviser la forme",
