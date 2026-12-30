@@ -263,14 +263,13 @@ def test_the_baseline_states_the_truth() -> None:
     assert data["_comment"].startswith("Shrink-only")
 
 
-def test_the_exemption_list_is_valid_and_holds_only_the_geocoding_consent() -> None:
-    """Two owner-approved exemptions (#1041, ADR-088): the user's consent to send an
-    address to Google, and the GUI-only lookup click itself. Both have a GUI operation
-    and, by design, no Agent API tool."""
+def test_only_the_approved_geocoding_and_assistant_operations_are_exempt() -> None:
+    """Only the user may consent to lookup, send an address or configure a provider."""
     data = json.loads((REPO / EXEMPTIONS).read_text(encoding="utf-8"))
     assert [(e["operation"], e["category"]) for e in data] == [
         ("set_address_lookup_allowed", "security"),
         ("prepare_address_lookup", "security"),
+        ("configure_assistant", "security"),
     ]
     assert validate_exemptions(data) == []
 

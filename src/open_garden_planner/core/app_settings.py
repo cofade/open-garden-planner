@@ -181,6 +181,10 @@ _BY_KEY: dict[str, SettingSpec] = {spec.key: spec for spec in ADJUSTABLE}
 #: the partition test can name them. ``regenerate_agent_api_token`` is a method, not a
 #: property; it is pinned by its own test.
 NEVER_EXPOSED: frozenset[str] = frozenset({
+    "assistant_provider",
+    "assistant_model",
+    "assistant_base_url",
+    "assistant_onboarded",
     "agent_api_enabled",
     "agent_api_port",
     "agent_api_writes_enabled",

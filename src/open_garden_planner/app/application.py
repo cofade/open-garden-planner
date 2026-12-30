@@ -291,8 +291,14 @@ class GardenPlannerApp(QMainWindow):
         # Garden Assistant (ADR-092, #1283): lazy worker facade; no PydanticAI
         # import or worker thread until the first turn is sent.
         from open_garden_planner.app.assistant_host import AssistantHost
+        from open_garden_planner.ui.assistant.dock import AssistantDock
 
-        self._assistant_host = AssistantHost(self)
+        self._assistant_host = AssistantHost(self, writes_enabled=False)
+        self.assistant_dock = AssistantDock(self._assistant_host, self._agent_host.op_context, self)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.assistant_dock)
+        self.assistant_dock.hide()
+        self.assistant_dock.open_settings.connect(lambda: self._on_preferences(assistant=True))
+        self.assistant_dock.visibilityChanged.connect(self._assistant_action.setChecked)
 
     def _migrate_library_at_startup(self) -> Any:
         """Copy the legacy user library into Documents once, before stores are built.
@@ -1050,6 +1056,15 @@ class GardenPlannerApp(QMainWindow):
     def _setup_view_menu(self, menu: QMenu) -> None:
         """Set up the View menu actions."""
         self._view_menu = menu  # the 3D workspace adds its submenu later (L1.3)
+        self._assistant_action = bind_action(
+            self.tr("Garden Assistant"), parent=self, shortcut="Ctrl+Shift+A",
+            view_only="shows the assistant dock; it changes no plan data; plan changes happen only through existing operations",
+            triggered=lambda checked: self.assistant_dock.setVisible(checked),
+        )
+        self._assistant_action.setCheckable(True)
+        self._set_action_icon(self._assistant_action, "seedling")
+        menu.addAction(self._assistant_action)
+        menu.addSeparator()
         # Zoom In
         zoom_in_action = bind_action(
             self.tr("Zoom &In"), op="set_view_state", parent=self, triggered=self._on_zoom_in
@@ -6000,7 +6015,7 @@ class GardenPlannerApp(QMainWindow):
         action.setStatusTip(hint)
         action.setToolTip(hint)
 
-    def _on_preferences(self) -> None:
+    def _on_preferences(self, *, assistant: bool = False) -> None:
         """Handle Preferences action; apply Agent API changes live."""
         from open_garden_planner.app.settings import get_settings
         from open_garden_planner.ui.dialogs import PreferencesDialog
@@ -6020,6 +6035,8 @@ class GardenPlannerApp(QMainWindow):
 
         before = _agent_api_state()
         dialog = PreferencesDialog(self, operation_context=self._agent_host.op_context)
+        if assistant:
+            dialog.show_assistant()
         try:
             accepted = dialog.exec()
         finally:
@@ -6028,6 +6045,8 @@ class GardenPlannerApp(QMainWindow):
             # responder behind after every Preferences visit.
             dialog.deleteLater()
         if accepted:
+            if self.assistant_dock.isVisible() or self._assistant_host.state == "running":
+                self.assistant_dock.refresh()
             self._apply_unit_setting()
             self._update_satellite_menu_state()
             self._workspace.apply_look_settings()  # 3D quality, reduced motion (L1.4), sky (L7)

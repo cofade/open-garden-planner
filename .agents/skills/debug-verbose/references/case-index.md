@@ -332,3 +332,6 @@
 | Case study: a materialized shed ridge changed the automatic roof, and a greenhouse had no roof controls (#1316, #1318) | [Read](332-case-study-shed-ridge-materialization-and-greenhouse-roof-1316-1318.md) |
 | Case study: pattern transforms stopped at the 3D border, and a raised bed's soil was baked brown (#1320, #1322) | [Read](333-case-study-fill-transform-3d-and-raised-bed-soil-1320-1322.md) |
 | Case study: rigid items could only translate, and two point-on-edge constraints flipped on drag (#1317) | [Read](334-case-study-rigid-items-translated-only-and-poe-flipped-1317.md) |
+| Case study: short assistant messages stretched vertically (#1284) | [Read](335-case-study-assistant-message-height-1284.md) |
+| Case study: an offline endpoint switch exposed a stale credential (#1285) | [Read](336-case-study-restored-vault-key-1285.md) |
+| Case study: a completed tool kept its light icon in dark mode (#1284) | [Read](337-case-study-assistant-tool-icon-1284.md) |

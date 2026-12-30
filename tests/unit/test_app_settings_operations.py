@@ -24,6 +24,10 @@ from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.settings import get_app_settings, set_app_setting
 
 FAKES = {
+    "assistant_provider": "FAKE-PROVIDER",
+    "assistant_model": "FAKE-MODEL",
+    "assistant_base_url": "https://fake-endpoint.test",
+    "assistant_onboarded": True,
     "agent_api_enabled": False,
     "agent_api_port": 4711,
     "agent_api_writes_enabled": True,
@@ -36,6 +40,10 @@ FAKES = {
     "geocoding_enabled": True,  # off by default, so True is a value a leak could show
 }
 KEYS = {
+    "assistant_provider": AppSettings.KEY_ASSISTANT_PROVIDER,
+    "assistant_model": AppSettings.KEY_ASSISTANT_MODEL,
+    "assistant_base_url": AppSettings.KEY_ASSISTANT_BASE_URL,
+    "assistant_onboarded": AppSettings.KEY_ASSISTANT_ONBOARDED,
     "agent_api_enabled": AppSettings.KEY_AGENT_API_ENABLED,
     "agent_api_port": AppSettings.KEY_AGENT_API_PORT,
     "agent_api_writes_enabled": AppSettings.KEY_AGENT_API_WRITES_ENABLED,

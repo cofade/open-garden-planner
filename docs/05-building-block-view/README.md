@@ -28,6 +28,7 @@ for sun-map contours. See the ADR-076 editing addendum and section 8.9.17.
 |---|---|
 | `assistant/` | Qt-free package (`config.py`, `events.py`, `providers.py`, `catalog.py`, `toolset.py`, `prompts.py`, `history.py`, `engine.py`, `worker.py`): config and turn context, streaming events, lazy provider construction, core/deferred tool catalog and `ToolSearch`, in-process MCP toolset, prompts, history serialization, turn engine and the daemon-thread worker. 90% line floor in `quality/coverage-floors.json`; lazily imported and zero `PyQt6` enforced by `scripts/check_import_boundaries.py`. |
 | `agent_api/server.py` | Keyword-only `write_auth` callback seam on `build_server()` for in-process write gating without altering the network token path or `tests/data/agent_api_surface.json`. |
+| `ui/assistant/` | `AssistantDock` presents the read-only conversation. `Message` and `ToolCard` display queued events. `AssistantPreferences` and the dock share provider validation and key resolution. `config/assistant_keys.py` isolates the credential backend. |
 | `app/assistant_host.py` | Lazy `QObject` facade: dedicated `MainThreadBridge`, queued Qt signal relays (`event_received`, `state_changed`, `turn_failed`), main-thread `TurnContext` sampling and the plan-generation guard. |
 
 ## 5.1 High-Level Architecture

@@ -132,6 +132,20 @@ they default OFF.
 | `weather/frost_warning_red_c` | `frost_warning_red_c` | `2.0` °C | frost alerting |
 | `tasks/notify_overdue_on_startup` | `notify_overdue_tasks_on_startup` | `True` | startup `TaskReminderBar` (US-C2) |
 
+### Garden Assistant (ADR-092, §8.41)
+
+| Key | Property | Default | Note |
+|---|---|---|---|
+| `assistant/provider` | `assistant_provider` | empty | No provider selected |
+| `assistant/model` | `assistant_model` | empty | Provider's model ID |
+| `assistant/base_url` | `assistant_base_url` | empty | OpenAI-compatible endpoint only |
+| `assistant/onboarded` | `assistant_onboarded` | false | Completed setup on Save |
+
+All four are Group B. Keep keys in the OS vault, with a visible warning for
+the local fallback `assistant/keys/<provider>`. The compatible credential is
+scoped by `assistant/key_endpoint`. Never persist the override
+`OGP_ASSISTANT_<PROVIDER>_API_KEY`. Tests use redirected settings or a fake backend.
+
 ### Agent API (embedded MCP server, US-D1.x)
 
 | Key | Property | Default | Note |

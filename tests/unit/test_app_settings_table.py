@@ -78,6 +78,7 @@ def test_group_b_names_every_secret_and_agent_api_switch() -> None:
     # geocoding_enabled (#1041, ADR-088) is the user's consent to send an address to Google:
     # no tool may read or flip it, like the keys.
     assert {
+        "assistant_provider", "assistant_model", "assistant_base_url", "assistant_onboarded",
         "agent_api_enabled", "agent_api_port", "agent_api_writes_enabled", "agent_api_token",
         "google_maps_api_key", "trefle_api_token", "perenual_api_key", "permapeople_key_id",
         "permapeople_key_secret", "geocoding_enabled",

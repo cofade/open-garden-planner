@@ -184,7 +184,12 @@ def test_the_agent_apis_own_settings_are_unreachable(window: GardenPlannerApp, q
     store = get_settings()._settings
     store.setValue(AppSettings.KEY_AGENT_API_TOKEN, FAKE_TOKEN)
     store.setValue(AppSettings.KEY_GOOGLE_MAPS_API_KEY, FAKE_KEY)
+    store.setValue(AppSettings.KEY_ASSISTANT_FALLBACK + "openai", FAKE_KEY)
     attempts = [
+        ("set_app_setting", {"key": "assistant_provider", "value": "google"}),
+        ("set_app_setting", {"key": "assistant_model", "value": "test"}),
+        ("set_app_setting", {"key": "assistant_base_url", "value": "https://example.test"}),
+        ("set_app_setting", {"key": "assistant_onboarded", "value": True}),
         ("set_app_setting", {"key": "agent_api_token", "value": "mine"}),
         ("set_app_setting", {"key": "agent_api_writes_enabled", "value": True}),
         ("set_app_setting", {"key": "agent_api_enabled", "value": False}),
@@ -199,7 +204,7 @@ def test_the_agent_apis_own_settings_are_unreachable(window: GardenPlannerApp, q
                              [r.structuredContent] for r in results])
     assert FAKE_TOKEN not in everything and FAKE_KEY not in everything
     keys = [row["key"] for row in _value(results[0])["settings"]]
-    assert not [key for key in keys if key.startswith("agent_api")]
+    assert not [key for key in keys if key.startswith(("agent_api", "assistant"))]
     assert "api_key" not in " ".join(keys) and "token" not in " ".join(keys)
     assert str(store.value(AppSettings.KEY_AGENT_API_TOKEN)) == FAKE_TOKEN  # untouched
     assert get_settings().agent_api_writes_enabled is False

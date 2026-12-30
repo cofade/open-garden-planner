@@ -28,6 +28,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/walk.md](3d/walk.md) | Walkthrough | FR-3D-WALK | 3 |
 | [3d/workspace.md](3d/workspace.md) | 3D workspace | FR-3D-WS | 14 |
 | [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 118 |
+| [assistant.md](assistant.md) | Garden Assistant | FR-ASSIST | 6 |
 | [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 24 |
 | [distribution.md](distribution.md) | Distribution | FR-STATS | 4 |
 | [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 51 |
@@ -57,6 +58,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-WALK | [3d/walk.md](3d/walk.md) | 3 | FR-3D-WALK-04 |
 | FR-3D-WS | [3d/workspace.md](3d/workspace.md) | 14 | FR-3D-WS-15 |
 | FR-AGENT | [agent-api.md](agent-api.md) | 118 | FR-AGENT-118 |
+| FR-ASSIST | [assistant.md](assistant.md) | 6 | FR-ASSIST-07 |
 | FR-BED | [objects-layers.md](objects-layers.md) | 5 | FR-BED-06 |
 | FR-CANVAS | [canvas.md](canvas.md) | 6 | FR-CANVAS-07 |
 | FR-CONTAINER | [objects-layers.md](objects-layers.md) | 9 | FR-CONTAINER-10 |

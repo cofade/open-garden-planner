@@ -1,15 +1,16 @@
 """App settings operations (#824, ADR-084 addendum): read and change what the owner chose.
 
-Two operations over the table in ``core/app_settings.py``, which is the only list of
+The two public operations use the table in ``core/app_settings.py``, which is the only list of
 settings an agent may touch (the rest of ``AppSettings``, above all the Agent API's own
-switches, its token and every API key, is never read, listed or written here):
+switches, its token and every API key, is unreachable through either tool):
 
 * ``get_app_settings``: every adjustable setting with its value, type, limits and choices.
 * ``set_app_setting``: validate one value, store it through the ``AppSettings`` property,
   and make it take effect exactly as the menu or the dialog did (the view, the menu tick,
   the auto-save timer, the theme, the 3D look), through ``app/view_controls.py``.
 
-Neither pushes an undo step: a setting belongs to the app, not to the plan.
+Address consent and assistant setup have separate GUI-only operations.
+These settings belong to the app and leave plan undo history untouched.
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ from open_garden_planner.core.app_settings import (
 from open_garden_planner.core.operations import OperationRefused, operation
 
 if TYPE_CHECKING:
+    from open_garden_planner.assistant.config import AssistantConfig
+    from open_garden_planner.config.assistant_keys import AssistantKeys
     from open_garden_planner.ui.operations.context import OpContext
 
 #: Why a setting change pushes no undo step.
@@ -132,3 +135,30 @@ def set_address_lookup_allowed(ctx: OpContext, *, allowed: bool) -> dict[str, An
         raise OperationRefused("unchanged", "the setting already has this value")
     settings.geocoding_enabled = allowed
     return {"action": "set_address_lookup_allowed"}
+
+
+@operation(domain="settings", effect="app_data", gate="write_token",
+           undo="not_undoable", reason=SETTINGS_REASON)
+def configure_assistant(
+    ctx: OpContext | None, *, config: AssistantConfig | None, keys: AssistantKeys | None,
+) -> dict[str, Any]:
+    """Save the user's private provider choice (ADR-092). Never return credentials."""
+    del ctx
+    from open_garden_planner.config.settings import environment_key, get_settings
+
+    store = get_settings()
+    if config is None:
+        store.assistant_provider = ""
+        store.assistant_onboarded = False
+    else:
+        config.validate()
+        # Save the credential first. A locked store leaves the active configuration intact.
+        if keys is not None and not environment_key(config.provider):
+            keys.write(config.provider, config.api_key.get_secret_value() if config.api_key else "",
+                       endpoint=config.base_url)
+        store.assistant_provider = config.provider
+        store.assistant_model = config.model
+        if config.base_url:
+            store.assistant_base_url = config.base_url
+        store.assistant_onboarded = bool(config.api_key or config.base_url)
+    return {"action": "configure_assistant"}
