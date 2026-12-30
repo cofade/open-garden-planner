@@ -2119,7 +2119,10 @@ rotation handle with `QTest`, moves it and asserts the partner moved **while the
 still down**, the relation at scene-space anchors (45°, 215°, a wrap-around angle), exactly
 one undo entry, and undo/redo restoring angle **and** partner. An angle returned to its start still records partner edits. A no-op with no geometry changes adds no
 entry; a FIXED partner stays pinned and the relation reads red; an inter-object
-PARALLEL/PERPENDICULAR still refuses the rotation. Partner-plant and partner-bed cases pin
+PARALLEL/PERPENDICULAR still refuses the rotation. A rigid partner's solver rotation
+is allowed only as a consequence of another edit (for example two `POINT_ON_EDGE`
+constraints on a greenhouse), and then rides in the same one undo step (#1317,
+`tests/integration/test_constraint_rotation.py`). Partner-plant and partner-bed cases pin
 that a correction which moves a partner also re-decides its membership / carries its
 plants, and a full-application variant saves and reloads the completed geometry.
 
@@ -4420,7 +4423,7 @@ existing count). The gate runs in CI (`types` job) and is pinned by the guard te
 
 ## 8.12 Constraint Solver Architecture
 
-The constraint solver lives in [`core/constraints.py`](../../src/open_garden_planner/core/constraints.py) and [`core/constraint_solver_newton.py`](../../src/open_garden_planner/core/constraint_solver_newton.py). It supports 17 constraint types and runs in two phases.
+The constraint solver lives in [`core/constraints.py`](../../src/open_garden_planner/core/constraints.py) and [`core/constraint_solver_newton.py`](../../src/open_garden_planner/core/constraint_solver_newton.py). It supports 17 constraint types and solves rigid items as rigid poses: translation, plus rotation about the canonical pivot when translation alone cannot satisfy the component (#1317).
 
 ### 8.12.1 Constraint types
 
@@ -4433,16 +4436,17 @@ Defined in `ConstraintType`. Grouped by the invariant they express:
 | Orientation (scale-invariant) | `HORIZONTAL`, `VERTICAL`, `PARALLEL`, `PERPENDICULAR`, `EQUAL` |
 | Contact direction | `TANGENT` (edge perpendicular to radius at contact; paired with `POINT_ON_CIRCLE`) |
 
-### 8.12.2 Two-phase solve
+### 8.12.2 Solve stages
 
-Every `solve_anchored` call runs in two phases:
+Every `solve_anchored` call runs in stages:
 
-1. **Gauss-Seidel warm start** — each constraint is resolved by a 1D projection along its own direction. Cheap, robust for decoupled systems, converges in O(N) iterations when the constraints don't share variables in geometrically independent directions.
-2. **Newton-Raphson refinement** — runs when the Gauss-Seidel residual exceeds tolerance. Treats the free variables as a single vector `x`, builds a residual vector `F(x)` from all non-orientation constraints, and takes damped Newton steps on `J · Δx = −F`. The Jacobian is computed numerically via central differences (`h = 1e-3 cm`); the step uses `numpy.linalg.lstsq` so rank-deficient systems yield a minimum-norm step. Armijo backtracking (α halves per failed step) accepts only moves that strictly reduce `max|F|`.
+1. **Gauss-Seidel warm start** — each constraint is resolved by a 1D projection along its own direction (translation and active intra-object vertices only). Cheap, robust for decoupled systems, converges in O(N) iterations when the constraints don't share variables in geometrically independent directions.
+2. **Newton-Raphson refinement** — runs when the Gauss-Seidel residual exceeds tolerance. Treats the free variables as a single vector `x`, builds a residual vector `F(x)` from every non-`FIXED` type (including `ANGLE`, `PARALLEL`, `PERPENDICULAR` and `EQUAL`), and takes damped Newton steps on `J · Δx = −F`. The Jacobian is computed numerically via central differences (`h = 1e-3 cm`); the step uses `numpy.linalg.lstsq` with `rcond = 1e-8`, so rank-deficient systems take a minimum-norm step and dependent rows do not amplify numerical noise into a huge null-direction move. Armijo backtracking (α halves per failed step) accepts only moves that strictly reduce `max|F|`.
+3. **Rigid-rotation stage** — only when stages 1–2 still exceed tolerance and at least one free rigid item has a rotation pivot (#1317). Rotation is unlocked for those items; Gauss-Seidel then turns a free item by the modulo-π orientation error, and Newton adds one rotation variable per free item (anchors rotate around the canonical pivot, `pivot + R(θ)·(offset − pivot)`). A single `POINT_ON_EDGE` is satisfied by translation in stage 1 and therefore does not rotate.
 
-Convergence criterion: `max|F| ≤ tolerance`. `solve` defaults to 0.1 cm and 20 warm-start iterations; `solve_anchored` defaults to 1.0 cm and 10. Newton defaults to 25 iterations and 15 backtracks. Caller tolerances govern the final physical error. With no movable variables, evaluate the fixed-state residual before reporting feasibility (#457).
+Convergence criterion: `max|F| ≤ tolerance` in solver units (cm; angles are radians × `ANGLE_RESIDUAL_SCALE = 100`). `solve` defaults to 0.1 cm and 20 warm-start iterations; `solve_anchored` defaults to 1.0 cm and 10. Newton defaults to 25 iterations and 15 backtracks. Caller tolerances govern the final physical error. With no movable variables, evaluate the fixed-state residual before reporting feasibility (#457).
 
-A **self-constraint on a rigid item** (a rectangle's own edge length, coincidence or symmetry) is measured but never moved: both anchors translate with the item, so a correction can never change the distance and would repeat every iteration. Its residual still counts towards `max|F|` (so `validate_constraint()` refuses it and the conflict dialog fires), but Newton does not receive it — a translation-invariant residual would sit as a constant floor and stop Armijo from refining the other constraints. The predicate is "neither anchor resolves to a deformable vertex", which is broader than "rigid item".
+A **self-constraint on a rigid item** (a rectangle's own edge length, coincidence or symmetry) is measured but never moved: both anchors translate with the item, so a correction can never change the distance and would repeat every iteration. Its residual still counts towards `max|F|` (so `validate_constraint()` refuses it and the conflict dialog fires), but Newton does not receive it — a translation-invariant residual would sit as a constant floor and stop Armijo from refining the other constraints. The predicate is "neither anchor resolves to a deformable vertex", which is broader than "rigid item". Per-vertex deformation is reserved for intra-object constraints on a vertex-backed item; a polygon or polyline taking part in an inter-object constraint moves as a rigid pose and keeps its shape (#1317).
 
 ### 8.12.3 Why two phases
 
@@ -4452,17 +4456,19 @@ Gauss-Seidel alone fails on coupled systems — the canonical case is two `EDGE_
 
 For the shared-vertex EDGE_LENGTH case, `two_circle_intersection()` in `constraint_solver_newton` provides a closed-form solution. Returns the intersection root nearest the current vertex; returns `None` for non-intersecting circles so the caller can fall back to Newton.
 
-### 8.12.5 Live vertex drag projection
+### 8.12.5 Live vertex and item drag projection
 
 `ConstraintGraph.project_to_feasible()` is called from the vertex-drag `mouseMove` path. It pins every variable except the moving vertex, runs Newton on just the constraints touching that vertex, and returns the closest feasible point to the raw cursor position. Short-circuits when no constraint touches the vertex — zero cost for unconstrained drags.
+
+An **item drag** with `POINT_ON_EDGE` or `POINT_ON_CIRCLE` constraints takes a different path (#1317): `ui/canvas/drag_constraints.py` solves the dragged items' whole component once per frame after Qt moves the selection, with the dragged items free, every other item pinned and the pointer position as the warm start. The solve may rotate a dragged rigid item around its canonical pivot as well as translate it. Each frame restarts from the press-time angles and re-carries bed children; a non-converged frame leaves the pointer position alone rather than picking one constraint to satisfy. This replaces the old per-constraint sequential projection, under which two `POINT_ON_EDGE` constraints took turns and a one-pixel drag flipped which one held. The drag's final command (`MultiRotationCommand`, or the move/rotate command already in use) records the total rotation and every carried child or bound reference point in the same one undo step.
 
 ### 8.12.6 Scale handle blocking
 
 `_has_blocking_constraints()` in `ui/canvas/items/resize_handle.py` guards bounding-box resize handles. Orientation-only constraint types (`HORIZONTAL`, `VERTICAL`, `PARALLEL`, `PERPENDICULAR`, `EQUAL`) are scale-invariant and permit resize; any other constraint — including `FIXED`, `EDGE_LENGTH`, `DISTANCE`, `ANGLE`, `SYMMETRY_*`, `COINCIDENT`, `POINT_ON_*` — blocks the drag and emits a translated status-bar hint.
 
-### 8.12.7 Conflict detection on add
+### 8.12.7 Conflict detection and atomic adds
 
-Before executing an `AddConstraintCommand`, the canvas view trial-runs the solver with the proposed constraint via `ConstraintGraph.find_conflicting_constraints()`. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged. The user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry.
+Before executing an `AddConstraintCommand`, `ui/operations/constraints.py` runs the feasibility check and `ConstraintGraph.find_conflicting_constraints()` against the **proposed** geometry: `_proposed_geometry()` applies the plan's moves, rotations/resizes and vertex moves, evaluates the trial in that state, and restores every touched item exactly (including on error). All constraint types are scanned — `DIRECT_TYPES` is empty since #1317, so `PARALLEL`, `PERPENDICULAR` and `EQUAL` no longer bypass the solver. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged; the user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry. A committed solve that does not converge is refused (`not_feasible`) before any command executes, leaving the plan, constraint graph, undo stack and redo stack unchanged. The same shared residual definitions (`constraint_scalar_residual()`) drive this scan, the solver and the Constraints panel.
 
 ### 8.12.8 Residual formulas (per type, scaled to cm)
 
@@ -4478,8 +4484,21 @@ Before executing an `AddConstraintCommand`, the canvas view trial-runs the solve
 | `SYMMETRY_VERTICAL` | `(b_y − a_y, a_x + b_x − 2·axis_x)` |
 | `POINT_ON_EDGE` | perpendicular distance from point to edge |
 | `TANGENT` | radius `B−A` projected on the unit edge `A→C` |
-| `ANGLE` | `(acos(ba·bc / (|ba|·|bc|)) − θ_target) · min(|ba|, |bc|)` |
-| `PARALLEL`, `PERPENDICULAR`, `EQUAL`, `FIXED` | handled in warm-start; Newton skips |
+| `ANGLE` | `abs(acos(ba·bc / (len(ba)·len(bc))) − θ_target) × 100` (radians) |
+| `PARALLEL` | `wrap_parallel(θ_a − θ_b) × 100`, wrapped to `[−π/2, π/2)` |
+| `PERPENDICULAR` | `wrap_parallel(θ_a − θ_b − π/2) × 100` |
+| `EQUAL` | `abs(size_a − size_b)` (edge length or circle radius) |
+| `FIXED` | none — handled in the pre-pass by pinning the item |
+
+One scale serves every angular relation: `ANGLE_RESIDUAL_SCALE = 100` turns
+radians into cm-comparable units for `ANGLE`, `PARALLEL` and `PERPENDICULAR`.
+`constraint_scalar_residual()` is the single non-negative residual behind the
+solver, conflict scan and Constraints panel (`core.constraints`); `ANGLE` and the
+two orientation types use `angle_error_radians()` / `orientation_error_radians()`,
+so the three surfaces cannot drift apart (#1127, #1317). A self-constraint on a
+rigid item counts in the residual but is excluded from Newton's variable list; a
+rigid `EQUAL` has no size DOF, so a mismatch remains a residual and the add is
+refused/flagged rather than silently ignored.
 
 The three incidence types are computed by **one** function,
 `core.constraints.incidence_error()`, which the Gauss-Seidel pass, the
@@ -4499,6 +4518,31 @@ alone for those items (`core.measure_snapper.resolve_anchor_point()` and
 resolver serves the dimension lines, drag enforcement and the solver's offset
 table (#670 cause 6). A rectangle is not vertex-backed: all four of its edge
 midpoints share index 0, so it must keep type+index matching (#649).
+
+### 8.12.9 Rigid rotation, commands and the point-on-edge picker (#1317)
+
+`core.measure_snapper.constraint_solver_metadata()` derives the solver's rotation
+pivots, edge endpoints and EQUAL sizes from the live scene items on every solve.
+The pivot is the same local centre canonical `geometry_apply.apply_rotation` uses
+(`rect().center()`, else `boundingRect().center()`); solver results carry
+`item_rotation_deltas` and the canvas applies them through that one canonical
+path. No pivot or extra state is persisted and there is no `FILE_VERSION` change.
+A rotated plant parent carries its linked plants and bound reference points:
+`commands._capture_rotation_child_moves()` rotates a child's scene centre (a
+`CircleItem` keeps its centre in local rect coordinates) and its angle, and
+`MultiRotationCommand` / `ConstraintFollowCommand` / `AddConstraintCommand` /
+`EditConstraintDistanceCommand` / `move_command` / `RotateItemCommand` capture and
+restore them in ONE undo step.
+
+The `CoincidentConstraintTool` (shared by the `POINT_ON_EDGE` picker) ignores
+synthetic edge-midpoint anchors on straight shapes when choosing an edge or circle:
+a true corner inside the snap radius still wins, but hovering the middle of an edge
+picks the edge at 0° or any rotation instead of hijacking the pick as a
+`COINCIDENT` anchor. Policy is unchanged: the rotation handle and the agent's
+`rotate_object` still refuse a direct turn of an object holding an inter-object
+`PARALLEL`/`PERPENDICULAR` constraint, and `FIXED` items remain immobile; the solver
+may rotate a partner as a consequence of another edit and records that in the same
+step.
 
 **Adding new checks:** If a feature introduces a new code pattern that warrants attention (e.g. cryptography, XML parsing, network server code), review the relevant Bandit rule IDs and verify the CI job covers them.
 
@@ -5852,7 +5896,12 @@ vertex leaves the serialized object byte-identical.
 move, resize, rotate, species assignment when it resizes, and the vertex writes. They
 run `ui/operations/constrained.plan_constrained`: the edit, then the committed solve of
 the affected component with the edited objects held still, checked on a trial and
-committed as one step. The check is one residual per constraint
+committed as one step. Since #1317 the committed solve is rotation-aware: a partner
+rigid item may turn about its canonical pivot as well as translate, and the rotation
+(plus any carried children and bound reference points) rides in the same
+`ConstraintFollowCommand` and one undo step; the held-residual check now judges the
+shared angular and `EQUAL` measures too, not only position. The check is one residual
+per constraint
 (`constraint_presentation.constraint_residual`, every type including SYMMETRY) measured
 before and after: a constraint that held may not end farther off than the larger of
 `APPLY_TOLERANCE_CM` and its residual before, plus the solver's noise floor: the

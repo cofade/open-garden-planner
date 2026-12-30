@@ -259,3 +259,28 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   Acceptance: `tests/integration/test_raised_bed_frame_and_soil.py`,
   `tests/unit/test_raised_bed_frame.py`, `tests/unit/test_object_properties.py`,
   `tests/parity/scenarios/properties.py`.
+- **FR-EDIT-29** *(issue #1317)*: Constraint solving treats a rigid item as a rigid pose:
+  translation, plus rotation about its canonical `apply_rotation` pivot only when translation
+  alone cannot satisfy the component. Two `POINT_ON_EDGE` constraints on one greenhouse (or
+  any rigid polygon paired with a house edge) therefore rotate the greenhouse so both corners
+  sit on the line and the edge between them overlaps it, keeping both shapes rigid and both
+  linked roof ridges attached; a single `POINT_ON_EDGE` still translates only. PARALLEL,
+  PERPENDICULAR and EQUAL are first-class solver residuals with the same shared angular scale
+  as ANGLE, and they run the same feasibility and conflict scan as every other type (against
+  the proposed geometry; `DIRECT_TYPES` is empty). A conflicting or non-converged add is
+  refused with the plan, constraint graph, undo stack and redo stack unchanged. Dragging a
+  constrained item with `POINT_ON_EDGE`/`POINT_ON_CIRCLE` solves the component once per frame
+  with the cursor as warm start, so a one-pixel drag keeps every constraint satisfied instead
+  of flipping which one holds; rotation and any carried plants or bound reference points are
+  ONE undo step, and `MultiRotationCommand`, `ConstraintFollowCommand`, `AddConstraintCommand`,
+  `EditConstraintDistanceCommand`, `move_command` and `RotateItemCommand` restore them exactly
+  on undo. The point-on-edge picker prefers the edge over a synthetic edge-midpoint anchor
+  while a true corner within the snap radius still wins, at 0° and rotated. The existing
+  refusals stay: a FIXED object is immobile, and the rotation handle / `rotate_object` still
+  refuse a direct turn of an object with an inter-object PARALLEL or PERPENDICULAR constraint
+  (a partner may rotate as the solver's consequence of another edit). No persisted pivot and
+  no `FILE_VERSION` change. Acceptance: `tests/unit/test_constraint_solver_rotation.py`,
+  `tests/unit/test_constraint_rotation_commands.py`,
+  `tests/integration/test_constraint_rotation.py`,
+  `tests/integration/test_constrained_gui_matrix.py`,
+  `tests/integration/test_constrained_agent_tools.py`.

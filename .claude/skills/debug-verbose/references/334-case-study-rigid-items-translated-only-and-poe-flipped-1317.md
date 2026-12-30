@@ -1,0 +1,58 @@
+# Case study: rigid items could only translate, and two point-on-edge constraints flipped on drag (#1317)
+
+- **Symptom:** A polygon greenhouse with one corner constrained `POINT_ON_EDGE` to a
+  house edge accepted that first constraint by sliding into place. Adding a second
+  corner on the same edge immediately reported a conflict and left the greenhouse
+  where it was. Dragging the greenhouse by one pixel after the constraints existed
+  "fixed" the second link while breaking the first; repeating the drag kept flipping
+  which corner sat on the edge. Both constraints could plainly be satisfied by a
+  slight turn of the greenhouse.
+- **Wrong theories:** Too few solver iterations or too tight a tolerance; the
+  conflict scan needing a looser 1.0 cm threshold; the rotation handle being the only
+  path that should add a rotation pass; the constants already constraining the right
+  edge because the first add succeeded.
+- **Key evidence:** `ConstraintGraph.solve_anchored` held only a translation vector
+  per item (`positions[uid]`); `POINT_ON_EDGE` called `_set_pos` on `anchor_a`, so a
+  rigid polygon could never change which of its corners was being projected, and
+  Gauss-Seidel's last constraint won. `DragConstraints._enforce_point_on_edge_positions`
+  had a second, per-constraint projection loop that called `item_a.setPos(...)` for
+  each constraint in turn, so a one-pixel drag moved the item onto the second edge
+  and off the first. In the same file `DIRECT_TYPES` listed `PARALLEL`,
+  `PERPENDICULAR` and `EQUAL` as "executed as built: no conflict scan, no solve", and
+  Newton skipped them. `CoincidentConstraintTool` found the synthetic edge-midpoint
+  anchor from `get_anchor_points()` before it looked for an edge, so clicking a
+  rectangle or polygon edge midpoint produced a `COINCIDENT` constraint instead of
+  the intended `POINT_ON_EDGE`.
+- **Root cause:** The solver's degree-of-freedom model modelled a rigid item as
+  2-DOF translation, while the canvas turns items about a canonical pivot and the
+  issue's geometry needs 3 DOF. Two more seams drifted from that model: live drag
+  enforced constraints with a second sequential projector, and orientation/EQUAL
+  relations were exempted from the shared residual path instead of being residuals.
+- **Fix:** Rigid items solve as translation plus optional rotation around canonical
+  `apply_rotation` pivots supplied by `measure_snapper.constraint_solver_metadata`
+  (translation-only stage first; rotation stage only when needed). One residual
+  definition (`constraint_scalar_residual()`, with `ANGLE_RESIDUAL_SCALE = 100` and
+  modulo-π orientation wrapping) serves the solver, conflict scan and panel, and
+  Newton now includes `PARALLEL`, `PERPENDICULAR` and `EQUAL` with `rcond=1e-8` for
+  rank-deficient rows. `DIRECT_TYPES` is empty; `_proposed_geometry()` evaluates the
+  feasibility/conflict scan against the plan's proposed moves, rotations and vertex
+  edits, and a non-converged committed add is refused with the plan, graph and both
+  history stacks untouched. The live point-on-edge drag is now one joint component
+  solve per frame with the dragged items free, cursor as warm start, and rotation
+  re-derived from the press-time angle (non-convergence leaves the pointer position
+  alone). Rotations are applied through canonical `apply_rotation` and carried in one
+  undo step with plant children and bound reference points
+  (`MultiRotationCommand`, `ConstraintFollowCommand` and the constraint/move/rotate
+  commands). The point-on-edge picker ignores synthetic edge midpoints in favour of
+  the edge, keeping true corners within the snap radius.
+- **Lesson:** A solver's DOF model is a product contract, not an internal detail. If
+  the renderer and commands treat an item as a rigid pose about a canonical pivot, the
+  solver must expose that rotation variable and use that same pivot, or a constraint
+  set that is plainly feasible will be reported as conflicting. Never add a second
+  per-constraint enforcement loop for dragging: solve the same system jointly and
+  leave the pointer position alone if it does not converge. Make every constraint type
+  share one residual function and scale, and apply proposed geometry before
+  trial-checking; "satisfied by a special command" types otherwise become silent
+  exceptions that later edits break. Pin the issue's literal gesture — two
+  `POINT_ON_EDGE` adds, a one-pixel drag, and the edges' scene-space endpoints — not
+  just single-constraint unit cases.

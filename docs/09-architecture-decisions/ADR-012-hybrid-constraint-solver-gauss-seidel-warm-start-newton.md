@@ -162,3 +162,69 @@ rectangle, ellipse and circle edge anchors match their unique edge type.
 The connector itself is asserted against the selected edge midpoints.
 `tests/integration/test_orientation_constraint_locks.py` pins these contracts,
 including the real toolbar/viewport and save/reload path.
+
+**Addendum (rigid-pose constraint solving, #1317, 2026-12-30).** The solver could
+only translate rigid items, so two `POINT_ON_EDGE` constraints on one polygon were
+unreachable: the second add conflicted and the next drag flipped which constraint
+held (#1317). The fix makes a rigid item's pose translation plus rotation about its
+canonical pivot, without changing the solver's two-phase architecture.
+
+1. **Rigid pose, rotation only when needed.** Stage 1 remains a translation-only
+   Gauss-Seidel and Newton pass. When its residual still exceeds tolerance, stage 2
+   unlocks rotation for unpinned rigid items that have a pivot, reruns Gauss-Seidel
+   with orientation projections and finishes with Newton over translation and
+   rotation variables. A single `POINT_ON_EDGE` therefore still translates only, and
+   a vertex-deformable polygon deforms per vertex only for an intra-object
+   constraint; any item in an inter-object constraint keeps its shape.
+2. **One canonical pivot and one rotation convention.** `constraint_solver_metadata`
+   in `core/measure_snapper.py` derives each eligible item's local pivot
+   (`rect().center()`, else `boundingRect().center()`), edge endpoints and fallback
+   EQUAL sizes from the live items. The pivot is the one `geometry_apply.apply_rotation`
+   turns around; rotating an anchor offset is `pivot + R(θ)·(offset − pivot)` in Qt's
+   convention. Solver rotations are applied through that canonical `apply_rotation`,
+   so bookkeeping, origin re-pinning and child geometry cannot drift. The metadata is
+   derived on every solve; no pivot is persisted and there is no file-format or
+   dependency change. A carried `CircleItem` child rotates its scene centre, not its
+   raw `pos()`, back into its own position frame.
+3. **First-class residuals with one scale.** `constraint_scalar_residual()` is the
+   shared measure: positional types report centimetres, ANGLE reports
+   `|acos(cos) − target| × 100`, PARALLEL/PERPENDICULAR report the modulo-π edge-angle
+   error × 100, and EQUAL reports the size difference in centimetres. The solver,
+   `find_conflicting_constraints` and the Constraints panel all consume these
+   definitions (`ANGLE_RESIDUAL_SCALE = 100`). Newton now includes PARALLEL,
+   PERPENDICULAR and EQUAL residuals alongside every other non-FIXED type, uses
+   `rcond=1e-8` to drop null-direction noise of dependent rows, and still evaluates
+   a no-variable residual. EQUAL has no size DOF in the solver unless an active
+   deformable edge can change, so a violated EQUAL is reported and refused rather
+   than silently skipped; a rigid self-constraint is measured but never moved.
+4. **Every add is trial-checked and atomic.** `DIRECT_TYPES` is empty: PARALLEL,
+   PERPENDICULAR and EQUAL run the same feasibility and conflict scan as every other
+   type. `_proposed_geometry()` applies a plan's moves, rotations/resizes and vertex
+   moves before both the feasibility check and the conflict scan, then restores every
+   touched item exactly, including on error. A non-converged committed solve is
+   refused (`not_feasible`) with the plan, constraint graph, undo stack and redo stack
+   unchanged. The established refusals remain: FIXED items stay pinned, and the
+   rotation handle / agent `rotate_object` still refuse a direct turn of an object
+   holding an inter-object PARALLEL or PERPENDICULAR constraint (the solver may rotate
+   a partner as the consequence of another edit).
+5. **Joint live drag and one-step rotations.** During a drag,
+   `_enforce_point_on_edge_positions` solves the dragged items' whole component once
+   with those items free, every other item pinned and the pointer position as the
+   warm start, instead of projecting each constraint in turn. Each frame restarts
+   from the press-time angles and re-carries children, so a non-converged frame
+   leaves the pointer position alone rather than sacrificing one constraint; a
+   one-pixel drag keeps both `POINT_ON_EDGE` constraints satisfied. `MultiRotationCommand`
+   (drag finalisation), `ConstraintFollowCommand`, `AddConstraintCommand`,
+   `EditConstraintDistanceCommand`, `move_command` and `RotateItemCommand` carry
+   solver rotations plus the plant-parent children and bound reference points they
+   carry in ONE undo step, restoring exact positions and angles on undo.
+6. **The point-on-edge picker prefers the edge.** A synthetic edge-midpoint anchor
+   on a straight shape no longer hijacks a `POINT_ON_EDGE` pick near that edge:
+   `CoincidentConstraintTool` falls back to the nearest true anchor and then the edge
+   or circle, while a genuine corner inside the snap radius still wins. This works
+   at 0° and at arbitrary rotations for both rectangles and polygons.
+
+Pinned by `tests/unit/test_constraint_solver_rotation.py`,
+`tests/unit/test_constraint_rotation_commands.py`,
+`tests/integration/test_constraint_rotation.py` and the updated rotation row of
+`tests/integration/test_constrained_gui_matrix.py`; §8.12 records the architecture.

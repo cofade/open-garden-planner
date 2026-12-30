@@ -331,3 +331,4 @@
 | Case study: constraint overlays stole vertex-handle presses through `itemAt` (#1319) | [Read](331-case-study-constraint-overlay-stole-vertex-handle-hit-test-1319.md) |
 | Case study: a materialized shed ridge changed the automatic roof, and a greenhouse had no roof controls (#1316, #1318) | [Read](332-case-study-shed-ridge-materialization-and-greenhouse-roof-1316-1318.md) |
 | Case study: pattern transforms stopped at the 3D border, and a raised bed's soil was baked brown (#1320, #1322) | [Read](333-case-study-fill-transform-3d-and-raised-bed-soil-1320-1322.md) |
+| Case study: rigid items could only translate, and two point-on-edge constraints flipped on drag (#1317) | [Read](334-case-study-rigid-items-translated-only-and-poe-flipped-1317.md) |
