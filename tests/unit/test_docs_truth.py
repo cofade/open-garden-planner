@@ -53,18 +53,29 @@ def test_no_user_facing_document_calls_a_shipped_feature_planned() -> None:
 def test_wiki_release_labels_match_the_project_version() -> None:
     project = tomllib.loads(_text("pyproject.toml"))["project"]
     expected = f"v{project['version']}"
-    for document, label in (
-        ("docs/wiki/Home.md", "Latest release"),
-        ("docs/wiki/Roadmap.md", "Current release"),
+    for document, label, release_url in (
+        (
+            "docs/wiki/Home.md",
+            "Latest release",
+            "https://github.com/cofade/open-garden-planner/releases/latest",
+        ),
+        (
+            "docs/wiki/Roadmap.md",
+            "Current release",
+            f"https://github.com/cofade/open-garden-planner/releases/tag/{expected}",
+        ),
     ):
         match = re.search(
-            rf"^{re.escape(label)}: \[(v\d+\.\d+\.\d+)\]\(",
+            rf"^{re.escape(label)}: \[(v\d+\.\d+\.\d+)\]\(([^)]+)\)",
             _text(document),
             re.MULTILINE,
         )
         assert match is not None, f"{document} has no {label!r} version label"
         assert match.group(1) == expected, (
             f"{document} says {match.group(1)} but the project version is {expected}"
+        )
+        assert match.group(2) == release_url, (
+            f"{document} links to {match.group(2)!r} but the expected release URL is {release_url!r}"
         )
 
 
