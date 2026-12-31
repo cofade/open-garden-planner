@@ -4,7 +4,7 @@
   "timezone": "UTC",
   "repo": "cofade/open-garden-planner",
   "baseline_at": "2026-10-28T17:19:46Z",
-  "updated_at": "2026-12-30T06:31:39Z",
+  "updated_at": "2026-12-31T06:24:38Z",
   "days": [
     {
       "date": "2026-02-14",
@@ -2833,6 +2833,20 @@
         {
           "from": "2026-12-29T20:50:35Z",
           "to": "2026-12-30T06:31:39Z",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-30",
+      "historical": 0.0,
+      "observed": 3.0,
+      "gap": 0.0,
+      "partial": false,
+      "windows": [
+        {
+          "from": "2026-12-30T21:43:17Z",
+          "to": "2026-12-31T06:24:38Z",
           "kind": "new"
         }
       ]
