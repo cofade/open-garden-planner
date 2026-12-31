@@ -28,6 +28,7 @@ for sun-map contours. See the ADR-076 editing addendum and section 8.9.17.
 |---|---|
 | `assistant/` | Qt-free package (`config.py`, `events.py`, `providers.py`, `catalog.py`, `toolset.py`, `prompts.py`, `history.py`, `engine.py`, `worker.py`): config and turn context, streaming events, lazy provider construction, core/deferred tool catalog and `ToolSearch`, in-process MCP toolset, prompts, history serialization, turn engine and the daemon-thread worker. 90% line floor in `quality/coverage-floors.json`; lazily imported and zero `PyQt6` enforced by `scripts/check_import_boundaries.py`. |
 | `agent_api/server.py` | Keyword-only `write_auth` callback seam on `build_server()` for in-process write gating without altering the network token path or `tests/data/agent_api_surface.json`. |
+| `ui/assistant/` | `AssistantDock` presents the read-only conversation. `Message` and `ToolCard` display queued events. `AssistantPreferences` and the dock share provider validation and key resolution. `config/assistant_values.py` validates provider settings; `config/assistant_keys.py` isolates credential storage. |
 | `app/assistant_host.py` | Lazy `QObject` facade: dedicated `MainThreadBridge`, queued Qt signal relays (`event_received`, `state_changed`, `turn_failed`), main-thread `TurnContext` sampling and the plan-generation guard. |
 
 ## 5.1 High-Level Architecture
@@ -116,6 +117,11 @@ src/open_garden_planner/
 │   ├── history.py                #   lazy JSON serialization of message history
 │   ├── engine.py                 #   AssistantSession turn engine over run_stream_events
 │   └── worker.py                 #   AssistantWorker: daemon thread with its own asyncio loop
+├── config/
+│   ├── assistant_keys.py         # Assistant credential boundary: vault access and endpoint-bound fallback
+│   ├── assistant_values.py       # Provider kinds, model IDs and base-URL validation
+│   ├── paths.py                  # Safe user-facing data paths under Documents
+│   └── settings.py               # Persistent user preferences and the QSettings factory
 ├── app/
 │   ├── agent_host.py             # The operation dispatcher (AgentHost.dispatch, build_dispatcher) + server lifecycle (#813/#826, §5.6)
 │   ├── application.py            # Main window (GardenPlannerApp)
@@ -271,6 +277,12 @@ src/open_garden_planner/
 │   ├── amendment.py              # Amendment & AmendmentRecommendation (US-12.10c)
 │   └── task.py                   # ManualTask — user-created reminder (US-C2, ADR-029)
 ├── ui/
+│   ├── assistant/                # Native Garden Assistant chat and provider preferences
+│   │   ├── cards.py              # Selectable streamed messages and expandable tool cards
+│   │   ├── dock.py               # Right-side read-only chat, composer and turn controls
+│   │   ├── garden.py             # Garden illustration for assistant onboarding
+│   │   ├── preferences.py        # Provider and model preferences page
+│   │   └── setup.py              # Saved provider setup and credential resolution
 │   ├── operations/               # Operation bodies, one module per domain; the GUI and the MCP tools call the same body (#813, ADR-084)
 │   │   ├── context.py            #   OpContext: scene, view, undo stack, stores and app hooks, read on each access
 │   │   ├── resolve.py            #   id resolution and the shared refusal rules (locked layer, group member, pin, constraints)

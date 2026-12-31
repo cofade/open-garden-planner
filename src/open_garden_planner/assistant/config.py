@@ -6,17 +6,18 @@ Pure data types only: no Qt and no provider SDK imports.
 from __future__ import annotations
 
 import hmac
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
-from urllib.parse import urlsplit
 
-ProviderKind = Literal["openai", "anthropic", "google", "openai-compatible"]
-
-PROVIDERS: tuple[ProviderKind, ...] = (
-    "openai",
-    "anthropic",
-    "google",
-    "openai-compatible",
+from open_garden_planner.config.assistant_values import (
+    PROVIDERS as PROVIDERS,
+)
+from open_garden_planner.config.assistant_values import (
+    ProviderKind as ProviderKind,
+)
+from open_garden_planner.config.assistant_values import (
+    validate_base_url,
+    validate_model,
 )
 
 LOCAL_PRESETS: dict[str, str] = {
@@ -27,6 +28,15 @@ LOCAL_PRESETS: dict[str, str] = {
 DEFAULT_REQUEST_LIMIT = 30
 DEFAULT_TOOL_CALLS_LIMIT = 40
 DEFAULT_TOTAL_TOKENS_LIMIT = 200_000
+
+
+def selected_plan_item_ids(selected_items: Iterable[object]) -> tuple[str, ...]:
+    """Return selected canvas item ids that belong in the assistant context."""
+    return tuple(
+        str(item_id)
+        for item in selected_items
+        if (item_id := getattr(item, "item_id", None)) is not None
+    )
 
 
 class SecretKey:
@@ -63,14 +73,6 @@ class SecretKey:
         return self._value
 
 
-def _validate_base_url(value: str) -> None:
-    if any(char.isspace() for char in value):
-        raise ValueError("Assistant base_url must be an http:// or https:// URL.")
-    parsed = urlsplit(value)
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("Assistant base_url must be an http:// or https:// URL.")
-
-
 @dataclass(frozen=True, repr=False)
 class AssistantConfig:
     """User configuration for one assistant engine session."""
@@ -103,16 +105,15 @@ class AssistantConfig:
         """Validate the configuration, raising ``ValueError`` with a clear message."""
         if self.provider not in PROVIDERS:
             raise ValueError(f"Unknown assistant provider: {self.provider!r}.")
-        if not self.model or not self.model.strip():
-            raise ValueError("Assistant model must not be blank.")
+        validate_model(self.model)
         if self.provider == "openai-compatible":
             if self.base_url is None or not self.base_url.strip():
                 raise ValueError(
                     "The openai-compatible provider requires a base_url."
                 )
-            _validate_base_url(self.base_url)
+            validate_base_url(self.base_url)
         elif self.base_url is not None:
-            _validate_base_url(self.base_url)
+            validate_base_url(self.base_url)
         if (
             not isinstance(self.request_limit, int)
             or isinstance(self.request_limit, bool)

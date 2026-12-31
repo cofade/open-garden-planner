@@ -150,6 +150,11 @@ class AssistantWorker:
 
     # -- turns ------------------------------------------------------------
 
+    def reset_session(self) -> None:
+        """Discard the previous plan/provider conversation before the next turn."""
+        with self._lock:
+            self._session = None
+
     def send(self, text: str, *, context: TurnContext | None = None) -> bool:
         """Schedule one turn on the worker loop; refuse while busy or stopping."""
         with self._lock:

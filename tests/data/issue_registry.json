@@ -314,10 +314,20 @@
     "state": "CLOSED",
     "title": "Welcome dialog closes when the Open Project file picker is cancelled"
   },
-  "1280": {
+  "1284": {
     "is_pr": false,
     "state": "OPEN",
-    "title": "Garden Assistant: embedded PydanticAI agent with a chat dock (epic)"
+    "title": "Garden Assistant 04 - native chat dock (read-only first)"
+  },
+  "1285": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Garden Assistant 05 - Assistant preferences tab and provider onboarding"
+  },
+  "1286": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Garden Assistant 06 - full tool access, write switch and undo cards"
   },
   "1309": {
     "is_pr": false,
@@ -336,37 +346,37 @@
   },
   "1316": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Roof shape missing for greenhouse"
   },
   "1317": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Unity constraint not working as expected"
   },
   "1318": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Garage is missing ridge"
   },
   "1319": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Constrained polygons can't be edited anymore"
   },
   "1320": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Pattern angle not reflected in 3D"
   },
   "1322": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Raised bed soil texture missing"
   },
   "1326": {
     "is_pr": true,
-    "state": "OPEN",
+    "state": "MERGED",
     "title": "fix(#1315-#1322): canvas preview, building roofs/ridges, rigid constraints and 3D fill/raised-bed materials"
   },
   "16": {

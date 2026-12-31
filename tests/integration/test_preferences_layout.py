@@ -64,6 +64,7 @@ def test_preferences_are_split_into_structured_tabs(qtbot) -> None:
         dialog.tr("Online services"),
         dialog.tr("Agent API"),
         dialog.tr("3D View"),
+        dialog.tr("Assistant"),
     ]
     homes: dict[str, int] = {}
     for index in range(dialog._tabs.count()):
@@ -77,6 +78,7 @@ def test_preferences_are_split_into_structured_tabs(qtbot) -> None:
     assert homes[dialog.tr("Google Maps")] == 2
     assert homes[dialog.tr("Agent API")] == 3
     assert homes[dialog.tr("3D View")] == 4
+    assert homes[dialog.assistant.tr("Garden Assistant")] == 5
 
 
 def test_default_height_is_sized_from_content_not_the_scroll_viewport(qtbot) -> None:
@@ -99,10 +101,10 @@ def test_default_height_is_sized_from_content_not_the_scroll_viewport(qtbot) -> 
 
 @pytest.mark.parametrize("theme", [ThemeMode.LIGHT, ThemeMode.DARK])
 @pytest.mark.parametrize("lang", list(SUPPORTED_LANGUAGES))
-def test_tab_bar_fits_all_five_tabs_without_scroll_arrows_on_open(
+def test_tab_bar_fits_all_tabs_without_scroll_arrows_on_open(
     qtbot, theme, lang
 ) -> None:
-    """#986: initial width sizes from the styled tab bar so all 5 tabs fit without
+    """#986: initial width sizes from the styled tab bar so all tabs fit without
     horizontal scroll arrows in every shipped locale. A narrow screen skips only
     the locale it cannot fit, not the rest."""
     from PyQt6.QtWidgets import QToolButton

@@ -18,6 +18,12 @@ from typing import TYPE_CHECKING, cast
 
 from PyQt6.QtCore import QSettings
 
+from open_garden_planner.config.assistant_values import (
+    PROVIDERS,
+    ProviderKind,
+    validate_base_url,
+    validate_model,
+)
 from open_garden_planner.models.theme import ThemeMode
 
 if TYPE_CHECKING:
@@ -247,6 +253,12 @@ class AppSettings:
     KEY_AGENT_API_PORT = "agent_api/port"
     # Agent API writes (US-D2.0) — scene-mutating tools + bearer-token gate
     KEY_AGENT_API_WRITES_ENABLED = "agent_api/writes_enabled"
+    KEY_ASSISTANT_PROVIDER = "assistant/provider"
+    KEY_ASSISTANT_MODEL = "assistant/model"
+    KEY_ASSISTANT_BASE_URL = "assistant/base_url"
+    KEY_ASSISTANT_ONBOARDED = "assistant/onboarded"
+    KEY_ASSISTANT_KEY_ENDPOINT = "assistant/key_endpoint"
+    KEY_ASSISTANT_FALLBACK = "assistant/keys/"
     KEY_AGENT_API_TOKEN = "agent_api/token"
 
     # Phase 13 Package B (US-B3) — fillet/chamfer "last used" values
@@ -888,6 +900,45 @@ class AppSettings:
         self._settings.setValue(self.KEY_FETCH_COMPANION_DATA, bool(value))
 
     @property
+    def assistant_provider(self) -> str:
+        value = self._settings.value(self.KEY_ASSISTANT_PROVIDER, "", type=str)
+        return str(value) if value in PROVIDERS else ""
+
+    @assistant_provider.setter
+    def assistant_provider(self, value: str) -> None:
+        if value and value not in PROVIDERS:
+            raise ValueError("Unknown assistant provider.")
+        self._settings.setValue(self.KEY_ASSISTANT_PROVIDER, value)
+
+    @property
+    def assistant_model(self) -> str:
+        return str(self._settings.value(self.KEY_ASSISTANT_MODEL, "", type=str))
+
+    @assistant_model.setter
+    def assistant_model(self, value: str) -> None:
+        if value:
+            validate_model(value)
+        self._settings.setValue(self.KEY_ASSISTANT_MODEL, value)
+
+    @property
+    def assistant_base_url(self) -> str:
+        return str(self._settings.value(self.KEY_ASSISTANT_BASE_URL, "", type=str))
+
+    @assistant_base_url.setter
+    def assistant_base_url(self, value: str) -> None:
+        if value:
+            validate_base_url(value)
+        self._settings.setValue(self.KEY_ASSISTANT_BASE_URL, value)
+
+    @property
+    def assistant_onboarded(self) -> bool:
+        return bool(self._settings.value(self.KEY_ASSISTANT_ONBOARDED, False, type=bool))
+
+    @assistant_onboarded.setter
+    def assistant_onboarded(self, value: bool) -> None:
+        self._settings.setValue(self.KEY_ASSISTANT_ONBOARDED, value)
+
+    @property
     def agent_api_enabled(self) -> bool:
         """Whether the embedded Agent API MCP server is enabled (default on)."""
         return cast(bool, self._settings.value(
@@ -1244,6 +1295,11 @@ def get_settings() -> AppSettings:
     if _settings_instance is None:
         _settings_instance = AppSettings()
     return _settings_instance
+
+
+def environment_key(provider: ProviderKind) -> str:
+    name = provider.upper().replace("-", "_")
+    return os.environ.get(f"OGP_ASSISTANT_{name}_API_KEY", "").strip()
 
 
 def active_language() -> str:

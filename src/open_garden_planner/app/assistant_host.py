@@ -24,7 +24,11 @@ from typing import TYPE_CHECKING, Any
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 
 from open_garden_planner.agent_api.bridge import BridgeClosedError, MainThreadBridge
-from open_garden_planner.assistant.config import AssistantConfig, TurnContext
+from open_garden_planner.assistant.config import (
+    AssistantConfig,
+    TurnContext,
+    selected_plan_item_ids,
+)
 from open_garden_planner.assistant.events import AssistantEvent
 from open_garden_planner.assistant.worker import AssistantWorker, WorkerState
 
@@ -42,6 +46,7 @@ class AssistantHost(QObject):
 
     #: Emitted on the Qt main thread for every :data:`AssistantEvent`.
     event_received = pyqtSignal(object)
+    conversation_reset = pyqtSignal()
     #: Emitted on the Qt main thread on worker state transitions.
     state_changed = pyqtSignal(str)
     #: Emitted on the Qt main thread for a run error (message, retryable).
@@ -65,6 +70,7 @@ class AssistantHost(QObject):
         super().__init__(host if isinstance(host, QObject) else None)
         self._host = host
         self._config = config
+        self._turn_config = config
         self._model = model
         self._resolve_api_key = resolve_api_key
         self._writes_enabled = bool(writes_enabled)
@@ -76,6 +82,7 @@ class AssistantHost(QObject):
         self._active_turn_generation: int | None = None
         self._shutting_down = False
         self._worker: AssistantWorker | None = None
+        self._reset_pending = False
         self._relay_event.connect(
             self._deliver_event, Qt.ConnectionType.QueuedConnection
         )
@@ -87,6 +94,11 @@ class AssistantHost(QObject):
         )
 
     # -- inspection -------------------------------------------------------
+
+    @property
+    def configured(self) -> bool:
+        """Whether the host holds a provider snapshot, including while idle."""
+        return self._config is not None
 
     @property
     def plan_generation(self) -> int:
@@ -147,12 +159,7 @@ class AssistantHost(QObject):
             for item in scene.items()
             if getattr(item, "item_id", None) is not None
         )
-        selected: list[str] = []
-        for selected_item in scene.selectedItems():
-            selected_id = getattr(selected_item, "item_id", None)
-            if selected_id is not None:
-                selected.append(str(selected_id))
-        selection_ids = tuple(selected)
+        selection_ids = selected_plan_item_ids(scene.selectedItems())
         return TurnContext(
             plan_generation=generation,
             plan_name=plan_name,
@@ -194,7 +201,7 @@ class AssistantHost(QObject):
         )
         return AssistantSession(
             providers,
-            config=self._config,
+            config=self._turn_config,
             model=self._model,
             writes_enabled=self._writes_enabled,
             resolve_api_key=self._resolve_api_key,
@@ -228,10 +235,16 @@ class AssistantHost(QObject):
                 self._worker = worker
             if worker.is_busy or worker.state == "stopping":
                 return False
+            if self._reset_pending:
+                worker.reset_session()
+                self._reset_pending = False
             with self._gen_lock:
                 if self._shutting_down or self._plan_generation != generation:
                     return False
                 self._active_turn_generation = generation
+            # Snapshot before the worker can build a session. A settings change
+            # while the thread starts must never forward this prompt to a new endpoint.
+            self._turn_config = self._config
             started = worker.send(text, context=turn_context)
             if not started:
                 with self._gen_lock:
@@ -250,7 +263,27 @@ class AssistantHost(QObject):
         """Record a document boundary and cancel any active turn, best effort."""
         with self._gen_lock:
             self._plan_generation += 1
+        self._reset_conversation()
+
+    def configure(self, config: AssistantConfig | None) -> None:
+        """Apply a saved provider on the next turn, never replaying prior history."""
+        if self._config != config:
+            self._config = config
+            self._reset_conversation()
+
+    def _reset_conversation(self) -> None:
+        self._reset_pending = True
         self.cancel()
+        self._discard_idle_session()
+        self.conversation_reset.emit()
+
+    def _discard_idle_session(self) -> None:
+        with self._send_lock:
+            if self._reset_pending and not self.is_busy:
+                self._turn_config = None
+                if self._worker:
+                    self._worker.reset_session()
+                self._reset_pending = False
 
     def set_writes_enabled(self, enabled: bool) -> None:
         """Switch the assistant between read-only and write-enabled modes."""
@@ -300,6 +333,8 @@ class AssistantHost(QObject):
             self.event_received.emit(event)
 
     def _deliver_state(self, state: str) -> None:
+        if state == "idle":
+            self._discard_idle_session()
         with contextlib.suppress(RuntimeError):
             self.state_changed.emit(state)
 

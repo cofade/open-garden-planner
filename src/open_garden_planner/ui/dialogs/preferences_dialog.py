@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.unit_preference import UnitPreset, UnitProfile
 from open_garden_planner.core.units import UnitSystem
+from open_garden_planner.ui.assistant.preferences import AssistantPreferences
 from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets.unit_spin_box import TemperatureSpinBox
 
@@ -80,7 +81,7 @@ class _PasswordLineEdit(QWidget):
 
 class PreferencesDialog(QDialog):
     """Tabbed application preferences dialog (General, Weather, Online services,
-    Agent API, and 3D View; #986).
+    Agent API, 3D View and Assistant; #986).
     """
 
     def __init__(
@@ -133,6 +134,11 @@ class PreferencesDialog(QDialog):
         online = add_tab(self.tr("Online services"))
         agent_tab = add_tab(self.tr("Agent API"))
         view3d_tab = add_tab(self.tr("3D View"))
+        self._assistant_index = self._tabs.count()
+        assistant_tab = add_tab(self.tr("Assistant"))
+        self.assistant = AssistantPreferences()
+        assistant_tab.addWidget(self.assistant)
+        assistant_tab.addStretch()
 
         # Info label (Online services)
         info_label = QLabel(
@@ -567,7 +573,7 @@ class PreferencesDialog(QDialog):
 
         A scroll area alone would open at its small size hint on every monitor,
         forcing a scroll even where the form fits, and a fixed 600 px width clips
-        the 5-tab bar behind scroll arrows (#569, #986). Size from the tab bar
+        the tab bar behind scroll arrows (#569, #986). Size from the tab bar
         and content instead, leaving room for the window frame and taskbar.
         """
         pages: list[QWidget] = []
@@ -870,8 +876,15 @@ class PreferencesDialog(QDialog):
             if refused.code != "unchanged":
                 logger.warning("Address lookup setting refused: %s", refused.code)
 
+    def show_assistant(self) -> None:
+        self._tabs.setCurrentIndex(self._assistant_index)
+
     def _save_and_accept(self) -> None:
         from open_garden_planner.app.settings import get_settings
+
+        if not self.assistant.save(self._operation_context):
+            self.show_assistant()
+            return
 
         # Commit and capture spinbox edits BEFORE applying the new unit profile:
         # switching temperature units triggers TemperatureSpinBox._on_units_changed()

@@ -6,10 +6,26 @@ import argparse
 import json
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _check_timestamp(check: dict[str, Any]) -> float | None:
+    """Return the timestamp that orders attempts for one GitHub check context."""
+    for key in ("startedAt", "createdAt", "updatedAt"):
+        value = check.get(key)
+        if not isinstance(value, str) or not value:
+            continue
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if parsed.tzinfo is not None:
+            return parsed.timestamp()
+    return None
 
 
 def differences(pr: dict[str, Any], head: str, required: list[str]) -> list[str]:
@@ -24,6 +40,7 @@ def differences(pr: dict[str, Any], head: str, required: list[str]) -> list[str]
     if not isinstance(checks, list) or not checks:
         return failures + ["PR has no current-head check results"]
     seen: set[str] = set()
+    checks_by_name: dict[str, list[dict[str, Any]]] = {}
     for check in checks:
         if not isinstance(check, dict):
             raise ValueError("Check result must be an object")
@@ -32,6 +49,31 @@ def differences(pr: dict[str, Any], head: str, required: list[str]) -> list[str]
             failures.append("Check has no name")
             continue
         seen.add(name)
+        checks_by_name.setdefault(name, []).append(check)
+
+    current_checks: list[dict[str, Any]] = []
+    for name, attempts in checks_by_name.items():
+        if len(attempts) == 1:
+            current_checks.append(attempts[0])
+            continue
+        timestamped = [(_check_timestamp(check), check) for check in attempts]
+        if any(timestamp is None for timestamp, _ in timestamped):
+            failures.append(f"Check has ambiguous duplicate results: {name}")
+            continue
+        newest = max(timestamp for timestamp, _ in timestamped if timestamp is not None)
+        latest_attempts = [check for timestamp, check in timestamped if timestamp == newest]
+        outcomes = {
+            (check.get("status"), check.get("conclusion"), check.get("state"))
+            for check in latest_attempts
+        }
+        if len(outcomes) != 1:
+            failures.append(f"Check has ambiguous duplicate results: {name}")
+            continue
+        current_checks.append(latest_attempts[-1])
+
+    for check in current_checks:
+        name = check.get("name") or check.get("context")
+        assert isinstance(name, str)
         good = (check.get("status") == "COMPLETED" and check.get("conclusion") == "SUCCESS"
                 or check.get("state") == "SUCCESS")
         if not good:

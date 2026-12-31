@@ -8,5 +8,10 @@
     "operation": "prepare_address_lookup",
     "category": "security",
     "reason": "The user's own click sends a typed address to Google Geocoding and spends the user's quota (#1041, ADR-088). It is GUI-only: no MCP tool exposes it, and an assistant must not transmit a street address or spend that quota. It changes no plan or app data; OK runs set_georeference. The worker does the HTTP request, and only the dialog's Look up button calls this operation."
+  },
+  {
+    "operation": "configure_assistant",
+    "category": "security",
+    "reason": "Only the user may select a model, choose where plan context is sent, and manage its API key in Preferences (#1285, ADR-092). An agent must never read credentials, redirect requests to another endpoint or enable its own provider."
   }
 ]

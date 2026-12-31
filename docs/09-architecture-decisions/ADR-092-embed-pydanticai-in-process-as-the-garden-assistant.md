@@ -537,6 +537,19 @@ errors with `tool_error_behavior="failed"` return
 `ToolSearch(strategy=..., max_results=10, tools=deferred_names)` auto-defers the
 named MCP tools.
 
+**Addendum (2026-12-30, #1284 and #1285)**
+
+The View action toggles a read-only dock with Ctrl+Shift+A. Closing the dock keeps
+the in-memory conversation. A plan or provider change cancels the turn and drops
+the session before the next request, so previous messages cannot be forwarded to
+a different provider. A compatible endpoint's saved key is bound to the URL for
+which it was entered. A locked vault reports an error. Only a missing backend
+allows new keys in local settings, with a visible plaintext warning.
+Test connection makes a single model request without attaching a toolset or plan.
+Setup is complete on saving a model with a cloud key or a compatible endpoint.
+The owner approved an ADR-084 security exemption for `configure_assistant`.
+An agent cannot configure its own credentials or redirect the user's plan context.
+
 **References**: epic #1280; issues #1281-#1291, #1182, #810; ADR-036 (write
 token gate), ADR-084 (agent parity and the operations layer), ADR-085 (guard
 tests and affected-test selection), ADR-090/ADR-083 (documentation rules);

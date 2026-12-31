@@ -4140,11 +4140,31 @@ job runs both originally failing tests and the teardown tests together in one
 serial `pytest -n 0` process (`Run serial-order regression guard (#1262)`), pinned
 by a guard test in `tests/unit/test_teardown_signals.py`.
 
+### 8.10.21 A retried PR check has one current attempt
+
+GitHub's `statusCheckRollup` can retain several attempts for the same check name
+and commit after a label or manual rerun. Treat those entries as attempt history:
+evaluate the newest timestamped attempt for each check context, so an older
+failure does not override a newer success. Keep verification closed when duplicate
+entries have no usable timestamp or disagree at the newest timestamp. The shared
+`scripts/check_pr_checks.py::differences` gate is pinned by
+`tests/unit/test_ci_quality_gates.py::test_current_head_verifier_uses_latest_check_attempt_and_fails_closed_when_ambiguous`.
+
 ## 8.11 Security Scanning (SAST)
 
 **Tool:** [Bandit](https://bandit.readthedocs.io/) — a Python SAST tool that detects common security anti-patterns (subprocess injection, unsafe deserialization, weak cryptography, hardcoded secrets, etc.).
 
 **CI enforcement:** The `security` job in `ci.yml` runs `bandit -r src/ --severity-level high` on every push. CI fails only on HIGH-severity findings. MEDIUM and LOW findings are omitted by this invocation. Use the separate all-findings command below for awareness; no broader scan is claimed.
+
+**Assistant credentials (#1285, ADR-092).** A cleared settings profile can leave
+an old compatible key in the OS vault. Require a nonempty endpoint binding and
+an exact match with the configured URL before reading it. Saving a keyless local
+model without an existing binding skips the vault. When the vault is offline,
+an empty fallback records a cleared key so it cannot reappear when the vault returns.
+A switch to a different keyless endpoint can revoke the previous binding even
+when a locked vault prevents deletion. Explicit deletion on the same endpoint
+requires access to the vault. The plaintext warning covers actual fallback
+keys and saves without a vault. An empty marker alone contains no credential.
 
 **Dependency vulnerability scan (AUD-054, #454):** the `Dependencies` matrix job (Linux and
 Windows) also runs `pip-audit` over the committed lock export
@@ -4400,6 +4420,8 @@ without the redaction). No Agent API tool reads or writes a key or an Agent API 
 
 `core/app_settings.NEVER_EXPOSED` is the list: `agent_api_enabled`, `agent_api_port`,
 `agent_api_writes_enabled`, `agent_api_token` (and `regenerate_agent_api_token`),
+`assistant_provider`, `assistant_model`, `assistant_base_url`, `assistant_onboarded`,
+`geocoding_enabled`,
 `google_maps_api_key`, `trefle_api_token`, `perenual_api_key`, `permapeople_key_id` and
 `permapeople_key_secret`. No tool lists, reads or writes them, whatever the name it is given;
 `set_app_setting` answers a Group B key with the sentence it gives an unknown key, so the answer
@@ -5110,10 +5132,12 @@ token, including seven reads. `tests/data/agent_api_surface.json` records both s
 an adjustable setting". Group C (`NOT_A_CHOICE`) is stored state no tool changes, each with its
 reason; among them `unit_system` and `unit_profile`, the profile object, which Group A reads and
 writes one value at a time as `unit_preset` and the six `unit_*` settings (#826, ADR-078/081).
-The two security exemptions in `quality/agent-parity-exemptions.json` are
+The two geocoding exemptions in `quality/agent-parity-exemptions.json` are
 `set_address_lookup_allowed` and `prepare_address_lookup` (PR #1197, ADR-088). Only the
 user can consent to address lookup and click to send an address to Google. A client
-can still work with supplied coordinates. Section 8.38 distinguishes these exemptions
+can still work with supplied coordinates. A third security exemption covers
+`configure_assistant` (#1285, ADR-092). Only the user may set the destination for
+plan context and manage credentials. Section 8.38 distinguishes these exemptions
 from legacy GUI wiring and the GUI-only-by-design list.
 
 **Copy, repeat, mirror, boolean, find and replace (#832, ADR-084 addendum).** `ui/operations/editing.py` holds each action as a shared body that takes live items (the window's selection, the array dialogs, the Mirror tool, the Boolean preview) and an operation that takes ids; the in-app clipboard is the view's, shared by Ctrl+C/V and the tools. The array arithmetic is `core/array_layout.py` (directions in compass words, ranges pinned to the dialogs), a boolean is `plan_boolean` then `apply_boolean` with a sentence per refusal, and `find_objects` is a query over the snapshot with the matching rules of `core/item_search.py`.
@@ -13087,3 +13111,26 @@ loosen.
   save/reopen -> catalogue and gallery; user override; bundled example/template unset)
   and the G5 variants in `tests/parity/scenarios/network.py` and
   `tests/parity/scenarios/plan_setup.py`.
+
+## 8.41 Garden Assistant UI and credentials (#1284, #1285, ADR-092)
+
+View → Garden Assistant (Ctrl+Shift+A) opens a native right dock. Enter sends and
+Shift+Enter inserts a line. The model sees only the read-only registry. A user
+can inspect a tool's JSON, select and frame a linked object, stop the turn, or
+open Preferences → Assistant from an inline failure. No chat or key enters the
+plan. Closing and reopening retains the conversation until the plan or provider changes.
+
+`AssistantHost` samples context on the main thread. The worker runs the engine
+on its own asyncio loop. Queued signals deliver text and tool events to the dock.
+The tool call ID pairs each spinner with its outcome. Text updates are batched
+and Markdown cannot fetch resources. Scrolling up pauses automatic following.
+
+QSettings holds the provider, model, compatible base URL and onboarding flag.
+`keyring` stores keys under `OpenGardenPlanner` and `assistant:<provider>`.
+Without a backend the tab warns that local settings store keys in plain text.
+`OGP_ASSISTANT_<PROVIDER>_API_KEY` overrides the saved value, with uppercase
+provider names and underscores for hyphens, for example
+`OGP_ASSISTANT_OPENAI_COMPATIBLE_API_KEY`. The override never populates the field
+or a file. These choices and credentials are inaccessible to Agent API tools.
+The connection test sends only a short prompt in a background request with a
+ten-second timeout. The UI shows translated outcomes and discards provider error bodies.

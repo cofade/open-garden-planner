@@ -3,20 +3,20 @@ id = "boundary"
 title = "Exercise the whole input boundary"
 topic = "input"
 roles = ["senior","author"]
-paths = ["**/*import*.py","**/*symbol*.py","**/*loader*.py","**/*parser*.py","**/*validat*.py","scripts/review_*.py"]
+paths = ["**/*import*.py","**/*symbol*.py","**/*loader*.py","**/*parser*.py","**/*validat*.py","**/config/*.py","scripts/review_*.py"]
 trigger = "File ingestion, parsing, conversion or validation"
-source = "Historical PR #236; https://github.com/cofade/open-garden-planner/pull/1325"
+source = "Historical PR #236; https://github.com/cofade/open-garden-planner/pull/1325; https://github.com/cofade/open-garden-planner/pull/1338"
 related = "docs/11-risks-and-technical-debt/pitfalls/08-agent-api-security.md"
 +++
 
 ## Mechanism
 
-Catching one exception type or validating only one entry point leaves adjacent fields, malformed values and alternate callers exposed.
+Catching one exception type, validating only one entry point, or comparing unset/empty binding values for equality leaves adjacent fields, malformed values, orphaned secrets and alternate callers exposed.
 
 ## Check
 
-Feed missing keys, wrong types, invalid enum/numeric ranges, mismatched CLI flags and nested malformed values through every validation and parsing entry point. Check sibling formats and state after refusal.
+Feed missing keys, empty or unset pairs, wrong types, invalid enum/numeric ranges, mismatched CLI flags, locked stores and nested malformed values through every validation, lookup and parsing entry point. Check sibling formats and state after refusal.
 
 ## Expected
 
-Controlled refusal at every boundary entry point with no partial state, silent pass-through or hidden unrelated failures.
+Controlled refusal or safe empty result at every boundary entry point with no partial state, unbound secret reuse, silent pass-through or hidden unrelated failures.
