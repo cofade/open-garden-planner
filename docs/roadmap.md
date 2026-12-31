@@ -35,7 +35,7 @@ No roadmap phase is active. Open work is tracked in GitHub issues; the current t
 | Store/MSIX readiness | #375 | Distribution and user-data safety on the second channel. |
 | 3D rendering quality and performance | #744 | The 3D view's trust and frame budget. #744's Ultra SSR/photo-blur crash has a workaround (TD-041). |
 | Documentation before advertising | #939 | The user-facing documents describe today's product before it is shared. |
-| Garden Assistant (epic #1280) | #1286–#1291 | Continue the remaining Garden Assistant access controls and capabilities. ADR-092 accepted (#1281); engine and wiring shipped in v1.55.14 (#1282, #1283); the read-only dock and provider preferences shipped in v1.55.21 (#1284, #1285). |
+| Garden Assistant (epic #1280) | #1286–#1291, #1340 | Continue the remaining access controls and capabilities, plus a persistent toolbar entry point. ADR-092 accepted (#1281); engine and wiring shipped in v1.55.14 (#1282, #1283); the read-only dock and provider preferences shipped in v1.55.21 (#1284, #1285). |
 
 This table is a pointer, not a tracker. Each issue owns its scope and acceptance criteria.
 

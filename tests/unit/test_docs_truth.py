@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,24 @@ def test_no_user_facing_document_calls_a_shipped_feature_planned() -> None:
         text = _text(document)
         for claim in STALE_CLAIMS:
             assert claim not in text, f"{document} still says {claim!r}"
+
+
+def test_wiki_release_labels_match_the_project_version() -> None:
+    project = tomllib.loads(_text("pyproject.toml"))["project"]
+    expected = f"v{project['version']}"
+    for document, label in (
+        ("docs/wiki/Home.md", "Latest release"),
+        ("docs/wiki/Roadmap.md", "Current release"),
+    ):
+        match = re.search(
+            rf"^{re.escape(label)}: \[(v\d+\.\d+\.\d+)\]\(",
+            _text(document),
+            re.MULTILINE,
+        )
+        assert match is not None, f"{document} has no {label!r} version label"
+        assert match.group(1) == expected, (
+            f"{document} says {match.group(1)} but the project version is {expected}"
+        )
 
 
 def test_the_introduction_does_not_present_the_v1_launch_checklist() -> None:

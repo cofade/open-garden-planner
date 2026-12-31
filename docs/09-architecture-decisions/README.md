@@ -104,6 +104,6 @@ a link to `README.md#adr-069-…` lands on ADR-069's row.
 | [ADR-089](ADR-089-custom-plant-recipes-validated-layered-override-on-the-plant.md) | Custom plant recipes: a validated, layered override on the plant | Shipped in v1.54.2 after owner acceptance (2026-12-09; PR #1201) |
 | [ADR-090](ADR-090-a-repo-native-reference-graph-for-the-documentation-corpus.md) | A repo-native reference graph for the documentation corpus, gated in CI | Accepted (issue #1034; owner decisions 2026-11-26 and 2026-12-10) |
 | [ADR-091](ADR-091-regional-plant-records-are-advisory-metadata-and-calendar-timing-is-frost-anchored.md) | Regional plant records are advisory metadata; calendar timing is frost-anchored | Shipped in v1.55.6 after owner acceptance (2026-12-15; PR #1265) |
-| [ADR-092](ADR-092-embed-pydanticai-in-process-as-the-garden-assistant.md) | Embed PydanticAI in-process as the Garden Assistant | Accepted; stage 1 shipped in v1.55.21 after owner manual acceptance … |
+| [ADR-092](ADR-092-embed-pydanticai-in-process-as-the-garden-assistant.md) | Embed PydanticAI in-process as the Garden Assistant | Accepted; stage 1 completed with v1.55.21 after owner manual acceptance … |
 | [ADR-093](ADR-093-plan-surroundings.md) | Keep plan heights relative to the plot and lower the surroundings | Shipped in v1.55.16 after owner manual test (2026-12-28; issue #962, PR #1306) |
 | [ADR-094](ADR-094-review-learning.md) | Learn from independent reviews on the draft PR | Accepted for implementation |
