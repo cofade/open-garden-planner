@@ -1,13 +1,13 @@
 ---
 id: ADR-092
 title: "Embed PydanticAI in-process as the Garden Assistant"
-status: "Accepted (2026-12-21; owner decisions 2026-12-20; issue #1281, epic #1280)"
+status: "Accepted; stage 1 completed with v1.55.21 after owner manual acceptance (engine/wiring shipped in v1.55.14; dock/preferences in v1.55.21; issues #1284, #1285; PR #1338; 2026-12-31)."
 refs: ["#1280", "#1281", "#1182", "#810"]
 ---
 
 # ADR-092: Embed PydanticAI in-process as the Garden Assistant
 
-**Status**: Accepted (2026-12-21; owner decisions 2026-12-20; issue #1281, epic #1280)
+**Status**: Accepted; stage 1 completed with v1.55.21 after owner manual acceptance (engine/wiring shipped in v1.55.14; dock/preferences in v1.55.21; issues #1284, #1285; PR #1338; 2026-12-31).
 
 **Context**: Today an AI assistant reaches Open Garden Planner only through an
 external MCP client: the user installs and keeps a harness, enables the Agent API,

@@ -316,12 +316,12 @@
   },
   "1284": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Garden Assistant 04 - native chat dock (read-only first)"
   },
   "1285": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Garden Assistant 05 - Assistant preferences tab and provider onboarding"
   },
   "1286": {
@@ -378,6 +378,11 @@
     "is_pr": true,
     "state": "MERGED",
     "title": "fix(#1315-#1322): canvas preview, building roofs/ridges, rigid constraints and 3D fill/raised-bed materials"
+  },
+  "1339": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "chore: sync version to v1.55.21 after PR #1338"
   },
   "16": {
     "is_pr": true,
