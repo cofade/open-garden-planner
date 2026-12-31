@@ -24,7 +24,11 @@ from typing import TYPE_CHECKING, Any
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 
 from open_garden_planner.agent_api.bridge import BridgeClosedError, MainThreadBridge
-from open_garden_planner.assistant.config import AssistantConfig, TurnContext
+from open_garden_planner.assistant.config import (
+    AssistantConfig,
+    TurnContext,
+    selected_plan_item_ids,
+)
 from open_garden_planner.assistant.events import AssistantEvent
 from open_garden_planner.assistant.worker import AssistantWorker, WorkerState
 
@@ -155,12 +159,7 @@ class AssistantHost(QObject):
             for item in scene.items()
             if getattr(item, "item_id", None) is not None
         )
-        selected: list[str] = []
-        for selected_item in scene.selectedItems():
-            selected_id = getattr(selected_item, "item_id", None)
-            if selected_id is not None:
-                selected.append(str(selected_id))
-        selection_ids = tuple(selected)
+        selection_ids = selected_plan_item_ids(scene.selectedItems())
         return TurnContext(
             plan_generation=generation,
             plan_name=plan_name,

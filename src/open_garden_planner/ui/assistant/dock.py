@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.assistant.config import selected_plan_item_ids
 from open_garden_planner.assistant.events import (
     AssistantEvent,
     RunFailedEvent,
@@ -206,7 +207,7 @@ class AssistantDock(QDockWidget):
     def _context(self) -> None:
         if self.isVisible():
             name = self.ctx.project_manager.display_name
-            count = len(self.ctx.scene.selectedItems())
+            count = len(selected_plan_item_ids(self.ctx.scene.selectedItems()))
             self.plan.setText(self.tr("{plan} · {count} selected").format(plan=name, count=format_integer(count)))
 
     def _scrolled(self, value: int) -> None:

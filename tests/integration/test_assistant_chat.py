@@ -7,7 +7,7 @@ import threading
 
 import pytest
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
-from PyQt6.QtWidgets import QLabel, QMessageBox, QPushButton
+from PyQt6.QtWidgets import QGraphicsItem, QGraphicsRectItem, QLabel, QMessageBox, QPushButton
 
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.config.settings import get_settings
@@ -71,6 +71,23 @@ def test_suggestion_reads_real_bed_without_writes(window, qtbot):
     assert card.isVisible()
     window.assistant_host.on_plan_changed()
     assert dock.welcome.isVisible() and not card.isVisible()
+
+
+def test_selection_label_counts_only_items_sent_to_assistant(window, qtbot):
+    bed = RectangleItem(100, 100, 200, 100, object_type=ObjectType.RAISED_BED, name="Herbs")
+    decoration = QGraphicsRectItem(300, 300, 20, 20)
+    decoration.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
+    window.canvas_scene.addItem(bed)
+    window.canvas_scene.addItem(decoration)
+    bed.setSelected(True)
+    decoration.setSelected(True)
+
+    context = window.assistant_host.sample_context()
+
+    assert len(window.canvas_scene.selectedItems()) == 2
+    assert context.selection_ids == (str(bed.item_id),)
+    assert context.selection_count == 1
+    assert window.assistant_dock.plan.text().endswith("1 selected")
 
 
 def test_stop_during_provider_call(window, qtbot):

@@ -6,6 +6,7 @@ Pure data types only: no Qt and no provider SDK imports.
 from __future__ import annotations
 
 import hmac
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from open_garden_planner.config.assistant_values import (
@@ -27,6 +28,15 @@ LOCAL_PRESETS: dict[str, str] = {
 DEFAULT_REQUEST_LIMIT = 30
 DEFAULT_TOOL_CALLS_LIMIT = 40
 DEFAULT_TOTAL_TOKENS_LIMIT = 200_000
+
+
+def selected_plan_item_ids(selected_items: Iterable[object]) -> tuple[str, ...]:
+    """Return selected canvas item ids that belong in the assistant context."""
+    return tuple(
+        str(item_id)
+        for item in selected_items
+        if (item_id := getattr(item, "item_id", None)) is not None
+    )
 
 
 class SecretKey:
