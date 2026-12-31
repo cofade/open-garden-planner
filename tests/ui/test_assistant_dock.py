@@ -15,6 +15,7 @@ from open_garden_planner.assistant.events import (
 )
 from open_garden_planner.config.settings import get_settings
 from open_garden_planner.ui.assistant.cards import Message, ToolCard
+from open_garden_planner.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 
 
 @pytest.fixture
@@ -63,6 +64,11 @@ def test_view_action_keyboard_and_close(window, qtbot):
     action = window._assistant_action
     assert action in window._view_menu.actions()
     assert action.shortcut().toString() == "Ctrl+Shift+A"
+    shortcuts = ShortcutsDialog()
+    qtbot.addWidget(shortcuts)
+    labels = [label.text() for label in shortcuts.findChildren(QLabel)]
+    shortcut = shortcuts._localize_shortcut(action.shortcut().toString())
+    assert labels[labels.index(shortcut) + 1] == action.text()
     action.trigger()
     assert dock.isVisible() and action.isChecked()
     action.trigger()

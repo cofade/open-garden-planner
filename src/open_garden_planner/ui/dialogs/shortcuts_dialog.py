@@ -92,6 +92,7 @@ class ShortcutsDialog(QDialog):
             (self._localize_shortcut("Ctrl+0"), self.tr("Fit to Window")),
             ("G", self.tr("Toggle Grid")),
             ("S", self.tr("Toggle Snap to Grid")),
+            (self._localize_shortcut("Ctrl+Shift+A"), self.tr("Garden Assistant")),
             ("F11", self.tr("Fullscreen Preview")),
             (self._localize_shortcut("Escape"), self.tr("Exit Fullscreen Preview")),
             (self.tr("Scroll Wheel"), self.tr("Zoom")),

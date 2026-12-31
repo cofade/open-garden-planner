@@ -16903,12 +16903,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
     <context>
         <name>ShortcutsDialog</name>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="104" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="105" />
             <source>3D View</source>
             <translation>3D-вид</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="106" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="107" />
             <source>3D only</source>
             <translation>Только в 3D</translation>
         </message>
@@ -16918,9 +16918,9 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Alt</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="111" />
             <location filename="../../ui/dialogs/shortcuts_dialog.py" line="112" />
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="195" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="113" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="196" />
             <source>Arrow Keys</source>
             <translation>Клавиши-стрелки</translation>
         </message>
@@ -16935,32 +16935,32 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>На передний план</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="162" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="163" />
             <source>CAD Editing</source>
             <translation>CAD-редактирование</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="152" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="153" />
             <source>Cancel and return to the Select tool</source>
             <translation>Отменить и вернуться к инструменту «Выделение»</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="167" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="168" />
             <source>Chamfer</source>
             <translation>Фаска</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="157" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="158" />
             <source>Circle</source>
             <translation>Круг</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="125" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="126" />
             <source>Click</source>
             <translation>Клик</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="207" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="208" />
             <source>Close</source>
             <translation>Закрыть</translation>
         </message>
@@ -16980,7 +16980,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Вырезать</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="138" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="139" />
             <source>Dashboard Tabs</source>
             <translation>Вкладки панели управления</translation>
         </message>
@@ -16995,7 +16995,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Удалить выделенное</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="197" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="198" />
             <source>Double-click</source>
             <translation>Двойной щелчок</translation>
         </message>
@@ -17005,12 +17005,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Вниз</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="148" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="149" />
             <source>Drawing Tools</source>
             <translation>Инструменты рисования</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="176" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="177" />
             <source>Driveway</source>
             <translation>Подъездная дорога</translation>
         </message>
@@ -17025,7 +17025,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Правка</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="197" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="198" />
             <source>Edit object label</source>
             <translation>Редактировать метку объекта</translation>
         </message>
@@ -17040,12 +17040,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Выход</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="96" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="97" />
             <source>Exit Fullscreen Preview</source>
             <translation>Выход из полноэкранного просмотра</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="178" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="179" />
             <source>Fence</source>
             <translation>Забор</translation>
         </message>
@@ -17055,7 +17055,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Файл</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="166" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="167" />
             <source>Fillet</source>
             <translation>Скругление</translation>
         </message>
@@ -17065,27 +17065,32 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>По размеру окна</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="95" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="96" />
             <source>Fullscreen Preview</source>
             <translation>Полноэкранный просмотр</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="177" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="95" />
+            <source>Garden Assistant</source>
+            <translation>Садовый помощник</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="178" />
             <source>Garden Bed</source>
             <translation>Грядка</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="139" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="140" />
             <source>Garden Plan tab</source>
             <translation>Вкладка «План сада»</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="143" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="144" />
             <source>Harvest tab</source>
             <translation>Вкладка «Урожай»</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="174" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="175" />
             <source>House</source>
             <translation>Дом</translation>
         </message>
@@ -17095,47 +17100,47 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Сочетания клавиш</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="133" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="134" />
             <source>Leave walk mode</source>
             <translation>Выйти из режима прогулки</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="108" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="109" />
             <source>Left Mouse Drag</source>
             <translation>Перетаскивание левой кнопкой мыши</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="132" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="133" />
             <source>Look around</source>
             <translation>Осмотреться</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="154" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="155" />
             <source>Measure Tool</source>
             <translation>Инструмент «Измерение»</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="98" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="99" />
             <source>Middle Mouse Drag</source>
             <translation>Перетаскивание средней кнопкой мыши</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="168" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="169" />
             <source>Mirror</source>
             <translation>Отразить</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="132" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="133" />
             <source>Mouse Drag</source>
             <translation>Перетаскивание мышью</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="196" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="197" />
             <source>Move selected (by 1cm)</source>
             <translation>Переместить выделенное (на 1 см)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="195" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="196" />
             <source>Move selected (by grid size)</source>
             <translation>Переместить выделенное (на размер сетки)</translation>
         </message>
@@ -17145,12 +17150,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Новый проект</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="194" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="195" />
             <source>Object Manipulation</source>
             <translation>Управление объектами</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="165" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="166" />
             <source>Offset</source>
             <translation>Смещение</translation>
         </message>
@@ -17160,24 +17165,24 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Открыть проект</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="109" />
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="113" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="110" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="114" />
             <source>Orbit the 3D view</source>
             <translation>Вращение 3D-вида</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="114" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="115" />
             <source>Page Up / Page Down</source>
             <translation>Page Up / Page Down</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="98" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="99" />
             <source>Pan</source>
             <translation>Панорамирование</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="108" />
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="111" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="109" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="112" />
             <source>Pan the 3D view</source>
             <translation>Панорамирование 3D-вида</translation>
         </message>
@@ -17187,47 +17192,47 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Вставить</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="180" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="181" />
             <source>Path</source>
             <translation>Дорожка</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="188" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="189" />
             <source>Perennial</source>
             <translation>Многолетник</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="107" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="108" />
             <source>Plan and 3D side by side (Split)</source>
             <translation>План и 3D рядом (Разделение)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="105" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="106" />
             <source>Plan only</source>
             <translation>Только план</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="185" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="186" />
             <source>Plant Tools</source>
             <translation>Инструменты «Растения»</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="140" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="141" />
             <source>Planting Calendar tab</source>
             <translation>Вкладка «Календарь посадок»</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="156" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="157" />
             <source>Polygon</source>
             <translation>Многоугольник</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="173" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="174" />
             <source>Property Objects</source>
             <translation>Объекты участка</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="155" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="156" />
             <source>Rectangle</source>
             <translation>Прямоугольник</translation>
         </message>
@@ -17237,17 +17242,17 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Повторить</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="123" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="124" />
             <source>Reset 3D View</source>
             <translation>Сбросить 3D-вид</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="109" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="110" />
             <source>Right Mouse Drag</source>
             <translation>Перетаскивание правой кнопкой мыши</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="131" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="132" />
             <source>Run</source>
             <translation>Бег</translation>
         </message>
@@ -17262,18 +17267,18 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Сохранить как</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="110" />
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="97" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="111" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="98" />
             <source>Scroll Wheel</source>
             <translation>Колесо прокрутки</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="189" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="190" />
             <source>Search Plant Database</source>
             <translation>Поиск в базе растений</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="141" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="142" />
             <source>Seed Inventory tab</source>
             <translation>Вкладка «Инвентарь семян»</translation>
         </message>
@@ -17283,12 +17288,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Выделить всё</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="149" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="150" />
             <source>Select Tool</source>
             <translation>Инструмент «Выделение»</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="125" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="126" />
             <source>Select the object under the pointer</source>
             <translation>Выбрать объект под курсором</translation>
         </message>
@@ -17308,27 +17313,27 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Shift</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="196" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="197" />
             <source>Shift+Arrow Keys</source>
             <translation>Shift+клавиши-стрелки</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="187" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="188" />
             <source>Shrub</source>
             <translation>Кустарник</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="164" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="165" />
             <source>Split along line</source>
             <translation>Разделить по линии</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="142" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="143" />
             <source>Tasks tab</source>
             <translation>Вкладка «Задачи»</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="175" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="176" />
             <source>Terrace/Patio</source>
             <translation>Терраса/патио</translation>
         </message>
@@ -17343,12 +17348,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Привязка к сетке (вкл./выкл.)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="186" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="187" />
             <source>Tree</source>
             <translation>Дерево</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="163" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="164" />
             <source>Trim/Extend</source>
             <translation>Обрезать/Удлинить</translation>
         </message>
@@ -17368,29 +17373,29 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Вид</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="130" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="131" />
             <source>W A S D / Arrow Keys</source>
             <translation>W A S D / Клавиши со стрелками</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="130" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="131" />
             <source>Walk</source>
             <translation>Ходьба</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="129" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="130" />
             <source>Walk Mode (3D)</source>
             <translation>Режим прогулки (3D)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="179" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="180" />
             <source>Wall</source>
             <translation>Стена</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="110" />
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="114" />
-            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="97" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="111" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="115" />
+            <location filename="../../ui/dialogs/shortcuts_dialog.py" line="98" />
             <source>Zoom</source>
             <translation>Масштабирование</translation>
         </message>
