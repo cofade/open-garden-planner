@@ -92,6 +92,11 @@ class AssistantHost(QObject):
     # -- inspection -------------------------------------------------------
 
     @property
+    def configured(self) -> bool:
+        """Whether the host holds a provider snapshot, including while idle."""
+        return self._config is not None
+
+    @property
     def plan_generation(self) -> int:
         with self._gen_lock:
             return self._plan_generation

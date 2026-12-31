@@ -339,3 +339,4 @@
 | Case study: expanded tool details absorbed spare space (#1284) | [Read](339-case-study-expanded-tool-card-1284.md) |
 | Case study: a locked previous endpoint blocked a local preset (#1285) | [Read](340-case-study-locked-previous-endpoint-1285.md) |
 | Case study: a successful test left onboarding incomplete (#1285) | [Read](341-case-study-environment-onboarding-1285.md) |
+| Case study: a hidden dock kept an idle session after disabling the provider (#1285) | [Read](342-case-study-hidden-assistant-session-1285.md) |

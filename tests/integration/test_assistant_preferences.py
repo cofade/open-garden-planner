@@ -56,6 +56,21 @@ def test_onboarding_and_provider_switch(qtbot, monkeypatch):
     qtbot.waitUntil(lambda: not dock.running, timeout=20000)
     assert models == [("llama3.2", "http://localhost:11434/v1"), ("local-model", "http://localhost:1234/v1")]
     assert "question for only" in histories[0] and "question for only" not in histories[1]
+    # Saving outside a hidden idle dock must release the previous session now.
+    dock.close()
+    host = window.assistant_host
+    assert host._worker._session is not None
+
+    def disable(dialog):
+        dialog.assistant.provider.setCurrentIndex(0)
+        dialog._save_and_accept()
+        return dialog.result()
+
+    monkeypatch.setattr(PreferencesDialog, "exec", disable)
+    window._on_preferences()
+    assert host._config is None and host._turn_config is None
+    assert host._worker._session is None
+    assert not dock.isVisible()
     window.close()
 
 

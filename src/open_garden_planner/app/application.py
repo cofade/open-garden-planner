@@ -6045,7 +6045,7 @@ class GardenPlannerApp(QMainWindow):
             # responder behind after every Preferences visit.
             dialog.deleteLater()
         if accepted:
-            if self.assistant_dock.isVisible() or self._assistant_host.state == "running":
+            if self.assistant_dock.isVisible() or self._assistant_host.configured:
                 self.assistant_dock.refresh()
             self._apply_unit_setting()
             self._update_satellite_menu_state()

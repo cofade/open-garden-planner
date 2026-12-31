@@ -70,7 +70,6 @@ class AssistantDock(QDockWidget):
         self._cards: dict[str, ToolCard] = {}
         self._prompt = ""
         self._follow = True
-        self._configured = False
         panel = QWidget()
         panel.setObjectName("chat")
         self.setWidget(panel)
@@ -201,8 +200,7 @@ class AssistantDock(QDockWidget):
     def refresh(self) -> None:
         config = saved_config()
         self.host.configure(config)
-        self._configured = config is not None
-        self.setup.setVisible(not self._configured)
+        self.setup.setVisible(not self.host.configured)
         self._context()
 
     def _context(self) -> None:
@@ -236,7 +234,7 @@ class AssistantDock(QDockWidget):
             return
         self.composer.setPlainText(text)
         self.composer.setFocus()
-        if self._configured:
+        if self.host.configured:
             self.send()
 
     def send(self) -> None:
@@ -244,7 +242,7 @@ class AssistantDock(QDockWidget):
         if not prompt or self.running:
             return
         self._follow = True
-        if not self._configured:
+        if not self.host.configured:
             self._reset()
             self._error(self.tr("Choose a provider in Preferences → Assistant to start chatting."))
             return

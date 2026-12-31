@@ -342,27 +342,27 @@
     <context>
         <name>AssistantDock</name>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="150" />
+            <location filename="../../ui/assistant/dock.py" line="149" />
             <source>Ask about plants, beds or your selection. I can read this plan and leave everything in place.</source>
             <translation>Ask about plants, beds or your selection. I can read this plan and leave everything in place.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="116" />
+            <location filename="../../ui/assistant/dock.py" line="115" />
             <source>Ask about your garden…</source>
             <translation>Ask about your garden…</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="249" />
+            <location filename="../../ui/assistant/dock.py" line="247" />
             <source>Choose a provider in Preferences → Assistant to start chatting.</source>
             <translation>Choose a provider in Preferences → Assistant to start chatting.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="252" />
+            <location filename="../../ui/assistant/dock.py" line="250" />
             <source>Could not start this turn. Try again.</source>
             <translation>Could not start this turn. Try again.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="149" />
+            <location filename="../../ui/assistant/dock.py" line="148" />
             <source>Explore your garden</source>
             <translation>Explore your garden</translation>
         </message>
@@ -372,80 +372,80 @@
             <translation>Garden Assistant</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="159" />
+            <location filename="../../ui/assistant/dock.py" line="158" />
             <source>How many beds do I have?</source>
             <translation>How many beds do I have?</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="333" />
+            <location filename="../../ui/assistant/dock.py" line="331" />
+            <location filename="../../ui/assistant/dock.py" line="85" />
             <location filename="../../ui/assistant/dock.py" line="86" />
-            <location filename="../../ui/assistant/dock.py" line="87" />
             <source>Open settings</source>
             <translation>Open settings</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="83" />
+            <location filename="../../ui/assistant/dock.py" line="82" />
             <source>Read only</source>
             <translation>Read only</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="337" />
+            <location filename="../../ui/assistant/dock.py" line="335" />
             <source>Retry</source>
             <translation>Retry</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="123" />
+            <location filename="../../ui/assistant/dock.py" line="122" />
             <source>Send</source>
             <translation>Send</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="153" />
+            <location filename="../../ui/assistant/dock.py" line="152" />
             <source>Set up in Preferences → Assistant</source>
             <translation>Set up in Preferences → Assistant</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="122" />
+            <location filename="../../ui/assistant/dock.py" line="121" />
             <source>Shift+Enter for a new line</source>
             <translation>Shift+Enter for a new line</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="125" />
+            <location filename="../../ui/assistant/dock.py" line="124" />
             <source>Stop</source>
             <translation>Stop</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="271" />
-            <location filename="../../ui/assistant/dock.py" line="318" />
+            <location filename="../../ui/assistant/dock.py" line="269" />
+            <location filename="../../ui/assistant/dock.py" line="316" />
             <source>Stopped</source>
             <translation>Stopped</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="325" />
+            <location filename="../../ui/assistant/dock.py" line="323" />
             <source>The assistant could not answer. Check your model and credentials.</source>
             <translation>The assistant could not answer. Check your model and credentials.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="324" />
+            <location filename="../../ui/assistant/dock.py" line="322" />
             <source>The provider did not respond. Try again.</source>
             <translation>The provider did not respond. Try again.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="319" />
+            <location filename="../../ui/assistant/dock.py" line="317" />
             <source>Turn limit reached.</source>
             <translation>Turn limit reached.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="161" />
+            <location filename="../../ui/assistant/dock.py" line="160" />
             <source>What have I selected?</source>
             <translation>What have I selected?</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="160" />
+            <location filename="../../ui/assistant/dock.py" line="159" />
             <source>Which plants are in my plan?</source>
             <translation>Which plants are in my plan?</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/dock.py" line="212" />
+            <location filename="../../ui/assistant/dock.py" line="210" />
             <source>{plan} · {count} selected</source>
             <translation>{plan} · {count} selected</translation>
         </message>
