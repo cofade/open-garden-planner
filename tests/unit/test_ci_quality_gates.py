@@ -295,6 +295,45 @@ def test_current_head_verifier_refuses_absence_and_failed_checks(change: str) ->
     assert check_differences(pr, "abc", ["Test"])
 
 
+def test_current_head_verifier_uses_latest_check_attempt_and_fails_closed_when_ambiguous() -> None:
+    old_failure = {
+        "name": "Agent context parity",
+        "status": "COMPLETED",
+        "conclusion": "FAILURE",
+        "startedAt": "2026-12-31T10:47:13Z",
+    }
+    current_success = {
+        "name": "Agent context parity",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS",
+        "startedAt": "2026-12-31T12:15:08Z",
+    }
+    pr = {
+        "headRefOid": "abc",
+        "baseRefName": "master",
+        "statusCheckRollup": [old_failure, current_success],
+    }
+
+    assert check_differences(pr, "abc", ["Agent context parity"]) == []
+
+    pr["statusCheckRollup"].append({
+        "name": "Agent context parity",
+        "status": "IN_PROGRESS",
+        "startedAt": "2026-12-31T13:00:00Z",
+    })
+    assert check_differences(pr, "abc", ["Agent context parity"]) == [
+        "Check is not successful: Agent context parity"
+    ]
+
+    pr["statusCheckRollup"] = [
+        {"name": "Agent context parity", "status": "COMPLETED", "conclusion": "FAILURE"},
+        {"name": "Agent context parity", "status": "COMPLETED", "conclusion": "SUCCESS"},
+    ]
+    assert check_differences(pr, "abc", ["Agent context parity"]) == [
+        "Check has ambiguous duplicate results: Agent context parity"
+    ]
+
+
 @pytest.mark.guard
 def test_functional_requirement_ids_are_unique() -> None:
     """Every FR id is DEFINED once — the whole file, not just the agent ids (#449).

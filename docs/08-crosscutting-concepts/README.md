@@ -4140,6 +4140,16 @@ job runs both originally failing tests and the teardown tests together in one
 serial `pytest -n 0` process (`Run serial-order regression guard (#1262)`), pinned
 by a guard test in `tests/unit/test_teardown_signals.py`.
 
+### 8.10.21 A retried PR check has one current attempt
+
+GitHub's `statusCheckRollup` can retain several attempts for the same check name
+and commit after a label or manual rerun. Treat those entries as attempt history:
+evaluate the newest timestamped attempt for each check context, so an older
+failure does not override a newer success. Keep verification closed when duplicate
+entries have no usable timestamp or disagree at the newest timestamp. The shared
+`scripts/check_pr_checks.py::differences` gate is pinned by
+`tests/unit/test_ci_quality_gates.py::test_current_head_verifier_uses_latest_check_attempt_and_fails_closed_when_ambiguous`.
+
 ## 8.11 Security Scanning (SAST)
 
 **Tool:** [Bandit](https://bandit.readthedocs.io/) — a Python SAST tool that detects common security anti-patterns (subprocess injection, unsafe deserialization, weak cryptography, hardcoded secrets, etc.).
