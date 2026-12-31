@@ -973,7 +973,7 @@
         {
           "path": ".agents/skills/ogp-3d-sunshade-campaign/references/001-0-verified-foundation-inventory-exists-all-verified-2026-07-04.md",
           "sha256": "bccdfc1c8fa9cb4a64fceb81aac824e43b603ee48ec64919b4a13e0c201b5896",
-          "current_sha256": "3638cbcf57e44654d2a7f0db7da1995e526c8ad7c6892650be37ebca69080d2b"
+          "current_sha256": "6902657d5ffe80fd09ff4c62bcdaf0b99b52daa3112a8a972996a19a176c9a22"
         },
         {
           "path": ".agents/skills/ogp-3d-sunshade-campaign/references/002-1-campaign-map-scope-slices-and-the-solution-menu.md",
@@ -2373,7 +2373,7 @@
         {
           "path": ".claude/skills/ogp-3d-sunshade-campaign/references/001-0-verified-foundation-inventory-exists-all-verified-2026-07-04.md",
           "sha256": "bccdfc1c8fa9cb4a64fceb81aac824e43b603ee48ec64919b4a13e0c201b5896",
-          "current_sha256": "3638cbcf57e44654d2a7f0db7da1995e526c8ad7c6892650be37ebca69080d2b"
+          "current_sha256": "6902657d5ffe80fd09ff4c62bcdaf0b99b52daa3112a8a972996a19a176c9a22"
         },
         {
           "path": ".claude/skills/ogp-3d-sunshade-campaign/references/002-1-campaign-map-scope-slices-and-the-solution-menu.md",

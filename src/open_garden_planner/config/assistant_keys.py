@@ -40,11 +40,14 @@ class AssistantKeys:
     def fallback(self, provider: ProviderKind) -> bool:
         return self._backend is None or self._settings.contains(self._path(provider))
 
+    def _bound_endpoint(self) -> str:
+        return str(self._settings.value(settings.AppSettings.KEY_ASSISTANT_KEY_ENDPOINT, "", type=str))
+
     def read(self, provider: ProviderKind) -> str:
-        if provider == "openai-compatible" and self._settings.value(
-            settings.AppSettings.KEY_ASSISTANT_KEY_ENDPOINT
-        ) != self._settings.value(settings.AppSettings.KEY_ASSISTANT_BASE_URL):
-            return ""
+        if provider == "openai-compatible":
+            endpoint = self._bound_endpoint()
+            if not endpoint or endpoint != self._settings.value(settings.AppSettings.KEY_ASSISTANT_BASE_URL):
+                return ""
         if self.fallback(provider):
             return str(self._settings.value(self._path(provider), "", type=str))
         try:
@@ -54,6 +57,10 @@ class AssistantKeys:
 
     def write(self, provider: ProviderKind, value: str, *, endpoint: str | None = None) -> None:
         path = self._path(provider)
+        # A local model with no bound credential needs no access to the OS vault.
+        if provider == "openai-compatible" and not value and not self._bound_endpoint():
+            self._settings.remove(path)
+            return
         if self._backend is not None:
             account = f"assistant:{provider}"
             try:

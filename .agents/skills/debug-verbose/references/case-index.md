@@ -335,3 +335,5 @@
 | Case study: short assistant messages stretched vertically (#1284) | [Read](335-case-study-assistant-message-height-1284.md) |
 | Case study: an offline endpoint switch exposed a stale credential (#1285) | [Read](336-case-study-restored-vault-key-1285.md) |
 | Case study: a completed tool kept its light icon in dark mode (#1284) | [Read](337-case-study-assistant-tool-icon-1284.md) |
+| Case study: a locked vault blocked keyless models (#1285) | [Read](338-case-study-unbound-credential-1285.md) |
+| Case study: expanded tool details absorbed spare space (#1284) | [Read](339-case-study-expanded-tool-card-1284.md) |

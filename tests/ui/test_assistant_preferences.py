@@ -1,11 +1,13 @@
 """Masked provider controls, local presets and asynchronous feedback."""
 
 import threading
+from unittest.mock import Mock
 
 import pytest
 from PyQt6.QtCore import QCoreApplication, QTranslator
 from PyQt6.QtWidgets import QLineEdit, QPushButton
 
+from open_garden_planner.config import assistant_keys
 from open_garden_planner.config.settings import get_settings
 from open_garden_planner.ui.assistant import preferences
 from open_garden_planner.ui.assistant.preferences import AssistantPreferences
@@ -20,6 +22,22 @@ def page(qtbot, monkeypatch):
     qtbot.addWidget(widget)
     widget.show()
     return widget
+
+
+def test_locked_vault_allows_keyless_models_and_disables_cloud_test(page, monkeypatch):
+    vault = Mock()
+    vault.get_password.side_effect = RuntimeError("locked")
+    monkeypatch.setattr(assistant_keys, "_backend", lambda: vault)
+    page._preset("ollama")
+    assert page.test_button.isEnabled() and page.save(None)
+    page.model.setText("another-model")
+    assert page.save(None)
+    assert saved_config().model == "another-model"
+    vault.get_password.assert_not_called()
+    page.provider.setCurrentIndex(page.provider.findData("openai"))
+    assert not page.test_button.isEnabled() and not page.save(None)
+    page._preset("lm_studio")
+    assert page.test_button.isEnabled() and page.save(None)
 
 
 def test_mask_reveal_switch_clear_and_validation(page):

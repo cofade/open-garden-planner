@@ -481,7 +481,7 @@
             <translation>Anbieter auswählen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="172" />
+            <location filename="../../ui/assistant/preferences.py" line="175" />
             <source>Choose a provider and check your key settings.</source>
             <translation>Wählen Sie einen Anbieter und prüfen Sie die Schlüsseleinstellungen.</translation>
         </message>
@@ -491,32 +491,32 @@
             <translation>Löschen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="220" />
+            <location filename="../../ui/assistant/preferences.py" line="223" />
             <source>Connected. Save to use this model.</source>
             <translation>Verbunden. Speichern Sie, um dieses Modell zu verwenden.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="204" />
+            <location filename="../../ui/assistant/preferences.py" line="207" />
             <source>Connecting…</source>
             <translation>Verbindung wird hergestellt…</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="221" />
+            <location filename="../../ui/assistant/preferences.py" line="224" />
             <source>Connection failed. Check the model, key and provider address.</source>
             <translation>Verbindung fehlgeschlagen. Prüfen Sie Modell, Schlüssel und Anbieteradresse.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="192" />
+            <location filename="../../ui/assistant/preferences.py" line="195" />
             <source>Could not save the key. Check your system credential store.</source>
             <translation>Der Schlüssel konnte nicht gespeichert werden. Prüfen Sie den Anmeldedatenspeicher des Systems.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="178" />
+            <location filename="../../ui/assistant/preferences.py" line="181" />
             <source>Enter a model ID without spaces and a valid HTTP or HTTPS base URL.</source>
             <translation>Geben Sie eine Modell-ID ohne Leerzeichen und eine gültige HTTP- oder HTTPS-Basis-URL ein.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="201" />
+            <location filename="../../ui/assistant/preferences.py" line="204" />
             <source>Enter an API key to connect.</source>
             <translation>Geben Sie einen API-Schlüssel ein, um eine Verbindung herzustellen.</translation>
         </message>
@@ -531,12 +531,12 @@
             <translation>Google</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="160" />
+            <location filename="../../ui/assistant/preferences.py" line="163" />
             <source>Hide</source>
             <translation>Ausblenden</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="142" />
+            <location filename="../../ui/assistant/preferences.py" line="141" />
             <source>Keys in local settings are stored as plain text.</source>
             <translation>Schlüssel in den lokalen Einstellungen werden im Klartext gespeichert.</translation>
         </message>
@@ -581,7 +581,7 @@
             <translation>Anbieter</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="160" />
+            <location filename="../../ui/assistant/preferences.py" line="163" />
             <location filename="../../ui/assistant/preferences.py" line="85" />
             <source>Show</source>
             <translation>Anzeigen</translation>
@@ -592,12 +592,12 @@
             <translation>Verbindung testen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="147" />
+            <location filename="../../ui/assistant/preferences.py" line="146" />
             <source>Unlock your system credential store and reopen Preferences.</source>
             <translation>Entsperren Sie den Anmeldedatenspeicher des Systems und öffnen Sie die Einstellungen erneut.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="149" />
+            <location filename="../../ui/assistant/preferences.py" line="148" />
             <source>Using the API key from the environment.</source>
             <translation>Der API-Schlüssel aus der Umgebungsvariable wird verwendet.</translation>
         </message>
@@ -19049,112 +19049,112 @@ Der Bestand gehört Ihnen, nicht einem Plan: Jeder Plan, den Sie öffnen, zeigt 
     <context>
         <name>ToolCard</name>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="150" />
+            <location filename="../../ui/assistant/cards.py" line="151" />
             <source>App data</source>
             <translation>App-Daten</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="199" />
+            <location filename="../../ui/assistant/cards.py" line="200" />
             <source>Completed</source>
             <translation>Abgeschlossen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="157" />
+            <location filename="../../ui/assistant/cards.py" line="158" />
             <source>Details</source>
             <translation>Details</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="199" />
+            <location filename="../../ui/assistant/cards.py" line="200" />
             <source>Failed</source>
             <translation>Fehlgeschlagen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="149" />
+            <location filename="../../ui/assistant/cards.py" line="150" />
             <source>File</source>
             <translation>Datei</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="140" />
+            <location filename="../../ui/assistant/cards.py" line="141" />
             <source>Find objects</source>
             <translation>Objekte suchen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="144" />
+            <location filename="../../ui/assistant/cards.py" line="145" />
             <source>Find tools</source>
             <translation>Werkzeuge suchen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="141" />
+            <location filename="../../ui/assistant/cards.py" line="142" />
             <source>Layers</source>
             <translation>Ebenen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="207" />
+            <location filename="../../ui/assistant/cards.py" line="208" />
             <source>More objects</source>
             <translation>Weitere Objekte</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="149" />
+            <location filename="../../ui/assistant/cards.py" line="150" />
             <source>Network</source>
             <translation>Netzwerk</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="139" />
+            <location filename="../../ui/assistant/cards.py" line="140" />
             <source>Object details</source>
             <translation>Objektdetails</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="148" />
+            <location filename="../../ui/assistant/cards.py" line="149" />
             <source>Plan change</source>
             <translation>Planänderung</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="145" />
+            <location filename="../../ui/assistant/cards.py" line="146" />
             <source>Plan checks</source>
             <translation>Planprüfung</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="138" />
+            <location filename="../../ui/assistant/cards.py" line="139" />
             <source>Plan objects</source>
             <translation>Planobjekte</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="137" />
+            <location filename="../../ui/assistant/cards.py" line="138" />
             <source>Plan overview</source>
             <translation>Planübersicht</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="143" />
+            <location filename="../../ui/assistant/cards.py" line="144" />
             <source>Plant catalogue</source>
             <translation>Pflanzenkatalog</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="148" />
+            <location filename="../../ui/assistant/cards.py" line="149" />
             <source>Read</source>
             <translation>Lesen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="142" />
+            <location filename="../../ui/assistant/cards.py" line="143" />
             <source>Selection</source>
             <translation>Auswahl</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="217" />
+            <location filename="../../ui/assistant/cards.py" line="218" />
             <source>Show on plan</source>
             <translation>Im Plan zeigen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="196" />
+            <location filename="../../ui/assistant/cards.py" line="197" />
             <source>Stopped</source>
             <translation>Angehalten</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="154" />
+            <location filename="../../ui/assistant/cards.py" line="155" />
             <source>Tool</source>
             <translation>Werkzeug</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/cards.py" line="150" />
+            <location filename="../../ui/assistant/cards.py" line="151" />
             <source>View</source>
             <translation>Ansicht</translation>
         </message>

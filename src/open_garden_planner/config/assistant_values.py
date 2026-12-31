@@ -32,7 +32,7 @@ def validate_base_url(value: str) -> None:
         elif all(c in "0123456789." for c in host):
             ipaddress.IPv4Address(host)
         else:
-            for label in host.rstrip(".").encode("idna").decode("ascii").split("."):
+            for label in host.removesuffix(".").encode("idna").decode("ascii").split("."):
                 if not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label):
                     raise ValueError
     except ValueError:

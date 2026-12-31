@@ -117,6 +117,7 @@ class ToolCard(QFrame):
 
     def __init__(self, event: ToolCallStartedEvent) -> None:
         super().__init__()
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.setObjectName("tool")
         self._args = event.args
         self._result: Any = None

@@ -22,6 +22,7 @@ SECRET = "dummy-private-value"
 @pytest.mark.parametrize("url", [
     "https://user:password@example.org", "https://:99", "http://host:99999", "http://host:abc",
     "https://localhost:", "https://host?key=sensitive", "https://host/path#anchor",
+    "http://example.org..", "http://example.org...",
     "https://[bad", "https://-invalid", "http://999.0.0.1", "http://local host",
 ])
 def test_bad_endpoint_rejected_without_echo(url):
@@ -94,6 +95,15 @@ def test_backend_discovery_including_headless(monkeypatch, priority):
         patch.setattr(settings, "APPLICATION_NAME", settings.PRODUCTION_APPLICATION_NAME)
         assert assistant_keys._backend() is (fake if priority else None)
     read.assert_called_once()
+
+
+def test_missing_endpoint_cannot_claim_an_orphaned_compatible_key(monkeypatch):
+    vault = Mock()
+    vault.get_password.return_value = SECRET
+    monkeypatch.setattr(assistant_keys, "_backend", lambda: vault)
+    loaded = AssistantKeys(get_settings()).read("openai-compatible")
+    assert loaded == ""
+    vault.get_password.assert_not_called()
 
 
 def test_vault_recovery_never_retargets_a_saved_key(monkeypatch):

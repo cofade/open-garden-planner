@@ -131,7 +131,6 @@ class AssistantPreferences(QGroupBox):
         self.show_key.setChecked(False)
         self.key.setText("")
         self.form.setRowVisible(self.url, provider == "openai-compatible")
-        self.test_button.setEnabled(bool(provider) and self._test is None)
         self.note.clear()
         self._override = bool(provider and environment_key(provider))
         self._unavailable = False
@@ -147,8 +146,12 @@ class AssistantPreferences(QGroupBox):
                 self.note.setText(self.tr("Unlock your system credential store and reopen Preferences."))
         elif self._override:
             self.note.setText(self.tr("Using the API key from the environment."))
+        self._update_test_button()
         for widget in (self.key, self.show_key, self.clear_key):
             widget.setEnabled(bool(provider) and not self._override and not self._unavailable)
+
+    def _update_test_button(self) -> None:
+        self.test_button.setEnabled(bool(self._provider()) and not self._unavailable and self._test is None)
 
     def _endpoint_changed(self) -> None:
         # Never forward a saved OpenAI-compatible credential to another endpoint.
@@ -220,4 +223,4 @@ class AssistantPreferences(QGroupBox):
             self.status.setText(self.tr("Connected. Save to use this model.") if self._test.result()
                                 else self.tr("Connection failed. Check the model, key and provider address."))
         self._test = None
-        self.test_button.setEnabled(bool(self._provider()))
+        self._update_test_button()

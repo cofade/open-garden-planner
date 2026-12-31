@@ -75,11 +75,6 @@ TOOLING_ENV_MARKERS = frozenset({
 })
 
 
-def environment_key(provider: ProviderKind) -> str:
-    name = provider.upper().replace("-", "_")
-    return os.environ.get(f"OGP_ASSISTANT_{name}_API_KEY", "").strip()
-
-
 class SettingsSecurityError(OSError):
     """The Linux credential store could not be restricted to its owner."""
 
@@ -1300,6 +1295,11 @@ def get_settings() -> AppSettings:
     if _settings_instance is None:
         _settings_instance = AppSettings()
     return _settings_instance
+
+
+def environment_key(provider: ProviderKind) -> str:
+    name = provider.upper().replace("-", "_")
+    return os.environ.get(f"OGP_ASSISTANT_{name}_API_KEY", "").strip()
 
 
 def active_language() -> str:

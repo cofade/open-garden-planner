@@ -42,6 +42,20 @@ def test_short_question_does_not_absorb_spare_height(window, qtbot, monkeypatch)
     assert question.height() <= question.sizeHint().height() + 2
 
 
+def test_tool_details_fit_their_contents(window, qtbot, monkeypatch):
+    window._assistant_action.trigger()
+    dock = window.assistant_dock
+    window.resize(1300, 960)
+    monkeypatch.setattr(dock.host, "send", lambda _: True)
+    dock.composer.setPlainText("Beds?")
+    dock.send_button.click()
+    dock.host.event_received.emit(ToolCallStartedEvent("a", "list_objects", {}, "read"))
+    card = dock.findChild(ToolCard)
+    card.details.click()
+    qtbot.wait(50)
+    assert card.height() <= card.sizeHint().height() + 2
+
+
 def test_view_action_keyboard_and_close(window, qtbot):
     dock = window.assistant_dock
     assert not dock.isVisible()

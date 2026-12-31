@@ -4146,6 +4146,12 @@ by a guard test in `tests/unit/test_teardown_signals.py`.
 
 **CI enforcement:** The `security` job in `ci.yml` runs `bandit -r src/ --severity-level high` on every push. CI fails only on HIGH-severity findings. MEDIUM and LOW findings are omitted by this invocation. Use the separate all-findings command below for awareness; no broader scan is claimed.
 
+**Assistant credentials (#1285, ADR-092).** A cleared settings profile can leave
+an old compatible key in the OS vault. Require a nonempty endpoint binding and
+an exact match with the configured URL before reading it. Saving a keyless local
+model without an existing binding skips the vault. When the vault is offline,
+an empty fallback records a cleared key so it cannot reappear when the vault returns.
+
 **Dependency vulnerability scan (AUD-054, #454):** the `Dependencies` matrix job (Linux and
 Windows) also runs `pip-audit` over the committed lock export
 (`uv export --locked --all-extras --group build`, which by default also includes the dev
