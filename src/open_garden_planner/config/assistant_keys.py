@@ -38,7 +38,8 @@ class AssistantKeys:
         return settings.AppSettings.KEY_ASSISTANT_FALLBACK + provider
 
     def fallback(self, provider: ProviderKind) -> bool:
-        return self._backend is None or self._settings.contains(self._path(provider))
+        """Warn if a key is in plaintext or a new key would be saved that way."""
+        return self._backend is None or bool(self._settings.value(self._path(provider), "", type=str))
 
     def _bound_endpoint(self) -> str:
         return str(self._settings.value(settings.AppSettings.KEY_ASSISTANT_KEY_ENDPOINT, "", type=str))
@@ -48,7 +49,7 @@ class AssistantKeys:
             endpoint = self._bound_endpoint()
             if not endpoint or endpoint != self._settings.value(settings.AppSettings.KEY_ASSISTANT_BASE_URL):
                 return ""
-        if self.fallback(provider):
+        if self._backend is None or self._settings.contains(self._path(provider)):
             return str(self._settings.value(self._path(provider), "", type=str))
         try:
             return self._backend.get_password(_SERVICE, f"assistant:{provider}") or ""
@@ -61,7 +62,8 @@ class AssistantKeys:
         if provider == "openai-compatible" and not value and not self._bound_endpoint():
             self._settings.remove(path)
             return
-        if self._backend is not None:
+        offline = self._backend is None
+        if not offline:
             account = f"assistant:{provider}"
             try:
                 if value:
@@ -69,8 +71,13 @@ class AssistantKeys:
                 elif self._backend.get_password(_SERVICE, account):
                     self._backend.delete_password(_SERVICE, account)
             except Exception:
-                raise CredentialError from None
-        if self._backend is None:
+                # A switch to a different keyless endpoint can safely revoke
+                # the binding locally. Never report an explicit deletion on
+                # the same endpoint as successful if the vault is locked.
+                if provider != "openai-compatible" or value or not endpoint or endpoint == self._bound_endpoint():
+                    raise CredentialError from None
+                offline = True
+        if offline:
             # Even an empty choice supersedes an inaccessible vault entry. Without
             # this marker its old secret could reappear at a different endpoint.
             self._settings.setValue(path, value)

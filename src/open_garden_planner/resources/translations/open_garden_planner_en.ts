@@ -473,7 +473,7 @@
             <translation>Choose a provider</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="175" />
+            <location filename="../../ui/assistant/preferences.py" line="177" />
             <source>Choose a provider and check your key settings.</source>
             <translation>Choose a provider and check your key settings.</translation>
         </message>
@@ -483,32 +483,32 @@
             <translation>Clear</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="223" />
+            <location filename="../../ui/assistant/preferences.py" line="228" />
             <source>Connected. Save to use this model.</source>
             <translation>Connected. Save to use this model.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="207" />
+            <location filename="../../ui/assistant/preferences.py" line="209" />
             <source>Connecting…</source>
             <translation>Connecting…</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="224" />
+            <location filename="../../ui/assistant/preferences.py" line="229" />
             <source>Connection failed. Check the model, key and provider address.</source>
             <translation>Connection failed. Check the model, key and provider address.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="195" />
+            <location filename="../../ui/assistant/preferences.py" line="197" />
             <source>Could not save the key. Check your system credential store.</source>
             <translation>Could not save the key. Check your system credential store.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="181" />
+            <location filename="../../ui/assistant/preferences.py" line="183" />
             <source>Enter a model ID without spaces and a valid HTTP or HTTPS base URL.</source>
             <translation>Enter a model ID without spaces and a valid HTTP or HTTPS base URL.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="204" />
+            <location filename="../../ui/assistant/preferences.py" line="206" />
             <source>Enter an API key to connect.</source>
             <translation>Enter an API key to connect.</translation>
         </message>
@@ -523,12 +523,12 @@
             <translation>Google</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="163" />
+            <location filename="../../ui/assistant/preferences.py" line="165" />
             <source>Hide</source>
             <translation>Hide</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="141" />
+            <location filename="../../ui/assistant/preferences.py" line="142" />
             <source>Keys in local settings are stored as plain text.</source>
             <translation>Keys in local settings are stored as plain text.</translation>
         </message>
@@ -573,7 +573,7 @@
             <translation>Provider</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="163" />
+            <location filename="../../ui/assistant/preferences.py" line="165" />
             <location filename="../../ui/assistant/preferences.py" line="85" />
             <source>Show</source>
             <translation>Show</translation>
@@ -584,12 +584,12 @@
             <translation>Test connection</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="146" />
+            <location filename="../../ui/assistant/preferences.py" line="148" />
             <source>Unlock your system credential store and reopen Preferences.</source>
             <translation>Unlock your system credential store and reopen Preferences.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="148" />
+            <location filename="../../ui/assistant/preferences.py" line="150" />
             <source>Using the API key from the environment.</source>
             <translation>Using the API key from the environment.</translation>
         </message>

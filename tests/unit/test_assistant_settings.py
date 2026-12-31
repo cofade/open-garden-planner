@@ -106,6 +106,36 @@ def test_missing_endpoint_cannot_claim_an_orphaned_compatible_key(monkeypatch):
     vault.get_password.assert_not_called()
 
 
+def test_bound_key_requires_unlock_for_explicit_deletion(monkeypatch):
+    store = get_settings()
+    store.assistant_base_url = "https://previous.test/v1"
+    vault = Mock()
+    vault.get_password.return_value = SECRET
+    monkeypatch.setattr(assistant_keys, "_backend", lambda: vault)
+    keys = AssistantKeys(store)
+    keys.write("openai-compatible", SECRET, endpoint=store.assistant_base_url)
+    vault.delete_password.side_effect = RuntimeError("locked")
+    with pytest.raises(CredentialError):
+        keys.write("openai-compatible", "", endpoint=store.assistant_base_url)
+    assert keys.read("openai-compatible") == SECRET
+    vault.delete_password.side_effect = None
+    keys.write("openai-compatible", "", endpoint="http://localhost:11434/v1")
+    assert keys.read("openai-compatible") == ""
+    assert vault.delete_password.call_count == 2
+
+
+def test_empty_fallback_hides_previous_vault_key_without_a_plaintext_warning(monkeypatch):
+    store = get_settings()
+    AssistantKeys(store).write("openai", "")
+    vault = Mock()
+    vault.get_password.return_value = SECRET
+    monkeypatch.setattr(assistant_keys, "_backend", lambda: vault)
+    keys = AssistantKeys(store)
+    assert keys.read("openai") == ""
+    assert not keys.fallback("openai")
+    vault.get_password.assert_not_called()
+
+
 def test_vault_recovery_never_retargets_a_saved_key(monkeypatch):
     store = get_settings()
     vault = Mock()

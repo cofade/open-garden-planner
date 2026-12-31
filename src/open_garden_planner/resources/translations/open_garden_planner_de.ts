@@ -481,7 +481,7 @@
             <translation>Anbieter auswählen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="175" />
+            <location filename="../../ui/assistant/preferences.py" line="177" />
             <source>Choose a provider and check your key settings.</source>
             <translation>Wählen Sie einen Anbieter und prüfen Sie die Schlüsseleinstellungen.</translation>
         </message>
@@ -491,32 +491,32 @@
             <translation>Löschen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="223" />
+            <location filename="../../ui/assistant/preferences.py" line="228" />
             <source>Connected. Save to use this model.</source>
             <translation>Verbunden. Speichern Sie, um dieses Modell zu verwenden.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="207" />
+            <location filename="../../ui/assistant/preferences.py" line="209" />
             <source>Connecting…</source>
             <translation>Verbindung wird hergestellt…</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="224" />
+            <location filename="../../ui/assistant/preferences.py" line="229" />
             <source>Connection failed. Check the model, key and provider address.</source>
             <translation>Verbindung fehlgeschlagen. Prüfen Sie Modell, Schlüssel und Anbieteradresse.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="195" />
+            <location filename="../../ui/assistant/preferences.py" line="197" />
             <source>Could not save the key. Check your system credential store.</source>
             <translation>Der Schlüssel konnte nicht gespeichert werden. Prüfen Sie den Anmeldedatenspeicher des Systems.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="181" />
+            <location filename="../../ui/assistant/preferences.py" line="183" />
             <source>Enter a model ID without spaces and a valid HTTP or HTTPS base URL.</source>
             <translation>Geben Sie eine Modell-ID ohne Leerzeichen und eine gültige HTTP- oder HTTPS-Basis-URL ein.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="204" />
+            <location filename="../../ui/assistant/preferences.py" line="206" />
             <source>Enter an API key to connect.</source>
             <translation>Geben Sie einen API-Schlüssel ein, um eine Verbindung herzustellen.</translation>
         </message>
@@ -531,12 +531,12 @@
             <translation>Google</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="163" />
+            <location filename="../../ui/assistant/preferences.py" line="165" />
             <source>Hide</source>
             <translation>Ausblenden</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="141" />
+            <location filename="../../ui/assistant/preferences.py" line="142" />
             <source>Keys in local settings are stored as plain text.</source>
             <translation>Schlüssel in den lokalen Einstellungen werden im Klartext gespeichert.</translation>
         </message>
@@ -581,7 +581,7 @@
             <translation>Anbieter</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="163" />
+            <location filename="../../ui/assistant/preferences.py" line="165" />
             <location filename="../../ui/assistant/preferences.py" line="85" />
             <source>Show</source>
             <translation>Anzeigen</translation>
@@ -592,12 +592,12 @@
             <translation>Verbindung testen</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="146" />
+            <location filename="../../ui/assistant/preferences.py" line="148" />
             <source>Unlock your system credential store and reopen Preferences.</source>
             <translation>Entsperren Sie den Anmeldedatenspeicher des Systems und öffnen Sie die Einstellungen erneut.</translation>
         </message>
         <message>
-            <location filename="../../ui/assistant/preferences.py" line="148" />
+            <location filename="../../ui/assistant/preferences.py" line="150" />
             <source>Using the API key from the environment.</source>
             <translation>Der API-Schlüssel aus der Umgebungsvariable wird verwendet.</translation>
         </message>

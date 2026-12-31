@@ -98,7 +98,7 @@ class AssistantPreferences(QGroupBox):
         layout.addWidget(self.status)
         store = get_settings()
         self.provider.setCurrentIndex(max(0, self.provider.findData(store.assistant_provider)))
-        self.model.setText(store.assistant_model)
+        self.model.setText(store.assistant_model if self._provider() else "")
         self.url.setText(store.assistant_base_url)
         self._load_key()
         bind_signal(self.show_key.toggled, self._reveal, view_only="Shows or masks the key.")
@@ -123,7 +123,8 @@ class AssistantPreferences(QGroupBox):
         self._edited()
         store = get_settings()
         self.url.setText(store.assistant_base_url)
-        self.model.setText(store.assistant_model if self._provider() == store.assistant_provider else "")
+        use_saved = self._provider() and self._provider() == store.assistant_provider
+        self.model.setText(store.assistant_model if use_saved else "")
         self._load_key()
 
     def _load_key(self) -> None:
@@ -140,7 +141,8 @@ class AssistantPreferences(QGroupBox):
             if self._keys.fallback(provider):
                 self.note.setText(self.tr("Keys in local settings are stored as plain text."))
             try:
-                self.key.setText(self._keys.read(provider))
+                if provider != "openai-compatible" or self.url.text().strip() == get_settings().assistant_base_url:
+                    self.key.setText(self._keys.read(provider))
             except CredentialError:
                 self._unavailable = True
                 self.note.setText(self.tr("Unlock your system credential store and reopen Preferences."))
@@ -154,9 +156,9 @@ class AssistantPreferences(QGroupBox):
         self.test_button.setEnabled(bool(self._provider()) and not self._unavailable and self._test is None)
 
     def _endpoint_changed(self) -> None:
-        # Never forward a saved OpenAI-compatible credential to another endpoint.
-        self.key.setText("")
-        self.show_key.setChecked(False)
+        # A lock or credential on the saved endpoint belongs only to that URL.
+        if self._provider() == "openai-compatible":
+            self._load_key()
 
     def _reveal(self, checked: bool) -> None:
         self.key.setEchoMode(QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password)
@@ -220,7 +222,10 @@ class AssistantPreferences(QGroupBox):
             return
         self._timer.stop()
         if not self._stale:
-            self.status.setText(self.tr("Connected. Save to use this model.") if self._test.result()
+            connected = self._test.result()
+            if connected and not get_settings().assistant_onboarded:
+                self._dirty = True
+            self.status.setText(self.tr("Connected. Save to use this model.") if connected
                                 else self.tr("Connection failed. Check the model, key and provider address."))
         self._test = None
         self._update_test_button()

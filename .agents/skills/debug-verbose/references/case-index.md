@@ -337,3 +337,5 @@
 | Case study: a completed tool kept its light icon in dark mode (#1284) | [Read](337-case-study-assistant-tool-icon-1284.md) |
 | Case study: a locked vault blocked keyless models (#1285) | [Read](338-case-study-unbound-credential-1285.md) |
 | Case study: expanded tool details absorbed spare space (#1284) | [Read](339-case-study-expanded-tool-card-1284.md) |
+| Case study: a locked previous endpoint blocked a local preset (#1285) | [Read](340-case-study-locked-previous-endpoint-1285.md) |
+| Case study: a successful test left onboarding incomplete (#1285) | [Read](341-case-study-environment-onboarding-1285.md) |

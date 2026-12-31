@@ -4151,6 +4151,10 @@ an old compatible key in the OS vault. Require a nonempty endpoint binding and
 an exact match with the configured URL before reading it. Saving a keyless local
 model without an existing binding skips the vault. When the vault is offline,
 an empty fallback records a cleared key so it cannot reappear when the vault returns.
+A switch to a different keyless endpoint can revoke the previous binding even
+when a locked vault prevents deletion. Explicit deletion on the same endpoint
+requires access to the vault. The plaintext warning covers actual fallback
+keys and saves without a vault. An empty marker alone contains no credential.
 
 **Dependency vulnerability scan (AUD-054, #454):** the `Dependencies` matrix job (Linux and
 Windows) also runs `pip-audit` over the committed lock export
