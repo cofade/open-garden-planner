@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QLineF
 
@@ -124,6 +125,70 @@ def descriptor_for_name(name: str) -> ConstraintDescriptor:
     """Preserve distance presentation for an unknown external row type name."""
     kind = ConstraintType.__members__.get(name, ConstraintType.DISTANCE)
     return CONSTRAINT_DESCRIPTORS[kind]
+
+
+def item_label_fallback() -> str:
+    """The label for an item the scene cannot name, in the panel's context."""
+    return QCoreApplication.translate("ConstraintsPanel", "Object")
+
+
+def constraint_item_labels(scene: CanvasScene | None) -> dict[UUID, str]:
+    """Map every garden item's UUID to its unique constraint-row label.
+
+    The one builder shared by the Constraints panel and the conflict dialog,
+    so both name the same objects (explicit names, translated type names and
+    numeric suffixes for duplicates). Missing/unknown items are rendered with
+    :func:`item_label_fallback` by the row formatter.
+    """
+    from open_garden_planner.core.object_types import get_translated_display_name
+    from open_garden_planner.ui.canvas.items.garden_item import GardenItemMixin
+
+    raw: dict[UUID, str] = {}
+    if scene is None:
+        return raw
+    for item in scene.items():
+        if not isinstance(item, GardenItemMixin):
+            continue
+        name = getattr(item, "name", "") or ""
+        if name:
+            raw[item.item_id] = name
+            continue
+        obj_type = getattr(item, "object_type", None)
+        if obj_type is not None:
+            raw[item.item_id] = get_translated_display_name(obj_type)
+        else:
+            raw[item.item_id] = item_label_fallback()
+
+    label_count: dict[str, int] = {}
+    for label in raw.values():
+        label_count[label] = label_count.get(label, 0) + 1
+
+    occurrence: dict[str, int] = {}
+    labels: dict[UUID, str] = {}
+    for item_id, label in raw.items():
+        if label_count[label] > 1:
+            occurrence[label] = occurrence.get(label, 0) + 1
+            labels[item_id] = f"{label} {occurrence[label]}"
+        else:
+            labels[item_id] = label
+    return labels
+
+
+def constraint_row_text(
+    constraint: Constraint, item_labels: Mapping[UUID, str]
+) -> str:
+    """The canonical one-line row for ``constraint`` with object labels.
+
+    Uses the same descriptor template, number format and translations as the
+    Constraints panel row, so the conflict dialog never formats its own text.
+    """
+    fallback = item_label_fallback()
+    label_a = item_labels.get(constraint.anchor_a.item_id, fallback)
+    label_b = item_labels.get(constraint.anchor_b.item_id, fallback)
+    text, _tooltip = descriptor_for_name(constraint.constraint_type.name).render(
+        label_a, label_b, constraint.target_distance
+    )
+    return text
 
 
 def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> bool:

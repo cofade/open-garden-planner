@@ -4495,13 +4495,15 @@ For the shared-vertex EDGE_LENGTH case, `two_circle_intersection()` in `constrai
 
 An **item drag** with `POINT_ON_EDGE` or `POINT_ON_CIRCLE` constraints takes a different path (#1317) when a dragged item owns the constrained point (`anchor_a`) of a constraint whose target is not dragged: `ui/canvas/drag_constraints.py` solves jointly once per frame after Qt moves the selection, with the pointer position as the warm start, scoped to the constraints tying those dragged owners to hard-pinned items or their incidence reference owners (`anchor_b`/`anchor_c`). A free downstream follower (`COINCIDENT`/`DISTANCE` neighbour) is never pinned into that pass, so it follows through normal propagation; dragging the edge owner (`anchor_b`/`anchor_c`) or a transitive neighbour also skips the incidence pass and lets normal propagation move the followers, so the dragged item does not snap back to its old line. The solve may rotate a dragged rigid item around its canonical pivot as well as translate it. Each frame restarts from the press-time angles and re-carries bed children; a non-converged frame leaves the pointer position alone rather than picking one constraint to satisfy. This replaces the old per-constraint sequential projection, under which two `POINT_ON_EDGE` constraints took turns and a one-pixel drag flipped which one held. The drag's final command (`MultiRotationCommand`, or the move/rotate command already in use) records the total rotation and every carried child or bound reference point in the same one undo step; children already carried by a rotation are excluded from the translation command's expansion so compound undo restores them exactly.
 
+**Multi-select drag with a selected follower (#1328).** When a multi-select gesture includes both the `anchor_a` owner of an incidence constraint (`POINT_ON_EDGE`/`POINT_ON_CIRCLE`, with `anchor_b`/`anchor_c` not dragged) and another selected non-construction item connected to that owner (`COINCIDENT`/`DISTANCE` follower), Qt moves both with the cursor while the joint solve snaps only the owner back. `drag_constraints.py` classifies those other selected items as `selected_followers` and makes them solver-controlled: they join `solver_free = soft_dragged | selected_followers`, are subtracted from `truly_dragged`, keep their press-time start instead of `_constraint_propagated_starts`, and take part in rotation/start resets. The follower is therefore solved with the owner instead of being pinned as a user drag, and the whole gesture stays one undo step with the constraint satisfied.
+
 ### 8.12.6 Scale handle blocking
 
 `_has_blocking_constraints()` in `ui/canvas/items/resize_handle.py` guards bounding-box resize handles. Orientation-only constraint types (`HORIZONTAL`, `VERTICAL`, `PARALLEL`, `PERPENDICULAR`, `EQUAL`) are scale-invariant and permit resize; any other constraint — including `FIXED`, `EDGE_LENGTH`, `DISTANCE`, `ANGLE`, `SYMMETRY_*`, `COINCIDENT`, `POINT_ON_*` — blocks the drag and emits a translated status-bar hint.
 
 ### 8.12.7 Conflict detection and atomic adds
 
-Before executing an `AddConstraintCommand`, `ui/operations/constraints.py` runs the feasibility check and `ConstraintGraph.find_conflicting_constraints()` against the **proposed** geometry: `_proposed_geometry()` applies the plan's centre-preserving resizes, moves, canonical rotations and vertex moves in the same order the command commits, evaluates the trial in that state, and restores every touched item exactly (including on error). All constraint types are scanned — `DIRECT_TYPES` is empty since #1317, so `PARALLEL`, `PERPENDICULAR` and `EQUAL` no longer bypass the solver. The scan records the active-deformable set while the trial constraint is still present, so a polygon's first intra-object constraint keeps the same vertex DOF as the trial solve. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged; the user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry. A committed solve that does not converge is refused (`not_feasible`) before any command executes, leaving the plan, constraint graph, undo stack and redo stack unchanged. The same shared residual definitions (`constraint_scalar_residual()`) drive this scan, the solver and the Constraints panel.
+Before executing an `AddConstraintCommand`, `ui/operations/constraints.py` runs the feasibility check and `ConstraintGraph.find_conflicting_constraints()` against the **proposed** geometry: `_proposed_geometry()` applies the plan's centre-preserving resizes, moves, canonical rotations and vertex moves in the same order the command commits, evaluates the trial in that state, and restores every touched item exactly (including on error). All constraint types are scanned — `DIRECT_TYPES` is empty since #1317, so `PARALLEL`, `PERPENDICULAR` and `EQUAL` no longer bypass the solver. The scan records the active-deformable set while the trial constraint is still present, so a polygon's first intra-object constraint keeps the same vertex DOF as the trial solve. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged; the user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry. A committed solve that does not converge is refused (`not_feasible`) before any command executes, leaving the plan, constraint graph, undo stack and redo stack unchanged. The same shared residual definitions (`constraint_scalar_residual()`) drive this scan, the solver and the Constraints panel. Since #1330/#1334 the scan and its `item_map` are scoped to the connected components of the trial's `anchor_a`/`anchor_b`/`anchor_c`, the reported conflict set is reduced to one inclusion-minimal core of non-`FIXED` constraints, the dialog renders the canonical descriptor rows as native checkable items, `ask()` returns `None` on Cancel, and a Cancel refreshes the scene's dimension lines so no trial red remains (`§8.12.10`).
 
 ### 8.12.8 Residual formulas (per type, scaled to cm)
 
@@ -4605,6 +4607,18 @@ may rotate a partner as a consequence of another edit and records that in the sa
 step.
 
 **Adding new checks:** If a feature introduces a new code pattern that warrants attention (e.g. cryptography, XML parsing, network server code), review the relevant Bandit rule IDs and verify the CI job covers them.
+
+### 8.12.10 Conflict pinning, minimal core and scoped replay (#1334, #1330, #1328)
+
+ADR-012's third addendum owns the decisions; this section records the mechanism a caller relies on.
+
+- **Pin rule.** `ui.constraint_solving.constraint_reference_pins()` leaves `anchor_b` free when B is vertex-deformable and already carries an intra-object constraint (every anchor of one graph constraint on B). The solver may then deform B's vertices to satisfy the new relation; rigid items, construction geometry, a FIXED `anchor_a` and same-item rigid constraints keep their pins. Without this rule, picking a 90°-cornered polygon second pinned it and rejected a feasible fourth-corner `COINCIDENT`; picking the other order succeeded.
+- **Conflict scope.** `find_conflicts()` in `ui/operations/constraints.py` builds its `item_map`, positions, offsets and construction-id sets from the union of the connected components of the trial's `anchor_a`, `anchor_b` and `anchor_c` (when present). `constraint_pins()` can therefore only see reference points inside the trial's own component; a `ReferencePointItem` on an unrelated carrier no longer pins it.
+- **Minimal core.** `_minimal_conflict_core()` is a deletion-based minimal-unsatisfiable-subset search over the non-`FIXED` constraints touching the trial component, with `FIXED` constraints held as structural pins. When a core exists and `_feasible_without(ctx, plan, core)` holds, the user-visible conflict ids are that core (same for both pick orders); `_blocking_constraints()` remains the fallback for a FIXED-only conflict. `validate_constraint` / `find_conflicting_constraints` keep their baseline-relative semantics.
+- **Presentation and Cancel.** `ui/constraint_presentation.py` exposes `constraint_item_labels(scene)` and `constraint_row_text(constraint, labels)`, shared by the Constraints panel and `ConstraintConflictDialog`. The dialog uses native checkable `QListWidgetItem` rows (`ItemIsUserCheckable`, constraint id in `UserRole`); `ConstraintConflictDialog.ask()` returns `None` on Cancel, so an empty set means every row was unchecked and Override chosen. `CanvasView.run_constraint_operation()` calls `scene.update_dimension_lines()` after a `ConstraintConflict` and after Cancel or a refusal, clearing stale red lines before/after the dialog.
+- **Replay order.** `core/commands.py`'s `_apply_constraint_geometry()` and `_reverse_constraint_geometry()` are used by `AddConstraintCommand`, `ConstraintFollowCommand` and `EditConstraintDistanceCommand`: forward moves → rotations → vertex moves; undo vertex moves → rotations → moves. Plan resizes and carried children stay around that shared block.
+
+Pinned by `tests/integration/test_constraint_conflict_owner_plan.py` (the owner plan: opening baseline, both pick orders of the fourth corner and the rectangle attachment, undo/redo, one session, genuine conflict minimal core, canonical dialog rows, stale-red Cancel), `tests/integration/test_constraint_rotation.py::test_multi_select_drag_of_incidence_owner_and_follower_keeps_both_satisfied`, `tests/unit/test_constraint_conflict_presentation.py`, `tests/unit/test_constraint_replay_order.py`, `tests/unit/test_constraint_operations.py::test_find_conflicts_ignores_reference_point_carrier_outside_the_trial_component` and `::test_find_conflicts_includes_the_anchor_c_component_in_scope`.
 
 ## 8.13 Soil Health Tracking (US-12.10)
 
@@ -11139,7 +11153,13 @@ ridge sanitising and gives a legacy non-flat shed its linked ridge without dirty
 the document or adding undo history; the loaded 3D roof matches the old automatic
 roof, saving persists it, and a second load does not duplicate it. The 3D builders
 prefer the live ridge for garage and tool shed and the pitched-roof sun caster reads
-it too. Pinned by `tests/integration/test_house_roof_ridge.py`,
+it too. Since #1327 a roof-style change from `flat` to a non-flat style on a legacy
+ridge-less building materialises the editable linked `ROOF_RIDGE` inside the same
+`ChangePropertyCommand` undo step (undo removes it and restores the old
+`ridge_item_id`, redo re-adds the same object/UUID and its constraints; an existing
+ridge is never replaced). Since #1332 every ridge mutation calls
+`roof_ridge_link.invalidate_ridge_owner()` so the building's cached 2D roof picture
+repaints synchronously on the same tick as 3D. Pinned by `tests/integration/test_house_roof_ridge.py`,
 `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
 `tests/integration/test_l4_built_world.py`,
 `tests/integration/test_open_frame_shade.py` and `tests/unit/test_shadow_geometry.py`.
@@ -11157,6 +11177,12 @@ their non-identity quantized transform as build-only
 patterns and ground-level `SAND` (a raised sand court takes the plain platform
 branch and stays material-only), and `surfaces._deck`/`_raked_sand` turn, scale
 and shift board/ridge rows with it (other patterned fills stay material-only).
+Since #1333 the relief row frame is the pattern frame turned 90°:
+`_row_frame_angle(angle) = angle + 90°`, because 2D `WOOD`/`DECKING` planks run
+along texture **v** (local `+y` at identity) and repeat along **u** and raked
+`SAND` follows the same axis; at identity the same vertical rows are scanned
+through `_transpose_ring()`. A 35° pattern therefore runs at 35° in both views
+and identity geometry is unchanged (ADR-071 addendum).
 Their transformed row strips are clipped whole against the footprint (minus holes
 and cut-outs) so partial edge boards and ridges stay inside the outline; a raised
 deck also gets a solid sub-deck cap beneath its boards and gaps, and falls back to

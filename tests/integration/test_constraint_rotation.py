@@ -538,6 +538,107 @@ def _drag_item_by(
     qtbot.wait(20)
 
 
+@pytest.mark.parametrize("link", ["coincident", "distance"])
+@pytest.mark.parametrize("follower_is_a", [True, False])
+def test_multi_select_drag_of_incidence_owner_and_follower_keeps_both_satisfied(
+    canvas: CanvasView, qtbot: Any, link: str, follower_is_a: bool
+) -> None:
+    """#1328: the incidence pass snaps only the owner; a selected follower must
+    be solved with it, in one undo step, instead of staying cursor-offset."""
+    ctx = canvas.operation_context
+    scene = canvas.scene()
+    layer_id = scene.active_layer.id
+    guide = RectangleItem(0.0, 0.0, 400.0, 200.0, layer_id=layer_id)
+    guide.setPos(1000.0, 1000.0)
+    scene.addItem(guide)
+    ops.lock_object_position(ctx, item_id=str(guide.item_id))
+    owner = RectangleItem(0.0, 0.0, 100.0, 100.0, layer_id=layer_id)
+    owner.setPos(1200.0, 1200.0)
+    scene.addItem(owner)
+    # Owner corner 0 sits on the guide's bottom edge (corners 2 -> 3).
+    ops.add_constraint(
+        ctx,
+        constraint_type="POINT_ON_EDGE",
+        a_item_id=str(owner.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=0,
+        b_item_id=str(guide.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=2,
+        c_item_id=str(guide.item_id),
+        c_anchor_type="CORNER",
+        c_anchor_index=3,
+    )
+    if link == "coincident":
+        follower = RectangleItem(0.0, 0.0, 60.0, 60.0, layer_id=layer_id)
+        follower.setPos(1200.0, 1300.0)
+        scene.addItem(follower)
+        a_id, a_index, b_id, b_index = (
+            (follower.item_id, 0, owner.item_id, 2)
+            if follower_is_a
+            else (owner.item_id, 2, follower.item_id, 0)
+        )
+        ops.add_constraint(
+            ctx,
+            constraint_type="COINCIDENT",
+            a_item_id=str(a_id),
+            a_anchor_type="CORNER",
+            a_anchor_index=a_index,
+            b_item_id=str(b_id),
+            b_anchor_type="CORNER",
+            b_anchor_index=b_index,
+        )
+    else:
+        follower = RectangleItem(0.0, 0.0, 60.0, 60.0, layer_id=layer_id)
+        follower.setPos(1200.0, 1500.0)
+        scene.addItem(follower)
+        a_id, a_index, b_id, b_index = (
+            (follower.item_id, 0, owner.item_id, 2)
+            if follower_is_a
+            else (owner.item_id, 2, follower.item_id, 0)
+        )
+        ops.add_constraint(
+            ctx,
+            constraint_type="DISTANCE",
+            a_item_id=str(a_id),
+            a_anchor_type="CORNER",
+            a_anchor_index=a_index,
+            b_item_id=str(b_id),
+            b_anchor_type="CORNER",
+            b_anchor_index=b_index,
+            value=200.0,
+        )
+    assert _all_satisfied(scene)
+    owner_before = QPointF(owner.pos())
+    follower_before = QPointF(follower.pos())
+    depth = canvas.command_manager.undo_depth
+
+    owner.setSelected(True)
+    follower.setSelected(True)
+    _drag_item_by(canvas, qtbot, follower, QPointF(30.0, 30.0), QPoint(60, -80))
+
+    assert _all_satisfied(scene)
+    assert owner.pos().x() - owner_before.x() > 5.0
+    assert abs(owner.pos().y() - owner_before.y()) < 1.5
+    assert abs(
+        (follower.pos().y() - owner.pos().y())
+        - (follower_before.y() - owner_before.y())
+    ) < 1.5
+    assert canvas.command_manager.undo_depth == depth + 1
+    owner_after = QPointF(owner.pos())
+    follower_after = QPointF(follower.pos())
+
+    canvas.command_manager.undo()
+    assert _all_satisfied(scene)
+    assert QPointF(owner.pos()) == owner_before
+    assert QPointF(follower.pos()) == follower_before
+
+    canvas.command_manager.redo()
+    assert _all_satisfied(scene)
+    assert QPointF(owner.pos()) == owner_after
+    assert QPointF(follower.pos()) == follower_after
+
+
 def test_dragging_the_edge_owner_moves_it_and_keeps_the_incidence(
     canvas: CanvasView, qtbot: Any
 ) -> None:

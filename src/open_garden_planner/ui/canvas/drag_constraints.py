@@ -565,8 +565,43 @@ class DragConstraints:
         # relation that only a fixed anchor could satisfy is reported red —
         # FIXED keeps its established meaning.
 
+        # A selected follower of an incidence-snapped owner must be solved
+        # rather than pinned: the incidence pass snapped the owner back onto
+        # its edge/circle while Qt moved both selected items with the cursor,
+        # so the follower's offset to the owner has to be corrected by the
+        # propagation solve (#1328). Like soft_dragged items it keeps its
+        # press-time start in _drag_start_positions, so it is not recorded in
+        # _constraint_propagated_starts (that would duplicate the undo delta).
+        selected_followers: set[Any] = set()
+        if rotating is None:
+            incidence_owners = {
+                c.anchor_a.item_id
+                for c in graph.constraints.values()
+                if c.constraint_type in (
+                    ConstraintType.POINT_ON_EDGE,
+                    ConstraintType.POINT_ON_CIRCLE,
+                )
+                and c.anchor_a.item_id in dragged_ids
+                and c.anchor_b.item_id not in dragged_ids
+                and (c.anchor_c is None or c.anchor_c.item_id not in dragged_ids)
+            }
+            if incidence_owners:
+                for c in graph.constraints.values():
+                    ids = {c.anchor_a.item_id, c.anchor_b.item_id}
+                    if c.anchor_c is not None:
+                        ids.add(c.anchor_c.item_id)
+                    if not (ids & incidence_owners):
+                        continue
+                    for uid in ids - incidence_owners:
+                        if (
+                            uid in dragged_ids
+                            and uid not in scene_construction_ids
+                        ):
+                            selected_followers.add(uid)
+        solver_free = soft_dragged | selected_followers
+
         # truly_dragged: follow the cursor and pull their constraint partners
-        truly_dragged = dragged_ids - soft_dragged
+        truly_dragged = dragged_ids - solver_free
 
         # propagated_ids: items the solver may move (soft_dragged included)
         propagated_ids = connected_ids - truly_dragged
@@ -593,7 +628,7 @@ class DragConstraints:
         # soft_dragged items are excluded — their "start" is the cursor position
         # (reset by Qt each frame), so recording a stale start would be wrong.
         for uid in propagated_ids:
-            if uid in soft_dragged:
+            if uid in solver_free:
                 continue
             gitem = item_map.get(uid)
             if gitem and gitem not in host._constraint_propagated_starts:
@@ -624,7 +659,7 @@ class DragConstraints:
             if (
                 isinstance(gitem, GardenItemMixin)
                 and uid in propagated_ids
-                and uid not in soft_dragged
+                and uid not in solver_free
                 and uid not in tangent_item_ids
             ):
                 gitem.setPos(start_pos)
@@ -632,7 +667,7 @@ class DragConstraints:
             uid = getattr(gitem, "item_id", None)
             if (
                 uid in propagated_ids
-                and uid not in soft_dragged
+                and uid not in solver_free
                 and uid not in tangent_item_ids
                 and abs(_item_angle(gitem) - start_angle) > 1e-12
             ):
@@ -640,7 +675,7 @@ class DragConstraints:
         for gitem, start_angle in host._drag_rotation_starts.items():
             uid = getattr(gitem, "item_id", None)
             if (
-                uid in soft_dragged
+                uid in solver_free
                 and uid not in tangent_item_ids
                 and abs(_item_angle(gitem) - start_angle) > 1e-12
             ):

@@ -356,3 +356,61 @@ their creation. Pinned by `tests/integration/test_house_roof_ridge.py`
 (conversion, kind switching, flat hiding, rectangle sprite ridge, legacy load
 for rectangle/polygon/irregular/flat sheds, 3D geometry equality and reload
 stability) and `tests/unit/test_shadow_geometry.py` (live-ridge shed casters).
+
+## Addendum (roof-style ridge materialisation and cached owner repaint, #1327, #1332)
+
+**Context:** A legacy flat `HOUSE`, `GARAGE_SHED` or `TOOL_SHED` loads
+ridge-less (only non-flat legacy sheds get a ridge at load). Switching such a
+building from `flat` to a non-flat roof style then rendered a 3D gable but left
+the plan without an editable linked `ROOF_RIDGE`. Separately, a building that
+already had a ridge kept a stale 2D roof/ridge picture while its ridge was
+dragged or its roof style changed: the building paints its roof from the
+separate ridge item inside Qt's `DeviceCoordinateCache`, and mutating the ridge
+did not invalidate the owner's cached pixmap, so the 2D pattern caught up only
+after a click or repaint.
+
+**Decision:**
+
+1. **Materialise in the property command, not the panel handler.** `property_command()`
+   in `ui/object_property_apply.py` passes `maintain_ridge=True` to
+   `ChangePropertyCommand` only for the `roof_style` property (the one GUI path
+   that changes a roof style through `ChangePropertyCommand`).
+   `ChangePropertyCommand._sync_linked_ridge()` materialises a linked ridge when
+   the effective roof style is non-flat (`core.roof_style.effective_roof_style`)
+   and the building has none. The ridge is built by the canonical
+   `roof_ridge_link.build_linked_ridge()` and linked in both metadata directions
+   (`ridge_item_id` / `owner_polygon_id`), with `apply_ridge_look()` and owner
+   invalidation. An existing ridge (including a hand-dragged custom one) is
+   never replaced.
+2. **One undo step, exact history.** The ridge is created inside the same
+   `ChangePropertyCommand` as the style change. `undo()` removes the created
+   ridge, captures/removes constraints on it, and restores the exact pre-command
+   `ridge_item_id` (or its absence); `redo()` re-adds the same ridge object
+   (same instance and UUID, never a rebuilt one), restores its constraints and
+   re-applies the link and look. No `FILE_VERSION` change.
+3. **Invalidate the cached owner on every ridge mutation.**
+   `ui/canvas/roof_ridge_link.py` adds `ridge_owner(ridge)` (the reverse
+   `owner_polygon_id` lookup, falling back to
+   `PolylineItem._find_owner_polygon`) and `invalidate_ridge_owner(owner)`,
+   which calls `owner.update()`. It is called from
+   `PolylineItem._move_vertex_to()` and `itemChange(ItemPositionHasChanged)`
+   (and visibility changes), `restore_ridge_points()`,
+   `refresh_ridge_visibility()`, `update_linked_ridge()`,
+   `ChangePropertyCommand._sync_linked_ridge()` and `_undo_linked_ridge()`.
+   The owner repaints on the same tick as the 3D view for drag, roof-style
+   change, undo and redo.
+
+**Alternatives rejected:** creating the ridge in the Properties panel handler
+(undo/redo and every other `ChangePropertyCommand` caller would drift, and a
+command could not own the created object); storing a hidden ridge on a legacy
+flat building at load (changes legacy load and saving for every flat plan);
+relying on `scene.update()` or `changed` from the ridge (the cached owner still
+paints its old pixmap).
+
+**Consequences:** No persisted format change. Pinned by
+`tests/integration/test_house_roof_ridge.py`
+(`test_flat_legacy_building_gains_an_editable_ridge_on_a_non_flat_roof_style`,
+`test_every_non_flat_style_materialises_the_ridge`,
+`test_ridge_drag_roof_style_and_history_repaint_the_cached_owner`); FR-EDIT-27,
+§8.29.12, PF-CAN-88/89 and debug-verbose case study 346 record the capability
+and lessons.

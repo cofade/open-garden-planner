@@ -17,9 +17,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from open_garden_planner.core.object_types import get_translated_display_name
 from open_garden_planner.ui.constraint_presentation import (
     VIOLATED_COLOR,
+    constraint_item_labels,
     constraint_satisfied,
     descriptor_for_name,
 )
@@ -293,39 +293,7 @@ class ConstraintsPanel(QWidget):
 
     def _build_item_labels(self) -> dict[UUID, str]:
         """Build a mapping from item UUID to a unique display label."""
-        from open_garden_planner.ui.canvas.items.garden_item import GardenItemMixin
-
-        raw: dict[UUID, str] = {}
-        if self._scene is None:
-            return raw
-
-        for item in self._scene.items():
-            if isinstance(item, GardenItemMixin):
-                name = getattr(item, "name", "") or ""
-                if name:
-                    raw[item.item_id] = name
-                    continue
-                obj_type = getattr(item, "object_type", None)
-                if obj_type is not None:
-                    raw[item.item_id] = get_translated_display_name(obj_type)
-                else:
-                    raw[item.item_id] = self.tr("Object")
-
-        # Append counters to disambiguate items with the same label
-        label_count: dict[str, int] = {}
-        for label in raw.values():
-            label_count[label] = label_count.get(label, 0) + 1
-
-        occurrence: dict[str, int] = {}
-        labels: dict[UUID, str] = {}
-        for item_id, label in raw.items():
-            if label_count[label] > 1:
-                occurrence[label] = occurrence.get(label, 0) + 1
-                labels[item_id] = f"{label} {occurrence[label]}"
-            else:
-                labels[item_id] = label
-
-        return labels
+        return constraint_item_labels(self._scene)
 
     def _is_satisfied(self, constraint: Constraint) -> bool:
         """Check whether a constraint is satisfied (within tolerance)."""

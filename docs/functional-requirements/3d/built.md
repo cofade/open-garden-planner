@@ -153,6 +153,9 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   boards and ridges with every transformed strip clipped to the footprint (partial
   edge boards kept, raised decks get a solid sub-deck cap, raked ridges stay inside
   their half-width), and the custom fill shaders apply it through `uFillTransform`.
+  Since #1333 those deck boards and raked ridges run along the 2D texture's `+v`
+  axis at every pattern angle (row frame `angle + 90°`; identity keeps the authored
+  vertical rows), so a 35° pattern runs at 35° in both views.
   A raised DECK keeps its boards instead, and a raised pond its water — the
   plan's water picture, sampled by the water shader, lit and reflecting as water, with
   ripples and a soft sky/cloud reflection; a ground pond shows the same (#1273).

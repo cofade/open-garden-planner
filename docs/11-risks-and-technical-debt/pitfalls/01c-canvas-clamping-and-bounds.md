@@ -90,3 +90,23 @@ links from blocking or duplicating the new ridge, running it on the loader's dry
 list keeps load clean (not dirty, no undo entry), and saving persists the materialized
 ridge once. The 3D builders and the pitched-roof sun caster prefer the live ridge for
 sheds, so dragging it changes the same roof the old automatic line used to define.
+
+### PF-CAN-88
+
+- **Rule:** Changing a ridge-less legacy building's roof style to a non-flat style materialises its linked editable `ROOF_RIDGE` inside the same `ChangePropertyCommand` undo step (`maintain_ridge=True` only for the `roof_style` property in `ui/object_property_apply.py`): undo removes the created ridge and restores the old `ridge_item_id`, redo re-adds the same object, UUID and constraints, and an existing ridge (including a hand-dragged one) is never replaced.
+- **Pinned by:** `tests/integration/test_house_roof_ridge.py::test_flat_legacy_building_gains_an_editable_ridge_on_a_non_flat_roof_style`; `tests/integration/test_house_roof_ridge.py::test_every_non_flat_style_materialises_the_ridge`
+- **Source:** #1327; ADR-046 addendum; §8.29.12; debug-verbose case study 346
+- **Status:** standing; narrative in [debug-verbose: Case study: a flat legacy shed had no ridge to show, and the cached owner lagged one repaint behind](../../../.claude/skills/debug-verbose/references/346-case-study-flat-legacy-ridge-and-cached-shed-repaint-1327-1332.md)
+- **Legacy:** none (new entry)
+
+Symptom: switching a legacy flat `GARAGE_SHED` / `TOOL_SHED` (or house) to `gable` rendered a 3D gable but left the plan without an editable linked ridge cap, so the roof could not be dragged to the new shape; a legacy flat building loads ridge-less by design. Root cause: the ridge materialisation existed only in the loader for non-flat legacy sheds and in create/type-change paths, while the GUI roof-style change is a plain `ChangePropertyCommand` on the building's metadata. Fix: `property_command()` passes `maintain_ridge=True` for `roof_style`; `ChangePropertyCommand._sync_linked_ridge()` builds the ridge through `roof_ridge_link.build_linked_ridge()` when `effective_roof_style` is non-flat and the item has no linked ridge, links both metadata directions, applies the look and invalidates the owner. `_undo_linked_ridge()` captures/removes constraints on the created ridge, removes it from the scene and restores the exact old `ridge_item_id` (or its absence); redo re-adds the same object and restores its constraints before re-linking. No `FILE_VERSION` change. See [ADR-046 addendum (#1327)](../../09-architecture-decisions/ADR-046-derived-geometry-is-recomputed-never-projected.md), §8.29.12 and FR-EDIT-27.
+
+### PF-CAN-89
+
+- **Rule:** A building paints its 2D roof picture from its separate linked ridge inside Qt's `DeviceCoordinateCache`; every ridge mutation (vertex move, position change, visibility/style change, restore, undo/redo) must call `roof_ridge_link.invalidate_ridge_owner()` on the owner so the 2D roof repaints on the same tick as 3D, never waiting for a click or cache eviction.
+- **Pinned by:** `tests/integration/test_house_roof_ridge.py::test_ridge_drag_roof_style_and_history_repaint_the_cached_owner`
+- **Source:** #1332; ADR-046 addendum; §8.29.12; debug-verbose case study 346
+- **Status:** standing; narrative in [debug-verbose: Case study: a flat legacy shed had no ridge to show, and the cached owner lagged one repaint behind](../../../.claude/skills/debug-verbose/references/346-case-study-flat-legacy-ridge-and-cached-shed-repaint-1327-1332.md)
+- **Legacy:** none (new entry)
+
+Symptom: dragging a linked ridge or changing the roof style of a garage/tool shed left the 2D roof/ridge pattern stale until the item was clicked or the view repainted, while the 3D view updated immediately. Root cause: the owner is cached with `DeviceCoordinateCache` and its `paint()` reads the separate ridge polyline; moving or hiding the ridge item repaints that item, but Qt does not invalidate the owner's cached pixmap for changes to another item, even though the owner's picture is derived from it. Fix: `ridge_owner(ridge)` resolves the owner in reverse (and through `PolylineItem._find_owner_polygon` for legacy links) and `invalidate_ridge_owner(owner)` calls `owner.update()`; it is called from `PolylineItem._move_vertex_to()`, `itemChange()` for position and visibility changes, `restore_ridge_points()`, `refresh_ridge_visibility()`, `update_linked_ridge()`, and the property command's ridge sync/undo. See [ADR-046 addendum (#1332)](../../09-architecture-decisions/ADR-046-derived-geometry-is-recomputed-never-projected.md), §8.29.12 and FR-EDIT-27.

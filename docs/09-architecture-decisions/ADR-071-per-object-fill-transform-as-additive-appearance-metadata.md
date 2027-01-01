@@ -170,3 +170,45 @@ picture per transform (combinatorial and defeats per-object edits); applying the
 mapping only in the shaders (the principled `vcPart` path shares the same
 `patternMap`); keeping a second 3D-only transform format (two sources of truth
 for one user control).
+
+## Addendum (relief row frame follows the 2D texture v axis, #1333)
+
+**Context:** After #1320/#1326 the 3D pattern transform reached every consumer,
+but the owner's side-by-side view of a `TERRACE_PATIO` with `WOOD` at Pattern
+Angle 35° showed the 2D boards at 35° and the 3D deck boards on the perpendicular
+axis. The phase shift was exactly 90°: the 2D `WOOD`/`DECKING` textures run their
+planks along texture **v** (local `+y` at identity) and repeat them along **u**,
+and raked `SAND` follows the same convention, while `surfaces._deck` and
+`surfaces._raked_sand` treated `angle_deg` as the row frame directly and laid
+rows across local `x` for the identity fast path.
+
+**Decision:** The relief row frame is the pattern frame turned 90°:
+`surfaces._row_frame_angle(angle_deg) = angle_deg + 90.0`. `_deck` and
+`_raked_sand` compute their rotation (`cos_a`/`sin_a`) and row phase from that
+frame, so `_turned_ring()` maps a ring by `R(-(angle + 90°))` and the row offset
+is `R(-(angle + 90°)) · offset` (this supersedes the `R(-angle)` wording of the
+#1326 addendum above). The identity path (0°, scale 1, offset 0,0) scans the
+same vertical rows as before through `_transpose_ring()` (`(x, y) -> (y, x)`) and
+a transposed beam axis, so identity geometry is unchanged in shape and placement.
+No UV mapping, snapshot parameter, ground-bake painter or shader changed: only
+the two procedural relief builders' row frame. The outcome is that a pattern at
+angle θ runs its boards/ridges at θ in both 2D and 3D, at 0°, 35°, 45°, 90°,
+135°, 180° and 270°, while the 2D picture at 0° and the 3D relief at 0° still
+match the authored identity layout.
+
+**Alternatives rejected:** turning the whole record by 90° (moves the footprint
+and breaks non-relief surfaces); rotating the UVs instead of the relief geometry
+(procedural boards have no UV frame); changing the 2D texture convention instead
+(breaks every existing plan's 2D artwork and the authored texture assets).
+
+**Consequences:** Only `core/scene3d/builders/surfaces.py` changes in product
+code; the existing tests that encoded the old horizontal-row convention (comb
+outline, narrow-footprint board gap, offset axis) were transposed with the new
+axis. Pinned by
+`tests/unit/test_scene3d_l4_surfaces.py::test_relief_runs_along_the_2d_pattern_axis`,
+which measures the top-face principal axis of `_deck`/`_raked_sand` meshes and
+compares it with the `+v` axis of `FillTransform(angle_deg).brush_transform()`
+for `WOOD`/`DECKING`/`SAND` at all seven angles, plus the existing clipped-relief,
+sub-deck, bounded-gap and zero-board tests. FR-EDIT-23, FR-3D-BUILT-09,
+§8.29.12 and PF-L3D-60 record the capability and lesson; debug-verbose case
+study 345 keeps the narrative.

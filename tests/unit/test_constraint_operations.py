@@ -1167,3 +1167,89 @@ def test_grouping_a_constrained_object_is_refused(ctx: OpContext) -> None:
     assert "remove_constraints" in str(refused.value)
     assert ctx.command_manager.undo_depth == depth
     assert a_item.parentItem() is None and c_item.parentItem() is None
+
+
+def test_find_conflicts_ignores_reference_point_carrier_outside_the_trial_component(
+    ctx: OpContext,
+) -> None:
+    """#1330: an unrelated attached reference point must not pin its carrier.
+
+    The scene-wide item_map let constraint_pins() see the reference point
+    attached to ``carrier``, so the conflict scan pinned the carrier while the
+    trial solve left it free, reporting a false conflict on the existing
+    carrier-partner constraint.
+    """
+    from open_garden_planner.core import reference_points as ref
+    from open_garden_planner.ui.canvas.items import ReferencePointItem
+
+    carrier = RectangleItem(0, 0, 100, 100)
+    carrier.setPos(0.0, 0.0)
+    ctx.scene.addItem(carrier)
+    partner = RectangleItem(0, 0, 100, 100)
+    partner.setPos(100.0, 100.0)
+    ctx.scene.addItem(partner)
+    existing = ops.add_constraint(
+        ctx,
+        constraint_type="COINCIDENT",
+        a_item_id=str(carrier.item_id),
+        a_anchor_type="CORNER",
+        a_anchor_index=3,
+        b_item_id=str(partner.item_id),
+        b_anchor_type="CORNER",
+        b_anchor_index=0,
+    )
+    assert existing["constraint_id"]
+    reference = ReferencePointItem(
+        40.0,
+        40.0,
+        3.0,
+        metadata=ref.build_metadata(parent=carrier.item_id, size=6.0),
+    )
+    ctx.scene.addItem(reference)
+    assert reference.binding_parent is carrier
+    target = RectangleItem(0, 0, 100, 100)
+    target.setPos(400.0, 400.0)
+    ctx.scene.addItem(target)
+
+    plan = ops.ConstraintPlan(
+        ConstraintType.COINCIDENT,
+        AnchorRef(partner.item_id, AnchorType.CORNER, 1),
+        AnchorRef(target.item_id, AnchorType.CORNER, 0),
+        0.0,
+    )
+    before = _state(ctx)
+    assert ops.find_conflicts(ctx, plan) == []
+    assert _state(ctx) == before
+
+
+def test_find_conflicts_includes_the_anchor_c_component_in_scope(
+    ctx: OpContext,
+) -> None:
+    """#1330: an ANGLE trial whose anchor_c has its own component still scans it."""
+    a = _rect(ctx, 100.0, 100.0)
+    b = _rect(ctx, 400.0, 100.0)
+    c = _rect(ctx, 700.0, 100.0)
+    d = _rect(ctx, 900.0, 100.0)
+    for locked in (a, b, d):
+        ops.lock_object_position(ctx, item_id=locked)
+    distance = ops.add_constraint(
+        ctx,
+        constraint_type="DISTANCE",
+        a_item_id=c,
+        a_anchor_type="CENTER",
+        b_item_id=d,
+        b_anchor_type="CENTER",
+        value=200.0,
+    )
+
+    plan = ops.ConstraintPlan(
+        ConstraintType.ANGLE,
+        AnchorRef(uuid.UUID(a), AnchorType.CENTER, 0),
+        AnchorRef(uuid.UUID(b), AnchorType.CENTER, 0),
+        90.0,
+        anchor_c=AnchorRef(uuid.UUID(c), AnchorType.CENTER, 0),
+    )
+    before = _state(ctx)
+    conflicts = ops.find_conflicts(ctx, plan)
+    assert uuid.UUID(distance["constraint_id"]) in (conflicts or [])
+    assert _state(ctx) == before
