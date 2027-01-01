@@ -158,7 +158,7 @@ def publish(number: int, owner: str, head: str, report: str, records: list[Recor
         # permissive so v1 history is read as published, never re-judged.
         require(data["role"] == "senior", "finalization requires the senior role")
         prior, _ = read_history(records, owner)
-        prior.verify(head, data["base"], final=False)
+        prior.verify_implementation_anchor(head, data["base"])
     chunks = parts(report)
     # Resume a partial publication only when the exact prefix is already present.
     present = [
@@ -228,7 +228,7 @@ def compact(
         validate_round(report, args.base, args.head, args.role)
         if data["kind"] == "finalization":
             require(args.role == "senior", "finalization requires senior reviewer")
-            history.verify(args.head, data["base"], final=False)
+            history.verify_implementation_anchor(args.head, data["base"])
     require(
         not (data["kind"] == "invalid" and ("original_report" in data or "report" in data)),
         "archive a sanitized reason only",
@@ -271,13 +271,20 @@ def compact(
     return {"published": key}
 
 
+ENTITIES = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'", "nbsp": " "}
+
+
 def visible_text(markdown: str) -> str:
     """SR-006: approximate rendered visible text; markup and link destinations excluded."""
     text = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
-    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"^[ \t]*\[[^\]]+\]:[ \t]*\S.*$", "", text, flags=re.M)
+    text = re.sub(r"!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]*)\]\[[^\]]*\]", r"\1", text)
     text = re.sub(r"<((?:https?|mailto):[^>]+)>", r"\1", text)
-    return " ".join(re.sub(r"[*_`#>~]", "", text).split())
+    text = re.sub(r"[*_`#>~]", "", text)
+    text = re.sub(r"&(\w+);", lambda match: ENTITIES.get(match.group(1), match.group(0)), text)
+    return " ".join(text.split())
 
 
 def interval_union(events: list[Record], begin: str, end_key: str) -> float | None:
@@ -351,7 +358,9 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
         counts["format_retries"] += event.get("format_retries", 0)
         if event["kind"] == "invalid":
             counts["invalid: " + event["reason"]] += 1
-        if "verdict" not in event:
+        if event["kind"] not in {"implementation", "finalization"} or "verdict" not in event:
+            # SR-006: only assessment rounds contribute verdict metrics; an
+            # invalid or decision event carrying a legacy verdict field counts nothing.
             continue
         comment = verdict(
             "Assessment" + MARK + "\x60\x60\x60json\n" + json.dumps(event) + "\n\x60\x60\x60",

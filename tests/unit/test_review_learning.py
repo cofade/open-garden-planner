@@ -728,9 +728,9 @@ def test_legacy_publish_refuses_finalization_without_same_head_clean(monkeypatch
     report.write_text(
         encode({**verdict, "kind": "finalization", "round": 2}, body()), encoding="utf-8"
     )
-    monkeypatch.setattr(rl, "gh", lambda *args, **kwargs: {"login": "author"})
+    monkeypatch.setattr(rl, "gh", lambda *_args, **_kwargs: {"login": "author"})
     state = rl.History()
-    monkeypatch.setattr(rl, "read_history", lambda records, owner: (state, set()))
+    monkeypatch.setattr(rl, "read_history", lambda _records, _owner: (state, set()))
     with pytest.raises(ValueError, match="stale"):
         rl.publish(1, "author", "b", report.read_text(encoding="utf-8"), [])
     with pytest.raises(ValueError, match="senior role"):
@@ -816,3 +816,72 @@ def test_human_summary_reports_ci_block():
     assert "CI first-attempt seconds by workflow" in text
     assert "Frozen self-test" in text
     assert "frozen self-test union: 50.0 s" in text
+
+
+def test_validate_round_extra_heading_and_replay_tolerance(verdict):
+    """SR-010: extra headings are refused for new reports; replay reads history as published."""
+    extra = "## Notes\n\nProgress narration.\n\n" + body()
+    with pytest.raises(ValueError, match="exact role headings"):
+        rl.validate_round(encode(verdict, extra), "a", "b", "senior")
+    # The append-only record still reads a historical plain-prose preamble.
+    historical = encode(verdict, "Progress narration\n\n" + body())
+    assert rl.validate_round(historical, "a", "b", "senior", replay=True)["verdict"] == "clean"
+
+
+def test_invalid_legacy_verdict_field_contributes_no_metrics(verdict):
+    """SR-006: an invalid event carrying a legacy verdict field counts nothing."""
+    state = history.History()
+    state.events = [
+        {
+            **verdict,
+            "kind": "invalid",
+            "reason": "False test claim",
+            "report_length": 100,
+            "head": "a",
+            "verdict": "clean",
+        },
+        {**verdict, "kind": "implementation", "report_length": 100, "head": "b"},
+    ]
+    result = rl.observations(state, [], {"headRefOid": "b"})
+    assert result["senior.clean"] == 1
+    assert result["senior.first_clean"] == 1
+    assert result["invalid: False test claim"] == 1
+
+
+def test_visible_text_renders_entities_and_reference_links():
+    """SR-006: entities, reference-style and nested-destination links render visibly."""
+    assert rl.visible_text("Fish &amp; Chips &lt;3") == "Fish & Chips <3"
+    text = "See [the assessment][1] now\n\n[1]: https://example.invalid/very/long/destination"
+    assert rl.visible_text(text) == "See the assessment now"
+    nested = "Open [the report](https://example.invalid/a_(b)) today"
+    assert rl.visible_text(nested) == "Open the report today"
+
+
+def test_visible_totals_match_independent_rendering(verdict):
+    """SR-006: machine and human visible sizes agree with independent rendering."""
+    comment = archive.verdict(encode(verdict, body()), "a" * 40)
+    independent = len(rl.visible_text(comment))
+    assert independent < len(comment)
+    state = history.History(
+        events=[{**verdict, "kind": "implementation", "report_length": 100, "head": "b"}]
+    )
+    result = rl.observations(state, [{"body": comment}], {"headRefOid": "b"})
+    assert result["visible_chars"] == independent
+    assert result["raw_chars"] == len(comment)
+    human = rl.format_human(
+        "summary",
+        {
+            "pull_requests": {
+                1: {
+                    "previous": "x",
+                    "covered": {},
+                    "observations": result,
+                    "findings": {},
+                    "pending": [],
+                    "stats": {},
+                }
+            },
+            "aggregate": {},
+        },
+    )
+    assert str(independent) in human

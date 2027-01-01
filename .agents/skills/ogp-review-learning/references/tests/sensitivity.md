@@ -27,6 +27,8 @@ For every text-prefiltered AST guard, plant watched spellings split at several a
 - Invoke the frozen self-test through the canonical Start-Process -Wait -PassThru path and assert no inherited stdout handle; include an inherited-handle faulty control.
 - After a blocked or invalid assessment, require scope to start at the last clean head or the full applicable base, never at the blocked head; include a cumulative two-push control.
 - Publish a finalization on a changed head without same-head clean implementation through both legacy and compact routes and require both to refuse it; include a valid same-head control.
+- Prefix an otherwise valid report with an extra level-two heading and prose before ## Requirements coverage; require validate-round and legacy publication to return a local formatting correction, while replay still accepts the historical plain-prose preamble.
+- Replay a v1 bypass finalization on head B after implementation only on head A, then require both publication routes to refuse another finalization on B unless same-head implementation or verified carry exists; keep replay itself permissive.
 
 ## Expected
 
@@ -41,5 +43,9 @@ Every stale or incomplete candidate fails for the stated reason, exact retry rec
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350
 
 The canonical frozen condition is exercised, blocked history cannot narrow review scope, and both publication protocols enforce the same finalization prerequisite.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
+
+Every new-publication preamble variant is refused without creating a round, and coverage provenance cannot be laundered through a prior finalization.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350

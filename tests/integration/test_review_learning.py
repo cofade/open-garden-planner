@@ -745,6 +745,40 @@ def raw_report(kind, coverage=None):
     )
 
 
+def senior_v1_report(head_sha, kind, round, previous):
+    """A complete v1-format senior report for direct replay or legacy publication."""
+    matches = rl.suggest("master", head_sha, "senior")
+    body = "\n\n".join(
+        f"## {title}\nChecked.\nSources read:\n| Source | Requirement |"
+        for title in history.HEADINGS["senior"]
+    )
+    data = {
+        "version": 1,
+        "kind": kind,
+        "round": round,
+        "head": head_sha,
+        "base": matches["base"],
+        "previous": previous,
+        "role": "senior",
+        "model": "fixture",
+        "harness": "pytest",
+        "verdict": "clean",
+        "scope": "Fixture documentation change only",
+        "visual": False,
+        "skill": "ogp-review-learning",
+        "index_checked": True,
+        "catalogue": matches["catalogue"],
+        "suggested": matches["suggested"],
+        "coverage": [
+            {"id": key, "status": "applied", "evidence": "test_fixture verified the pivot"}
+            for key in matches["suggested"]
+        ],
+        "findings": [],
+        "proposals": [],
+    }
+    return body + "\nReview result: clean" + history.MARK + "```json\n" + json.dumps(data) + "\n```"
+
+
 def test_scope_anchors_only_at_clean_verified_heads(repo):
     """SR-011: blocked, changes or invalid history never narrows review scope."""
     base = lessons.commit("master")
@@ -852,50 +886,18 @@ def test_legacy_finalization_refused_without_same_head_clean_round(repo, monkeyp
             )
         )
 
-    def legacy_report(kind, round, previous, head_sha):
-        matches = rl.suggest("master", head_sha, "senior")
-        body = "\n\n".join(
-            f"## {title}\nChecked.\nSources read:\n| Source | Requirement |"
-            for title in history.HEADINGS["senior"]
-        )
-        data = {
-            "version": 1,
-            "kind": kind,
-            "round": round,
-            "head": head_sha,
-            "base": matches["base"],
-            "previous": previous,
-            "role": "senior",
-            "model": "fixture",
-            "harness": "pytest",
-            "verdict": "clean",
-            "scope": "Fixture documentation change only",
-            "visual": False,
-            "skill": "ogp-review-learning",
-            "index_checked": True,
-            "catalogue": matches["catalogue"],
-            "suggested": matches["suggested"],
-            "coverage": [
-                {"id": key, "status": "applied", "evidence": "test_fixture verified the pivot"}
-                for key in matches["suggested"]
-            ],
-            "findings": [],
-            "proposals": [],
-        }
-        return body + "\nReview result: clean" + history.MARK + "```json\n" + json.dumps(data) + "\n```"
-
-    first = legacy_report("implementation", 1, "first", head)
+    first = senior_v1_report(head, "implementation", 1, "first")
     publish(first, head)
     (repo / "README.md").write_text("two", encoding="utf-8")
     head = save()
     # Refused: finalization on a head without a clean implementation round.
     with pytest.raises(ValueError, match="stale"):
-        publish(legacy_report("finalization", 2, rl.digest(first), head), head)
+        publish(senior_v1_report(head, "finalization", 2, rl.digest(first)), head)
     assert len(rows) == 1
     # Valid control: implementation on the head, then finalization on that head.
-    second = legacy_report("implementation", 2, rl.digest(first), head)
+    second = senior_v1_report(head, "implementation", 2, rl.digest(first))
     publish(second, head)
-    publish(legacy_report("finalization", 3, rl.digest(second), head), head)
+    publish(senior_v1_report(head, "finalization", 3, rl.digest(second)), head)
     assert len(rows) == 3
 
 
@@ -1041,3 +1043,136 @@ def test_frozen_launch_handle_controls(tmp_path, monkeypatch):
     )
     subprocess.run(["powershell", "-NoProfile", "-File", str(script)], check=True)
     assert result.read_text(encoding="utf-8") == "none"
+
+
+def test_finalization_anchor_cannot_be_laundered_legacy(repo, monkeypatch, tmp_path):
+    """SR-013: a prior bypass finalization never anchors a new one (legacy route)."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head_a = save()
+    (repo / "README.md").write_text("two", encoding="utf-8")
+    head_b = save()
+    path = tmp_path / "report.md"
+
+    def publish(text, head_sha):
+        path.write_text(text, encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42],
+                command="publish",
+                head=head_sha,
+                base="master",
+                role="senior",
+                report=path,
+                compact=False,
+            )
+        )
+
+    # Craft a v1 history containing a bypass finalization: implementation clean
+    # only on head A, finalization clean on head B. Replay reads it as published.
+    first = senior_v1_report(head_a, "implementation", 1, "first")
+    bypass = senior_v1_report(head_b, "finalization", 2, rl.digest(first))
+    for report in (first, bypass):
+        for chunk in rl.parts(report):
+            rows.append(
+                {
+                    "body": chunk,
+                    "user": {"login": "tester"},
+                    "created_at": "2026-12-29T10:00:00Z",
+                    "updated_at": "2026-12-29T10:00:00Z",
+                }
+            )
+    state, _ = rl.read_history(rows, "tester")
+    assert state.covered.get("senior") == head_b
+    assert state.approved.get("senior") == head_a
+    # The laundered coverage anchors nothing: a new finalization on B is refused.
+    with pytest.raises(ValueError, match="implementation review or verified carry"):
+        publish(senior_v1_report(head_b, "finalization", 3, rl.digest(bypass)), head_b)
+    assert len(rows) == 2
+    # Valid control: a fresh implementation round on B anchors the finalization.
+    third = senior_v1_report(head_b, "implementation", 3, rl.digest(bypass))
+    publish(third, head_b)
+    publish(senior_v1_report(head_b, "finalization", 4, rl.digest(third)), head_b)
+    assert len(rows) == 4
+
+
+def test_finalization_anchor_cannot_be_laundered_compact(repo, monkeypatch, tmp_path):
+    """SR-013: a prior bypass finalization never anchors a new one (compact route)."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head_a = save()
+    (repo / "README.md").write_text("two", encoding="utf-8")
+    head_b = save()
+    path = tmp_path / "report.json"
+
+    def publish(kind, head_sha):
+        path.write_text(raw_report(kind), encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42],
+                command="publish",
+                head=head_sha,
+                base="master",
+                role="senior",
+                report=path,
+                compact=True,
+            )
+        )
+
+    # Craft the bypass history directly in the archive; replay stays permissive.
+    state = rl.History()
+    first = archive.prepare(raw_report("implementation"), state, "master", head_a, "senior")
+    state.replay(first)
+    bypass = archive.prepare(raw_report("finalization"), state, "master", head_b, "senior")
+    state.replay(bypass)
+    assert state.covered.get("senior") == head_b
+    assert state.approved.get("senior") == head_a
+    store = archive.Archive(42, "tester")
+    sha1 = store.append(first, "")
+    sha2 = store.append(bypass, sha1)
+    for sha, report in ((sha1, first), (sha2, bypass)):
+        rows.append(
+            {
+                "body": archive.verdict(report, sha),
+                "user": {"login": "tester"},
+                "created_at": "2026-12-29T10:00:00Z",
+                "updated_at": "2026-12-29T10:00:00Z",
+            }
+        )
+    with pytest.raises(ValueError, match="implementation review or verified carry"):
+        publish("finalization", head_b)
+    assert len(rows) == 2
+    # Valid control: implementation on B, then finalization on B.
+    publish("implementation", head_b)
+    publish("finalization", head_b)
+    assert len(rows) == 4
+
+
+def test_legacy_publish_refuses_extra_heading_preamble(repo, monkeypatch, tmp_path):
+    """SR-010: an extra heading before the required ones is a local correction."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    report = senior_v1_report(head, "implementation", 1, "first").replace(
+        "## Requirements coverage",
+        "## Notes\n\nProgress narration.\n\n## Requirements coverage",
+        1,
+    )
+    path = tmp_path / "report.md"
+    path.write_text(report, encoding="utf-8")
+    with pytest.raises(ValueError, match="exact role headings"):
+        rl.execute(
+            rl.argparse.Namespace(
+                pr=[42],
+                command="publish",
+                head=head,
+                base="master",
+                role="senior",
+                report=path,
+                compact=False,
+            )
+        )
+    assert not rows

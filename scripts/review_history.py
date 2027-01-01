@@ -254,6 +254,11 @@ def validate_round(text: str, base: str, head: str, role: str, *, replay: bool =
         require(isinstance(data[key], str) and data[key].strip(), f"missing {key}")
     for title in HEADINGS[role]:
         require(f"## {title}" in body.splitlines(), f"missing {title}")
+    if not replay:
+        # SR-010: new publications carry exactly the role headings in order; an
+        # extra heading before them is a local formatting correction, not a round.
+        headings = tuple(re.findall(r"^## (.+)$", body, re.M))
+        require(headings == HEADINGS[role], "use exact role headings in order")
     first = re.search(r"^## ", body, re.M)
     require(
         replay
@@ -352,6 +357,7 @@ class History:
 
     last: dict[str, Record] = field(default_factory=dict)
     clean: dict[str, Record] = field(default_factory=dict)
+    approved: dict[str, str] = field(default_factory=dict)
     rounds: dict[str, list[str]] = field(default_factory=lambda: {"senior": [], "3d": []})
     findings: dict[str, Record] = field(default_factory=dict)
     proposals: dict[str, Record] = field(default_factory=dict)
@@ -383,10 +389,12 @@ class History:
             if kind == "invalid":
                 self.covered.pop(role, None)
                 self.clean.pop(role, None)
+                self.approved.pop(role, None)
                 if role == "3d":
                     self.visual = True
                     self.covered.pop("senior", None)
                     self.clean.pop("senior", None)
+                    self.approved.pop("senior", None)
         elif kind == "decision":
             self.decide(data)
         elif kind == "carry":
@@ -453,6 +461,10 @@ class History:
         if data["verdict"] == "clean":
             self.covered[role] = head
             self.clean[role] = data
+            if data["kind"] == "implementation":
+                # SR-013: only a clean implementation round anchors a head for
+                # finalization; a clean finalization never launders coverage.
+                self.approved[role] = head
 
     def decide(self, data: Record) -> None:
         key = data["proposal"]
@@ -541,6 +553,7 @@ class History:
             if allowed:
                 selection(base, head, role)
         self.covered[role] = head
+        self.approved[role] = head
         self.counts[f"{role}.carry.{data['exception']}"] += 1
 
     def verify(self, head: str, base: str, *, final: bool) -> None:
@@ -563,6 +576,20 @@ class History:
                     snapshot(head).get(path) != snapshot(proposal["head"]).get(path),
                     "accepted lesson reverted",
                 )
+
+    def verify_implementation_anchor(self, head: str, base: str) -> None:
+        """SR-013: finalization may only confirm a head anchored by a clean
+        same-head implementation review or an explicit verified carry.
+
+        Enforced at both publication boundaries; record/replay stays permissive
+        so v1 history — including bypass finalizations — reads as published.
+        """
+        for role in ["3d", "senior"] if self.visual else ["senior"]:
+            require(
+                self.approved.get(role) == head,
+                f"missing or stale {role} implementation review or verified carry",
+            )
+            require(self.last[role]["base"] == base, f"stale {role} merge base")
 
     def metrics(self) -> Counter[str]:
         counts = self.counts.copy()

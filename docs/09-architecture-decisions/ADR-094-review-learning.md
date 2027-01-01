@@ -191,3 +191,32 @@ Evidence refs retained for superseded reviewed heads live under
 refs/heads/review-evidence/pr-<N>-superseded so restore_objects can always fetch
 them after a rebase. Post-merge retention of the evidence ref itself remains to
 be observed on the first merged v2 PR; it cannot be demonstrated on an open draft.
+
+## Addendum 3 — anchor provenance, exact headings and rendered metrics (#1350 round 3)
+
+Senior review round 3 found four partial escapes; all are closed in the same PR
+and pinned by tests/unit/test_review_learning.py and
+tests/integration/test_review_learning.py:
+
+- Approved provenance is recorded per role, not inferred from the last event.
+  History.approved maps a role to the head of its last clean *implementation*
+  round only; a clean finalization never sets it, and an invalid round (senior
+  included, when the 3D verdict is invalid) pops it. The compact finalization
+  check and the legacy publish boundary both call
+  History.verify_implementation_anchor(head, base), which requires
+  approved[role] == head and the recorded base to match, so a bypass
+  finalization cannot launder itself into an anchor for later finalizations.
+- validate_round gained a replay flag. Non-replay validation enforces the exact
+  ordered heading tuple for the role (no extra headings, no missing ones);
+  replay keeps presence-only validation plus the permissive preamble rule, so
+  v1 history — which contains a real bypass finalization — still reads as
+  published. Enforcement lives at the publication boundaries, never in the
+  append-only record.
+- observations() skips events whose kind is not implementation or finalization
+  when computing verdict metrics, so invalid events carrying legacy verdict
+  fields no longer count as clean epochs.
+- visible_text() renders Markdown before counting: link definitions are
+  removed, nested-parenthesis destinations and reference-style links
+  ([text][ref]) and autolinks are resolved, markup is stripped before entity
+  decoding, and the common HTML entities (amp, lt, gt, quot, apos, nbsp) are
+  decoded, so the visible-character totals match an independent rendering.
