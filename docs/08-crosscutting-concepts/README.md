@@ -2378,6 +2378,17 @@ the workspace scan 7.26 s → 0.32 s and the date-field scan 5.33 s → 0.33 s, 
 under the 20 s budget. Pinned by `test_the_hook_import_scan_still_sees_planted_imports`,
 `test_the_date_field_scan_still_catches_a_planted_unwrapped_field` and PF-TST-47.
 
+**Whole-tree guards, third case (#1335).** `tests/integration/test_scene3d_base_stacking.py`
+holds three whole-tree guards that parsed all 628 `src/` modules and ran repeated
+`ast.walk`/parent-map passes; the `ItemLookup` lifetime guard alone crossed the 20 s budget
+on loaded runners (22.2 s, 20.3 s and 20.8 s on overlapping or degraded GitHub runners while
+every test in the partition passed). Repaired the same way, not marked: `_product_trees_naming`
+skips a module whose text (`source_index.text_or_read`) names none of the guard's watched
+tokens before parsing it, and the module's full-`src/` warm hook was retired. Local `-n 0`
+calls: lookup guard 9.34 s cold / 6.49 s warm → 0.50 s, point-predicate guard 4.46 s → 1.27 s,
+caster guard 0.86 s → 0.24 s, every assertion unchanged. Pinned by
+`test_the_text_prefilters_keep_every_watched_spelling` and PF-TST-47.
+
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 
 Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`,
@@ -9271,7 +9282,8 @@ the caster walk 3.9 ms before L1.6, 5.0 ms now; `snapshot_records` 8.6 → 10.0 
 **An `ItemLookup` lives for ONE walk.** It holds each parent's shape as it was when the walk
 asked; kept across an edit it answers from the old shape (measured: a bed shrunk away from its
 plant, a kept lookup still says 38). Do not keep "the scene's lookup" on a controller or a view:
-a test reads the source and holds three things
+a test reads the source (modules whose text never writes `Lookup` are skipped before parsing,
+§8.10.4, #1335) and holds three things
 (`TestTheParentShapeIsBuiltOncePerWalk::test_a_lookup_lives_for_one_walk_and_is_never_kept`):
 the identifier `ItemLookup` appears in `src/` only as an import (under its own name), as the
 class, as a parameter's annotation and as a call inside the three walks (the casters, the sun

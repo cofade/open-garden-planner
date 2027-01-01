@@ -107,6 +107,42 @@ def _product_tree(path: Path) -> ast.Module:
     return source_index.tree_or_parse(path)
 
 
+#: Text tokens each whole-tree guard filters on before parsing (PF-TST-47, #1335):
+#: a module can only produce an AST spelling of a name it writes in its text. The
+#: lookup token is ``Lookup`` rather than ``ItemLookup`` so an implicit adjacent
+#: string literal (``"Item" "Lookup"``) still names the candidate.
+_LOOKUP_TEXT_TOKENS = ("Lookup",)
+_POINT_PREDICATE_TEXT_TOKENS = (
+    "mapFromScene", "bed_membership_point", "standing_point", "shape_contains",
+    "centre_is_inside", "contains_path", "shape_of",
+)
+_CASTER_CALL_TEXT_TOKENS = (
+    "ShadowCaster", "compute_scene_shadows", "caster_fields", "collect_shadow_casters",
+    "collect_identified_casters", "IdentifiedCaster", "compute_grouped_shadows",
+    "GroupedCaster", "shadow_region", "item_base_cm", "standing_parent",
+    "is_solid_soil_parent", "standing_base_cm", "soil_surface_cm",
+)
+
+
+def _names_any_token(text: str, tokens: tuple[str, ...]) -> bool:
+    return any(token in text for token in tokens)
+
+
+def _product_trees_naming(src: Path, tokens: tuple[str, ...]) -> list[tuple[str, ast.Module]]:
+    """``(relative path, tree)`` of product modules whose text names any of ``tokens``.
+
+    Text first, parse second (PF-TST-47, #1335): the source index already holds every
+    module's text, and parsing the ~600 modules that cannot name a watched identifier
+    was this module's whole timed cost — it crossed the 20 s budget under CI load.
+    """
+    trees: list[tuple[str, ast.Module]] = []
+    for path in _product_files(src):
+        if not _names_any_token(source_index.text_or_read(path), tokens):
+            continue
+        trees.append((path.relative_to(src).as_posix(), _product_tree(path)))
+    return trees
+
+
 class Garden:
     """A raised bed with one perennial on it, created through the command path."""
 
@@ -812,13 +848,12 @@ class TestMembershipIsReconciledAndTheLinkAloneNeverLifts:
         """A containment test of a point mapped into an item's frame exists ONCE as a
         bed-membership test (``footprints.shape_contains``), and each of the two points
         it is asked with has one maker. ``contains_of_a_mapped_point`` sees both
-        spellings (its limit is in its docstring)."""
+        spellings (its limit is in its docstring). Modules whose text names neither a
+        mapped point nor a watched name are skipped before parsing (PF-TST-47, #1335)."""
         src = Path(open_garden_planner.__file__).parent
         contains_sites: dict[str, set[str]] = {}
         users: dict[str, set[str]] = {}
-        for path in _product_files(src):
-            relative = path.relative_to(src).as_posix()
-            tree = _product_tree(path)
+        for relative, tree in _product_trees_naming(src, _POINT_PREDICATE_TEXT_TOKENS):
             for function, _line in contains_of_a_mapped_point(tree):
                 contains_sites.setdefault(relative, set()).add(function)
             for node in ast.walk(tree):
@@ -1458,7 +1493,8 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         """Review round 3, P2-8, strengthened in the last pass. The only thing between
         the shape cache and a stale lift was a docstring sentence, and the next stories
         will be tempted to keep "the scene's lookup". Three things are held, by reading
-        every module of the application:
+        every module of the application whose text names the lookup (a module that
+        never writes ``Lookup`` cannot spell the identifier; PF-TST-47, #1335):
 
         1. THE CENSUS. The identifier ``ItemLookup`` appears only as an import under its
            own name, as the class, as a parameter's annotation and as a call inside the
@@ -1484,9 +1520,7 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         constructed: dict[str, set[str]] = {}
         kept: list[str] = []
         takers: dict[str, list[str]] = {}
-        for path in _product_files(src):
-            relative = path.relative_to(src).as_posix()
-            tree = _product_tree(path)
+        for relative, tree in _product_trees_naming(src, _LOOKUP_TEXT_TOKENS):
             appearances = sorted(item_lookup_identifiers(tree))
             if appearances:
                 census[relative] = appearances
@@ -1588,6 +1622,36 @@ class TestTheParentShapeIsBuiltOncePerWalk:
     def test_the_census_sees_every_appearance_of_the_identifier(self, source: str,
                                                                 expected: list) -> None:
         assert item_lookup_identifiers(ast.parse(source)) == expected
+
+    def test_the_text_prefilters_keep_every_watched_spelling(self) -> None:
+        """The filter before parsing (PF-TST-47, #1335) cannot miss a spelling the AST
+        guards see: every planted source they report names a filter token."""
+        for source in (
+            "from .footprints import ItemLookup\n",
+            "make = ItemLookup\n",
+            'def walk(items):\n    return getattr(m, "Item" "Lookup")(items)\n',
+            "def walk(items):\n    lookup = footprints.ItemLookup(items)\n",
+        ):
+            assert _names_any_token(source, _LOOKUP_TEXT_TOKENS), source
+        for source in (
+            "def f(b, p):\n    return b.contains(b.mapFromScene(p))\n",
+            "def f(b, p):\n    local = b.mapFromScene(p)\n    return b.contains(local)\n",
+            *(f"def f(b):\n    return {name}(b)\n" for name in _POINT_PREDICATE_TEXT_TOKENS[1:]),
+        ):
+            assert _names_any_token(source, _POINT_PREDICATE_TEXT_TOKENS), source
+        for name in _CASTER_CALL_TEXT_TOKENS:
+            source = f"def f():\n    return {name}()\n"
+            assert _names_any_token(source, _CASTER_CALL_TEXT_TOKENS), source
+        # A module that names none of them is skipped, not parsed.
+        plain = "def f():\n    return 1\n"
+        for tokens in (_LOOKUP_TEXT_TOKENS, _POINT_PREDICATE_TEXT_TOKENS, _CASTER_CALL_TEXT_TOKENS):
+            assert not _names_any_token(plain, tokens)
+        # The interesting spellings above really are what the AST guards report.
+        assert item_lookup_identifiers(ast.parse('x = getattr(m, "Item" "Lookup")')) == [
+            ("<module>", "named in a string")]
+        assert contains_of_a_mapped_point(
+            ast.parse("def f(b, p):\n    return b.contains(b.mapFromScene(p))\n")
+        ) == {("f", 2)}
 
     def test_one_shape_per_parent_and_walk(self, canvas: CanvasView, monkeypatch: Any) -> None:
         garden = Garden(canvas)
@@ -1810,12 +1874,12 @@ class TestOneCasterWalk:
     @pytest.mark.guard
     def test_nothing_else_in_the_app_walks_the_scene_for_casters(self) -> None:
         """Every producer of ``ShadowCaster`` and every reader of ``parent_bed_id``
-        that turns it into a height is named here. A second walk fails this test."""
+        that turns it into a height is named here. A second walk fails this test.
+        Modules whose text names none of the watched calls are skipped (PF-TST-47,
+        #1335)."""
         src = Path(open_garden_planner.__file__).parent
         calls: dict[str, set[str]] = {}
-        for path in _product_files(src):
-            relative = path.relative_to(src).as_posix()
-            tree = _product_tree(path)
+        for relative, tree in _product_trees_naming(src, _CASTER_CALL_TEXT_TOKENS):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call):
                     name = getattr(node.func, "id", getattr(node.func, "attr", ""))
@@ -1980,18 +2044,3 @@ class TestOneCasterWalk:
         assert controller.recompute_count == count + 4  # … and nothing recomputed
         assert tip() == pytest.approx((38.0 + 60.0) / tan_a, abs=0.01)  # the overlay: still 40 cm
         controller.set_enabled(False)
-
-
-WARM_REASON = (
-    "parses src/ Python files once for this module's AST guards so lazy AST parsing "
-    "in source_index.warm() (#1106) stays within the per-test duration budget"
-)
-
-
-def warm_shared_caches() -> None:
-    """Pre-parse src/ ASTs scanned by this module's guards (#1059, #1106)."""
-    for path in source_index.files("src"):
-        try:
-            source_index.tree(path)
-        except (SyntaxError, UnicodeDecodeError, ValueError):
-            continue
