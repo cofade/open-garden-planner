@@ -1,15 +1,15 @@
 ## Lesson decision
-Adopted in both skill libraries at 9cba6471. The integration tests pin stale binaries and the interrupted first archive entry. The reintroduced case checks changed-head and same-head counts.
+Adopted in both skill libraries at 9cba6471. The measurements now report explicit unavailable times, interval unions and distinct dispositions. test_reintroduced_metrics_and_unavailable_times pins the counters.
 ## Review learning coverage
 ```json
 {
   "kind": "decision",
-  "proposal": "senior/1/tests/sensitivity.md",
+  "proposal": "senior/1/documentation/figures.md",
   "decision": "accepted",
-  "evidence": "Adopted in both skill libraries at 9cba6471. The integration tests pin stale binaries and the interrupted first archive entry. The reintroduced case checks changed-head and same-head counts.",
+  "evidence": "Adopted in both skill libraries at 9cba6471. The measurements now report explicit unavailable times, interval unions and distinct dispositions. test_reintroduced_metrics_and_unavailable_times pins the counters.",
   "version": 1,
   "role": "senior",
   "head": "9cba64719f700cead6a2c7fa7049849a744f324a",
-  "previous": "9ad8aca7da72d1dfc96d5814d88918b5271533db1a7aa2366c8fe04a4ff19fc4"
+  "previous": "d4875a5f1c9c045c38260988b7faac4f69bdf281edeabcdbcf60671739d3a5a9"
 }
 ```
