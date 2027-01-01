@@ -129,7 +129,11 @@ def _visual_import_closure(root_str: str) -> frozenset[str]:
     if not pkg_root.is_dir():
         return frozenset()
     seeds = [
-        *((pkg_root / "core/scene3d").rglob("*.py") if (pkg_root / "core/scene3d").is_dir() else ()),
+        *(
+            (pkg_root / "core/scene3d").rglob("*.py")
+            if (pkg_root / "core/scene3d").is_dir()
+            else ()
+        ),
         *((pkg_root / "ui/view3d").rglob("*.py") if (pkg_root / "ui/view3d").is_dir() else ()),
         *((root / "scripts").glob("render_*.py") if (root / "scripts").is_dir() else ()),
     ]
@@ -180,11 +184,23 @@ def _dep_change_is_version_sync_only(base: str, head: str, path: str) -> bool:
     return all(re.fullmatch(r'version\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"', ln) for ln in changed_lines)
 
 
-def needs_visual(
-    paths: list[str], base: str | None = None, head: str | None = None
-) -> bool:
+def needs_visual(paths: list[str], base: str | None = None, head: str | None = None) -> bool:
     closure = _visual_import_closure(str(ROOT))
     for path in paths:
+        if (
+            base
+            and head
+            and path.startswith((".agents/skills/ogp-3d-", ".claude/skills/ogp-3d-"))
+            and path.endswith(".md")
+        ):
+
+            def references(ref: str, name: str) -> str:
+                return re.sub(r"(?<=\.py):\d+\b", ":LINE", git("show", f"{ref}:{name}"))
+
+            if git(
+                "diff", "--diff-filter=M", "--name-only", base, head, "--", path
+            ).strip() and references(base, path) == references(head, path):
+                continue
         if VISUAL_PATH.search(path) or path in closure:
             return True
         if path in DEP_FILES:
@@ -288,7 +304,9 @@ def validate_round(text: str, base: str, head: str, role: str) -> Record:
         origin = item.get("origin")
         require(origin in ORIGIN, f"invalid finding origin {key}")
         if round_num == 1:
-            require(origin == "first" and item["status"] == "open", f"invalid round-1 finding {key}")
+            require(
+                origin == "first" and item["status"] == "open", f"invalid round-1 finding {key}"
+            )
         elif origin == "missed":
             require(
                 isinstance(item.get("earlier"), str) and item["earlier"].strip(),
@@ -338,6 +356,7 @@ class History:
     counts: Counter[str] = field(default_factory=Counter)
     visual: bool = False
     previous: str = "first"
+    events: list[Record] = field(default_factory=list)
 
     def replay(self, report: str) -> None:
         _, data = unpack(report)
@@ -371,6 +390,7 @@ class History:
             validate_round(report, data["base"], head, role)
             self.record(data)
         self.previous = digest(report)
+        self.events.append(dict(data, report_length=len(report)))
 
     def record(self, data: Record) -> None:
         role, number, head = data["role"], data["round"], data["head"]
@@ -462,8 +482,7 @@ class History:
         for key in accepted_keys:
             proposal = self.proposals[key]
             require(
-                proposal.get("decision") == "accepted"
-                and proposal["action"] in {"add", "improve"},
+                proposal.get("decision") == "accepted" and proposal["action"] in {"add", "improve"},
                 "unapproved lesson",
             )
             decision_head = proposal["decision_head"]
@@ -496,7 +515,20 @@ class History:
             accepted = data.get("accepted", [])
             allowed = self._verified_lesson_paths(head, accepted) if accepted else set()
             rest = [p for p in paths if p not in allowed]
-            require(all(_is_nonvisual_doc(base, head, p) for p in rest), "unsafe 3D carry")
+            if data.get("independent"):
+                detail(data["independent"], "independent reviewer and nonvisual proof")
+                require(
+                    not needs_visual(rest, base, head)
+                    and all(
+                        _is_nonvisual_doc(base, head, p)
+                        or p.startswith(("tests/unit/", "scripts/review_"))
+                        and p.endswith(".py")
+                        for p in rest
+                    ),
+                    "unsafe 3D carry",
+                )
+            else:
+                require(all(_is_nonvisual_doc(base, head, p) for p in rest), "unsafe 3D carry")
             if allowed:
                 selection(base, head, role)
         self.covered[role] = head
@@ -506,7 +538,14 @@ class History:
         for role in ["3d", "senior"] if self.visual else ["senior"]:
             require(self.covered.get(role) == head, f"missing or stale {role} review")
             require(self.last[role]["base"] == base, f"stale {role} merge base")
-        require(not final or self.last["senior"]["kind"] == "finalization", "finalization missing")
+        require(
+            not final
+            or (
+                self.last["senior"]["kind"] == "finalization"
+                and self.last["senior"]["head"] == head
+            ),
+            "finalization missing",
+        )
         for proposal in self.proposals.values():
             require("decision" in proposal, "unresolved proposals")
             if proposal["decision"] == "accepted":

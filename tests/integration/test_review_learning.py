@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from scripts import review_archive as archive
+from scripts import review_candidate as candidate
 from scripts import review_history as history
 from scripts import review_learning as rl
 from scripts import review_lessons as lessons
@@ -110,7 +112,7 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
         args = ["--role", "senior", "--base", "master", "--head", head, "--report", str(path)]
         if "verdict" in data:
             assert cli("validate-round", *args)["valid"]
-        prev = cli("publish", "--pr", "42", *args)["published"]
+        prev = cli("publish", "--legacy", "--pr", "42", *args)["published"]
         assert prev == rl.digest(report)
 
     def review(n, findings, proposals, result, kind="implementation"):
@@ -253,7 +255,11 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
     [
         ("docs/usage.md", "# Usage Guide\n\nKeyboard shortcuts updated.\n", True),
         ("docs/3d.md", "# Guide\n\nUpdated text.\n", False),
-        ("docs/09-architecture-decisions/ADR-065-built-world.md", "# Built world\n\nDetails.\n", False),
+        (
+            "docs/09-architecture-decisions/ADR-065-built-world.md",
+            "# Built world\n\nDetails.\n",
+            False,
+        ),
         (
             "docs/09-architecture-decisions/ADR-070-living-garden.md",
             "# Living garden\n\nWeather and particles in scene3d.\n",
@@ -521,3 +527,103 @@ def test_broken_reference_or_duplicate_is_invalid(repo):
     (repo / "docs/11-risks-and-technical-debt/pitfalls/04-ui-panels-dialogs.md").unlink()
     with pytest.raises(ValueError, match="missing lesson reference"):
         rl.catalogue(None)
+
+
+def test_compact_archive_recovery_and_candidate(repo, monkeypatch, tmp_path):
+    """Use a real independent bare remote. A crash between push and comment must fail closed."""
+    remote = tmp_path / "remote.git"
+    lessons.git("init", "--bare", str(remote))
+    lessons.git("remote", "add", "origin", str(remote))
+    lessons.git("push", "origin", "master")
+    (repo / "README.md").write_text("description", encoding="utf-8")
+    head = save()
+    rows = []
+    check = {"name": "Test", "status": "COMPLETED", "conclusion": "SUCCESS"}
+
+    def fake(*args, stdin=None):
+        if args[0] == "pr":
+            return {
+                "headRefOid": head,
+                "baseRefName": "master",
+                "statusCheckRollup": [check],
+                "author": {"login": "tester"},
+            }
+        if args[1] == "user":
+            return {"login": "tester"}
+        if stdin:
+            rows.append({**json.loads(stdin), "user": {"login": "tester"}})
+        return [rows]
+
+    monkeypatch.setattr(rl, "gh", fake)
+    base = lessons.commit("master")
+    args = rl.argparse.Namespace(
+        pr=[42],
+        command="publish",
+        head=head,
+        base="master",
+        role="senior",
+        compact=True,
+        report=tmp_path / "report",
+    )
+    sections = dict.fromkeys(
+        history.HEADINGS["senior"], "Probe passed.\nSources read:\n| Source | Requirement |"
+    )
+    raw = json.dumps(
+        {
+            "sections": sections,
+            "kind": "implementation",
+            "index_checked": True,
+            "visual": False,
+            "verdict": "clean",
+            "scope": "Only README documentation",
+            "model": "test",
+            "harness": "fixture",
+            "coverage": [],
+            "findings": [],
+            "proposals": [],
+        }
+    )
+    canonical = archive.prepare(raw, history.History(), base, head, "senior")
+    args.report.write_text(canonical, encoding="utf-8")
+    store = archive.Archive(42, "tester")
+    tip = store.append(canonical, "")
+    with pytest.raises(ValueError, match="incomplete"):
+        rl.archived(42, "tester", rows)
+    with pytest.raises(subprocess.CalledProcessError):
+        store.append(canonical + "different", "")
+    with pytest.raises(ValueError, match="publisher"):
+        archive.Archive(42, "wrong").load()
+    rl.execute(args)
+    rl.execute(args)
+    assert len(rows) == 1 and len(rows[0]["body"]) < 1500 and tip in rows[0]["body"]
+    with pytest.raises(ValueError, match="edited"):
+        archive.reconcile([{**rows[0], "body": rows[0]["body"] + "!"}], "tester", store.load())
+    with pytest.raises(ValueError, match="missing archive"):
+        archive.reconcile(rows, "tester", [])
+    args.command = "handoff"
+    args.exe = tmp_path / "build.exe"
+    args.exe.write_bytes(b"candidate")
+    calls = []
+    monkeypatch.setattr(candidate, "exercise", lambda exe: calls.append(exe))
+    with pytest.raises(ValueError, match="finalization"):
+        rl.execute(args)
+    args.command = "publish"
+    args.report.write_text(raw.replace("implementation", "finalization"), encoding="utf-8")
+    rl.execute(args)
+    args.command = "handoff"
+    args.approval = rl.execute(args)["candidate"]
+    args.command = "confirm"
+    assert rl.execute(args)["stage"] == "confirmed"
+    assert len(calls) == 1 and len(rows) == 2
+    check["status"] = "IN_PROGRESS"
+    with pytest.raises(ValueError, match="not successful"):
+        rl.execute(args)
+    check["status"] = "COMPLETED"
+    args.exe.write_bytes(b"different")
+    with pytest.raises(ValueError, match="stale manual"):
+        rl.execute(args)
+    (repo / "README.md").write_text("after manual failure", encoding="utf-8")
+    head = save()
+    args.head = head
+    with pytest.raises(ValueError, match="stale"):
+        rl.execute(args)
