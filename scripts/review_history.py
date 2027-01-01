@@ -232,7 +232,7 @@ def _is_nonvisual_doc(base: str, head: str, path: str) -> bool:
     return not VISUAL_DOC_TERMS.search(header)
 
 
-def validate_round(text: str, base: str, head: str, role: str) -> Record:
+def validate_round(text: str, base: str, head: str, role: str, *, replay: bool = False) -> Record:
     body, data = unpack(text)
     require(role in PREFIX and role == data["role"], "wrong reviewer")
     expected = selection(base, head, role)
@@ -254,6 +254,12 @@ def validate_round(text: str, base: str, head: str, role: str) -> Record:
         require(isinstance(data[key], str) and data[key].strip(), f"missing {key}")
     for title in HEADINGS[role]:
         require(f"## {title}" in body.splitlines(), f"missing {title}")
+    first = re.search(r"^## ", body, re.M)
+    require(
+        replay
+        or (first and not body[: first.start()].strip()),
+        "prose before the first required heading; correct locally and rerun preflight",
+    )
     require(not body.lstrip().startswith("REQUIREMENTS NOT READ"), "unread requirements")
     if role == "senior":
         require(
@@ -345,6 +351,7 @@ class History:
     """One instance per PR. A correction never erases a previous report."""
 
     last: dict[str, Record] = field(default_factory=dict)
+    clean: dict[str, Record] = field(default_factory=dict)
     rounds: dict[str, list[str]] = field(default_factory=lambda: {"senior": [], "3d": []})
     findings: dict[str, Record] = field(default_factory=dict)
     proposals: dict[str, Record] = field(default_factory=dict)
@@ -375,15 +382,19 @@ class History:
             self.counts[f"{role}.{kind}"] += 1
             if kind == "invalid":
                 self.covered.pop(role, None)
+                self.clean.pop(role, None)
                 if role == "3d":
                     self.visual = True
                     self.covered.pop("senior", None)
+                    self.clean.pop("senior", None)
         elif kind == "decision":
             self.decide(data)
         elif kind == "carry":
             self.carry(data)
         else:
-            validate_round(report, data["base"], head, role)
+            # Replay reads history as published; the preamble rule binds new
+            # publications at the preflight boundary, not the append-only record.
+            validate_round(report, data["base"], head, role, replay=True)
             self.record(data)
         self.previous = digest(report)
         self.events.append(dict(data, report_length=len(report)))
@@ -441,6 +452,7 @@ class History:
         self.covered.pop(role, None)
         if data["verdict"] == "clean":
             self.covered[role] = head
+            self.clean[role] = data
 
     def decide(self, data: Record) -> None:
         key = data["proposal"]

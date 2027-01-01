@@ -115,6 +115,22 @@ def comments(number: int) -> list[Record]:
     return [comment for page in pages for comment in page]
 
 
+def canonical_master() -> str:
+    """Current master tip on the canonical remote, never a possibly stale local ref."""
+    return git("ls-remote", "origin", "refs/heads/master").split()[0]
+
+
+def require_current_base(number: int, base: str, head: str) -> None:
+    """SR-014: refuse publication when the report base is not current canonical master."""
+    require(view(number)["baseRefName"] == "master", "PR base is not master")
+    start = commit(base)
+    require(start == canonical_master(), "fetch current master before publishing")
+    require(
+        git("merge-base", start, head).strip() == start,
+        "rebase onto current master before publishing",
+    )
+
+
 def history_text(number: int) -> list[Record]:
     """Read-only reviewers can have network access without a gh login."""
     try:
@@ -135,6 +151,14 @@ def history_text(number: int) -> list[Record]:
 
 def publish(number: int, owner: str, head: str, report: str, records: list[Record]) -> None:
     require(gh("api", "user")["login"] == owner, "only the PR author can publish review records")
+    data = unpack(report)[1]
+    if data.get("kind") == "finalization":
+        # SR-013: the legacy route enforces the same prerequisite as the compact
+        # route (which verifies before replay). Record/replay itself stays
+        # permissive so v1 history is read as published, never re-judged.
+        require(data["role"] == "senior", "finalization requires the senior role")
+        prior, _ = read_history(records, owner)
+        prior.verify(head, data["base"], final=False)
     chunks = parts(report)
     # Resume a partial publication only when the exact prefix is already present.
     present = [
@@ -219,6 +243,7 @@ def compact(
         return {"digest": key, "preview": comment}
     require(gh("api", "user")["login"] == owner, "only PR author can publish")
     require(view(number)["headRefOid"] == args.head, "head moved")
+    require_current_base(number, args.base, args.head)
     missing = reconcile(records, owner, rows)
     if missing:
         sha, pending = rows[-1]
@@ -246,6 +271,15 @@ def compact(
     return {"published": key}
 
 
+def visible_text(markdown: str) -> str:
+    """SR-006: approximate rendered visible text; markup and link destinations excluded."""
+    text = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<((?:https?|mailto):[^>]+)>", r"\1", text)
+    return " ".join(re.sub(r"[*_`#>~]", "", text).split())
+
+
 def interval_union(events: list[Record], begin: str, end_key: str) -> float | None:
     intervals = []
     for event in events:
@@ -264,9 +298,9 @@ def interval_union(events: list[Record], begin: str, end_key: str) -> float | No
 
 
 def ci_intervals(history: History) -> Record:
-    """Union concurrent intervals. GitHub only exposes a broad event for PR runs."""
+    """SR-006: first-attempt intervals per workflow; frozen self-tests stay separate."""
     grouped = {}
-    completed: list[Record] = []
+    by_workflow: dict[str, list[Record]] = {}
     for head in sorted({event["head"] for event in history.events}):
         pages = gh(
             "api",
@@ -285,12 +319,19 @@ def ci_intervals(history: History) -> Record:
             }
             for r in runs
         ]
-        completed.extend(r for r in runs if r["status"] == "completed" and r["run_attempt"] == 1)
+        for r in runs:
+            if r["status"] == "completed" and r["run_attempt"] == 1:
+                by_workflow.setdefault(r["name"], []).append(r)
+    frozen = [r for name, rows in by_workflow.items() if "frozen" in name.lower() for r in rows]
+    regular = [r for name, rows in by_workflow.items() if "frozen" not in name.lower() for r in rows]
     return {
         "runs": grouped,
-        "completed_first_attempt_union_seconds": interval_union(
-            completed, "created_at", "updated_at"
-        ),
+        "first_attempt_seconds_by_workflow": {
+            name: interval_union(rows, "created_at", "updated_at")
+            for name, rows in sorted(by_workflow.items())
+        },
+        "regular_ci_union_seconds": interval_union(regular, "created_at", "updated_at"),
+        "frozen_selftest_union_seconds": interval_union(frozen, "created_at", "updated_at"),
     }
 
 
@@ -302,6 +343,7 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
     status: dict[tuple[str, str], str] = {}
     heads = set()
     sample = 0
+    sample_visible = 0
     for event in history.events:
         role, head = event["role"], event["head"]
         heads.add(head)
@@ -311,12 +353,12 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
             counts["invalid: " + event["reason"]] += 1
         if "verdict" not in event:
             continue
-        sample += len(
-            verdict(
-                "Assessment" + MARK + "\x60\x60\x60json\n" + json.dumps(event) + "\n\x60\x60\x60",
-                "0" * 40,
-            )
+        comment = verdict(
+            "Assessment" + MARK + "\x60\x60\x60json\n" + json.dumps(event) + "\n\x60\x60\x60",
+            "0" * 40,
         )
+        sample += len(comment)
+        sample_visible += len(visible_text(comment))
         counts[role + "." + event["verdict"]] += 1
         for item in event["findings"]:
             identity = (role, item["id"])
@@ -337,10 +379,9 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
             late = {pair for pair in late if pair[0] != role}
     counts["heads"] = len(heads)
     counts["raw_chars"] = sum(len(c["body"]) for c in records)
-    counts["visible_chars"] = sum(
-        len(re.sub(r"<!--.*?-->", "", c["body"], flags=re.S)) for c in records
-    )
+    counts["visible_chars"] = sum(len(visible_text(c["body"])) for c in records)
     counts["simulated_v2_verdict_chars"] = sample
+    counts["simulated_v2_verdict_visible_chars"] = sample_visible
     return {
         "category": "version sync"
         if "sync version" in pr.get("title", "").lower()
@@ -410,10 +451,16 @@ def format_human(command: str, result: Record) -> str:
         rows = result["comments"]
         if not rows:
             return "No PR comments."
-        return "\n\n".join(
-            f"--- Comment {i} ({row['login']}) ---\n{row['body']}"
-            for i, row in enumerate(rows, 1)
-        )
+        lines = []
+        for i, row in enumerate(rows, 1):
+            if row.get("kind") == "assessment":
+                lines.append(
+                    f"--- Assessment {i} ({row['login']}, archive {row['sha'][:10]}) ---\n"
+                    f"{row['body']}"
+                )
+            else:
+                lines.append(f"--- Comment {i} ({row['login']}) ---\n{row['body']}")
+        return "\n\n".join(lines)
     if command == "summary":
         lines = []
         for number, info in result["pull_requests"].items():
@@ -424,6 +471,16 @@ def format_human(command: str, result: Record) -> str:
             covered = ", ".join(f"{r}={sha[:8]}" for r, sha in sorted(info["covered"].items()))
             lines.append(f"  Covered: {covered or 'none'}")
             lines.append(f"  Observations: {json.dumps(info.get('observations', {}))}")
+            if "ci" in info:
+                ci = info["ci"]
+                lines.append(
+                    "  CI first-attempt seconds by workflow: "
+                    + json.dumps(ci["first_attempt_seconds_by_workflow"])
+                )
+                lines.append(
+                    f"  Regular CI union: {ci['regular_ci_union_seconds']} s; "
+                    f"frozen self-test union: {ci['frozen_selftest_union_seconds']} s"
+                )
             lines.append(f"  Findings: {len(info['findings'])}")
             lines.append(f"  Pending proposals: {', '.join(info['pending']) or 'none'}")
             for role in ("senior", "3d"):
@@ -464,13 +521,53 @@ def execute(args: argparse.Namespace) -> Record:
         number = args.pr[0]
         owner = view(number)["author"]["login"]
         records = comments(number)
-        _, _, archive = archived(number, owner, records)
-        if not args.full:
-            archive = []
-        return {
-            "comments": [{"login": c["user"]["login"], "body": c["body"]} for c in records]
-            + [{"login": owner, "body": report} for _, report in archive]
-        }
+        _, _, rows = archived(number, owner, records)
+        store = Archive(number, owner)
+        entries: list[Record] = []
+        row_index = 0
+        for comment in records:
+            body = comment["body"].replace("\r\n", "\n").strip()
+            entries.append(
+                {
+                    "kind": "comment",
+                    "login": comment["user"]["login"],
+                    "created_at": comment.get("created_at"),
+                    "body": comment["body"],
+                }
+            )
+            if body.startswith(PREFIX) and row_index < len(rows):
+                # SR-012: expand each compact verdict into its archived full
+                # assessment in place, keeping archive SHA and event metadata.
+                sha, report = rows[row_index]
+                row_index += 1
+                entries.append(
+                    {
+                        "kind": "assessment",
+                        "login": owner,
+                        "created_at": comment.get("created_at"),
+                        "sha": sha,
+                        "event": store.metadata(report),
+                        "body": report,
+                    }
+                )
+        for sha, report in rows[row_index:]:
+            entries.append(
+                {
+                    "kind": "assessment",
+                    "login": owner,
+                    "created_at": None,
+                    "pending": True,
+                    "sha": sha,
+                    "event": store.metadata(report),
+                    "body": report,
+                }
+            )
+        if args.full:
+            # One chronological sequence: ordinary comments, compact verdicts and
+            # full assessments interleaved by verified publication time.
+            entries.sort(key=lambda row: (row["created_at"] is None, row["created_at"] or ""))
+            return {"comments": entries}
+        return {"comments": [row for row in entries if row["kind"] == "comment"]}
     totals: Counter[str] = Counter()
     summaries = {}
     for number in dict.fromkeys(args.pr):
@@ -494,6 +591,7 @@ def execute(args: argparse.Namespace) -> Record:
                 require(data["head"] == args.head, "report for another head")
             if data["kind"] in {"implementation", "finalization"}:
                 validate_round(report, args.base, args.head, args.role)
+            require_current_base(number, args.base, args.head)
             publish(number, owner, args.head, report, records)
             return {"published": digest(report.strip())}
         history, seen, _ = archived(number, owner, records)
@@ -501,10 +599,7 @@ def execute(args: argparse.Namespace) -> Record:
             return scope(history, args.base, args.head)
         if args.command in {"handoff", "confirm"}:
             start = commit(args.base)
-            require(
-                start == git("ls-remote", "origin", "refs/heads/master").split()[0],
-                "fetch current master",
-            )
+            require(start == canonical_master(), "fetch current master")
             require(git("merge-base", start, args.head).strip() == start, "rebase onto master")
             verify(pr, history, args.head, start, final=True)
             result = candidate(
@@ -514,8 +609,7 @@ def execute(args: argparse.Namespace) -> Record:
             require(fresh.previous == history.previous, "evidence changed")
             verify(view(number), fresh, args.head, start, final=True)
             require(
-                start == git("ls-remote", "origin", "refs/heads/master").split()[0]
-                and commit("HEAD") == args.head,
+                start == canonical_master() and commit("HEAD") == args.head,
                 "base or checkout moved during verification",
             )
             return result

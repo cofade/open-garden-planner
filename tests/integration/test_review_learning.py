@@ -1,6 +1,7 @@
 """Exercise the CLI in a real disposable repository. All GitHub traffic is in memory."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,10 @@ def repo(tmp_path, monkeypatch):
     (target / "canvas").mkdir()
     (target / "canvas/a.py").write_text("before", encoding="utf-8")
     save()
+    remote = tmp_path / "origin.git"
+    lessons.git("init", "--bare", str(remote))
+    lessons.git("remote", "add", "origin", str(remote))
+    lessons.git("push", "origin", "master")
     lessons.git("checkout", "-b", "work")
     return target
 
@@ -237,10 +242,13 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
         "evidence": "Owner spotted missed edge case; fixed and covered by test_manual_case",
         "learning": "Pinned with deterministic integration test",
     }
-    review(3, [issue, manual_issue], [], "clean", "finalization")
+    # SR-013: a manual-test failure returns to implementation on the replacement
+    # head; finalization may only confirm that same head afterwards.
+    review(3, [issue, manual_issue], [], "clean")
+    review(4, [issue, manual_issue], [], "clean", "finalization")
     assert cli("verify-pr", "--pr", "42", "--base", "master", "--head", head)["final"]
     summary = cli("summary", "--pr", "42", "42")
-    assert summary["aggregate"]["senior.implementation"] == 2
+    assert summary["aggregate"]["senior.implementation"] == 3
     assert summary["aggregate"]["senior.manual"] == 1
     human_summary = cli("summary", "--pr", "42", raw=True)
     assert "PR #42" in human_summary and "Aggregate:" in human_summary
@@ -530,10 +538,6 @@ def test_broken_reference_or_duplicate_is_invalid(repo):
 @pytest.mark.parametrize("version_sync", [False, True])
 def test_compact_archive_recovery_and_candidate(repo, monkeypatch, tmp_path, version_sync):
     """Use a real independent bare remote. A crash between push and comment must fail closed."""
-    remote = tmp_path / "remote.git"
-    lessons.git("init", "--bare", str(remote))
-    lessons.git("remote", "add", "origin", str(remote))
-    lessons.git("push", "origin", "master")
     if version_sync:
         (repo / "pyproject.toml").write_text('version = "1.0.1"\n', encoding="utf-8")
     (repo / "README.md").write_text(
@@ -667,11 +671,8 @@ def test_compact_archive_recovery_and_candidate(repo, monkeypatch, tmp_path, ver
 
 
 def test_detached_clone_restores_superseded_revision(repo, tmp_path, monkeypatch):
-    remote = tmp_path / "canonical.git"
+    remote = lessons.git("remote", "get-url", "origin").strip()
     fresh = tmp_path / "fresh"
-    lessons.git("init", "--bare", str(remote))
-    lessons.git("remote", "add", "origin", str(remote))
-    lessons.git("push", "origin", "master")
     (repo / "changed").write_text("old head", encoding="utf-8")
     old = save()
     lessons.git("push", "origin", "HEAD:refs/heads/topic")
@@ -692,3 +693,351 @@ def test_detached_clone_restores_superseded_revision(repo, tmp_path, monkeypatch
     )
     archive.restore_objects(report)
     assert lessons.commit(old) == old
+
+
+def github_fake(rows, monkeypatch):
+    """In-memory GitHub: PR view, user login, comment list and comment POST."""
+
+    def fake(*args, stdin=None):
+        if args[0] == "pr":
+            return {
+                "author": {"login": "tester"},
+                "baseRefName": "master",
+                "headRefOid": lessons.commit("HEAD"),
+                "statusCheckRollup": [],
+            }
+        if args[1] == "user":
+            return {"login": "tester"}
+        if stdin:
+            rows.append(
+                {
+                    **json.loads(stdin),
+                    "user": {"login": "tester"},
+                    "created_at": "2026-12-29T10:00:00Z",
+                    "updated_at": "2026-12-29T10:00:00Z",
+                }
+            )
+            return {}
+        return [rows]
+
+    monkeypatch.setattr(rl, "gh", fake)
+
+
+def raw_report(kind, coverage=None):
+    """Structured reviewer input; prepare() supplies base, round and chain link."""
+    sections = dict.fromkeys(
+        history.HEADINGS["senior"], "Probe passed.\nSources read:\n| Source | Requirement |"
+    )
+    return json.dumps(
+        {
+            "sections": sections,
+            "kind": kind,
+            "index_checked": True,
+            "visual": False,
+            "verdict": "clean",
+            "scope": "Only fixture documentation",
+            "model": "test",
+            "harness": "fixture",
+            "coverage": coverage or [],
+            "findings": [],
+            "proposals": [],
+        }
+    )
+
+
+def test_scope_anchors_only_at_clean_verified_heads(repo):
+    """SR-011: blocked, changes or invalid history never narrows review scope."""
+    base = lessons.commit("master")
+
+    def data(head, verdict, round=1):
+        return {
+            "role": "senior",
+            "round": round,
+            "head": head,
+            "kind": "implementation",
+            "base": base,
+            "verdict": verdict,
+            "visual": False,
+            "findings": [],
+            "proposals": [],
+        }
+
+    (repo / "canvas/a.py").write_text("one", encoding="utf-8")
+    head_a = save()
+    state = rl.History()
+    state.record(data(head_a, "clean"))
+    # Valid control: the clean head itself reuses verified evidence.
+    assert candidate.scope(state, "master", head_a)["senior"]["decision"].startswith("verified")
+
+    (repo / "canvas/a.py").write_text("two", encoding="utf-8")
+    head_b = save()
+    state.record(data(head_b, "blocked", round=2))
+    (repo / "canvas/a.py").write_text("three", encoding="utf-8")
+    head_c = save()
+    # Counterexample: the source is the clean anchor A, never the blocked head B.
+    result = candidate.scope(state, "master", head_c)
+    assert result["senior"]["source"] == head_a
+    assert result["senior"]["paths"] == lessons.changed(head_a, head_c)
+    assert result["senior"]["decision"].startswith("review")
+
+    # No clean anchor at all: the full delta from the base.
+    fresh = rl.History()
+    fresh.record(data(head_b, "changes"))
+    assert candidate.scope(fresh, "master", head_c)["senior"]["source"] == base
+
+    # An invalid attempt revokes the anchor and escalates to the full delta.
+    state.replay(
+        "Invalid attempt"
+        + history.MARK
+        + "```json\n"
+        + json.dumps(
+            {
+                "version": 1,
+                "role": "senior",
+                "kind": "invalid",
+                "head": head_c,
+                "previous": "first",
+                "reason": "False test claim",
+                "model": "m",
+                "harness": "h",
+                "base": base,
+                "round": 3,
+            }
+        )
+        + "\n```"
+    )
+    reverted = candidate.scope(state, "master", head_c)
+    assert reverted["senior"]["source"] == base
+    assert reverted["senior"]["decision"].startswith("full")
+
+    # Changed base: an anchor whose base no longer matches escalates to full.
+    anchored = rl.History()
+    anchored.record(data(head_a, "clean"))
+    url = lessons.git("remote", "get-url", "origin").strip()
+    other = repo.parent / "other"
+    lessons.git("clone", url, str(other))
+    lessons.git("-C", str(other), "config", "user.name", "Test")
+    lessons.git("-C", str(other), "config", "user.email", "tests@example.invalid")
+    (other / "master-only.txt").write_text("moved", encoding="utf-8")
+    lessons.git("-C", str(other), "add", "-A")
+    lessons.git("-C", str(other), "commit", "-m", "master advanced")
+    lessons.git("-C", str(other), "push", "origin", "master")
+    lessons.git("fetch", "origin")
+    lessons.git("merge", "origin/master", "-m", "merge master")
+    head_d = lessons.commit("HEAD")
+    moved = candidate.scope(anchored, "origin/master", head_d)
+    assert moved["senior"]["source"] == lessons.commit("origin/master")
+    assert moved["senior"]["decision"].startswith("full")
+
+
+def test_legacy_finalization_refused_without_same_head_clean_round(repo, monkeypatch, tmp_path):
+    """SR-013: the legacy route refuses finalization on an unverified head."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.md"
+
+    def publish(text, head_sha):
+        path.write_text(text, encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42],
+                command="publish",
+                head=head_sha,
+                base="master",
+                role="senior",
+                report=path,
+                compact=False,
+            )
+        )
+
+    def legacy_report(kind, round, previous, head_sha):
+        matches = rl.suggest("master", head_sha, "senior")
+        body = "\n\n".join(
+            f"## {title}\nChecked.\nSources read:\n| Source | Requirement |"
+            for title in history.HEADINGS["senior"]
+        )
+        data = {
+            "version": 1,
+            "kind": kind,
+            "round": round,
+            "head": head_sha,
+            "base": matches["base"],
+            "previous": previous,
+            "role": "senior",
+            "model": "fixture",
+            "harness": "pytest",
+            "verdict": "clean",
+            "scope": "Fixture documentation change only",
+            "visual": False,
+            "skill": "ogp-review-learning",
+            "index_checked": True,
+            "catalogue": matches["catalogue"],
+            "suggested": matches["suggested"],
+            "coverage": [
+                {"id": key, "status": "applied", "evidence": "test_fixture verified the pivot"}
+                for key in matches["suggested"]
+            ],
+            "findings": [],
+            "proposals": [],
+        }
+        return body + "\nReview result: clean" + history.MARK + "```json\n" + json.dumps(data) + "\n```"
+
+    first = legacy_report("implementation", 1, "first", head)
+    publish(first, head)
+    (repo / "README.md").write_text("two", encoding="utf-8")
+    head = save()
+    # Refused: finalization on a head without a clean implementation round.
+    with pytest.raises(ValueError, match="stale"):
+        publish(legacy_report("finalization", 2, rl.digest(first), head), head)
+    assert len(rows) == 1
+    # Valid control: implementation on the head, then finalization on that head.
+    second = legacy_report("implementation", 2, rl.digest(first), head)
+    publish(second, head)
+    publish(legacy_report("finalization", 3, rl.digest(second), head), head)
+    assert len(rows) == 3
+
+
+def test_compact_finalization_refused_without_same_head_clean_round(repo, monkeypatch, tmp_path):
+    """SR-013: the compact route refuses finalization on an unverified head."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.json"
+
+    def publish(kind, head_sha):
+        path.write_text(raw_report(kind), encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42],
+                command="publish",
+                head=head_sha,
+                base="master",
+                role="senior",
+                report=path,
+                compact=True,
+            )
+        )
+
+    publish("implementation", head)
+    (repo / "README.md").write_text("two", encoding="utf-8")
+    head = save()
+    with pytest.raises(ValueError, match="stale"):
+        publish("finalization", head)
+    assert len(rows) == 1
+    publish("implementation", head)
+    publish("finalization", head)
+    assert len(rows) == 3
+
+
+def test_publish_refuses_stale_base(repo, monkeypatch, tmp_path):
+    """SR-014: publication refuses a report whose base is not current master."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.json"
+    path.write_text(raw_report("implementation"), encoding="utf-8")
+    args = rl.argparse.Namespace(
+        pr=[42],
+        command="publish",
+        head=head,
+        base="master",
+        role="senior",
+        report=path,
+        compact=True,
+    )
+    # Advance canonical master from a second clone; the local master ref stays.
+    url = lessons.git("remote", "get-url", "origin").strip()
+    other = tmp_path / "other"
+    lessons.git("clone", url, str(other))
+    lessons.git("-C", str(other), "config", "user.name", "Test")
+    lessons.git("-C", str(other), "config", "user.email", "tests@example.invalid")
+    (other / "master-only.txt").write_text("moved", encoding="utf-8")
+    lessons.git("-C", str(other), "add", "-A")
+    lessons.git("-C", str(other), "commit", "-m", "master advanced")
+    lessons.git("-C", str(other), "push", "origin", "master")
+    with pytest.raises(ValueError, match="fetch current master"):
+        rl.execute(args)
+    assert not rows
+    # Passing control: fetch, merge the new master and publish against it.
+    lessons.git("fetch", "origin")
+    lessons.git("merge", "origin/master", "-m", "merge master")
+    args.head = lessons.commit("HEAD")
+    args.base = "origin/master"
+    rl.execute(args)
+    assert len(rows) == 1
+
+
+def test_exercise_uses_canonical_no_inherited_handle_launch(repo, monkeypatch):
+    """SR-009: frozen checks run via Start-Process -Wait -PassThru, never a pipe."""
+    calls = []
+    scripts = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((list(argv), kwargs))
+        scripts.append(Path(argv[-1]).read_text(encoding="utf-8"))
+        return subprocess.CompletedProcess(argv, 124 if len(calls) == 1 else 0)
+
+    monkeypatch.setattr(candidate, "subprocess", type("S", (), {"run": staticmethod(fake_run)}))
+    exe = repo / "dist/OpenGardenPlanner/OpenGardenPlanner.exe"
+    candidate.exercise(exe)
+    assert [call[0][:2] for call in calls] == [["powershell", "-NoProfile"]] * 2
+    assert all("-File" in call[0] for call in calls)
+    smoke, selftest = scripts
+    assert "Start-Process -FilePath $exe -PassThru" in smoke
+    assert "Stop-Process -Id $p.Id; exit 124" in smoke
+    assert "Start-Process -FilePath $exe -ArgumentList '--selftest' -Wait -PassThru" in selftest
+    assert calls[1][1]["env"]["OGP_SELFTEST_LOG"].endswith("review-selftest.log")
+    # Faulty controls: an early smoke exit and a failing self-test both refuse.
+    monkeypatch.setattr(
+        candidate,
+        "subprocess",
+        type("S", (), {"run": staticmethod(lambda argv, **_kw: subprocess.CompletedProcess(argv, 1))}),
+    )
+    with pytest.raises(ValueError, match="smoke"):
+        candidate.exercise(exe)
+    responses = iter([124, 1])
+    monkeypatch.setattr(
+        candidate,
+        "subprocess",
+        type(
+            "S",
+            (),
+            {"run": staticmethod(lambda argv, **_kw: subprocess.CompletedProcess(argv, next(responses)))},
+        ),
+    )
+    with pytest.raises(ValueError, match="selftest"):
+        candidate.exercise(exe)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="handle inheritance is a Windows condition")
+def test_frozen_launch_handle_controls(tmp_path, monkeypatch):
+    """SR-009: a piped launch masks #291; Start-Process reproduces no handle."""
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    if not pythonw.exists():
+        pytest.skip("pythonw.exe unavailable")
+    result = tmp_path / "result.txt"
+    monkeypatch.setenv("OGP_PROBE_RESULT", str(result))
+    (tmp_path / "probe.py").write_text(
+        "import os, pathlib, sys\n"
+        "pathlib.Path(os.environ['OGP_PROBE_RESULT']).write_text("
+        "'none' if sys.stdout is None else 'handle', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    # Faulty control: an inherited pipe hands the GUI-subsystem probe a handle.
+    subprocess.run([str(pythonw), "probe.py"], cwd=tmp_path, stdout=subprocess.PIPE, check=True)
+    assert result.read_text(encoding="utf-8") == "handle"
+    # Passing control: the canonical Start-Process launch inherits no handle.
+    script = tmp_path / "launch.ps1"
+    script.write_text(
+        f"$pythonw = '{pythonw}'\n"
+        f"Set-Location '{tmp_path}'\n"
+        "$p = Start-Process -FilePath $pythonw -ArgumentList 'probe.py' -Wait -PassThru\n"
+        "exit $p.ExitCode\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["powershell", "-NoProfile", "-File", str(script)], check=True)
+    assert result.read_text(encoding="utf-8") == "none"

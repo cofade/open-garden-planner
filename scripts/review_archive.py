@@ -44,6 +44,11 @@ def prepare(raw: str, history: History, base: str, head: str, role: str) -> str:
     if data["kind"] in {"implementation", "finalization"}:
         headings = tuple(re.findall(r"^## (.+)$", body, re.M))
         require(headings == review_history.HEADINGS[role], "use exact role headings in order")
+        first = re.search(r"^## ", body, re.M)
+        require(
+            first and not body[: first.start()].strip(),
+            "remove prose before the first required heading; correct locally, no new review round",
+        )
         for item in data["findings"]:
             if item["status"] in OPEN:
                 for key in ("impact", "action"):

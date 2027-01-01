@@ -24,6 +24,9 @@ For every text-prefiltered AST guard, plant watched spellings split at several a
 - Build a valid frozen executable at head A, advance to head B without rebuilding, and require handoff to refuse the A binary; include a freshly built B control.
 - Append a v2 archive row without its comment on a v1-only draft, then require summary and verify-pr to fail closed; retry the exact canonical report as the passing recovery control.
 - Resolve a P0 before a clean head, reintroduce it on a later head, and require exactly one late.changed_head count; include a same-head discovery control.
+- Invoke the frozen self-test through the canonical Start-Process -Wait -PassThru path and assert no inherited stdout handle; include an inherited-handle faulty control.
+- After a blocked or invalid assessment, require scope to start at the last clean head or the full applicable base, never at the blocked head; include a cumulative two-push control.
+- Publish a finalization on a changed head without same-head clean implementation through both legacy and compact routes and require both to refuse it; include a valid same-head control.
 
 ## Expected
 
@@ -34,5 +37,9 @@ Every AST-visible watched spelling survives prefiltering, and each planted censu
 Evidence: https://github.com/cofade/open-garden-planner/pull/1343
 
 Every stale or incomplete candidate fails for the stated reason, exact retry recovers once, and each later P0/P1 is counted once by head relationship.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
+
+The canonical frozen condition is exercised, blocked history cannot narrow review scope, and both publication protocols enforce the same finalization prerequisite.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350

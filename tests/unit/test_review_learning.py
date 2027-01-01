@@ -266,11 +266,15 @@ def test_round_metrics_and_lineage(monkeypatch, verdict):
         for f in findings
     ]
     state.record({**verdict, "round": 3, "head": "d", "findings": third})
+    # SR-013: a finalization may only confirm the head that carries the clean
+    # implementation round; a changed head without one is refused (see the
+    # dedicated refusal test). Here the finalization re-review on the same head
+    # finds a reintroduced defect, so the verdict is changes.
     state.record(
         {
             **second,
             "round": 4,
-            "head": "e",
+            "head": "d",
             "kind": "finalization",
             "findings": [
                 dict(third[0], status="reintroduced"),
@@ -555,31 +559,38 @@ def test_replay_mixed_archived_history(monkeypatch, verdict):
 
 
 def test_overlapping_run_intervals(monkeypatch):
+    """SR-006: intervals are per workflow; a frozen-only run never mixes into CI."""
     state = history.History(events=[{"head": "a"}, {"head": "b"}])
+
+    def run(head, name, start, finish):
+        return {
+            "head_sha": head,
+            "html_url": "link",
+            "name": name,
+            "event": "pull_request",
+            "conclusion": "success",
+            "status": "completed",
+            "run_attempt": 1,
+            "created_at": f"2026-01-01T10:00:{start:02}Z",
+            "updated_at": f"2026-01-01T10:00:{finish:02}Z",
+        }
 
     def fake(*args):
         head = "a" if "head_sha=a" in args[-1] else "b"
-        start = 0 if head == "a" else 10
-        return [
-            {
-                "workflow_runs": [
-                    {
-                        "head_sha": head,
-                        "html_url": "link",
-                        "name": "CI",
-                        "event": "pull_request",
-                        "conclusion": "success",
-                        "status": "completed",
-                        "run_attempt": 1,
-                        "created_at": f"2026-01-01T10:00:{start:02}Z",
-                        "updated_at": f"2026-01-01T10:00:{start + 20:02}Z",
-                    }
-                ]
-            }
-        ]
+        runs = [run(head, "CI", 0 if head == "a" else 10, 20 if head == "a" else 30)]
+        if head == "a":
+            # A frozen-only first attempt must not widen the regular CI union.
+            runs.append(run(head, "Frozen self-test", 0, 50))
+        return [{"workflow_runs": runs}]
 
     monkeypatch.setattr(rl, "gh", fake)
-    assert rl.ci_intervals(state)["completed_first_attempt_union_seconds"] == 30
+    result = rl.ci_intervals(state)
+    assert result["first_attempt_seconds_by_workflow"] == {
+        "CI": 30,
+        "Frozen self-test": 50,
+    }
+    assert result["regular_ci_union_seconds"] == 30
+    assert result["frozen_selftest_union_seconds"] == 50
 
 
 def test_tail_blocks_first_migration(monkeypatch, verdict):
@@ -688,3 +699,120 @@ def test_workflow_inventory_and_scope_language():
         change = (folder / "ogp-change-control/SKILL.md").read_text(encoding="utf-8")
         assert "full updated branch" not in change and "only workflows" not in change
         assert "ADR-094 scope" in (folder / "deliver-package/SKILL.md").read_text(encoding="utf-8")
+
+
+def test_preflight_refuses_preamble_without_new_round(verdict):
+    """SR-010: redundant preamble is a local correction, never a new review round."""
+    for text in ("Progress narration\n\n" + body(), "Status update\n" + body()):
+        with pytest.raises(ValueError, match="before the first"):
+            rl.validate_round(encode(verdict, text), "a", "b", "senior")
+        with pytest.raises(ValueError, match="before the first"):
+            archive.prepare(encode(verdict, text), history.History(), "a", "b", "senior")
+    # The #1338 regression: the refused draft creates no round; the locally
+    # corrected report keeps round 1 instead of forcing a fresh assessment.
+    state = history.History()
+    with pytest.raises(ValueError, match="before the first"):
+        archive.prepare(encode(verdict, "Progress narration\n\n" + body()), state, "a", "b", "senior")
+    assert state.rounds == {"senior": [], "3d": []}
+    corrected = archive.prepare(encode(verdict, body()), state, "a", "b", "senior")
+    assert history.validate_round(corrected, "a", "b", "senior")["round"] == 1
+
+
+def test_legacy_publish_refuses_finalization_without_same_head_clean(monkeypatch, verdict, tmp_path):
+    """SR-013: the legacy route enforces the compact route's finalization prerequisite.
+
+    Record/replay stays permissive so v1 history is read as published; the
+    prerequisite binds at both publication boundaries.
+    """
+    report = tmp_path / "report.md"
+    report.write_text(
+        encode({**verdict, "kind": "finalization", "round": 2}, body()), encoding="utf-8"
+    )
+    monkeypatch.setattr(rl, "gh", lambda *args, **kwargs: {"login": "author"})
+    state = rl.History()
+    monkeypatch.setattr(rl, "read_history", lambda records, owner: (state, set()))
+    with pytest.raises(ValueError, match="stale"):
+        rl.publish(1, "author", "b", report.read_text(encoding="utf-8"), [])
+    with pytest.raises(ValueError, match="senior role"):
+        rl.publish(
+            1,
+            "author",
+            "b",
+            encode({**verdict, "kind": "finalization", "round": 2, "role": "3d"}, body("3d")),
+            [],
+        )
+
+
+def test_history_full_interleaves_chronologically(monkeypatch, verdict):
+    """SR-012: --full merges comments and archived assessments into one chronology."""
+    monkeypatch.setattr(history, "commit", lambda ref: ref)
+    first = encode(verdict, body())
+    second = encode({**verdict, "round": 2, "previous": rl.digest(first)}, body())
+    rows = [("a" * 40, first), ("b" * 40, second)]
+    monkeypatch.setattr(archive.Archive, "load", lambda _self: rows)
+
+    def comment(text, moment):
+        return {
+            "body": text,
+            "user": {"login": "owner"},
+            "created_at": moment,
+            "updated_at": moment,
+        }
+
+    records = [
+        comment("kickoff note", "2026-12-29T09:00:00Z"),
+        comment(archive.verdict(first, "a" * 40), "2026-12-29T10:00:00Z"),
+        comment("ordinary owner comment between rounds", "2026-12-29T11:00:00Z"),
+        comment(archive.verdict(second, "b" * 40), "2026-12-29T12:00:00Z"),
+    ]
+    monkeypatch.setattr(rl, "comments", lambda _n: records)
+    monkeypatch.setattr(rl, "view", lambda _n: {"author": {"login": "owner"}, "headRefOid": "b"})
+    full = rl.execute(rl.argparse.Namespace(pr=[42], command="history", full=True))
+    assert [row["kind"] for row in full["comments"]] == [
+        "comment",
+        "comment",
+        "assessment",
+        "comment",
+        "comment",
+        "assessment",
+    ]
+    assessments = [row for row in full["comments"] if row["kind"] == "assessment"]
+    assert [row["sha"] for row in assessments] == ["a" * 40, "b" * 40]
+    assert assessments[0]["event"]["pr"] == 42
+    assert assessments[0]["body"] == first and assessments[1]["body"] == second
+    brief = rl.execute(rl.argparse.Namespace(pr=[42], command="history", full=False))
+    assert [row["kind"] for row in brief["comments"]] == ["comment"] * 4
+    human = rl.format_human("history", full)
+    assert "Assessment 3 (owner, archive aaaaaaaaaa)" in human
+
+
+def test_visible_text_excludes_markup_and_link_destinations():
+    """SR-006: visible sizes count rendered text, not Markdown destinations."""
+    link = (
+        "See [Full assessment](https://github.com/cofade/open-garden-planner"
+        "/blob/abc123/assessment.md) now"
+    )
+    assert rl.visible_text(link) == "See Full assessment now"
+    assert rl.visible_text("<!-- hidden -->\n**bold** and `code`") == "bold and code"
+    assert rl.visible_text("![shot](https://example.invalid/x.png)") == "shot"
+
+
+def test_human_summary_reports_ci_block():
+    """SR-006: human --ci output carries the same CI evidence as the JSON."""
+    info = {
+        "previous": "x",
+        "covered": {},
+        "observations": {},
+        "findings": {},
+        "pending": [],
+        "stats": {},
+        "ci": {
+            "first_attempt_seconds_by_workflow": {"CI": 30.0, "Frozen self-test": 50.0},
+            "regular_ci_union_seconds": 30.0,
+            "frozen_selftest_union_seconds": 50.0,
+        },
+    }
+    text = rl.format_human("summary", {"pull_requests": {1350: info}, "aggregate": {}})
+    assert "CI first-attempt seconds by workflow" in text
+    assert "Frozen self-test" in text
+    assert "frozen self-test union: 50.0 s" in text

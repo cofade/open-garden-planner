@@ -19,11 +19,16 @@ Trace units, denominator and direction to the harness. Recompute the claim and t
 
 - Replay a sanitized history containing resolved and reintroduced findings after clean, compute distinct disposition and late-head counts independently, and plant a fresh wrong total in each supported output form.
 - Compare review, CI and owner-handoff interval outputs with independently calculated timestamp unions and explicit unavailable cases.
+- Render compact Markdown to visible text before comparing visible characters, report CI intervals per workflow with frozen self-tests separate from regular CI, and include the CI block in human-readable --ci output; plant a frozen-only first-attempt run and a Markdown-link fixture.
 
 ## Expected
 
 Reported numbers agree with the source. Automated checks reject previously unseen wrong values in supported forms.
 
 The summary matches the independent counts and rejects the planted wrong values; unavailable intervals remain explicit rather than inferred from publication timestamps.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
+
+Visible sizes exclude markup and metadata, regular CI and frozen intervals are not mixed, and human and machine summaries report the same CI evidence.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350

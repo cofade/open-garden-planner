@@ -154,3 +154,40 @@ one release-version-claims (tests/unit/test_docs_truth.py). Geometry invariants
 and release strings belong in deterministic tests. Render composition, indirect
 interaction variants and historical wording still need judgment. Prefer a
 regression that fails with the defect restored before expanding these lessons.
+
+## Addendum 2 — fail-closed review scope, publication and measurement (#1350 round 2)
+
+Senior review round 2 on PR #1350 found six escape routes; all are closed in the
+same PR and pinned by tests/unit/test_review_learning.py and
+tests/integration/test_review_learning.py:
+
+- Scope anchors only at a clean verified round per role. Blocked, changes or
+  invalid history never narrows the cumulative delta; an invalid attempt revokes
+  the anchor, and a changed base escalates to the full applicable delta.
+- Finalization requires a clean same-head implementation review or an explicit
+  verified carry and is senior-only. Both publication routes enforce this at
+  their boundary (compact via History.verify before replay, legacy via publish
+  before any comment write). Record/replay itself stays permissive on purpose:
+  the append-only record must read v1 history as published, never re-judge it —
+  the baseline PRs contain a real bypass finalization that replay still accepts.
+- Publication in both routes refuses a report whose base is not current canonical
+  master (remote ls-remote, never a stale local ref) before any archive or comment
+  write; the head must contain that master.
+- Preflight and validate_round refuse non-whitespace prose before the first
+  required heading as a local formatting correction that creates no review round.
+- history --full interleaves ordinary comments, compact verdicts and full
+  assessments into one chronological sequence, preserving archive SHA and event
+  metadata on each assessment row.
+- The frozen handoff exercise launches through the canonical PowerShell
+  Start-Process -Wait -PassThru path with OGP_SELFTEST_LOG, so the #291
+  no-inherited-stdout condition is actually exercised; a subprocess pipe would
+  mask it.
+- summary --ci reports first-attempt intervals per workflow with frozen
+  self-tests separate from regular CI, includes the CI block in human output, and
+  counts visible characters after Markdown rendering (link destinations and markup
+  excluded) alongside raw sizes.
+
+Evidence refs retained for superseded reviewed heads live under
+refs/heads/review-evidence/pr-<N>-superseded so restore_objects can always fetch
+them after a rebase. Post-merge retention of the evidence ref itself remains to
+be observed on the first merged v2 PR; it cannot be demonstrated on an open draft.

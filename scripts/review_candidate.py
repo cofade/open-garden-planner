@@ -18,8 +18,14 @@ def scope(history: History, base: str, head: str) -> Record:
     require(git("merge-base", start, head).strip() == start, "update branch to current base")
     result: Record = {}
     for role in ("3d", "senior"):
-        last = history.last.get(role, {})
-        source = last.get("head", start)
+        # SR-011: only a clean verified round anchors the cumulative delta.
+        # Blocked, changes or invalid history never narrows the review scope.
+        anchor = history.clean.get(role)
+        source = anchor["head"] if anchor else start
+        if anchor and (
+            anchor["base"] != start or git("merge-base", source, head).strip() != source
+        ):
+            source = start
         paths = changed(source, head)
         if (
             role == "3d"
@@ -27,8 +33,8 @@ def scope(history: History, base: str, head: str) -> Record:
             and not needs_visual(changed(start, head), start, head)
         ):
             decision = "no automatic visual trigger: inspect indirect effects before excluding"
-        elif not last or last["base"] != start or git("merge-base", source, head).strip() != source:
-            decision = "full: initial, changed base or unrelated history"
+        elif source == start:
+            decision = "full: no clean anchor, changed base or unrelated history"
             paths = changed(start, head)
         elif history.covered.get(role) == head:
             decision = "verified: reuse evidence on unchanged requirements"
@@ -93,22 +99,41 @@ def freeze(head: str) -> Record:
 
 
 def exercise(exe: Path) -> None:
-    with subprocess.Popen(
-        [str(exe)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    ) as child:
-        try:
-            child.wait(timeout=8)
-        except subprocess.TimeoutExpired:
-            child.terminate()
-            child.wait(timeout=30)
-        else:
-            raise ValueError("frozen process exited during smoke")
-    subprocess.run(
-        [str(exe), "--selftest"],
-        check=True,
-        timeout=360,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    """Run both frozen checks through the canonical no-inherited-handle launch (#291).
+
+    Start-Process uses ShellExecute, so the GUI-subsystem exe inherits no stdout
+    handle; a subprocess pipe would hand it one and mask the #291 class of Agent
+    API failure. The script text mirrors frozen-selftest.yml and release.yml.
+    """
+    from scripts.review_lessons import ROOT
+
+    quoted = str(exe).replace("'", "''")
+    script = receipt_path("review-exercise.ps1")
+    script.write_text(
+        "$ErrorActionPreference = 'Stop'\n"
+        f"$exe = '{quoted}'\n"
+        "$p = Start-Process -FilePath $exe -PassThru\n"
+        "Start-Sleep -Seconds 8\n"
+        "if ($p.HasExited) { exit $p.ExitCode } else { Stop-Process -Id $p.Id; exit 124 }\n",
+        encoding="utf-8",
     )
+    smoke = subprocess.run(["powershell", "-NoProfile", "-File", str(script)], cwd=ROOT)
+    require(smoke.returncode == 124, f"frozen smoke exit {smoke.returncode}, expected 124")
+    script.write_text(
+        "$ErrorActionPreference = 'Stop'\n"
+        f"$exe = '{quoted}'\n"
+        "if (-not (Test-Path -LiteralPath $exe)) { exit 1 }\n"
+        "$p = Start-Process -FilePath $exe -ArgumentList '--selftest' -Wait -PassThru\n"
+        "exit $p.ExitCode\n",
+        encoding="utf-8",
+    )
+    selftest = subprocess.run(
+        ["powershell", "-NoProfile", "-File", str(script)],
+        cwd=ROOT,
+        timeout=360,
+        env={**os.environ, "OGP_SELFTEST_LOG": str(receipt_path("review-selftest.log"))},
+    )
+    require(selftest.returncode == 0, f"frozen selftest exit {selftest.returncode}, expected 0")
 
 
 def candidate(
