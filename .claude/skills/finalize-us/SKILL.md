@@ -33,7 +33,7 @@ candidate skip directly to section 3. Do not review again after confirmation.
 Changed code or a failed manual check returns to implementation. A replacement
 build requires fresh handoff and testing. A transient CI retry only requires revalidation.
 
-Run the checks required by `AGENTS.md` Workflow step 4, including both frozen-exe checks. If
+Run the checks required by `AGENTS.md` Workflow step 4. Use the freeze command in ogp-review-learning for the build before both frozen checks. If
 strings changed, update and compile translations first. The test rule (#1054, ADR-085):
 Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. Run senior-reviewer in a fresh worktree
 against the branch diff; address P0/P1 findings and repeat review after fixes. For visible 3D

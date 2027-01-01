@@ -307,7 +307,7 @@ warnings — see §11.1/§11.2 and ADR-044.
 
 ## 7.4 CI/CD Pipeline (GitHub Actions)
 
-Six workflow files in `.github/workflows/`: `ci.yml`, `release.yml`, `frozen-selftest.yml`
+Eight workflow files in `.github/workflows/`: `ci.yml`, `context.yml`, `coverage-map.yml`, `release.yml`, `frozen-selftest.yml`
 (frozen-exe smoke on demand and on pull requests touching the app), `msix-store-verify.yml`
 (a real install of the Store package, on demand and on pull requests touching the
 packaging — §7.2a), and the two scheduled report-only workflows `dependency-review.yml` and

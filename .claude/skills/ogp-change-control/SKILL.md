@@ -287,7 +287,6 @@ trust this table):
 | Test performance | `scripts/check_translations.py`, then `pytest tests/ -m perf -v -n 0` | Job `test-perf`: a separate command because `addopts` deselects the `perf`-marked timing tests from the default run (§8.10.4) |
 | Test | runs no test | The required check: `if: always()`, needs `changes` and both jobs above, and fails unless all succeeded (a skipped required job would report as passing); `test-perf` may be `skipped` only for `scope=docs`. Writes the report-only duration comparison into the job summary |
 | Security | `bandit -r src/ --severity-level high` + `scripts/check_no_secrets.py` | Bandit fails only on HIGH severity |
-| Agent context | `scripts/check_agent_context.py` | CLAUDE.md / AGENTS.md parity + skill-tree parity |
 | Dependencies | `scripts/check_dependency_lock.py`; `pip-audit` over the exported lock on both OSes (AUD-054) | Linux/Windows; lock freshness, PEP 751 export agreement and the dependency audit |
 | Types | `scripts/check_mypy_baseline.py` | Linux/Windows Python 3.11; per-file allowances, strict mypy |
 | Coverage partition (0-3) | non-perf suite split by stable test-ID hash (`scripts/ci_shard.py`), branch tracing | Linux; four runners since #1051, xdist within each (#601) |
@@ -351,7 +350,7 @@ and the NEXT step prints the self-test log: it runs `always()`, also after a ste
 off by its time limit, reads inside `try`/`catch` and cannot fail. Limits: build step 30
 minutes, smoke 5, self-test 10, the job 45. Unproven until its first run on a runner.
 
-Those three are the only workflows in the repo (`add-to-project.yml` was deleted in #293; see §11.4).
+See the complete workflow inventory in the deployment view, section 7.4. The context workflow handles agent parity separately.
 
 ## 4. Change checklist — start to finish
 
@@ -378,7 +377,7 @@ equivalents in parentheses.
 | 14 | Delete local branch; `/clear` context | |
 
 If manual testing fails at step 12: fix on the same branch, re-run steps 4–11 (including
-a fresh senior-reviewer pass on the full updated branch), keep the PR draft. If the *design* fails,
+ADR-094 follow-up scope and direct finalization on the updated head), keep the PR draft. If the *design* fails,
 be prepared to drop the feature — US-B7 shows that is a legitimate outcome.
 
 Reviewing someone else's PR instead of authoring one? Use the existing `analyze-pr` skill

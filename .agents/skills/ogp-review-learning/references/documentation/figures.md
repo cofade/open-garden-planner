@@ -17,6 +17,13 @@ A blacklist of retired figures accepts fresh errors.
 
 Trace units, denominator and direction to the harness. Recompute the claim and try a fresh wrong figure of the same form against its guard.
 
+- Replay a sanitized history containing resolved and reintroduced findings after clean, compute distinct disposition and late-head counts independently, and plant a fresh wrong total in each supported output form.
+- Compare review, CI and owner-handoff interval outputs with independently calculated timestamp unions and explicit unavailable cases.
+
 ## Expected
 
 Reported numbers agree with the source. Automated checks reject previously unseen wrong values in supported forms.
+
+The summary matches the independent counts and rejects the planted wrong values; unavailable intervals remain explicit rather than inferred from publication timestamps.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350

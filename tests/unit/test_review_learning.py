@@ -392,6 +392,7 @@ def test_pagination_rest_fallback_and_legacy_summary(monkeypatch):
         lambda _n: [{"body": "Legacy manual comment", "user": {"login": "user"}}],
     )
     monkeypatch.setattr(rl, "view", lambda _n: {"headRefOid": "b", "author": {"login": "user"}})
+    monkeypatch.setattr(archive.Archive, "load", lambda _self: [])
     summary = rl.execute(rl.argparse.Namespace(pr=[1321], command="summary"))
     assert summary["pull_requests"][1321] == {
         "excluded": "No v1 review history",
@@ -504,44 +505,186 @@ def test_invalid_attempt_revokes_old_pass_and_requires_fields(monkeypatch, verdi
     with pytest.raises(ValueError, match="missing"):
         state.verify("b", "a", final=False)
 
+
 def test_compact_large_history_format_and_privacy(verdict):
-    text=encode(verdict,body()).replace(history.MARK,history.MARK+"\n")
-    canonical=archive.prepare(text,history.History(),"a","b","senior")
-    assert history.validate_round(canonical,"a","b","senior")==verdict
-    with pytest.raises(ValueError,match="redact"):
-        archive.prepare("/home/example/private\n"+text,history.History(),"a","b","senior")
-    verdict["findings"]=[{"id":f"SR-{n:03}","status":"resolved","evidence":"Verified regression test"*30} for n in range(500)]
-    comment=archive.verdict(encode(verdict),"a"*40)
-    assert "500 resolved" in comment and len(comment)<1500
+    text = encode(verdict, body()).replace(history.MARK, history.MARK + "\n")
+    canonical = archive.prepare(text, history.History(), "a", "b", "senior")
+    assert history.validate_round(canonical, "a", "b", "senior") == verdict
+    with pytest.raises(ValueError, match="redact"):
+        archive.prepare("/home/example/private\n" + text, history.History(), "a", "b", "senior")
+    verdict["findings"] = [
+        {"id": f"SR-{n:03}", "status": "resolved", "evidence": "Verified regression test" * 30}
+        for n in range(500)
+    ]
+    comment = archive.verdict(encode(verdict), "a" * 40)
+    assert "500 resolved" in comment and len(comment) < 1500
     verdict.update(verdict="changes")
-    verdict["findings"].append({"id":"SR-600","status":"reintroduced","severity":"P0","origin":"first","evidence":"undo loses the ridge","action":"restore ridge"})
-    comment=archive.verdict(encode(verdict),"a"*40)
+    verdict["findings"].append(
+        {
+            "id": "SR-600",
+            "status": "reintroduced",
+            "severity": "P0",
+            "origin": "first",
+            "evidence": "undo loses the ridge",
+            "action": "restore ridge",
+        }
+    )
+    comment = archive.verdict(encode(verdict), "a" * 40)
     assert "P0 SR-600" in comment and "restore ridge" in comment and "reintroduced" in comment
 
 
-def test_replay_mixed_archived_history(monkeypatch,verdict):
-    monkeypatch.setattr(history,"commit",lambda ref:ref)
-    legacy=encode(verdict,body())
-    following=encode({**verdict,"round":2,"kind":"finalization","previous":rl.digest(legacy)},body())
-    rows=[("f"*40,following)]
-    monkeypatch.setattr(archive.Archive,"load",lambda _self:rows)
-    records=[*comments(legacy),{"body":archive.verdict(following,"f"*40),"user":{"login":"author"}}]
-    replay,seen,_=rl.archived(42,"author",records)
-    assert len(seen)==2 and replay.last["senior"]["round"]==2
-    with pytest.raises(ValueError,match="legacy event"):
-        rl.archived(42,"author",records+comments(legacy))
-    records[-1]["user"]["login"]="other"
-    with pytest.raises(ValueError,match="unauthorized"):
-        rl.archived(42,"author",records)
+def test_replay_mixed_archived_history(monkeypatch, verdict):
+    monkeypatch.setattr(history, "commit", lambda ref: ref)
+    legacy = encode(verdict, body())
+    following = encode(
+        {**verdict, "round": 2, "kind": "finalization", "previous": rl.digest(legacy)}, body()
+    )
+    rows = [("f" * 40, following)]
+    monkeypatch.setattr(archive.Archive, "load", lambda _self: rows)
+    records = [
+        *comments(legacy),
+        {"body": archive.verdict(following, "f" * 40), "user": {"login": "author"}},
+    ]
+    replay, seen, _ = rl.archived(42, "author", records)
+    assert len(seen) == 2 and replay.last["senior"]["round"] == 2
+    with pytest.raises(ValueError, match="legacy event"):
+        rl.archived(42, "author", records + comments(legacy))
+    records[-1]["user"]["login"] = "other"
+    with pytest.raises(ValueError, match="unauthorized"):
+        rl.archived(42, "author", records)
 
 
 def test_overlapping_run_intervals(monkeypatch):
-    state=history.History(events=[{"head":"a"},{"head":"b"}])
+    state = history.History(events=[{"head": "a"}, {"head": "b"}])
+
     def fake(*args):
-        head="a" if "head_sha=a" in args[-1] else "b"
-        start=0 if head=="a" else 10
-        return [{"workflow_runs":[{"head_sha":head,"html_url":"link","name":"CI","event":"pull_request",
-                "conclusion":"success","status":"completed","run_attempt":1,
-                "created_at":f"2026-01-01T10:00:{start:02}Z","updated_at":f"2026-01-01T10:00:{start+20:02}Z"}]}]
-    monkeypatch.setattr(rl,"gh",fake)
-    assert rl.ci_intervals(state)["completed_first_attempt_union_seconds"]==30
+        head = "a" if "head_sha=a" in args[-1] else "b"
+        start = 0 if head == "a" else 10
+        return [
+            {
+                "workflow_runs": [
+                    {
+                        "head_sha": head,
+                        "html_url": "link",
+                        "name": "CI",
+                        "event": "pull_request",
+                        "conclusion": "success",
+                        "status": "completed",
+                        "run_attempt": 1,
+                        "created_at": f"2026-01-01T10:00:{start:02}Z",
+                        "updated_at": f"2026-01-01T10:00:{start + 20:02}Z",
+                    }
+                ]
+            }
+        ]
+
+    monkeypatch.setattr(rl, "gh", fake)
+    assert rl.ci_intervals(state)["completed_first_attempt_union_seconds"] == 30
+
+
+def test_tail_blocks_first_migration(monkeypatch, verdict):
+    monkeypatch.setattr(history, "commit", lambda ref: ref)
+    first = encode(verdict, body())
+    last = encode(
+        {**verdict, "round": 2, "kind": "finalization", "previous": rl.digest(first)}, body()
+    )
+    invalid = encode(
+        {
+            **verdict,
+            "round": 3,
+            "kind": "invalid",
+            "reason": "False test claim",
+            "previous": rl.digest(last),
+        }
+    )
+    records = comments(first) + comments(last)
+    monkeypatch.setattr(rl, "comments", lambda _: records)
+    monkeypatch.setattr(rl, "view", lambda _: {"author": {"login": "author"}, "headRefOid": "b"})
+    monkeypatch.setattr(archive.Archive, "load", lambda _self: [("a" * 40, invalid)])
+    for name in ("summary", "verify-pr", "history", "handoff", "confirm"):
+        with pytest.raises(ValueError, match="incomplete publication"):
+            rl.execute(rl.argparse.Namespace(pr=[42], command=name))
+
+
+def test_preflight_rejects_reordered_and_unactionable(verdict):
+    bad = body().replace("## Overall verdict", "## Wrong title")
+    with pytest.raises(ValueError, match="exact role headings"):
+        archive.prepare(encode(verdict, bad), history.History(), "a", "b", "senior")
+    item = {"id": "SR-001", "status": "open", "severity": "P0", "origin": "first"}
+    for field in ("impact", "action"):
+        with pytest.raises(ValueError, match=field):
+            archive.prepare(
+                encode({**verdict, "findings": [item]}, body()),
+                history.History(),
+                "a",
+                "b",
+                "senior",
+            )
+        item[field] = "Undo loses the original geometry"
+
+
+def test_reintroduced_metrics_and_unavailable_times(verdict):
+    state = history.History()
+
+    def event(head, status, result):
+        item = {
+            "id": "SR-001",
+            "severity": "P0",
+            "status": status,
+            "origin": "first",
+            "evidence": "undo loses the ridge",
+        }
+        return {
+            **verdict,
+            "report_length": 100,
+            "head": head,
+            "findings": [item],
+            "verdict": result,
+        }
+
+    state.events = [
+        event("a", "open", "changes"),
+        event("b", "resolved", "clean"),
+        event("c", "reintroduced", "changes"),
+        event("c", "reintroduced", "changes"),
+    ]
+    pr = {"headRefOid": "c"}
+    result = rl.observations(state, [], pr)
+    assert result["late.changed_head"] == 1 and result["dispositions"] == {"reintroduced": 1}
+    assert result["owner_handoff_seconds"] is result["review_seconds"] is None
+    state.events[1]["head"] = "c"
+    state.events[-1].update(
+        review_started="2026-01-01T10:00:00Z",
+        review_finished="2026-01-01T10:00:09Z",
+        handoff_at="2026-01-01T12:00:00Z",
+        owner_confirmed_at="2026-01-01T12:03:00Z",
+    )
+    result = rl.observations(state, [], pr)
+    assert result["late.same_head"] == 1 and "late.changed_head" not in result
+    assert result["review_seconds"] == 9 and result["owner_handoff_seconds"] == 180
+
+
+def test_wrong_push_remote(monkeypatch):
+    def remote(*args):
+        return "https://github.com/" + ("wrong/repo" if "--push" in args else archive.REPO)
+
+    monkeypatch.setattr(archive, "git", remote)
+    with pytest.raises(ValueError, match="canonical"):
+        archive.canonical_remote("origin")
+
+
+def test_workflow_inventory_and_scope_language():
+    root = rl.ROOT
+    docs = (
+        (root / "docs/07-deployment-view/README.md")
+        .read_text(encoding="utf-8")
+        .split("## 7.4 CI/CD Pipeline")[1]
+        .split("### CI Workflow")[0]
+    )
+    for path in (root / ".github/workflows").glob("*.yml"):
+        assert path.name in docs
+    for tree in lessons.TREES:
+        folder = root / tree / "skills"
+        change = (folder / "ogp-change-control/SKILL.md").read_text(encoding="utf-8")
+        assert "full updated branch" not in change and "only workflows" not in change
+        assert "ADR-094 scope" in (folder / "deliver-package/SKILL.md").read_text(encoding="utf-8")

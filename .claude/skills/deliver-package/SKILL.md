@@ -274,8 +274,7 @@ Docs are **English-only** — never let a German UI label leak into doc prose.
 Apply `ogp-review-learning` for author self-check. Push and open the draft first. Publish
 concise verdicts linked to full assessments. Complete finalization, CI and frozen handoff before issuing the manual checklist. Follow ADR-094 for later revisions.
 
-Run the `senior-reviewer` agent against the branch diff in a fresh worktree — **once per PR, and
-again after every round of fixes, until it comes back clean**. The gate itself, its
+Run the `senior-reviewer` agent against the branch diff in a fresh worktree — **for each PR, using ADR-094 scope after fixes and direct finalization before handoff**. The gate itself, its
 round-on-round catches, the unmet-gate carve-out and the reviews-are-not-oracles rule all live
 in `ogp-change-control` §2.4; read it rather than this paragraph.
 

@@ -21,6 +21,10 @@ In an isolated fixture reintroduce the defect in each affected branch. Check act
 
 For every text-prefiltered AST guard, plant watched spellings split at several adjacent-literal boundaries and with escaped characters; assert both that the AST helper reports the spelling and that the prefilter retains the module. Include a passing unsplit control and a faulty escaping lookup that must be reported by the census.
 
+- Build a valid frozen executable at head A, advance to head B without rebuilding, and require handoff to refuse the A binary; include a freshly built B control.
+- Append a v2 archive row without its comment on a v1-only draft, then require summary and verify-pr to fail closed; retry the exact canonical report as the passing recovery control.
+- Resolve a P0 before a clean head, reintroduce it on a later head, and require exactly one late.changed_head count; include a same-head discovery control.
+
 ## Expected
 
 Every faulty variant fails for the intended reason and the valid control passes.
@@ -28,3 +32,7 @@ Every faulty variant fails for the intended reason and the valid control passes.
 Every AST-visible watched spelling survives prefiltering, and each planted census violation is reported for the intended reason while valid controls pass.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1343
+
+Every stale or incomplete candidate fails for the stated reason, exact retry recovers once, and each later P0/P1 is counted once by head relationship.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
