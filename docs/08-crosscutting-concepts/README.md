@@ -11025,6 +11025,15 @@ and boundary segments whose row interval meets it within the 0.001 cm snap toler
 plus two 1e-6 cm clipper grid steps, so work does not repeat every mask on every row
 (the 96-island regression court adds 304 candidate masks over 154 rows instead of
 all 96 per row, and a 4,094-vertex circular deck snaps only strip-local segments).
+Cut-out masks are also unioned once per builder call on the same integer grid, so
+masks whose row intervals overlap no longer multiply the per-strip clip work: 96
+nested ellipses collapse to the outer path, and subtracting the union excludes the
+same region (verified by clipper XOR against sequential per-mask subtraction and by
+byte-identical meshes across 60 relief cases). The geometry-lane estimate counts
+contextual cut-out vertices (`params["lawn_cutouts"]`) as well: once they reach
+`PREPARE_OFF_THREAD_CUTOUT_VERTICES` (2,000 — ten 13 cm strips times 2,000 vertices
+already exceeds the 20,000-vertex synchronous budget) the pass prepares off the GUI
+thread (3D-003 round 3).
 `triangulate_polygon` validates strictly convex rings without the ear search's
 repeated point-in-triangle scans and emits the ear clipper's exact triangle order,
 so the many small convex strips of a dense outline do not pay its cubic cost;

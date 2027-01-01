@@ -18,8 +18,10 @@ import math
 from types import SimpleNamespace
 
 import numpy as np
+import pyclipper
 import pytest
 
+from open_garden_planner.core import shadow_geometry
 from open_garden_planner.core.scene3d import (
     Material,
     Mesh,
@@ -1240,6 +1242,71 @@ def test_sand_relief_prepares_cutouts_once_and_clips_only_strip_candidates(
     assert sum(added) < len(cutouts) * len(added) // 10
     samples = np.asarray(centres)
     assert not _covered_points(samples, meshes).any(), "a ridge crosses an island centre"
+
+
+def _nested_ellipses(width: float, height: float, count: int = 96,
+                     vertices: int = 62) -> tuple[tuple[tuple[float, float], ...], ...]:
+    """Nested elliptical masks centred on one point, each 0.2 % smaller than the
+    previous (the 3D-003 round-3 overlapping arrangement)."""
+    rings = []
+    for index in range(count):
+        rx = 0.45 * width * (1.0 - 0.002 * index)
+        ry = 0.30 * height * (1.0 - 0.002 * index)
+        rings.append(tuple((rx * math.cos(2.0 * math.pi * k / vertices),
+                            ry * math.sin(2.0 * math.pi * k / vertices))
+                           for k in range(vertices)))
+    return tuple(rings)
+
+
+def test_nested_cutout_masks_union_to_the_outer_path() -> None:
+    """3D-003 round 3: row filtering cannot help when every nested mask meets every
+    strip, so the masks are unioned once — 96 nested ellipses become one clip path."""
+    assert len(surfaces.ReliefCutouts(_nested_ellipses(2000.0, 1000.0))) == 1
+
+
+def test_disjoint_cutout_masks_keep_their_individual_paths() -> None:
+    """The union must not merge disjoint masks: spaced islands keep one path each,
+    so per-strip row filtering behaves exactly as before."""
+    circles = tuple(
+        tuple((cx + 10.0 * math.cos(2.0 * math.pi * k / 12),
+               cy + 10.0 * math.sin(2.0 * math.pi * k / 12)) for k in range(12))
+        for cx, cy in ((0.0, 0.0), (100.0, 0.0), (0.0, 100.0), (100.0, 100.0))
+    )
+    assert len(surfaces.ReliefCutouts(circles)) == 4
+
+
+def test_union_clipping_matches_sequential_mask_subtraction() -> None:
+    """Subtracting the prepared union excludes the same region as subtracting every
+    mask one by one. The clipper's XOR area compares the regions independent of
+    path and vertex ordering; only integer-grid dust is allowed."""
+    scale = shadow_geometry.RELIEF_CLIPPER_SCALE
+    rect = rectangle(2000.0, 1000.0)
+    disjoint = tuple((950.0 + 30.0 * math.cos(2.0 * math.pi * k / 20),
+                      450.0 + 30.0 * math.sin(2.0 * math.pi * k / 20))
+                     for k in range(20))
+    masks = _nested_ellipses(2000.0, 1000.0, count=8) + (disjoint,)
+    reference = pyclipper.Pyclipper()
+    reference.AddPath(shadow_geometry._relief_path(rect), pyclipper.PT_SUBJECT, True)
+    reference.AddPath(shadow_geometry._relief_path(rect), pyclipper.PT_CLIP, True)
+    paths = reference.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD,
+                              pyclipper.PFT_EVENODD)
+    for mask in masks:
+        difference = pyclipper.Pyclipper()
+        difference.AddPaths(paths, pyclipper.PT_SUBJECT, True)
+        path = shadow_geometry._relief_path(mask)
+        if pyclipper.Area(path) < 0:
+            path.reverse()
+        difference.AddPath(path, pyclipper.PT_CLIP, True)
+        paths = difference.Execute(pyclipper.CT_DIFFERENCE, pyclipper.PFT_NONZERO,
+                                   pyclipper.PFT_NONZERO)
+    prepared = surfaces.ReliefStripClipper(rect, (), masks).clip(rect)
+    xor = pyclipper.Pyclipper()
+    xor.AddPaths([shadow_geometry._relief_path(path) for path in prepared],
+                 pyclipper.PT_SUBJECT, True)
+    xor.AddPaths(paths, pyclipper.PT_CLIP, True)
+    remainder = xor.Execute(pyclipper.CT_XOR, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
+    area_cm2 = sum(abs(pyclipper.Area(path)) for path in remainder) / (scale * scale)
+    assert area_cm2 < 1e-6, f"union changed the excluded region by {area_cm2} cm^2"
 
 
 def test_dense_outline_deck_snaps_only_strip_local_boundary_segments(

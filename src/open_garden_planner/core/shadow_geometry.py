@@ -527,21 +527,46 @@ class ReliefCutouts:
     once per build keeps a strip clip from paying for every mask when only a few
     meet that strip (3D-003). Cut-outs are normalized counter-clockwise once here,
     exactly as ``clip_relief_strip`` used to do inside every ``CT_DIFFERENCE``.
+
+    The masks are unioned once here as well: subtracting their union is the same
+    excluded region as subtracting every mask (the per-strip ``CT_DIFFERENCE``
+    already has NonZero union semantics for overlapping CCW clips), but 96 nested
+    masks collapse to the outer path instead of 96 clip paths on every strip they
+    meet (3D-003 round 3: 77,609 candidate masks on one 129 x 30 m court). A
+    clipper failure keeps the individual masks — correct, only slower.
     """
 
     __slots__ = ("_entries",)
 
     def __init__(self, cutouts: Sequence[Sequence[Point]] = ()) -> None:
-        entries: list[tuple[list[tuple[int, int]], float, float]] = []
+        paths: list[list[tuple[int, int]]] = []
         for ring in cutouts:
             if len(ring) < 3:
                 continue
             path = _relief_path(ring)
             if pyclipper.Area(path) < 0:
                 path.reverse()
-            rows = [point[1] for point in ring]
-            entries.append((path, min(rows), max(rows)))
+            paths.append(path)
+        scale = RELIEF_CLIPPER_SCALE
+        entries = [
+            (path, min(point[1] for point in path) / scale,
+             max(point[1] for point in path) / scale)
+            for path in self._union(paths)
+        ]
         self._entries = tuple(entries)
+
+    @staticmethod
+    def _union(paths: list[list[tuple[int, int]]]) -> list[list[tuple[int, int]]]:
+        """The masks' union on the integer clip grid, or the masks themselves."""
+        if not paths:
+            return []
+        clipper = pyclipper.Pyclipper()
+        clipper.AddPaths(paths, pyclipper.PT_SUBJECT, True)
+        try:
+            return cast(list[list[tuple[int, int]]], clipper.Execute(
+                pyclipper.CT_UNION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO))
+        except pyclipper.ClipperException:
+            return paths
 
     def add_candidates(
         self,

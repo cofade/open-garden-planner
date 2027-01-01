@@ -351,6 +351,32 @@ def test_a_heavy_build_is_prepared_on_the_geometry_lane(
     rig.assert_equals_a_from_scratch_apply()
 
 
+def test_a_contextual_cutout_work_is_prepared_on_the_geometry_lane(
+        rig: Rig, qtbot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """3D-003 round 3: contextual relief cut-out work routes the pass to the lane
+    even when the outline vertices alone stay below the synchronous budget (a
+    SAND court's four outline vertices hide its cut-out masks)."""
+    monkeypatch.setattr(sync_controller, "PREPARE_OFF_THREAD_VERTICES", 10**9)
+    monkeypatch.setattr(sync_controller, "PREPARE_OFF_THREAD_CUTOUT_VERTICES", 1)
+    monkeypatch.setattr(sync_controller, "_cutout_vertices", lambda _record: 5952)
+    items = _fan(rig, 6)
+    rig.controller.set_active(True)
+    rig.settle()
+    assert rig.controller.prepared_count == 1, "the cut-out work asked the lane"
+    assert rig.controller.apply_count == 1, "and its answer was one apply"
+    assert set(rig.controller.sync.records) == {str(item.item_id) for item in items}
+    rig.assert_equals_a_from_scratch_apply()
+
+
+def test_cutout_vertices_read_the_lawn_cutouts_param() -> None:
+    """The lane estimate counts the contextual masks the outline count misses."""
+    rings = (((0.0, 0.0), (1.0, 0.0), (0.0, 1.0)),) * 3
+    record = SimpleNamespace(params={"lawn_cutouts": rings})
+    assert sync_controller._cutout_vertices(record) == 9  # type: ignore[arg-type]
+    empty = SimpleNamespace(params={})
+    assert sync_controller._cutout_vertices(empty) == 0  # type: ignore[arg-type]
+
+
 def test_a_small_change_is_built_in_the_pass_itself(rig: Rig, qtbot) -> None:
     """A millisecond build does not wait for a worker: the edit lands in its own pass."""
     rig.bed()

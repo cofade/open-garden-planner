@@ -278,3 +278,21 @@ dense deck). Measured local builder medians fell to 171 ms (20 × 10 m sand), 64
 1.97 instead of 96). Pinned by the work-count and convex-order tests listed under
 Consequences above and `tests/integration/test_relief_clip_work.py`; PF-L3D-61 and
 debug-verbose case study 348 record the lesson.
+
+**Round-3 follow-up (overlapping cut-out masks):** Row-interval candidate filtering
+only bounds work for spatially separated masks: 96 nested elliptical masks on a
+129 × 30 m court still produced 77,609 candidate masks (up to 96 per strip) and
+5.4 s synchronous edits. `ReliefCutouts` now unions all masks once per builder call
+on the integer clip grid (NonZero winding keeps the same excluded region as the
+per-strip multi-clip difference; a clipper failure keeps the individual masks), so
+nested masks collapse to the outer path while disjoint masks keep their own paths.
+The sync controller additionally routes a pass to the geometry lane when the
+contextual cut-out vertices (`params["lawn_cutouts"]`) reach
+`PREPARE_OFF_THREAD_CUTOUT_VERTICES` (2,000), because their clipping work multiplies
+by the strip count while the outline estimate saw only four vertices. All 60 sampled
+meshes stayed byte-identical; the nested arrangement now processes 138/893 candidate
+masks (at most 1 per strip) and rebuilds a moved island in 0.13 s (20 × 10 m) and
+0.81 s (129 × 30 m). Pinned by the union, equivalence and nested-snapshot tests in
+`tests/unit/test_scene3d_l4_surfaces.py` and `tests/integration/test_relief_clip_work.py`,
+the lane tests in `tests/integration/test_view3d_sync_controller.py`, PF-L3D-61 and
+debug-verbose case study 349.
