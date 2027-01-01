@@ -13,12 +13,17 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from PyQt6.QtCore import QPointF
 from PyQt6.QtGui import QColor
 
-from open_garden_planner.core.constraints import ConstraintType
+from open_garden_planner.core.constraints import AnchorRef, ConstraintType
+from open_garden_planner.core.measure_snapper import AnchorType, get_anchor_points
+from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.canvas.items import PolygonItem, RectangleItem
+from open_garden_planner.ui.canvas.roof_ridge_link import build_linked_ridge
 from open_garden_planner.ui.constraint_presentation import (
     constraint_residual,
     constraint_satisfied,
@@ -484,3 +489,92 @@ def test_cancel_clears_stale_red_visuals_and_leaves_plan_and_history_unchanged(
     assert view.command_manager.undo_depth == depth
     assert len(view.command_manager._redo_stack) == redo_depth
     assert _dimension_line_colors(scene) == baseline_colors
+
+
+def test_cancel_restores_the_linked_ridge_after_an_intraobject_parallel_trial(
+    canvas: CanvasView, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A vertex-bearing conflict probe must not persist rejected ridge geometry."""
+    scene = canvas.scene()
+    ctx = canvas.operation_context
+    layer_id = scene.active_layer.id
+    polygon = PolygonItem(
+        [QPointF(0, 0), QPointF(400, 0), QPointF(350, 300), QPointF(50, 250)],
+        object_type=ObjectType.GREENHOUSE,
+        layer_id=layer_id,
+    )
+    polygon.setPos(500, 300)
+    scene.addItem(polygon)
+    ridge = build_linked_ridge(polygon, layer_id)
+    assert ridge is not None
+    scene.addItem(ridge)
+
+    def corner(item: Any, index: int) -> Any:
+        return next(
+            point
+            for point in get_anchor_points(item)
+            if point.anchor_type == AnchorType.CORNER and point.anchor_index == index
+        )
+
+    # Pin every vertex to a fixed partner so the PARALLEL trial has a genuine
+    # conflict instead of letting the solver deform an unpinned sibling vertex.
+    for index in range(4):
+        target = corner(polygon, index).point
+        partner = RectangleItem(target.x(), target.y(), 40, 40, layer_id=layer_id)
+        scene.addItem(partner)
+        ops.lock_object_position(ctx, item_id=str(partner.item_id))
+        scene.constraint_graph.add_constraint(
+            AnchorRef(polygon.item_id, AnchorType.CORNER, index),
+            AnchorRef(partner.item_id, AnchorType.CORNER, 0),
+            0.0,
+            constraint_type=ConstraintType.COINCIDENT,
+        )
+    scene.update_dimension_lines()
+
+    before = _scene_state(scene)
+    depth = canvas.command_manager.undo_depth
+    redo_depth = len(canvas.command_manager._redo_stack)
+    a = ops.resolve_anchor(ctx, str(polygon.item_id), "EDGE_BOTTOM", 0, "a")
+    b = ops.resolve_anchor(ctx, str(polygon.item_id), "EDGE_TOP", 2, "b")
+    asked: list[list[tuple[Any, str]]] = []
+
+    def cancel(rows: list[tuple[Any, str]], parent: Any = None) -> None:
+        asked.append(rows)
+        return None
+
+    monkeypatch.setattr(ConstraintConflictDialog, "ask", staticmethod(cancel))
+    assert canvas.apply_constraint(ConstraintType.PARALLEL, a, b) is None
+
+    assert len(asked) == 1 and asked[0], "the fixture must exercise a real conflict"
+    assert _scene_state(scene) == before
+    assert canvas.command_manager.undo_depth == depth
+    assert len(canvas.command_manager._redo_stack) == redo_depth
+
+    path = tmp_path / "cancel-ridge.ogp"
+    ProjectManager().save(scene, path)
+    reloaded = CanvasScene(width_cm=2000, height_cm=1200)
+    ProjectManager().load(reloaded, path)
+
+    def scene_points(item: Any, points: list[Any]) -> list[tuple[float, float]]:
+        return [
+            (round(item.mapToScene(point).x(), 6), round(item.mapToScene(point).y(), 6))
+            for point in points
+        ]
+
+    loaded_polygon = next(
+        item
+        for item in reloaded.items()
+        if getattr(item, "object_type", None) is ObjectType.GREENHOUSE
+    )
+    loaded_ridge = next(
+        item
+        for item in reloaded.items()
+        if getattr(item, "object_type", None) is ObjectType.ROOF_RIDGE
+    )
+    assert scene_points(loaded_polygon, list(loaded_polygon.polygon())) == scene_points(
+        polygon, list(polygon.polygon())
+    )
+    assert scene_points(loaded_ridge, loaded_ridge.points) == scene_points(
+        ridge, ridge.points
+    )
+    assert len(reloaded.constraint_graph.constraints) == len(scene.constraint_graph.constraints)

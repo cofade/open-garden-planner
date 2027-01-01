@@ -351,3 +351,4 @@
 | Case study: conflict override deleted an unnecessary constraint because the minimal-core feasibility trial was inverted (#1334, senior SR-001) | [Read](351-case-study-minimal-conflict-core-inverted-feasibility.md) |
 | Case study: ridge rotation skipped the cached-owner invalidation because only position notices were handled (#1332, senior SR-002) | [Read](352-case-study-ridge-rotation-missed-owner-invalidation.md) |
 | Case study: a raw-text guard missed folded `ItemLookup` spellings (#1335, senior SR-003) | [Read](353-case-study-raw-text-prefilter-folded-literals.md) |
+| Case study: Cancel restored a polygon but left its linked ridge at trial geometry (#1334, senior SR-004) | [Read](354-case-study-cancel-restored-polygon-but-not-ridge.md) |

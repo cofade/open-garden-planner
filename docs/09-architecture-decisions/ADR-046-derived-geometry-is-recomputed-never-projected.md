@@ -417,3 +417,16 @@ paints its old pixmap).
 `test_ridge_drag_roof_style_and_history_repaint_the_cached_owner`); FR-EDIT-27,
 §8.29.12, PF-CAN-88/89 and debug-verbose case study 346 record the capability
 and lessons.
+
+## Addendum (PR #1343, senior SR-004): constraint trial restoration is a polygon writer
+
+The conflict probe's `_restore_proposed_state()` in `ui/operations/constraints.py`
+restores a polygon with a bare `setPolygon()` and therefore also has to re-derive
+its linked ridge after the final polygon/points/rotation/position restoration.
+It now calls the canonical `update_linked_ridge(item)`; otherwise Cancel can leave
+the separately serialized ridge at rejected trial geometry even though the owner
+outline and undo history look unchanged. The regression
+`tests/integration/test_constraint_conflict_owner_plan.py::test_cancel_restores_the_linked_ridge_after_an_intraobject_parallel_trial`
+exercises a genuine intra-object PARALLEL conflict through the GUI dialog, checks
+the complete scene state and undo/redo stacks, and verifies the restored geometry
+after save/reload. No `FILE_VERSION` change.

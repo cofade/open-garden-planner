@@ -1,0 +1,11 @@
+# Case study: Cancel restored a polygon but left its linked ridge at trial geometry (PR #1343, senior SR-004, #1334)
+
+- **Symptom:** After an intra-object PARALLEL conflict was cancelled, the owner polygon and undo history looked unchanged, but the separately serialized linked `ROOF_RIDGE` retained coordinates computed from the rejected trial polygon and could be saved.
+- **Wrong theories:** The first theory was that Cancel only needed to refresh dimension lines or repaint the owner; the existing COINCIDENT Cancel regression covered that path but had no `vertex_moves`. A second theory was that the solver had changed another item, so the whole scene needed a new undo command; the probe showed the constraint graph and owner were already restored and only the derived ridge was stale.
+- **Key evidence:** A tagged probe around `_restore_proposed_state()` printed the same trial ridge coordinates on entry and exit:
+  `[SR004] restore enter item=<owner> ridge=[(522.930937, 450.0), (875.0, 450.0)]`
+  `[SR004] restore exit item=<owner> ridge=[(522.930937, 450.0), (875.0, 450.0)]`
+  The real conflict dialog opened, while `_scene_state(scene)` differed from the pre-operation snapshot only in the ridge points. The final regression fails when only the `update_linked_ridge(item)` call is removed and passes with it.
+- **Root cause:** `_restore_proposed_state()` restored the owner with a bare `setPolygon()` and never re-derived geometry that is serialized separately from the owner. Position and rotation were unchanged, so no later item-change hook repaired the ridge.
+- **Fix:** `_restore_proposed_state()` now calls the canonical `update_linked_ridge(item)` after all polygon, points, rotation and position restoration. The integration regression drives a genuine conflict through the GUI Cancel path, checks owner/ridge geometry, constraints and both history stacks, and checks the restored geometry after save/reload.
+- **Lesson:** Every writer of an owner's geometry must re-derive separately serialized derived children after the final transform. A Cancel regression must include a vertex-bearing payload and assert the derived item, not only the owner; see ADR-046, PF-DOM-16 and the `constraint-drag-roles` review check.

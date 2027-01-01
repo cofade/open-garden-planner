@@ -41,3 +41,13 @@ Symptom: selecting an incidence owner and its `COINCIDENT`/`DISTANCE` follower a
 - **Legacy:** none (new entry)
 
 Symptom: with two independently removable conflicting constraints the conflict dialog listed both rows checked and Override deleted both although either alone sufficed; when both were necessary the computed core was not even viable and callers fell back to another scan. Root cause: `_minimal_conflict_core` tested feasibility on the complement of the intended removal set with an inverted condition, unlike the correct deletion trial in `_blocking_constraints`. Fix: shrink the removal set whenever the trial stays feasible with one fewer removal; two unit regressions fail on the old code in both scenarios, and two integration tests that had encoded the old non-minimal pair now assert a strict-subset minimal core. See §8.12.10 and FR-EDIT-30.
+
+### PF-DOM-40
+
+- **Rule:** Constraint trial restoration must re-derive every separately serialized derived item after restoring the owner's final geometry; a bare polygon restore is not enough for a linked roof ridge.
+- **Pinned by:** `tests/integration/test_constraint_conflict_owner_plan.py::test_cancel_restores_the_linked_ridge_after_an_intraobject_parallel_trial`
+- **Source:** #1334; PR #1343 senior review SR-004; ADR-046 addendum; debug-verbose case study 354
+- **Status:** standing; narrative in [debug-verbose: Case study: Cancel restored a polygon but left its linked ridge at trial geometry](../../../.claude/skills/debug-verbose/references/354-case-study-cancel-restored-polygon-but-not-ridge.md)
+- **Legacy:** none (new entry)
+
+Symptom: a genuine intra-object PARALLEL conflict restored the owner polygon but left its linked ridge at rejected trial coordinates after Cancel. Root cause: `_restore_proposed_state()` used a bare `setPolygon()` and did not re-derive the separately serialized ridge when position and rotation were unchanged. Fix: call `update_linked_ridge(item)` after the final restoration and pin the complete owner/ridge/constraint/history state plus save/reload through the integration regression above.

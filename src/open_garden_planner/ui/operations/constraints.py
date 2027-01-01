@@ -201,6 +201,7 @@ def _restore_proposed_state(item: Any, state: dict[str, Any]) -> None:
         apply_rect_like_geometry,
         apply_rotation,
     )
+    from open_garden_planner.ui.canvas.roof_ridge_link import update_linked_ridge
 
     if state["rect"] is not None:
         apply_rect_like_geometry(item, state["rect"])
@@ -222,6 +223,8 @@ def _restore_proposed_state(item: Any, state: dict[str, Any]) -> None:
             exact(state["pos"])
         else:
             item.setPos(state["pos"])
+    # Restoring the owner must also restore its derived ridge after the final transform.
+    update_linked_ridge(item)
 
 
 def _same_anchor(a: AnchorPoint, b: AnchorPoint) -> bool:
