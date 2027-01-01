@@ -9,6 +9,7 @@ import subprocess
 import sys
 import urllib.request
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,9 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.check_pr_checks import differences
-from scripts.review_history import History, unpack, validate_round
+from scripts.review_archive import PREFIX, REPO, Archive, prepare, reconcile, verdict
+from scripts.review_candidate import candidate, scope
+from scripts.review_history import MARK, History, unpack, validate_round
 from scripts.review_lessons import (
     ROLES,
     ROOT,
@@ -30,7 +33,6 @@ from scripts.review_lessons import (
     suggest,
 )
 
-REPO = "cofade/open-garden-planner"
 MARKER = "<!-- ogp-review-"
 PART = re.compile(r"<!-- ogp-review-v1 ([a-f0-9]{64}) (\d+)/(\d+) -->\n")
 LIMIT = 30000
@@ -92,7 +94,7 @@ def view(number: int) -> Record:
         "--repo",
         REPO,
         "--json",
-        "author,baseRefName,headRefOid,statusCheckRollup",
+        "author,baseRefName,headRefOid,statusCheckRollup,title,createdAt,mergedAt",
     )
     return data
 
@@ -151,6 +153,180 @@ def publish(number: int, owner: str, head: str, report: str, records: list[Recor
     require(digest(report.strip()) in seen, "publication incomplete")
 
 
+def archived(
+    number: int, owner: str, records: list[Record], *, resume: bool = False
+) -> tuple[History, set[str], list[tuple[str, str]]]:
+    legacy = []
+    started = False
+    for row in records:
+        if row["body"].startswith(PREFIX):
+            started = True
+        else:
+            require(
+                not (started and row["body"].startswith(MARKER) and row["user"]["login"] == owner),
+                "legacy event after v2",
+            )
+            legacy.append(row)
+    history, seen = read_history(legacy, owner)
+    rows = Archive(number, owner).load()
+    missing = reconcile(records, owner, rows)
+    require(
+        not missing or (resume and len(missing) == 1), "incomplete publication: retry exact input"
+    )
+    for _, report in rows[: len(rows) - len(missing)]:
+        history.replay(report)
+        seen.add(history.previous)
+    return history, seen, rows
+
+
+def compact(
+    number: int, owner: str, records: list[Record], args: argparse.Namespace, raw: str
+) -> Record:
+    history, seen, rows = archived(number, owner, records, resume=True)
+    report = prepare(raw, history, args.base, args.head, args.role)
+    key = digest(report)
+    if key in seen and args.command == "publish":
+        require(key == history.previous and rows and rows[-1][1] == report, "stale retry")
+        return {"published": key}
+    data = unpack(report)[1]
+    require(data["head"] == args.head and commit(args.head) == args.head, "wrong head")
+    if data["kind"] in {"implementation", "finalization"}:
+        validate_round(report, args.base, args.head, args.role)
+        if data["kind"] == "finalization":
+            require(args.role == "senior", "finalization requires senior reviewer")
+            history.verify(args.head, data["base"], final=False)
+    require(
+        not (data["kind"] == "invalid" and ("original_report" in data or "report" in data)),
+        "archive a sanitized reason only",
+    )
+    if data.get("verdict") == "blocked":
+        require(data.get("reason"), "supply the blocker and next action in reason")
+    history.replay(report)
+    comment = verdict(report, "0" * 40)
+    require(len(comment) < 65000, "shorten impact/action fields, keep all blockers")
+    if args.command == "preflight":
+        args.output.write_text(report, encoding="utf-8")
+        return {"digest": key, "preview": comment}
+    require(gh("api", "user")["login"] == owner, "only PR author can publish")
+    require(view(number)["headRefOid"] == args.head, "head moved")
+    missing = reconcile(records, owner, rows)
+    if missing:
+        sha, pending = rows[-1]
+        require(pending == report, "resume pending report first")
+    else:
+        sha = Archive(number, owner).append(report, rows[-1][0] if rows else "")
+    current = comments(number)
+    pending_comments = reconcile(current, owner, Archive(number, owner).load())
+    if pending_comments:
+        require(pending_comments == [verdict(report, sha)], "concurrent publisher, reload")
+        gh(
+            "api",
+            f"repos/{REPO}/issues/{number}/comments",
+            "--method",
+            "POST",
+            "--input",
+            "-",
+            stdin=json.dumps({"body": pending_comments[0]}),
+        )
+    latest, _, _ = archived(number, owner, comments(number))
+    require(
+        latest.previous == key and view(number)["headRefOid"] == args.head,
+        "publication or head changed",
+    )
+    return {"published": key}
+
+
+def ci_intervals(history: History) -> Record:
+    """Union concurrent intervals. GitHub only exposes a broad event for PR runs."""
+    grouped = {}
+    intervals: list[tuple[datetime, datetime]] = []
+    for head in sorted({event["head"] for event in history.events}):
+        pages = gh(
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{REPO}/actions/runs?head_sha={head}&event=pull_request&per_page=100",
+        )
+        runs = [r for page in pages for r in page["workflow_runs"] if r["head_sha"] == head]
+        grouped[head] = [
+            {
+                "url": r["html_url"],
+                "workflow": r["name"],
+                "attempt": r["run_attempt"],
+                "event": r["event"],
+                "outcome": r["conclusion"],
+            }
+            for r in runs
+        ]
+        intervals.extend(
+            (datetime.fromisoformat(r["created_at"]), datetime.fromisoformat(r["updated_at"]))
+            for r in runs
+            if r["status"] == "completed" and r["run_attempt"] == 1
+        )
+    end = None
+    seconds = 0.0
+    for start, finish in sorted(intervals):
+        if end is None or finish > end:
+            seconds += (finish - max(start, end or start)).total_seconds()
+            end = finish
+    return {
+        "runs": grouped,
+        "completed_first_attempt_union_seconds": seconds if intervals else None,
+    }
+
+
+def observations(history: History, records: list[Record], pr: Record) -> Record:
+    counts: Counter[str] = Counter()
+    clean: dict[str, str] = {}
+    seen = set()
+    heads = set()
+    sample = 0
+    for event in history.events:
+        role, head = event["role"], event["head"]
+        heads.add(head)
+        counts["assessment_chars"] += event["report_length"]
+        counts["format_retries"] += event.get("format_retries", 0)
+        if event["kind"] == "invalid":
+            counts["invalid: " + event["reason"]] += 1
+        if "verdict" not in event:
+            continue
+        sample += len(
+            verdict(
+                "Assessment" + MARK + "\x60\x60\x60json\n" + json.dumps(event) + "\n\x60\x60\x60",
+                "0" * 40,
+            )
+        )
+        counts[role + "." + event["verdict"]] += 1
+        for item in event["findings"]:
+            if item["id"] not in seen and item["severity"] != "P2" and role in clean:
+                counts["late.same_head" if clean[role] == head else "late.changed_head"] += 1
+            seen.add(item["id"])
+        if event["verdict"] == "clean":
+            counts.setdefault(role + ".first_clean", event["round"])
+            counts[role + ".last_clean"] = event["round"]
+            clean[role] = head
+    counts["heads"] = len(heads)
+    counts["raw_chars"] = sum(len(c["body"]) for c in records)
+    counts["visible_chars"] = sum(
+        len(re.sub(r"<!--.*?-->", "", c["body"], flags=re.S)) for c in records
+    )
+    counts["simulated_v2_verdict_chars"] = sample
+    return {
+        "category": "version sync"
+        if "sync version" in pr.get("title", "").lower()
+        else "visual"
+        if history.visual
+        else "ordinary",
+        "final_coverage": history.covered.get("senior") == pr["headRefOid"]
+        and history.last["senior"]["kind"] == "finalization"
+        and history.last["senior"]["head"] == pr["headRefOid"],
+        "opened": pr.get("createdAt"),
+        "merged": pr.get("mergedAt"),
+        "publication_times": [r.get("created_at") for r in records if r["body"].startswith(MARKER)],
+        **counts,
+    }
+
+
 def statistics(counts: Counter[str]) -> Record:
     result: Record = dict(counts)
     for role in ("senior", "3d"):
@@ -173,7 +349,9 @@ def verify(pr: Record, history: History, head: str, base: str, *, final: bool) -
 def format_human(command: str, result: Record) -> str:
     if command == "check":
         lessons_list = ", ".join(result["lessons"])
-        return f"Catalogue: {result['catalogue']}\nLessons ({len(result['lessons'])}): {lessons_list}"
+        return (
+            f"Catalogue: {result['catalogue']}\nLessons ({len(result['lessons'])}): {lessons_list}"
+        )
     if command == "suggest":
         lines = [
             f"Role: {result['role']}",
@@ -202,8 +380,7 @@ def format_human(command: str, result: Record) -> str:
         if not rows:
             return "No PR comments."
         return "\n\n".join(
-            f"--- Comment {i} ({row['login']}) ---\n{row['body']}"
-            for i, row in enumerate(rows, 1)
+            f"--- Comment {i} ({row['login']}) ---\n{row['body']}" for i, row in enumerate(rows, 1)
         )
     if command == "summary":
         lines = []
@@ -214,6 +391,7 @@ def format_human(command: str, result: Record) -> str:
                 continue
             covered = ", ".join(f"{r}={sha[:8]}" for r, sha in sorted(info["covered"].items()))
             lines.append(f"  Covered: {covered or 'none'}")
+            lines.append(f"  Observations: {json.dumps(info.get('observations', {}))}")
             lines.append(f"  Findings: {len(info['findings'])}")
             lines.append(f"  Pending proposals: {', '.join(info['pending']) or 'none'}")
             for role in ("senior", "3d"):
@@ -248,6 +426,15 @@ def execute(args: argparse.Namespace) -> Record:
         report = args.report.read_text(encoding="utf-8")
         data = validate_round(report, args.base, args.head, args.role)
         return {"valid": True, "verdict": data["verdict"], "round": data["round"]}
+    if args.command == "history" and getattr(args, "full", False):
+        number = args.pr[0]
+        owner = view(number)["author"]["login"]
+        records = comments(number)
+        _, _, archive = archived(number, owner, records)
+        return {
+            "comments": [{"login": c["user"]["login"], "body": c["body"]} for c in records]
+            + [{"login": owner, "body": report} for _, report in archive]
+        }
     if args.command == "history":
         return {
             "comments": [
@@ -260,8 +447,15 @@ def execute(args: argparse.Namespace) -> Record:
         pr = view(number)
         owner = pr["author"]["login"]
         records = comments(number)
-        if args.command == "publish":
+        if args.command in {"publish", "preflight"}:
             report = args.report.read_text(encoding="utf-8")
+            if args.command == "preflight" or getattr(args, "compact", False):
+                require(pr["headRefOid"] == args.head, "head moved")
+                return compact(number, owner, records, args, report)
+            require(
+                not any(c["body"].startswith(PREFIX) for c in records),
+                "v2 already active, use --compact",
+            )
             _, data = unpack(report)
             require(data["role"] == args.role, "role mismatch")
             require(pr["headRefOid"] == args.head, "PR head mismatch")
@@ -271,7 +465,35 @@ def execute(args: argparse.Namespace) -> Record:
                 validate_round(report, args.base, args.head, args.role)
             publish(number, owner, args.head, report, records)
             return {"published": digest(report.strip())}
-        history, seen = read_history(records, owner)
+        rows: list[tuple[str, str]] = []
+        if args.command in {"handoff", "confirm", "scope"} or any(
+            c["body"].startswith(PREFIX) for c in records
+        ):
+            history, seen, rows = archived(number, owner, records)
+        else:
+            history, seen = read_history(records, owner)
+        if args.command == "scope":
+            return scope(history, args.base, args.head)
+        if args.command in {"handoff", "confirm"}:
+            start = commit(args.base)
+            require(
+                start == git("ls-remote", "origin", "refs/heads/master").split()[0],
+                "fetch current master",
+            )
+            require(git("merge-base", start, args.head).strip() == start, "rebase onto master")
+            verify(pr, history, args.head, start, final=True)
+            result = candidate(
+                history, number, start, args.head, args.exe, getattr(args, "approval", None)
+            )
+            fresh, _, _ = archived(number, owner, comments(number))
+            require(fresh.previous == history.previous, "evidence changed")
+            verify(view(number), fresh, args.head, start, final=True)
+            require(
+                start == git("ls-remote", "origin", "refs/heads/master").split()[0]
+                and commit("HEAD") == args.head,
+                "base or checkout moved during verification",
+            )
+            return result
         if args.command == "verify-pr":
             require(commit(args.head) == args.head, "full head required")
             verify(pr, history, args.head, args.base, final=not args.preliminary)
@@ -283,6 +505,8 @@ def execute(args: argparse.Namespace) -> Record:
             summaries[number] = {
                 "previous": history.previous,
                 "stats": statistics(counts),
+                "observations": observations(history, records, pr),
+                **({"ci": ci_intervals(history)} if getattr(args, "ci", False) else {}),
                 "covered": history.covered,
                 "findings": history.findings,
                 "pending": [k for k, p in history.proposals.items() if "decision" not in p],
@@ -296,6 +520,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in (
+        "handoff",
+        "confirm",
+        "scope",
+        "preflight",
         "check",
         "suggest",
         "validate-round",
@@ -306,15 +534,63 @@ def main() -> int:
     ):
         sub = commands.add_parser(name)
         sub.add_argument("--json", action="store_true", help="machine-readable JSON")
-        if name in {"suggest", "validate-round", "publish", "verify-pr"}:
+        if name in {
+            "handoff",
+            "confirm",
+            "scope",
+            "preflight",
+            "suggest",
+            "validate-round",
+            "publish",
+            "verify-pr",
+        }:
             sub.add_argument("--base", default="origin/master")
             sub.add_argument("--head", required=name != "suggest")
-        if name in {"suggest", "validate-round", "publish"}:
+        if name in {"preflight", "suggest", "validate-round", "publish"}:
             sub.add_argument("--role", required=True, choices=ROLES)
-        if name in {"publish", "validate-round"}:
+        if name in {"preflight", "publish", "validate-round"}:
             sub.add_argument("--report", type=Path, required=True)
-        if name in {"publish", "verify-pr", "summary", "history"}:
+        if name in {
+            "handoff",
+            "confirm",
+            "scope",
+            "preflight",
+            "publish",
+            "verify-pr",
+            "summary",
+            "history",
+        }:
             sub.add_argument("--pr", nargs="+" if name == "summary" else 1, type=int, required=True)
+        if name == "summary":
+            sub.add_argument(
+                "--ci", action="store_true", help="include Actions runs per recorded head"
+            )
+        if name == "history":
+            sub.add_argument("--full", action="store_true")
+        if name == "publish":
+            publication = sub.add_mutually_exclusive_group()
+            publication.add_argument(
+                "--compact",
+                action="store_true",
+                default=True,
+                help="publish v2 canonical preflight output (default)",
+            )
+            publication.add_argument(
+                "--legacy",
+                action="store_false",
+                dest="compact",
+                help="finish an existing v1 draft before migration",
+            )
+        if name == "preflight":
+            sub.add_argument("--output", type=Path, required=True)
+        if name in {"handoff", "confirm"}:
+            sub.add_argument(
+                "--exe", type=Path, default=ROOT / "dist/OpenGardenPlanner/OpenGardenPlanner.exe"
+            )
+        if name == "confirm":
+            sub.add_argument(
+                "--approval", required=True, help="candidate token after owner approval"
+            )
         if name == "verify-pr":
             sub.add_argument("--preliminary", action="store_true", help="before owner handoff only")
     args = parser.parse_args()

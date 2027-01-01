@@ -27,29 +27,33 @@ Commands below use `gh` for readability. The issue tracker is the work list.
 
 Use `ogp-review-learning` for author self-check and every verdict. Commit, push
 and create or reuse the draft after local gates and before independent review.
-Run a fresh finalization review even after a clean implementation verdict.
+Before owner testing run a fresh independent finalization review and the handoff
+command in ogp-review-learning. When resuming with owner approval for that exact
+candidate skip directly to section 3. Do not review again after confirmation.
+Changed code or a failed manual check returns to implementation. A replacement
+build requires fresh handoff and testing. A transient CI retry only requires revalidation.
 
 Run the checks required by `AGENTS.md` Workflow step 4, including both frozen-exe checks. If
 strings changed, update and compile translations first. The test rule (#1054, ADR-085):
 Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request before the first implementation review. Publish every verdict and verify clean reviews before readiness. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. Run senior-reviewer in a fresh worktree
 against the branch diff; address P0/P1 findings and repeat review after fixes. For visible 3D
-changes, ogp-3d-reviewer comes first. Publish complete verdicts on the PR and document lessons in their owning references.
+changes, ogp-3d-reviewer comes first. Publish short verdicts linked to archived assessments and document lessons in their owning references.
 
 Use the configured identity and an actual body file. Include summary, test plan,
-owner checklist and issue references. Publish full review comments separately.
+issue references and review status. Issue the checklist after verified handoff.
 Keep the base master and wait for owner approval before readiness.
 
 ## 3. Gate the current head and merge without a bypass
 
 Fetch master. If the branch is behind, rebase it onto current master, resolve conflicts,
-rerun checks, push with the appropriate lease and repeat independent review.
+rerun checks, push with the appropriate lease and repeat affected reviews, finalization and handoff.
 For both feature and chore, repeat both verification commands immediately before
 ready and again before merge. Never use --preliminary here. Wait for CI using `gh pr checks N --watch --fail-fast`. Capture the head with
 `gh pr view N --json headRefOid --jq .headRefOid`, then verify actual results:
 
 ```text
 python scripts/check_pr_checks.py --pr N --head VERIFIED_HEAD
-python scripts/review_learning.py verify-pr --pr N --head VERIFIED_HEAD
+python scripts/review_learning.py confirm --pr N --head VERIFIED_HEAD --approval TOKEN
 ```
 
 This verifies check presence as well as success: no checks is never green. It also refuses a
@@ -152,7 +156,7 @@ Run lock/export consistency, context parity, skill citations, relevant version/g
 lint. Commit with the helper's exact chore description, push and create or reuse
 the draft chore PR against master. Use the same chore title, link the release and feature PR,
 and omit its issue-closing references. Run independent implementation and finalization
-reviews per `ogp-review-learning`, repeating checks, pushes and reviews after fixes.
+reviews and handoff per `ogp-review-learning`, repeating checks, pushes and reviews after fixes. Use the existing authorization for this mechanical sync with its own verified token.
 
 Wait for all CI, verify current-head check results, mark the chore ready and merge using the
 same commands from section 3 and its verified head. These steps are already authorized by

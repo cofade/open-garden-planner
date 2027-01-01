@@ -16,7 +16,7 @@ already exhibited it. A repair can also introduce a different defect. The old
 handoff carried only the last round and opened a draft after review. Neither
 commit messages nor the final review could distinguish those cases.
 
-## Decision
+## Original decision (v1 records)
 
 Open the draft after the local gates and before independent implementation review.
 Keep CI concurrent. The coordinator publishes each complete review as a separate
@@ -51,7 +51,7 @@ registry lacks a new number. Any registry change requires normal review.
 Review the content as well as the paths. Rerender whenever uncertain.
 Neither case transfers approval across unrelated history or replaces finalization.
 
-## Consequences
+## Original consequences
 
 The skill and CLI add work to each review. Raw reports stay on GitHub and lessons
 stay small and searchable. No new service, runtime dependency or branch policy is
@@ -60,3 +60,97 @@ The coordinator must follow the gate. Judge trends in distinct discoveries,
 fix regressions, refutations and manual escapes over comparable PRs. Exclude
 legacy threads without v1 reports. A rate with no eligible cases is unavailable.
 Never use a discovery rate or a target round count as a merge criterion.
+
+
+## Addendum — compact evidence and candidate handoff (#1345, #1347)
+
+This addendum governs new assessments. Keep the v1 validator as the inner record
+format and for replay. A draft can have a v1 prefix followed by v2 events. Never
+interleave them or edit history. During introduction the parent rules for full
+independent review and the parent validator remain a separate check on the new
+implementation. Verify the canonical reports independently against the base.
+The new publication route can be exercised on that draft without replacing
+the independent check. Roll back by stopping writes, retaining all evidence refs
+and using the last working v2 reader. Start a fresh v1 draft if v2 cannot be read.
+A missing archive blocks the existing draft.
+
+### Storage and publication
+
+Store one sanitized professional assessment and event.json per commit on an
+orphan review-evidence/pr-N branch of origin. Keep these refs after merge.
+Each snapshot replaces both files. Its parent links the previous snapshot.
+The v2 envelope binds repository, PR, publisher and normalized inner digest.
+The inner record binds role, Git trees, catalogue, provenance and prior digest.
+The authorized PR author's unedited comment pins the immutable Git object
+and digest. Always fetch from the canonical repository. A fresh checkout needs
+read access and the reviewed Git objects, including superseded revisions.
+Fetch missing revisions by SHA. Publication needs push and PR comment access.
+Use the configured public Git identity. Never put personal paths or secrets in
+the report. Check previews by hand. Hashes cannot certify a reviewer or a test.
+Repository administrators can remove evidence. Preserve refs in repository backups.
+
+This costs a small text commit per event plus one branch per PR. A separate
+branch allows an atomic expected-parent push without touching the application
+head or running master CI. CI artifacts expire and a local session cannot be
+replayed by a maintainer. Inline reports repeatedly charge API readers for the
+entire payload. A new service would require another access policy.
+After a lost response inspect the PR and retry the exact canonical file.
+A partial tail blocks readiness until its matching comment is present.
+A conflicting publication requires reloading the chain. Never force a rewrite.
+If evidence is damaged restore the exact objects and inspect the conversation
+before retrying. Do not paper over a contradictory execution claim with a
+formatting correction. Append an invalid event and repeat independent review.
+
+### Review decisions
+
+For a first assessment and finalization inspect the entire applicable change.
+For intermediate revisions compare from the role's direct assessment through
+all intervening pushes. Test changed behavior, sibling entry points, fix variants
+and prior blockers. Broaden on uncertainty, changed requirements, indirect
+effects, base movement or unrelated history. The scope command advises.
+Only explicit verified carries transfer a pass. Never transfer finalization.
+Retain existing lesson and documentation exceptions. A visual carry can also
+cover nonvisual unit tests or review tooling with independent named evidence.
+Inspect imports, fixtures, generated outputs and render procedures. A reference
+line number alone in a 3D skill changes no pixels. Any real visual effect still
+requires the specialist board and measurements before senior review.
+
+Use ogp-review-learning for the commands. A clean implementation round alone
+cannot authorize owner testing. Complete direct independent finalization,
+green checks and local handoff on the exact candidate. Record the SHA, binary
+digest and candidate token. Confirm the same candidate before ready and before
+merge only after owner consent. The local receipt binds the tested binary and
+review history. A token is an identifier, never authorization. Rebuild only
+from a clean tree. Replacing the bundle invalidates the handoff. A failed manual
+check reopens implementation. Retest a changed candidate. The existing mechanical
+sync authorization applies to its own independently verified candidate.
+
+### CI and learning
+
+| Input | Main CI | PR context |
+| --- | --- | --- |
+| Master push, open, synchronize, reopen | Full workflow | All context checks |
+| Title or body edit, label add or removal | No restart | Recheck title, parity and exemptions |
+| Review comment or evidence push | No run | No run |
+
+Separate workflow concurrency groups keep metadata events from cancelling tests.
+Keep the same required job names and protection settings. The context workflow
+runs all its inexpensive checks even on unrelated labels so a skipped result
+cannot hide failure. Refresh a stale base by updating the branch. Reject missing,
+pending, skipped or failed required checks. Keep owner-only exemption authority.
+
+For the next comparable batch run review_learning.py summary with --ci --json
+and the PR numbers after --pr. Compare visual, ordinary and version-sync changes
+separately. Baseline PRs are 1326, 1337, 1338, 1339 and 1343. Report denominators
+and unavailable data. Actions exposes the broad trigger and attempt number.
+Unknown subcauses stay unknown. First-attempt intervals are unioned, excluding
+incomplete and retried runs. Publication timestamps cannot establish active review
+or owner time. Simulated comment sizes do not measure actual time saved.
+
+Of ten accepted updates, six refine appearance-sync (see the aligned-hole
+relief regression in the #1343 change), three constraint-drag-roles (see
+tests/integration/test_constraint_rotation.py for compound restoration) and
+one release-version-claims (tests/unit/test_docs_truth.py). Geometry invariants
+and release strings belong in deterministic tests. Render composition, indirect
+interaction variants and historical wording still need judgment. Prefer a
+regression that fails with the defect restored before expanding these lessons.

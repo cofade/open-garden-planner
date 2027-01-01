@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from scripts import review_archive as archive
 from scripts import review_history as history
 from scripts import review_learning as rl
 from scripts import review_lessons as lessons
@@ -502,3 +503,45 @@ def test_invalid_attempt_revokes_old_pass_and_requires_fields(monkeypatch, verdi
     assert state.counts["senior.invalid"] == 1
     with pytest.raises(ValueError, match="missing"):
         state.verify("b", "a", final=False)
+
+def test_compact_large_history_format_and_privacy(verdict):
+    text=encode(verdict,body()).replace(history.MARK,history.MARK+"\n")
+    canonical=archive.prepare(text,history.History(),"a","b","senior")
+    assert history.validate_round(canonical,"a","b","senior")==verdict
+    with pytest.raises(ValueError,match="redact"):
+        archive.prepare("/home/example/private\n"+text,history.History(),"a","b","senior")
+    verdict["findings"]=[{"id":f"SR-{n:03}","status":"resolved","evidence":"Verified regression test"*30} for n in range(500)]
+    comment=archive.verdict(encode(verdict),"a"*40)
+    assert "500 resolved" in comment and len(comment)<1500
+    verdict.update(verdict="changes")
+    verdict["findings"].append({"id":"SR-600","status":"reintroduced","severity":"P0","origin":"first","evidence":"undo loses the ridge","action":"restore ridge"})
+    comment=archive.verdict(encode(verdict),"a"*40)
+    assert "P0 SR-600" in comment and "restore ridge" in comment and "reintroduced" in comment
+
+
+def test_replay_mixed_archived_history(monkeypatch,verdict):
+    monkeypatch.setattr(history,"commit",lambda ref:ref)
+    legacy=encode(verdict,body())
+    following=encode({**verdict,"round":2,"kind":"finalization","previous":rl.digest(legacy)},body())
+    rows=[("f"*40,following)]
+    monkeypatch.setattr(archive.Archive,"load",lambda _self:rows)
+    records=[*comments(legacy),{"body":archive.verdict(following,"f"*40),"user":{"login":"author"}}]
+    replay,seen,_=rl.archived(42,"author",records)
+    assert len(seen)==2 and replay.last["senior"]["round"]==2
+    with pytest.raises(ValueError,match="legacy event"):
+        rl.archived(42,"author",records+comments(legacy))
+    records[-1]["user"]["login"]="other"
+    with pytest.raises(ValueError,match="unauthorized"):
+        rl.archived(42,"author",records)
+
+
+def test_overlapping_run_intervals(monkeypatch):
+    state=history.History(events=[{"head":"a"},{"head":"b"}])
+    def fake(*args):
+        head="a" if "head_sha=a" in args[-1] else "b"
+        start=0 if head=="a" else 10
+        return [{"workflow_runs":[{"head_sha":head,"html_url":"link","name":"CI","event":"pull_request",
+                "conclusion":"success","status":"completed","run_attempt":1,
+                "created_at":f"2026-01-01T10:00:{start:02}Z","updated_at":f"2026-01-01T10:00:{start+20:02}Z"}]}]
+    monkeypatch.setattr(rl,"gh",fake)
+    assert rl.ci_intervals(state)["completed_first_attempt_union_seconds"]==30

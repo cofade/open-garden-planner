@@ -272,7 +272,7 @@ Docs are **English-only** — never let a German UI label leak into doc prose.
 ## 8. Draft, independent review and handoff
 
 Apply `ogp-review-learning` for author self-check. Push and open the draft first. Publish
-every complete verdict, including 3D, and verify the current head before handoff.
+concise verdicts linked to full assessments. Complete finalization, CI and frozen handoff before issuing the manual checklist. Follow ADR-094 for later revisions.
 
 Run the `senior-reviewer` agent against the branch diff in a fresh worktree — **once per PR, and
 again after every round of fixes, until it comes back clean**. The gate itself, its
