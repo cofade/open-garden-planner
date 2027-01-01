@@ -11179,14 +11179,17 @@ their non-identity quantized transform as build-only
 patterns and ground-level `SAND` (a raised sand court takes the plain platform
 branch and stays material-only), and `surfaces._deck`/`_raked_sand` turn, scale
 and shift board/ridge rows with it (other patterned fills stay material-only).
-Since #1333 the relief row frame is the pattern frame turned 90°:
-`_row_frame_angle(angle) = angle + 90°`, because 2D `WOOD`/`DECKING` planks run
+Since #1333 the relief row frame is the pattern frame turned -90°:
+`_row_frame_angle(angle) = angle - 90°`, because 2D `WOOD`/`DECKING` planks run
 along texture **v** (local `+y` at identity) and repeat along **u** and raked
-`SAND` follows the same axis; at identity the same vertical rows are scanned
-through `_transpose_ring()`. A 35° pattern therefore runs at 35° in both views
-and identity geometry is unchanged (ADR-071 addendum).
-Their transformed row strips are clipped whole against the footprint (minus holes
-and cut-outs) so partial edge boards and ridges stay inside the outline; a raised
+`SAND` follows the same axis. The row coordinate is the positive texture-u
+projection, so a 35° pattern runs at 35° in both views, a 0.01 cm longitudinal
+offset leaves row phase unchanged and a transverse one moves it by 0.01 cm (3D
+review of PR #1343: the first `+90°` frame kept the same undirected axis but
+reversed the row phase). Every row strip, identity included, is clipped whole
+against the footprint minus holes (and, for sand, minus cut-outs) by
+`_clipped_regions()`/`clip_relief_strip`; narrow notches, holes and oblique edges
+therefore stay clear (ADR-071 addendum). A raised
 deck also gets a solid sub-deck cap beneath its boards and gaps, and falls back to
 the full-height textured platform when a scaled gap leaves zero board rows so the
 declared top is kept. The ground bake's

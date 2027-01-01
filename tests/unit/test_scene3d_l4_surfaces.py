@@ -818,6 +818,42 @@ def _rect_overhang(points: np.ndarray, width: float, depth: float) -> float:
                      np.max(np.abs(points[:, 1])) - depth / 2.0))
 
 
+def _covered_points(points: np.ndarray, meshes: list[Mesh]) -> np.ndarray:
+    """Which plan ``points`` lie under any triangle of ``meshes`` (seen from above)."""
+    points = np.asarray(points, dtype=np.float64)
+    hit = np.zeros(len(points), dtype=bool)
+    for mesh in meshes:
+        positions = mesh.positions.astype(np.float64)
+        triangles = positions[mesh.indices].reshape(-1, 3, 3)[:, :, :2]
+        for triangle in triangles:
+            a, b, c = triangle
+            v0, v1 = b - a, c - a
+            den = float(v0[0] * v1[1] - v0[1] * v1[0])
+            if abs(den) < 1e-12:
+                continue
+            dx, dy = points[:, 0] - a[0], points[:, 1] - a[1]
+            u = (dx * v1[1] - dy * v1[0]) / den
+            v = (v0[0] * dy - v0[1] * dx) / den
+            hit |= (u >= -1e-7) & (v >= -1e-7) & (u + v <= 1.0 + 1e-7)
+    return hit
+
+
+def _top_x_spans(meshes: list[Mesh], top: float, min_width: float) -> list[tuple[float, float]]:
+    """``(xmin, xmax)`` of every relief piece's top face at least ``min_width`` wide."""
+    spans: list[tuple[float, float]] = []
+    for mesh in meshes:
+        positions = mesh.positions.astype(np.float64)
+        triangles = positions[mesh.indices].reshape(-1, 3, 3)
+        on_top = np.abs(triangles[:, :, 2] - top).max(axis=1) < 1e-4
+        if not on_top.any():
+            continue
+        xs = triangles[on_top][:, :, 0]
+        low, high = float(xs.min()), float(xs.max())
+        if high - low >= min_width:
+            spans.append((low, high))
+    return sorted(spans)
+
+
 def _raised_deck_cap_area(mesh: Mesh, cap_z: float) -> float:
     positions = mesh.positions.astype(np.float64)
     triangles = positions[mesh.indices].reshape(-1, 3, 3)
@@ -919,11 +955,13 @@ def test_a_scaled_deck_gap_keeps_the_raised_declared_height(
     """3D review round 8 of #1326 (3D-009): at scale 20 a 16 cm gap can push every
     board row outside a narrow raised footprint; the solid must still reach its
     declared height through the full-height textured platform fallback. Since #1333
-    board rows repeat along the pattern's texture-u axis, which is local x at 0°."""
+    board rows repeat along the pattern's texture-u axis, which is +x at 0° in the
+    record's frame; at scale 20 the 16 cm gap pushed across the 15 cm footprint by a
+    +15 cm offset leaves every row outside it."""
     narrow = polygon_record(
         kind, rectangle(15.0, 380.0), 40.0,
         params={"surface_pattern": pattern,
-                "surface_fill_transform": (0.0, 20.0, -15.0, 0.0)},
+                "surface_fill_transform": (0.0, 20.0, 15.0, 0.0)},
     )
     parts = REGISTRY.build(narrow)
     top = max(float(part.mesh.positions[:, 2].max()) for part in parts)
@@ -997,6 +1035,159 @@ def test_a_transformed_raked_court_still_cuts_its_island() -> None:
             assert not covered.any(), "a transformed ridge crosses the cut-out island"
 
 
+@pytest.mark.parametrize(
+    ("pattern", "height"),
+    [
+        ("DECKING", None),
+        ("DECKING", 30.0),
+        ("WOOD", None),
+        ("WOOD", 30.0),
+        ("SAND", None),
+    ],
+    ids=["decking-ground", "decking-raised", "wood-ground", "wood-raised", "sand"],
+)
+def test_identity_relief_keeps_a_narrow_perimeter_notch_clear(
+    pattern: str, height: float | None,
+) -> None:
+    """3D review of #1343 (3D-001): the identity path clips every whole strip, so a
+    6 cm wide, 200 cm deep perimeter notch has no board or ridge across it."""
+    notch_ring = ((-200.0, -150.0), (200.0, -150.0), (200.0, 150.0), (3.0, 150.0),
+                  (3.0, -50.0), (-3.0, -50.0), (-3.0, 150.0), (-200.0, 150.0))
+    record = polygon_record("TERRACE_PATIO", notch_ring, height,
+                            params={"surface_pattern": pattern})
+    parts = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), record,
+                           plan_margin_cm=0.5)
+    assert parts
+    if height is not None:
+        top = max(float(part.mesh.positions[:, 2].max()) for part in parts)
+        assert top == pytest.approx(height)
+    samples = np.stack(np.meshgrid(np.linspace(-2.5, 2.5, 5),
+                                   np.linspace(-48.0, 148.0, 20)), axis=-1).reshape(-1, 2)
+    assert not _covered_points(samples, [part.mesh for part in parts]).any(), (
+        "identity relief covers the excluded notch")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "height"),
+    [
+        ("DECKING", None),
+        ("DECKING", 30.0),
+        ("WOOD", None),
+        ("WOOD", 30.0),
+        ("SAND", None),
+    ],
+    ids=["decking-ground", "decking-raised", "wood-ground", "wood-raised", "sand"],
+)
+def test_identity_relief_keeps_a_narrow_hole_clear(
+    pattern: str, height: float | None,
+) -> None:
+    """3D review of #1343 (3D-001): a 6 x 200 cm hole inside a board's old sample
+    lines is subtracted by the whole-strip clip as well."""
+    hole = cw(((0.4, -100.0), (6.4, -100.0), (6.4, 100.0), (0.4, 100.0)))
+    record = polygon_record("TERRACE_PATIO", rectangle(400.0, 300.0), height,
+                            params={"surface_pattern": pattern})
+    record = dataclasses.replace(record, holes=((hole,),))
+    parts = verify_builder(REGISTRY.builder_for("TERRACE_PATIO"), record,
+                           plan_margin_cm=0.5)
+    assert parts
+    samples = np.array([[x, y] for x in np.linspace(0.7, 6.1, 6)
+                        for y in np.linspace(-98.0, 98.0, 30)])
+    assert not _covered_points(samples, [part.mesh for part in parts]).any(), (
+        "identity relief covers the excluded hole")
+
+
+def test_identity_sand_ridges_stay_inside_a_triangular_footprint() -> None:
+    """3D review of #1343 (3D-001): identity ridges clip their whole strip to the
+    triangular court; the old identity path overhung its diagonal by 1.043 cm."""
+    triangle = ((0.0, 0.0), (100.0, 0.0), (100.0, 400.0))
+    record = polygon_record("TERRACE_PATIO", triangle, None,
+                            params={"surface_pattern": "SAND"})
+    meshes = surfaces._raked_sand(record)
+    assert meshes
+    positions = np.concatenate([mesh.positions for mesh in meshes]).astype(np.float64)
+    overhang = max(
+        0.0,
+        float(-positions[:, 0].min()),
+        float(-positions[:, 1].min()),
+        float((positions[:, 1] - 4.0 * positions[:, 0]).max()),
+        float(positions[:, 0].max() - 100.0),
+    )
+    assert overhang <= 5e-5
+
+
+def test_identity_sand_ridges_avoid_a_triangular_island_cutout() -> None:
+    """3D review of #1343 (3D-001): identity ridges subtract the overlaid island
+    cut-out with the same whole-strip clip as transformed ridges."""
+    island = ((-60.0, -40.0), (60.0, -40.0), (0.0, 80.0))
+    base = polygon_record("TERRACE_PATIO", rectangle(400.0, 300.0), None,
+                          params={"surface_pattern": "SAND"})
+    record = dataclasses.replace(base, params=base.params.merged({"lawn_cutouts": (island,)}))
+    meshes = surfaces._raked_sand(record)
+    assert meshes
+    inner = ((-50.0, -33.0), (50.0, -33.0), (0.0, 66.0))
+    samples = np.array([[x, y] for x in np.arange(-55.0, 56.0, 2.0)
+                        for y in np.arange(-36.0, 70.0, 2.0)
+                        if point_in_ring(x, y, inner)])
+    assert len(samples) > 100
+    assert not _covered_points(samples, meshes).any(), (
+        "identity ridge crosses the triangular island cut-out")
+
+
+@pytest.mark.parametrize("pattern", ["WOOD", "DECKING"])
+@pytest.mark.parametrize("height", [None, 30.0], ids=["ground", "raised"])
+def test_deck_identity_phase_survives_small_offsets(
+    pattern: str, height: float | None,
+) -> None:
+    """3D review of #1343 (3D-002): at identity a 0.01 cm longitudinal offset must
+    leave the board rows where they are; a 0.01 cm transverse offset moves every row
+    by 0.01 cm. The old +90 row frame jumped every seam by half a spacing."""
+    width, depth = 407.2, 303.0
+
+    def spans(transform: tuple[float, float, float, float] | None) -> np.ndarray:
+        params: dict[str, object] = {"surface_pattern": pattern}
+        if transform is not None:
+            params["surface_fill_transform"] = transform
+        record = polygon_record("TERRACE_PATIO", rectangle(width, depth), height,
+                                params=params)
+        top = height if height is not None else surfaces.DECK_TOP_CM
+        found = _top_x_spans(
+            surfaces._deck(record, top, solid=height is not None) or [], top, 13.5)
+        assert found
+        return np.asarray(found)
+
+    base = spans(None)
+    longitudinal = spans((0.0, 1.0, 0.0, 0.01))
+    transverse = spans((0.0, 1.0, 0.01, 0.0))
+    np.testing.assert_allclose(longitudinal, base, atol=1e-5)
+    np.testing.assert_allclose(transverse, base + 0.01, atol=1e-5)
+
+
+def test_sand_identity_phase_survives_small_offsets() -> None:
+    """3D review of #1343 (3D-002): the raked-sand identity rows keep their phase on
+    a longitudinal 0.01 cm offset and move by 0.01 cm on a transverse one."""
+    width, depth = 396.5, 300.0
+
+    def spans(transform: tuple[float, float, float, float] | None) -> np.ndarray:
+        params: dict[str, object] = {"surface_pattern": "SAND"}
+        if transform is not None:
+            params["surface_fill_transform"] = transform
+        record = polygon_record("TERRACE_PATIO", rectangle(width, depth), None,
+                                params=params)
+        found = _top_x_spans(
+            surfaces._raked_sand(record),
+            surfaces.RAKED_SAND_HEIGHT_CM,
+            surfaces.RAKED_SAND_WIDTH_CM - 0.05,
+        )
+        assert found
+        return np.asarray(found)
+
+    base = spans(None)
+    longitudinal = spans((0.0, 1.0, 0.0, 0.01))
+    transverse = spans((0.0, 1.0, 0.01, 0.0))
+    np.testing.assert_allclose(longitudinal, base, atol=1e-5)
+    np.testing.assert_allclose(transverse, base + 0.01, atol=1e-5)
+
+
 def comb(teeth: int, width: float = 4000.0, depth: float = 3000.0) -> list[tuple[float, float]]:
     """A 40 x 30 m outline with ``teeth`` teeth across the row axis: since #1333
     board rows repeat along local x, so every row crosses every tooth when the teeth
@@ -1057,20 +1248,20 @@ def test_a_deck_of_many_regions_scans_a_bounded_number_of_rows(
     record = dataclasses.replace(
         polygon_record("TERRACE_PATIO", regions[0], None, params={"surface_pattern": "DECKING"}),
         footprints=regions, holes=tuple(() for _ in regions))
-    scans: list[float] = []
-    real = surfaces._inside_at
+    clips: list[tuple[object, ...]] = []
+    real = surfaces._clipped_regions
 
-    def counting(edges, at):  # noqa: ANN001, ANN202
-        scans.append(at)
-        return real(edges, at)
+    def counting(*args: object) -> object:
+        clips.append(args)
+        return real(*args)   # type: ignore[arg-type]
 
-    monkeypatch.setattr(surfaces, "_inside_at", counting)
+    monkeypatch.setattr(surfaces, "_clipped_regions", counting)
     parts = REGISTRY.build(record)
-    assert len(scans) <= 3 * (surfaces.MAX_DECK_ROWS + 1)   # a row: its centre and two edges
+    assert len(clips) <= surfaces.MAX_DECK_ROWS
     if width < 1.0:
-        assert scans == [] and parts == ()   # no region can hold a board: none scanned
+        assert clips == [] and parts == ()   # no region can hold a board: none scanned
     else:
-        assert {part.name for part in parts} == {"kerb"}   # beyond the budget: the kerb
+        assert clips and {part.name for part in parts} == {"kerb"}   # beyond the budget: the kerb
 
 
 @pytest.mark.parametrize("height", [None, 60.0])

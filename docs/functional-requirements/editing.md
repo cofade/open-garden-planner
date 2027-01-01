@@ -101,15 +101,18 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   path (`GRAVEL_PATH`/`DIRT_PATH`) keeps the transform in the ground bake. Since #1333 the deck
   boards and raked-sand ridges follow the 2D texture's plank/ridge axis: they run along texture
   **v** (local `+y` at identity) and repeat along **u**, so the relief row frame is
-  `angle + 90°` and a board/ridge set at 35° runs at 35° in both 2D and 3D at every angle
-  (0°/35°/45°/90°/135°/180°/270°), while identity keeps the authored vertical rows and old
-  sampling byte-for-byte (ADR-071 addendum). A transform-only edit
+  `angle - 90°` and a board/ridge set at 35° runs at 35° in both 2D and 3D at every angle
+  (0°/35°/45°/90°/135°/180°/270°); the row coordinate is the positive texture-u projection,
+  so 0.01 cm longitudinal/transverse offsets leave/move row phase continuously, and every
+  strip, identity included, is clipped whole against the footprint minus holes and cut-outs so
+  narrow notches, holes and oblique edges stay clear (ADR-071 addendum). A transform-only edit
   is a material update, never a texture-picture upload (deck and ground-sand relief also re-key
   their geometry). Pinned by
   `tests/integration/test_scene3d_fill_phase.py`,
   `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
-  `tests/unit/test_scene3d_l4_surfaces.py` (clipped relief bounds, closed raised sub-deck,
-  bounded board gaps and the pattern-axis direction at every angle),
+  `tests/unit/test_scene3d_l4_surfaces.py` (clipped relief bounds, identity notch/hole/triangle
+  containment, phase continuity, closed raised sub-deck, bounded board gaps and the
+  pattern-axis direction at every angle),
   `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
   path/fence (gravel path, dirt path) exposes the same four controls, because its pattern stroke
   carries the same transform.

@@ -429,6 +429,11 @@
     "state": "MERGED",
     "title": "chore: sync version to v1.55.21 after PR #1338"
   },
+  "1343": {
+    "is_pr": true,
+    "state": "OPEN",
+    "title": "fix(#1327-#1335): ridge, 3D pattern, constraint and guard follow-ups"
+  },
   "16": {
     "is_pr": true,
     "state": "MERGED",

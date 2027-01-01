@@ -122,24 +122,25 @@ bound as `DIMENSIONLESS_PARAMS`), written by the snapshot only for
 or ground-level `SAND` (`height is None`; a raised sand court takes the plain
 textured-platform branch, so its transform is material-only) when the folded
 transform is non-identity. The builder turns outer,
-hole and cut-out rings by `R(-angle)`, scales board/ridge width and spacing by
-`scale`, and takes the row phase from `R(-angle) * offset`. A transformed board
-or ridge row is an axis-aligned strip in that row frame: `_clipped_regions`
-calls `core.shadow_geometry.clip_relief_strip` (the scene3d package may not import
+hole and cut-out rings into the pattern's row frame (`R(-(angle - 90°))`; see the
+#1333 addendum below), scales board/ridge width and spacing by `scale`, and takes
+the row phase from the offset in that frame. Every board or ridge row is an
+axis-aligned strip in that row frame: `_clipped_regions` calls
+`core.shadow_geometry.clip_relief_strip` (the scene3d package may not import
 `pyclipper` directly under ADR-048) to intersect the whole strip with the region
 outline minus holes and, for sand, minus cut-out rings on a fine 1e-6 cm grid,
 snaps boundary vertices back to the true ring edges, and turns the clipped slabs
-back by `R(+angle)`. Deck rows
-include partial bands at both edges (no dropped 10.5 cm offset slot or perimeter
-sawtooth), and a raised wooden deck gets a solid dark sub-deck cap under the
-boards (with the unrotated footprint's kerb) so gaps never expose the lawn
-through the hollow skirt. Raked-sand rows stay between `min(y) + width/2` and
-`max(y) - width/2`, so both ridge edges stay inside the court. Absent, malformed
-or identity input keeps the former board-run/ridge scan (and adds only the
-sub-deck cap to a raised deck); a raised deck whose scaled gap pushes every board
-row outside a narrow footprint falls back to the full-height textured platform so
-the declared solid top is preserved (zero-board height gate, 3D review round 8),
-and a deck/ground-sand transform edit is therefore
+back by `R(angle - 90°)`. Deck rows include partial bands at both edges (no
+dropped 10.5 cm offset slot or perimeter sawtooth), and a raised wooden deck gets a
+solid dark sub-deck cap under the boards (with the unrotated footprint's kerb) so
+gaps never expose the lawn through the hollow skirt. Raked-sand rows stay between
+`min(y) + width/2` and `max(y) - width/2`, so both ridge edges stay inside the
+court. Absent, malformed and identity input go through the same whole-strip clip
+as transformed input (3D review of PR #1343: the former board-run/ridge scan
+missed narrow notches and holes and overhung oblique edges); a raised deck whose
+scaled gap pushes every board row outside a narrow footprint falls back to the
+full-height textured platform so the declared solid top is preserved (zero-board
+height gate, 3D review round 8), and a deck/ground-sand transform edit is therefore
 `SceneDiff(geometry=..., material=...)`; every other patterned fill, including
 raised `SAND`, remains a material-only diff. The ground bake's styled polyline painter (`PathStylePaint`
 for `GRAVEL_PATH`/`DIRT_PATH`) receives `material.fill_transform` just as the
@@ -158,8 +159,9 @@ turn folding, material data), `tests/integration/test_scene3d_fill_phase.py`
 `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`
 (deck/sand geometry re-key, material-only for other patterns),
 `tests/unit/test_scene3d_l4_surfaces.py` (relief identity exactness, transform
-turns/scales, clipped footprint overhang, closed raised sub-deck, bounded board
-gaps and zero-board raised-deck height), `tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`
+turns/scales, identity notch/hole/triangle containment, phase continuity, clipped
+footprint overhang, closed raised sub-deck, bounded board gaps and zero-board
+raised-deck height), `tests/integration/test_scene3d_ground_bake.py::TestParityOfPaths`
 (styled path transform parity), `tests/unit/test_quick3d_adapter.py`,
 `tests/unit/test_quick3d_qml.py::test_a_pattern_transform_reaches_both_render_paths`
 and `tests/ui/test_quick3d_host.py`.
@@ -180,35 +182,56 @@ axis. The phase shift was exactly 90°: the 2D `WOOD`/`DECKING` textures run the
 planks along texture **v** (local `+y` at identity) and repeat them along **u**,
 and raked `SAND` follows the same convention, while `surfaces._deck` and
 `surfaces._raked_sand` treated `angle_deg` as the row frame directly and laid
-rows across local `x` for the identity fast path.
+rows across local `x` for the identity fast path. The first fix used
+`angle + 90°` and kept that identity fast path; 3D review of PR #1343 then
+measured that the separate scan covered a 6 cm × 200 cm perimeter notch at 30 cm
+height, overhung a triangular sand footprint by 1.043 cm, and jumped every seam
+by half a spacing (7.4 cm on a wooden deck, 6.5 cm on sand) when a 0.01 cm
+longitudinal offset left identity.
 
-**Decision:** The relief row frame is the pattern frame turned 90°:
-`surfaces._row_frame_angle(angle_deg) = angle_deg + 90.0`. `_deck` and
-`_raked_sand` compute their rotation (`cos_a`/`sin_a`) and row phase from that
-frame, so `_turned_ring()` maps a ring by `R(-(angle + 90°))` and the row offset
-is `R(-(angle + 90°)) · offset` (this supersedes the `R(-angle)` wording of the
-#1326 addendum above). The identity path (0°, scale 1, offset 0,0) scans the
-same vertical rows as before through `_transpose_ring()` (`(x, y) -> (y, x)`) and
-a transposed beam axis, so identity geometry is unchanged in shape and placement.
-No UV mapping, snapshot parameter, ground-bake painter or shader changed: only
-the two procedural relief builders' row frame. The outcome is that a pattern at
-angle θ runs its boards/ridges at θ in both 2D and 3D, at 0°, 35°, 45°, 90°,
-135°, 180° and 270°, while the 2D picture at 0° and the 3D relief at 0° still
-match the authored identity layout.
+**Decision:** The relief row frame is the pattern frame turned -90°:
+`surfaces._row_frame_angle(angle_deg) = angle_deg - 90.0`. It keeps the same
+undirected plank/ridge axis as `+90°`, but makes the row coordinate the positive
+texture-u projection, matching the identity layout's phase: at 0° the row
+coordinate is `+x`, a longitudinal `offset_y` leaves rows unchanged, and a
+transverse `offset_x` moves them by its full amount. `_deck` and `_raked_sand`
+compute their rotation (`cos_a`/`sin_a`) and row phase from that frame, so
+`_turned_ring()` maps a ring by `R(-(angle - 90°))` and the row offset is
+`R(-(angle - 90°)) · offset` (this supersedes the `R(-angle)` wording of the
+#1326 addendum above). Both builders use one path for every input: each full row
+strip is clipped by `_clipped_regions()`/`clip_relief_strip` against the region
+outline minus holes (and, for sand, minus cut-out rings). There is no
+`_transpose_ring()` or beam-based identity scan; explicit identity and absent
+input still produce identical meshes, and the raised-deck sub-deck cap, skirt and
+zero-board platform fallback are preserved. No UV mapping, snapshot parameter,
+ground-bake painter or shader changed: only the two procedural relief builders'
+row frame and clipping path. The outcome is that a pattern at angle θ runs its
+boards/ridges at θ in both 2D and 3D (at 0°, 35°, 45°, 90°, 135°, 180° and 270°),
+identity/transformed paths agree on excluded areas and phase, and the authored
+identity layout is kept.
 
 **Alternatives rejected:** turning the whole record by 90° (moves the footprint
 and breaks non-relief surfaces); rotating the UVs instead of the relief geometry
 (procedural boards have no UV frame); changing the 2D texture convention instead
-(breaks every existing plan's 2D artwork and the authored texture assets).
+(breaks every existing plan's 2D artwork and the authored texture assets); keeping
+a sampling-only identity scan (cannot see a notch or hole narrower than its
+sample spacing and overhangs oblique edges).
 
 **Consequences:** Only `core/scene3d/builders/surfaces.py` changes in product
-code; the existing tests that encoded the old horizontal-row convention (comb
-outline, narrow-footprint board gap, offset axis) were transposed with the new
-axis. Pinned by
+code; the dead `_region_edges`/`_inside_at`/`_overlap`/`_subtract_runs`/
+`_board_runs` helpers and the `beam` import were removed. Tests that encoded the
+old horizontal-row convention (comb outline, narrow-footprint board gap, offset
+axis) were transposed with the new axis. Pinned by
 `tests/unit/test_scene3d_l4_surfaces.py::test_relief_runs_along_the_2d_pattern_axis`,
 which measures the top-face principal axis of `_deck`/`_raked_sand` meshes and
 compares it with the `+v` axis of `FillTransform(angle_deg).brush_transform()`
-for `WOOD`/`DECKING`/`SAND` at all seven angles, plus the existing clipped-relief,
-sub-deck, bounded-gap and zero-board tests. FR-EDIT-23, FR-3D-BUILT-09,
-§8.29.12 and PF-L3D-60 record the capability and lesson; debug-verbose case
-study 345 keeps the narrative.
+for `WOOD`/`DECKING`/`SAND` at all seven angles,
+`::test_identity_relief_keeps_a_narrow_perimeter_notch_clear`,
+`::test_identity_relief_keeps_a_narrow_hole_clear`,
+`::test_identity_sand_ridges_stay_inside_a_triangular_footprint`,
+`::test_identity_sand_ridges_avoid_a_triangular_island_cutout`,
+`::test_deck_identity_phase_survives_small_offsets` and
+`::test_sand_identity_phase_survives_small_offsets`, plus the existing
+clipped-relief, sub-deck, bounded-gap and zero-board tests. FR-EDIT-23,
+FR-3D-BUILT-09, §8.29.12 and PF-L3D-60 record the capability and lesson;
+debug-verbose case study 345 keeps the narrative.
