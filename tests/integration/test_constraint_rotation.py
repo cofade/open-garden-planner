@@ -490,7 +490,9 @@ def test_a_conflicting_constraint_is_refused_without_changing_plan_or_history(
                 b_anchor_type="EDGE_TOP",
                 b_anchor_index=0,
             )
-        assert set(caught.value.conflict_ids) == poe_ids
+        named = set(caught.value.conflict_ids)
+        # #1334: the refusal names one inclusion-minimal core, not every candidate.
+        assert named and named < poe_ids
         assert _plan_state(ctx) == before
     else:
         ops.lock_object_position(ctx, item_id=str(greenhouse.item_id))
@@ -1387,7 +1389,9 @@ def test_first_edge_length_conflict_with_pinned_corners_is_reported(
         )
 
     expected = {str(row["constraint_id"]) for row in coincidences}
-    assert {str(cid) for cid in caught.value.conflict_ids} == expected
+    named = {str(cid) for cid in caught.value.conflict_ids}
+    # #1334: one inclusion-minimal core, not every candidate (SR-001 fix).
+    assert named and named < expected
     assert _plan_state(ctx) == before
 
 

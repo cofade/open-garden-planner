@@ -818,6 +818,16 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
             painter.drawRect(self.boundingRect())
             painter.restore()
 
+    def _invalidate_ridge_owner_if_any(self) -> None:
+        """Invalidate the cached 2D picture of a linked ridge's building owner."""
+        if self.object_type == ObjectType.ROOF_RIDGE:
+            from open_garden_planner.ui.canvas.roof_ridge_link import (
+                invalidate_ridge_owner,
+                ridge_owner,
+            )
+
+            invalidate_ridge_owner(ridge_owner(self))
+
     def itemChange(
         self,
         change: QGraphicsItem.GraphicsItemChange,
@@ -842,13 +852,15 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         elif change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
             if self.is_vertex_edit_mode:
                 self._update_annotations()
-            if self.object_type == ObjectType.ROOF_RIDGE:
-                from open_garden_planner.ui.canvas.roof_ridge_link import (
-                    invalidate_ridge_owner,
-                    ridge_owner,
-                )
-
-                invalidate_ridge_owner(ridge_owner(self))
+            self._invalidate_ridge_owner_if_any()
+        elif change in (
+            QGraphicsItem.GraphicsItemChange.ItemTransformHasChanged,
+            QGraphicsItem.GraphicsItemChange.ItemRotationHasChanged,
+        ):
+            # Rotation and scale reach the item through setRotation/setTransform,
+            # not through the position notice; a rotated linked ridge must repaint
+            # its cached owner as well (#1332).
+            self._invalidate_ridge_owner_if_any()
         elif change == QGraphicsItem.GraphicsItemChange.ItemSceneChange and value is None:
             self.remove_rotation_handle()
 

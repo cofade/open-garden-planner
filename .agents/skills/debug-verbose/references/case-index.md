@@ -348,3 +348,5 @@
 | Case study: whole-strip relief clipping repeated every cut-out on every row (#1333, PR #1343 3D-003) | [Read](348-case-study-relief-clip-work-bound-1343-3d-003.md) |
 | Case study: nested overlapping cut-out masks still stalled every ridge strip (PR #1343 3D-003 round 3) | [Read](349-case-study-nested-overlapping-cutouts-union.md) |
 | Case study: hole-edge alignment left a zero-width bridge that extruded into phantom walls (PR #1343 3D-004) | [Read](350-case-study-hole-edge-zero-width-bridge.md) |
+| Case study: conflict override deleted an unnecessary constraint because the minimal-core feasibility trial was inverted (#1334, senior SR-001) | [Read](351-case-study-minimal-conflict-core-inverted-feasibility.md) |
+| Case study: ridge rotation skipped the cached-owner invalidation because only position notices were handled (#1332, senior SR-002) | [Read](352-case-study-ridge-rotation-missed-owner-invalidation.md) |

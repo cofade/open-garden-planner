@@ -973,9 +973,11 @@ def _minimal_conflict_core(
     for cid in candidates:
         if cid not in core:
             continue
+        # Deletion-based minimization (#1334): shrink the removal set whenever the
+        # trial stays feasible with one fewer removal, so two independently
+        # removable alternatives collapse to one deterministic constraint.
         keep = [other for other in core if other != cid]
-        remove = [other for other in candidates if other not in keep]
-        if not _feasible_without(ctx, plan, remove):
+        if _feasible_without(ctx, plan, keep):
             core = keep
     return core
 

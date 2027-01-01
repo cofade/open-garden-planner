@@ -1253,3 +1253,56 @@ def test_find_conflicts_includes_the_anchor_c_component_in_scope(
     conflicts = ops.find_conflicts(ctx, plan)
     assert uuid.UUID(distance["constraint_id"]) in (conflicts or [])
     assert _state(ctx) == before
+
+
+def _two_held_constraints(ctx: OpContext) -> tuple[list[str], ops.ConstraintPlan]:
+    """Two compatible held constraints on one pair plus a plan for a new coincidence."""
+    a, b = _pair(ctx)
+    held = [
+        ops.add_constraint(ctx, constraint_type="HORIZONTAL", a_item_id=a,
+                           b_item_id=b)["constraint_id"],
+        ops.add_constraint(ctx, constraint_type="DISTANCE", a_item_id=a,
+                           b_item_id=b, value=400.0)["constraint_id"],
+    ]
+    plan = ops.ConstraintPlan(
+        ConstraintType.COINCIDENT,
+        AnchorRef(uuid.UUID(a), AnchorType.CORNER, 0),
+        AnchorRef(uuid.UUID(b), AnchorType.CORNER, 1),
+        0.0,
+    )
+    return held, plan
+
+
+def test_minimal_conflict_core_collapses_two_alternatives_to_one(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1334: when removing either held constraint alone makes the trial feasible,
+    the core names exactly one deterministic id — never both (Override must not
+    delete a constraint that was not necessary)."""
+    held, plan = _two_held_constraints(ctx)
+
+    def feasible(_ctx: Any, _plan: Any, remove_ids: Any) -> bool:
+        removed = {str(r) for r in remove_ids}
+        return bool(removed & set(held))
+
+    monkeypatch.setattr(ops, "_feasible_without", feasible)
+    core = ops._minimal_conflict_core(ctx, plan)
+    assert len(core) == 1, f"non-minimal core: {core}"
+    assert str(core[0]) in held
+    assert feasible(ctx, plan, core), "callers accept the core only when its removal is feasible"
+
+
+def test_minimal_conflict_core_keeps_both_when_both_are_needed(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1334: when only removing both held constraints makes the trial feasible,
+    the core is both of them and its removal is feasible for the callers."""
+    held, plan = _two_held_constraints(ctx)
+
+    def feasible(_ctx: Any, _plan: Any, remove_ids: Any) -> bool:
+        return set(held) <= {str(r) for r in remove_ids}
+
+    monkeypatch.setattr(ops, "_feasible_without", feasible)
+    core = ops._minimal_conflict_core(ctx, plan)
+    assert {str(cid) for cid in core} == set(held)
+    assert feasible(ctx, plan, core)

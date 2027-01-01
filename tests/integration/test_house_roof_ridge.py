@@ -1599,6 +1599,35 @@ def test_ridge_drag_roof_style_and_history_repaint_the_cached_owner(
     assert owner.paints > 0, "redo of a ridge drag must repaint the cached owner"
     assert ridge.points[0] != old_local
 
+    # A ridge rotation reaches the owner through transform/rotation notices, not
+    # only through the position notice: it must repaint the cached owner too.
+    from open_garden_planner.core.commands import RotateItemCommand
+    from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+
+    old_angle = float(ridge.rotation())
+    owner.paints = 0
+    view.command_manager.execute(
+        RotateItemCommand(ridge, old_angle, old_angle + 30.0, apply_rotation)
+    )
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "a rotated ridge must repaint the cached owner"
+    assert float(ridge.rotation()) == pytest.approx(old_angle + 30.0)
+
+    owner.paints = 0
+    view.command_manager.undo()
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "undo of a ridge rotation must repaint the cached owner"
+    assert float(ridge.rotation()) == pytest.approx(old_angle)
+
+    owner.paints = 0
+    view.command_manager.redo()
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "redo of a ridge rotation must repaint the cached owner"
+    assert float(ridge.rotation()) == pytest.approx(old_angle + 30.0)
+
     # A roof-style change hides the cap and redraws the roof picture at once.
     owner.paints = 0
     panel._on_roof_style_changed(owner, "flat")
