@@ -219,7 +219,9 @@ had only moved the failing views.
     finished.
   - Decision: board runs come from numpy crossings, and `MAX_DECK_BOARDS` caps the total
     before any mesh is built. A capped deck falls back to a kerb, or to the plain solid when
-    raised.
+    raised. (Superseded: since #1333/PR #1343 every strip is clipped whole through
+    `ReliefStripClipper` and pieces are budgeted as they are built; the NumPy crossing
+    scan is gone — see ADR-071 addendum.)
   - Relief along an outline is capped at `MAX_RELIEF_VERTICES`: a kerb of 64,000 vertices
     was 768,000 triangles.
 - **Roof eaves went below the ground at the panel's own extremes.**

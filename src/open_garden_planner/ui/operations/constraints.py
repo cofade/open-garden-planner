@@ -201,6 +201,7 @@ def _restore_proposed_state(item: Any, state: dict[str, Any]) -> None:
         apply_rect_like_geometry,
         apply_rotation,
     )
+    from open_garden_planner.ui.canvas.roof_ridge_link import update_linked_ridge
 
     if state["rect"] is not None:
         apply_rect_like_geometry(item, state["rect"])
@@ -222,6 +223,8 @@ def _restore_proposed_state(item: Any, state: dict[str, Any]) -> None:
             exact(state["pos"])
         else:
             item.setPos(state["pos"])
+    # Restoring the owner must also restore its derived ridge after the final transform.
+    update_linked_ridge(item)
 
 
 def _same_anchor(a: AnchorPoint, b: AnchorPoint) -> bool:
@@ -830,6 +833,13 @@ def find_conflicts(
         target_x=plan.target_x,
         target_y=plan.target_y,
     )
+    # #1330: scope the map to the union of the trial anchors' components.
+    # A scene-wide map let constraint_pins() pin a carrier through an
+    # unrelated reference point, answering a different question than the solve.
+    scope_ids: set[Any] = set()
+    for ref in (plan.anchor_a, plan.anchor_b, plan.anchor_c):
+        if ref is not None:
+            scope_ids.update(graph.get_connected_component(ref.item_id))
     try:
         with _proposed_geometry(plan):
             item_positions: dict[Any, tuple[float, float]] = {}
@@ -844,6 +854,8 @@ def find_conflicts(
                 if not (is_garden or is_construction):
                     continue
                 uid = item_uuid(item)
+                if uid not in scope_ids:
+                    continue
                 item_map[uid] = item
                 pos = item.pos()
                 item_positions[uid] = (pos.x(), pos.y())
@@ -930,6 +942,47 @@ def _blocking_constraints(ctx: OpContext, plan: ConstraintPlan) -> list[uuid.UUI
         if _feasible_without(ctx, plan, trial):
             needed = trial
     return needed
+
+
+def _minimal_conflict_core(
+    ctx: OpContext, plan: ConstraintPlan
+) -> list[uuid.UUID]:
+    """One inclusion-minimal set of existing constraints incompatible with ``plan``.
+
+    Deletion-based minimal-unsatisfiable-subset search over the non-``FIXED``
+    constraints of the trial's component. ``FIXED`` constraints stay in every
+    probe as structural pins and are not offered for override here, matching the
+    conflict scan; the caller's ``_blocking_constraints`` fallback names a lock
+    when nothing else conflicts. Returns ``[]`` when the trial is feasible with
+    no constraint removed (no conflict to report).
+    """
+    graph = ctx.scene.constraint_graph
+    component: set[uuid.UUID] = set()
+    for ref in (plan.anchor_a, plan.anchor_b, plan.anchor_c):
+        if ref is not None:
+            component.update(graph.get_connected_component(ref.item_id))
+    candidates = [
+        cid
+        for cid, constraint in graph.constraints.items()
+        if constraint.constraint_type != _CT.FIXED
+        and any(
+            ref is not None and ref.item_id in component
+            for ref in (constraint.anchor_a, constraint.anchor_b, constraint.anchor_c)
+        )
+    ]
+    if not candidates or _feasible_without(ctx, plan, []):
+        return []
+    core = list(candidates)
+    for cid in candidates:
+        if cid not in core:
+            continue
+        # Deletion-based minimization (#1334): shrink the removal set whenever the
+        # trial stays feasible with one fewer removal, so two independently
+        # removable alternatives collapse to one deterministic constraint.
+        keep = [other for other in core if other != cid]
+        if _feasible_without(ctx, plan, keep):
+            core = keep
+    return core
 
 
 _NOT_FEASIBLE = (
@@ -1078,6 +1131,10 @@ def commit_plan(
                     "list_constraints and retry, or add the constraint in the app.",
                 )
             conflicts = [cid for cid in (found or []) if cid in graph.constraints]
+            if conflicts:
+                core = _minimal_conflict_core(ctx, plan)
+                if core and _feasible_without(ctx, plan, core):
+                    conflicts = core
             if not conflicts or not _feasible_without(ctx, plan, conflicts):
                 conflicts = _blocking_constraints(ctx, plan)
         if not conflicts:
@@ -1095,6 +1152,9 @@ def commit_plan(
                 "list_constraints and retry, or add the constraint in the app.",
             )
         if conflicts_found:
+            core = _minimal_conflict_core(ctx, plan)
+            if core and _feasible_without(ctx, plan, core):
+                conflicts_found = core
             if not replace_conflicting:
                 raise ConstraintConflict(conflicts_found)
             remove_ids = list(conflicts_found)

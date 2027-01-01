@@ -639,6 +639,44 @@ def regions_area(regions: Sequence[Region]) -> float:
 # ── triangulation ─────────────────────────────────────────────────────────────
 
 
+def _convex_triangles(polygon: Sequence[Sequence[float]], order: list[int]) -> list[Triangle] | None:
+    """The ear clipper's exact output for a strictly convex CCW loop, or None.
+
+    A strictly convex loop's every ear at index 0 passes its test, so the clipper
+    emits ``(last, k, k + 1)`` for ``k`` from 0 to n - 4 and then the final triple.
+    A convexity check validates the loop without the ear search's repeated Python
+    point-in-triangle scans, keeping clipped convex relief strips (a dense circle's
+    deck boards, 3D review of #1343 3D-003) fast without changing a triangle index.
+    """
+    n = len(order)
+    if n < 4:
+        return None
+    if n >= SIMPLE_RING_NUMPY_FROM:
+        points = np.asarray([polygon[index] for index in order], dtype=np.float64)
+        edges = np.roll(points, -1, axis=0) - points
+        left = (edges[:, 0, None] * (points[None, :, 1] - points[:, 1, None])
+                - edges[:, 1, None] * (points[None, :, 0] - points[:, 0, None]))
+        rows = np.arange(n)
+        left[rows, rows] = np.inf
+        left[rows, (rows + 1) % n] = np.inf
+        if not bool((left > 0.0).all()):
+            return None
+    else:
+        for k in range(n):
+            if _cross(polygon[order[k - 1]], polygon[order[k]],
+                      polygon[order[(k + 1) % n]]) <= 0.0:
+                return None
+        for k in range(n):
+            a, b = polygon[order[k]], polygon[order[(k + 1) % n]]
+            for j in range(n):
+                if j != k and j != (k + 1) % n and _cross(a, b, polygon[order[j]]) <= 0.0:
+                    return None
+    last = order[-1]
+    triangles = [(last, order[k], order[k + 1]) for k in range(n - 3)]
+    triangles.append((order[n - 3], order[n - 2], order[n - 1]))
+    return triangles
+
+
 def triangulate_polygon(polygon: Sequence[Sequence[float]]) -> list[Triangle]:
     """Ear-clipping triangulation; returns index triples into ``polygon``.
 
@@ -653,6 +691,9 @@ def triangulate_polygon(polygon: Sequence[Sequence[float]]) -> list[Triangle]:
     indices = list(range(n))
     if _signed_area(polygon) < 0:
         indices.reverse()  # normalize to CCW traversal
+    convex = _convex_triangles(polygon, indices)
+    if convex is not None:
+        return convex
     triangles: list[Triangle] = []
     guard = 0
     while len(indices) > 3 and guard < 10000:

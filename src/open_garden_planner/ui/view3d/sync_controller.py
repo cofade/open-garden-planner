@@ -211,6 +211,13 @@ CAPTURE_SLICE_MS: Final = 4.0
 #: thread hop would only make an edit later). A first build of 160 beds of 1,000
 #: vertices is 160,000: two seconds that used to hold the GUI thread.
 PREPARE_OFF_THREAD_VERTICES: Final = 20_000
+#: Contextual relief cut-out vertices (``params["lawn_cutouts"]``) are not outline
+#: vertices, but every one of them can be clipped once per ridge strip, so their
+#: work multiplies by the strip count (3D-003 round 3: 96 nested masks on a
+#: 129 x 30 m court rebuilt synchronously for 5.4 s with four outline vertices).
+#: A court just over a metre tall already has ten 13 cm strips, so 2,000 cut-out
+#: vertices times ten strips exceeds the 20,000-vertex synchronous budget above.
+PREPARE_OFF_THREAD_CUTOUT_VERTICES: Final = 2_000
 #: How often the lane's answer is looked for (the future's own signal would need a
 #: cross-thread connection; a poll of one flight at 10 ms costs nothing).
 PREPARE_POLL_MS: Final = 10
@@ -419,6 +426,19 @@ def _outline_vertices(record: Record) -> int:
     """How many vertices a record's outline holds — the work its builder pays first."""
     return (sum(len(ring) for ring in record.footprints)
             + sum(len(hole) for holes in record.holes for hole in holes))
+
+
+def _cutout_vertices(record: Record) -> int:
+    """Contextual relief cut-out vertices the outline count misses (3D-003).
+
+    The relief builders clip every ridge strip against these masks, so their work
+    is this count times the strip count; the lane decision uses it beside
+    ``_outline_vertices`` (``PREPARE_OFF_THREAD_CUTOUT_VERTICES``).
+    """
+    value = record.params.get(PARAM_LAWN_CUTOUTS)
+    if not isinstance(value, tuple):
+        return 0
+    return sum(len(ring) for ring in value if isinstance(ring, tuple))
 
 
 @dataclass(frozen=True, slots=True)
@@ -1454,8 +1474,11 @@ class Scene3DController(QObject):
                          self._snapshot_serial)
         lane_work = sum(_outline_vertices(ticket.records[i]) for i in build_ids
                         if ticket.records[i].kind not in PLANT_KINDS)
-        if (lane_work >= PREPARE_OFF_THREAD_VERTICES and self._lane is not None
-                and not self._sync.poisoned):
+        cutout_work = sum(_cutout_vertices(ticket.records[i]) for i in build_ids
+                          if ticket.records[i].kind not in PLANT_KINDS)
+        if ((lane_work >= PREPARE_OFF_THREAD_VERTICES
+                or cutout_work >= PREPARE_OFF_THREAD_CUTOUT_VERTICES)
+                and self._lane is not None and not self._sync.poisoned):
             self._submit(ticket, synchronous=synchronous)
             return
         self._apply_ticket(ticket, synchronous=synchronous)

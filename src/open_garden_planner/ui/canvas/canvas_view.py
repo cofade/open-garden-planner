@@ -74,7 +74,6 @@ from open_garden_planner.core.commands import (
     iter_plant_parents,
 )
 from open_garden_planner.core.coordinate_input import CoordinateInputBuffer
-from open_garden_planner.core.i18n import format_decimal
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.object_types import (
     ObjectType,
@@ -2283,14 +2282,21 @@ class CanvasView(QGraphicsView):
         try:
             body(context, **params)
         except ConstraintConflict as conflict:
+            # The refused trial/scan must not leave stale red dimension lines
+            # behind the dialog or after Cancel (#1334).
+            context.scene.update_dimension_lines()
             selected = self._ask_constraint_override(conflict.conflict_ids)
             if selected is None:
+                context.scene.update_dimension_lines()
+                context.scene.update()
                 return None  # The user cancelled.
             try:
                 body(context, **params, remove_constraint_ids=selected)
             except OperationRefused as refused:
+                context.scene.update_dimension_lines()
                 return self._report_constraint_refusal(refused)
         except OperationRefused as refused:
+            context.scene.update_dimension_lines()
             return self._report_constraint_refusal(refused)
         return None
 
@@ -2321,52 +2327,22 @@ class CanvasView(QGraphicsView):
 
     def _ask_constraint_override(self, conflict_ids: list) -> list | None:
         """Ask which conflicting constraints to remove; ``None`` when cancelled."""
-        from open_garden_planner.core.constraints import ConstraintType
+        from open_garden_planner.ui.constraint_presentation import (
+            constraint_item_labels,
+            constraint_row_text,
+        )
         from open_garden_planner.ui.dialogs.constraint_conflict_dialog import (
             ConstraintConflictDialog,
         )
 
         graph = self._canvas_scene.constraint_graph
-        type_names: dict = {
-            ConstraintType.DISTANCE: self.tr("Distance"),
-            ConstraintType.EDGE_LENGTH: self.tr("Edge length"),
-            ConstraintType.HORIZONTAL: self.tr("Horizontal"),
-            ConstraintType.VERTICAL: self.tr("Vertical"),
-            ConstraintType.HORIZONTAL_DISTANCE: self.tr("Horizontal distance"),
-            ConstraintType.VERTICAL_DISTANCE: self.tr("Vertical distance"),
-            ConstraintType.ANGLE: self.tr("Angle"),
-            ConstraintType.PARALLEL: self.tr("Parallel"),
-            ConstraintType.PERPENDICULAR: self.tr("Perpendicular"),
-            ConstraintType.EQUAL: self.tr("Equal"),
-            ConstraintType.FIXED: self.tr("Fixed"),
-            ConstraintType.COINCIDENT: self.tr("Coincident"),
-            ConstraintType.SYMMETRY_HORIZONTAL: self.tr("Horizontal symmetry"),
-            ConstraintType.SYMMETRY_VERTICAL: self.tr("Vertical symmetry"),
-            ConstraintType.POINT_ON_EDGE: self.tr("Point on edge"),
-            ConstraintType.POINT_ON_CIRCLE: self.tr("Point on circle"),
-            ConstraintType.TANGENT: self.tr("Tangent"),
-        }
-        rows: list[tuple] = []
+        item_labels = constraint_item_labels(self._canvas_scene)
+        rows: list[tuple[object, str]] = []
         for cid in conflict_ids:
-            c = graph.constraints.get(cid)
-            if c is None:
+            constraint = graph.constraints.get(cid)
+            if constraint is None:
                 continue
-            name = type_names.get(c.constraint_type, str(c.constraint_type.name))
-            if c.constraint_type in (
-                ConstraintType.EDGE_LENGTH,
-                ConstraintType.DISTANCE,
-                ConstraintType.HORIZONTAL_DISTANCE,
-                ConstraintType.VERTICAL_DISTANCE,
-                ConstraintType.POINT_ON_CIRCLE,
-                ConstraintType.TANGENT,
-            ):
-                # abs() is defensive; TANGENT's target is the (non-negative) radius.
-                rows.append((cid, f"{name} — {length_text(abs(c.target_distance), style=LengthStyle.METRES)}"))
-            elif c.constraint_type == ConstraintType.ANGLE:
-                rows.append((cid, f"{name} — {format_decimal(c.target_distance, 1)}°"))
-            else:
-                rows.append((cid, name))
-
+            rows.append((cid, constraint_row_text(constraint, item_labels)))
         return ConstraintConflictDialog.ask(rows, parent=self)
 
     def is_constraint_feasible(

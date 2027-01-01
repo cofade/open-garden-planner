@@ -341,3 +341,14 @@
 | Case study: a successful test left onboarding incomplete (#1285) | [Read](341-case-study-environment-onboarding-1285.md) |
 | Case study: a hidden dock kept an idle session after disabling the provider (#1285) | [Read](342-case-study-hidden-assistant-session-1285.md) |
 | Case study: a retried check kept its old failure in the current-head verifier | [Read](343-case-study-retried-check-kept-its-old-failure.md) |
+| Case study: a fourth shared corner refused, Cancel left constraints red, and a multi-select drag broke its follower (#1334, #1330, #1328) | [Read](344-case-study-fourth-corner-conflict-cancel-red-1334-1330-1328.md) |
+| Case study: 3D deck boards and raked sand ran 90° to the 2D pattern (#1333) | [Read](345-case-study-3d-relief-90-degree-pattern-axis-1333.md) |
+| Case study: a flat legacy shed had no ridge to raise, and the cached owner lagged one repaint behind (#1327, #1332) | [Read](346-case-study-flat-legacy-ridge-and-cached-shed-repaint-1327-1332.md) |
+| Case study: a whole-tree guard crossed the 20 s budget under overlapping CI runs (#1335) | [Read](347-case-study-whole-tree-guard-budget-1335.md) |
+| Case study: whole-strip relief clipping repeated every cut-out on every row (#1333, PR #1343 3D-003) | [Read](348-case-study-relief-clip-work-bound-1343-3d-003.md) |
+| Case study: nested overlapping cut-out masks still stalled every ridge strip (PR #1343 3D-003 round 3) | [Read](349-case-study-nested-overlapping-cutouts-union.md) |
+| Case study: hole-edge alignment left a zero-width bridge that extruded into phantom walls (PR #1343 3D-004) | [Read](350-case-study-hole-edge-zero-width-bridge.md) |
+| Case study: conflict override deleted an unnecessary constraint because the minimal-core feasibility trial was inverted (#1334, senior SR-001) | [Read](351-case-study-minimal-conflict-core-inverted-feasibility.md) |
+| Case study: ridge rotation skipped the cached-owner invalidation because only position notices were handled (#1332, senior SR-002) | [Read](352-case-study-ridge-rotation-missed-owner-invalidation.md) |
+| Case study: a raw-text guard missed folded `ItemLookup` spellings (#1335, senior SR-003) | [Read](353-case-study-raw-text-prefilter-folded-literals.md) |
+| Case study: Cancel restored a polygon but left its linked ridge at trial geometry (#1334, senior SR-004) | [Read](354-case-study-cancel-restored-polygon-but-not-ridge.md) |

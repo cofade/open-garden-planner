@@ -591,6 +591,12 @@ def _python_files() -> list[Path]:
     return list(source_index.files("tests", "test_*.py"))
 
 
+WARM_REASON = (
+    "pre-parses the test-file ASTs this module's guard scans once per process so "
+    "lazy AST parsing in source_index.warm() (#1106) stays within the per-test budget"
+)
+
+
 def warm_shared_caches() -> None:
     """Pre-parse the test-file ASTs scanned by this module's guard (#1139, #1059)."""
     for path in _python_files():

@@ -261,6 +261,7 @@ AREA_INDEX_MAP: dict[str, str] = {
     "09-domain-solver.md": "DOM",
     "10-3d-engine-scene.md": "E3D",
     "11-3d-look-ground-build.md": "L3D",
+    "11b-3d-look-shaders.md": "L3D",
     "12-process-and-docs.md": "PRC",
 }
 

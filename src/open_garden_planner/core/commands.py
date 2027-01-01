@@ -1964,6 +1964,9 @@ class ChangePropertyCommand(Command):
         old_value,
         new_value,
         apply_func: Callable[[Any, Any], None] | None = None,
+        *,
+        on_execute: Callable[[], None] | None = None,
+        on_undo: Callable[[], None] | None = None,
     ) -> None:
         """Initialize the change property command.
 
@@ -1973,12 +1976,18 @@ class ChangePropertyCommand(Command):
             old_value: The previous value
             new_value: The new value
             apply_func: Optional function to apply the change (takes item and value)
+            on_execute: Optional hook run after the new value is applied (#1327:
+                materialises a roof ridge the new value needs)
+            on_undo: Optional hook run after the old value is restored (#1327:
+                removes a roof ridge the edit created and restores its old link)
         """
         self._item = item
         self._property_name = property_name
         self._old_value = old_value
         self._new_value = new_value
         self._apply_func = apply_func
+        self._on_execute = on_execute
+        self._on_undo = on_undo
 
     @property
     def item(self) -> QGraphicsItem:
@@ -2000,18 +2009,22 @@ class ChangePropertyCommand(Command):
         )
 
     def execute(self) -> None:
-        """Apply the new value."""
+        """Apply the new value, then run the optional execute hook."""
         if self._apply_func:
             self._apply_func(self._item, self._new_value)
         elif hasattr(self._item, self._property_name):
             setattr(self._item, self._property_name, self._new_value)
+        if self._on_execute is not None:
+            self._on_execute()
 
     def undo(self) -> None:
-        """Restore the old value."""
+        """Restore the old value, then run the optional undo hook."""
         if self._apply_func:
             self._apply_func(self._item, self._old_value)
         elif hasattr(self._item, self._property_name):
             setattr(self._item, self._property_name, self._old_value)
+        if self._on_undo is not None:
+            self._on_undo()
 
 
 def _capture_and_remove_constraints(
@@ -3504,6 +3517,41 @@ def _apply_captured_position(item: QGraphicsItem, position: QPointF) -> None:
         item.setPos(position)
 
 
+def _apply_constraint_geometry(
+    moves: "list[tuple[QGraphicsItem, QPointF, QPointF]]",
+    rotations: "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]]",
+    vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]]",
+) -> None:
+    """Apply a solver geometry payload in the one canonical order (#1330).
+
+    Moves, then rotations, then vertex moves. The three constraint commands
+    share this helper and ``_reverse_constraint_geometry`` so their undo order
+    cannot drift apart as payload fields are added.
+    """
+    for item, _old, new in moves:
+        item.setPos(new)
+    for item, _old_angle, new_angle, apply_fn in rotations:
+        apply_fn(item, new_angle)
+    for item, index, _old, new in vertex_moves:
+        if hasattr(item, "_move_vertex_to"):
+            item._move_vertex_to(index, new)
+
+
+def _reverse_constraint_geometry(
+    moves: "list[tuple[QGraphicsItem, QPointF, QPointF]]",
+    rotations: "list[tuple[QGraphicsItem, float, float, Callable[[QGraphicsItem, float], None]]]",
+    vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]]",
+) -> None:
+    """Undo a solver geometry payload in exact reverse of ``_apply_constraint_geometry``."""
+    for item, index, old, _new in reversed(vertex_moves):
+        if hasattr(item, "_move_vertex_to"):
+            item._move_vertex_to(index, old)
+    for item, old_angle, _new_angle, apply_fn in reversed(rotations):
+        apply_fn(item, old_angle)
+    for item, old, _new in reversed(moves):
+        item.setPos(old)
+
+
 class ConstraintFollowCommand(Command):
     """The moves a committed constraint solve made after an edit, as one undoable part (#825).
 
@@ -3582,13 +3630,7 @@ class ConstraintFollowCommand(Command):
             self._child_moves = _capture_bed_child_moves(
                 self._moves, exclude_ids=excluded
             )
-        for item, _old, new in self._moves:
-            item.setPos(new)
-        for item, _old_angle, new_angle, apply_fn in self._rotations:
-            apply_fn(item, new_angle)
-        for item, index, _old, new in self._vertex_moves:
-            if hasattr(item, "_move_vertex_to"):
-                item._move_vertex_to(index, new)
+        _apply_constraint_geometry(self._moves, self._rotations, self._vertex_moves)
         _apply_rotation_child_moves(self._rotation_child_moves)
         for child, _old, new in self._child_moves:
             _apply_captured_position(child, new)
@@ -3601,13 +3643,7 @@ class ConstraintFollowCommand(Command):
         _apply_rotation_child_moves(self._rotation_child_moves, undo=True)
         for child, old, _new in reversed(self._child_moves):
             _apply_captured_position(child, old)
-        for item, index, old, _new in reversed(self._vertex_moves):
-            if hasattr(item, "_move_vertex_to"):
-                item._move_vertex_to(index, old)
-        for item, old_angle, _new_angle, apply_fn in reversed(self._rotations):
-            apply_fn(item, old_angle)
-        for item, old, _new in reversed(self._moves):
-            item.setPos(old)
+        _reverse_constraint_geometry(self._moves, self._rotations, self._vertex_moves)
         self._membership = None
 
 
@@ -3872,13 +3908,9 @@ class AddConstraintCommand(Command):
         else:
             for item, _old_size, new_size, apply_func in self._plan_resizes:
                 apply_func(item, new_size)
-        for item, _old, new in self._item_moves:
-            item.setPos(new)
-        for item, _old_angle, new_angle, apply_func in self._item_rotations:
-            apply_func(item, new_angle)
-        for item, idx, _old_local, new_local in self._vertex_moves:
-            if hasattr(item, '_move_vertex_to'):
-                item._move_vertex_to(idx, new_local)
+        _apply_constraint_geometry(
+            self._item_moves, self._item_rotations, self._vertex_moves
+        )
         _apply_rotation_child_moves(self._rotation_child_moves)
         for child, _old, new in self._child_moves:
             _apply_captured_position(child, new)
@@ -3894,14 +3926,10 @@ class AddConstraintCommand(Command):
         _apply_rotation_child_moves(self._rotation_child_moves, undo=True)
         for child, old, _new in self._child_moves:
             _apply_captured_position(child, old)
-        # Revert vertex moves first (reverse order)
-        for item, idx, old_local, _new_local in reversed(self._vertex_moves):
-            if hasattr(item, '_move_vertex_to'):
-                item._move_vertex_to(idx, old_local)
-        for item, old_angle, _new_angle, apply_func in reversed(self._item_rotations):
-            apply_func(item, old_angle)
-        for item, old, _new in reversed(self._item_moves):
-            item.setPos(old)
+        # Revert solver geometry in exact reverse order, then the plan resizes.
+        _reverse_constraint_geometry(
+            self._item_moves, self._item_rotations, self._vertex_moves
+        )
         for item, old_size, _new_size, apply_func in reversed(self._plan_resizes):
             apply_func(item, old_size)
         # A later redo re-prepares from the payload and the restored links; the
@@ -4408,13 +4436,9 @@ class EditConstraintDistanceCommand(Command):
             self._child_moves = _capture_bed_child_moves(
                 self._item_moves, exclude_ids=excluded
             )
-        for item, _old, new in self._item_moves:
-            item.setPos(new)
-        for item, _old_angle, new_angle, apply_fn in self._rotations:
-            apply_fn(item, new_angle)
-        for item, idx, _old_local, new_local in self._vertex_moves:
-            if hasattr(item, '_move_vertex_to'):
-                item._move_vertex_to(idx, new_local)
+        _apply_constraint_geometry(
+            self._item_moves, self._rotations, self._vertex_moves
+        )
         _apply_rotation_child_moves(self._rotation_child_moves)
         for child, _old, new in self._child_moves:
             _apply_captured_position(child, new)
@@ -4430,13 +4454,9 @@ class EditConstraintDistanceCommand(Command):
         _apply_rotation_child_moves(self._rotation_child_moves, undo=True)
         for child, old, _new in self._child_moves:
             _apply_captured_position(child, old)
-        for item, idx, old_local, _new_local in reversed(self._vertex_moves):
-            if hasattr(item, '_move_vertex_to'):
-                item._move_vertex_to(idx, old_local)
-        for item, old, _new in self._item_moves:
-            item.setPos(old)
-        for item, old_angle, _new_angle, apply_fn in reversed(self._rotations):
-            apply_fn(item, old_angle)
+        _reverse_constraint_geometry(
+            self._item_moves, self._rotations, self._vertex_moves
+        )
         self._membership = None
         self._children_captured = False
         self._child_moves = []

@@ -7,9 +7,9 @@ override — delete the listed conflicting constraints and proceed.
 
 from uuid import UUID
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QLabel,
@@ -23,8 +23,9 @@ from PyQt6.QtWidgets import (
 class ConstraintConflictDialog(QDialog):
     """Offer the user an Override-or-Cancel choice when a constraint conflicts.
 
-    Populated with the conflicting constraints' descriptions; returns the set
-    of constraint IDs the user elected to delete (empty set on cancel).
+    Populated with the conflicting constraints' canonical descriptions as
+    native checkable rows. :meth:`ask` returns the set of constraint IDs the
+    user elected to delete, or ``None`` on cancel.
     """
 
     def __init__(
@@ -55,13 +56,11 @@ class ConstraintConflictDialog(QDialog):
         self._list = QListWidget()
         self._list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         for cid, label in self._conflicts:
-            row = QListWidgetItem()
-            checkbox = QCheckBox(label)
-            checkbox.setChecked(True)
-            checkbox.setProperty("constraint_id", str(cid))
-            row.setSizeHint(checkbox.sizeHint())
+            row = QListWidgetItem(label)
+            row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            row.setCheckState(Qt.CheckState.Checked)
+            row.setData(Qt.ItemDataRole.UserRole, str(cid))
             self._list.addItem(row)
-            self._list.setItemWidget(row, checkbox)
         layout.addWidget(self._list)
 
         buttons = QDialogButtonBox(
@@ -79,16 +78,16 @@ class ConstraintConflictDialog(QDialog):
         self._selected_ids = set()
         for i in range(self._list.count()):
             row = self._list.item(i)
-            widget = self._list.itemWidget(row)
-            if isinstance(widget, QCheckBox) and widget.isChecked():
-                cid_str = widget.property("constraint_id")
-                if cid_str:
-                    self._selected_ids.add(UUID(cid_str))
+            if row is None:
+                continue
+            cid_str = row.data(Qt.ItemDataRole.UserRole)
+            if row.checkState() == Qt.CheckState.Checked and cid_str:
+                self._selected_ids.add(UUID(cid_str))
         self.accept()
 
     @property
     def selected_ids(self) -> set[UUID]:
-        """Constraint IDs the user chose to delete (empty if cancelled)."""
+        """Constraint IDs the user chose to delete (empty when none are checked)."""
         return self._selected_ids
 
     @staticmethod

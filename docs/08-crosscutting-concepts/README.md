@@ -2378,6 +2378,19 @@ the workspace scan 7.26 s → 0.32 s and the date-field scan 5.33 s → 0.33 s, 
 under the 20 s budget. Pinned by `test_the_hook_import_scan_still_sees_planted_imports`,
 `test_the_date_field_scan_still_catches_a_planted_unwrapped_field` and PF-TST-47.
 
+**Whole-tree guards, third case (#1335; SR-003 follow-up).** `tests/integration/test_scene3d_base_stacking.py`
+holds three whole-tree guards that parsed all 628 `src/` modules and ran repeated
+`ast.walk`/parent-map passes; the `ItemLookup` lifetime guard alone crossed the 20 s budget
+on loaded runners (22.2 s, 20.3 s and 20.8 s on overlapping or degraded GitHub runners while
+every test in the partition passed). The original repair used raw text as a fast path and
+retired the module's full-`src/` warm hook. A later senior review found that raw text alone
+can hide folded or escaped string constants: `_names_any_token` now checks decoded
+`ast.Constant` strings on raw misses through a shared token cache, without caching unused
+ASTs. The planted-spelling test covers adjacent-literal boundaries, escapes, f-strings and
+custom tokens. Three serial median calls on the fixed head were 2.87 s (lookup), 3.37 s
+(point predicate) and 2.76 s (caster), below the 20 s budget. Pinned by
+`test_the_text_prefilters_keep_every_watched_spelling` and PF-TST-47/PF-TST-48.
+
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 
 Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`,
@@ -4484,13 +4497,15 @@ For the shared-vertex EDGE_LENGTH case, `two_circle_intersection()` in `constrai
 
 An **item drag** with `POINT_ON_EDGE` or `POINT_ON_CIRCLE` constraints takes a different path (#1317) when a dragged item owns the constrained point (`anchor_a`) of a constraint whose target is not dragged: `ui/canvas/drag_constraints.py` solves jointly once per frame after Qt moves the selection, with the pointer position as the warm start, scoped to the constraints tying those dragged owners to hard-pinned items or their incidence reference owners (`anchor_b`/`anchor_c`). A free downstream follower (`COINCIDENT`/`DISTANCE` neighbour) is never pinned into that pass, so it follows through normal propagation; dragging the edge owner (`anchor_b`/`anchor_c`) or a transitive neighbour also skips the incidence pass and lets normal propagation move the followers, so the dragged item does not snap back to its old line. The solve may rotate a dragged rigid item around its canonical pivot as well as translate it. Each frame restarts from the press-time angles and re-carries bed children; a non-converged frame leaves the pointer position alone rather than picking one constraint to satisfy. This replaces the old per-constraint sequential projection, under which two `POINT_ON_EDGE` constraints took turns and a one-pixel drag flipped which one held. The drag's final command (`MultiRotationCommand`, or the move/rotate command already in use) records the total rotation and every carried child or bound reference point in the same one undo step; children already carried by a rotation are excluded from the translation command's expansion so compound undo restores them exactly.
 
+**Multi-select drag with a selected follower (#1328).** When a multi-select gesture includes both the `anchor_a` owner of an incidence constraint (`POINT_ON_EDGE`/`POINT_ON_CIRCLE`, with `anchor_b`/`anchor_c` not dragged) and another selected non-construction item connected to that owner (`COINCIDENT`/`DISTANCE` follower), Qt moves both with the cursor while the joint solve snaps only the owner back. `drag_constraints.py` classifies those other selected items as `selected_followers` and makes them solver-controlled: they join `solver_free = soft_dragged | selected_followers`, are subtracted from `truly_dragged`, keep their press-time start instead of `_constraint_propagated_starts`, and take part in rotation/start resets. The follower is therefore solved with the owner instead of being pinned as a user drag, and the whole gesture stays one undo step with the constraint satisfied.
+
 ### 8.12.6 Scale handle blocking
 
 `_has_blocking_constraints()` in `ui/canvas/items/resize_handle.py` guards bounding-box resize handles. Orientation-only constraint types (`HORIZONTAL`, `VERTICAL`, `PARALLEL`, `PERPENDICULAR`, `EQUAL`) are scale-invariant and permit resize; any other constraint — including `FIXED`, `EDGE_LENGTH`, `DISTANCE`, `ANGLE`, `SYMMETRY_*`, `COINCIDENT`, `POINT_ON_*` — blocks the drag and emits a translated status-bar hint.
 
 ### 8.12.7 Conflict detection and atomic adds
 
-Before executing an `AddConstraintCommand`, `ui/operations/constraints.py` runs the feasibility check and `ConstraintGraph.find_conflicting_constraints()` against the **proposed** geometry: `_proposed_geometry()` applies the plan's centre-preserving resizes, moves, canonical rotations and vertex moves in the same order the command commits, evaluates the trial in that state, and restores every touched item exactly (including on error). All constraint types are scanned — `DIRECT_TYPES` is empty since #1317, so `PARALLEL`, `PERPENDICULAR` and `EQUAL` no longer bypass the solver. The scan records the active-deformable set while the trial constraint is still present, so a polygon's first intra-object constraint keeps the same vertex DOF as the trial solve. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged; the user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry. A committed solve that does not converge is refused (`not_feasible`) before any command executes, leaving the plan, constraint graph, undo stack and redo stack unchanged. The same shared residual definitions (`constraint_scalar_residual()`) drive this scan, the solver and the Constraints panel.
+Before executing an `AddConstraintCommand`, `ui/operations/constraints.py` runs the feasibility check and `ConstraintGraph.find_conflicting_constraints()` against the **proposed** geometry: `_proposed_geometry()` applies the plan's centre-preserving resizes, moves, canonical rotations and vertex moves in the same order the command commits, evaluates the trial in that state, and restores every touched item exactly (including on error). All constraint types are scanned — `DIRECT_TYPES` is empty since #1317, so `PARALLEL`, `PERPENDICULAR` and `EQUAL` no longer bypass the solver. The scan records the active-deformable set while the trial constraint is still present, so a polygon's first intra-object constraint keeps the same vertex DOF as the trial solve. Existing constraints whose post-solve residual exceeds 1.0 cm are flagged; the user is shown a `ConstraintConflictDialog` (Override / Cancel) rather than letting the solver silently distort existing geometry. A committed solve that does not converge is refused (`not_feasible`) before any command executes, leaving the plan, constraint graph, undo stack and redo stack unchanged. The same shared residual definitions (`constraint_scalar_residual()`) drive this scan, the solver and the Constraints panel. Since #1330/#1334 the scan and its `item_map` are scoped to the connected components of the trial's `anchor_a`/`anchor_b`/`anchor_c`, the reported conflict set is reduced to one inclusion-minimal core of non-`FIXED` constraints, the dialog renders the canonical descriptor rows as native checkable items, `ask()` returns `None` on Cancel, and a Cancel refreshes the scene's dimension lines so no trial red remains (`§8.12.10`).
 
 ### 8.12.8 Residual formulas (per type, scaled to cm)
 
@@ -4594,6 +4609,18 @@ may rotate a partner as a consequence of another edit and records that in the sa
 step.
 
 **Adding new checks:** If a feature introduces a new code pattern that warrants attention (e.g. cryptography, XML parsing, network server code), review the relevant Bandit rule IDs and verify the CI job covers them.
+
+### 8.12.10 Conflict pinning, minimal core and scoped replay (#1334, #1330, #1328)
+
+ADR-012's third addendum owns the decisions; this section records the mechanism a caller relies on.
+
+- **Pin rule.** `ui.constraint_solving.constraint_reference_pins()` leaves `anchor_b` free when B is vertex-deformable and already carries an intra-object constraint (every anchor of one graph constraint on B). The solver may then deform B's vertices to satisfy the new relation; rigid items, construction geometry, a FIXED `anchor_a` and same-item rigid constraints keep their pins. Without this rule, picking a 90°-cornered polygon second pinned it and rejected a feasible fourth-corner `COINCIDENT`; picking the other order succeeded.
+- **Conflict scope.** `find_conflicts()` in `ui/operations/constraints.py` builds its `item_map`, positions, offsets and construction-id sets from the union of the connected components of the trial's `anchor_a`, `anchor_b` and `anchor_c` (when present). `constraint_pins()` can therefore only see reference points inside the trial's own component; a `ReferencePointItem` on an unrelated carrier no longer pins it.
+- **Minimal core.** `_minimal_conflict_core()` is a deletion-based minimal-unsatisfiable-subset search over the non-`FIXED` constraints touching the trial component, with `FIXED` constraints held as structural pins. When a core exists and `_feasible_without(ctx, plan, core)` holds, the user-visible conflict ids are that core (same for both pick orders); `_blocking_constraints()` remains the fallback for a FIXED-only conflict. `validate_constraint` / `find_conflicting_constraints` keep their baseline-relative semantics.
+- **Presentation and Cancel.** `ui/constraint_presentation.py` exposes `constraint_item_labels(scene)` and `constraint_row_text(constraint, labels)`, shared by the Constraints panel and `ConstraintConflictDialog`. The dialog uses native checkable `QListWidgetItem` rows (`ItemIsUserCheckable`, constraint id in `UserRole`); `ConstraintConflictDialog.ask()` returns `None` on Cancel, so an empty set means every row was unchecked and Override chosen. `CanvasView.run_constraint_operation()` calls `scene.update_dimension_lines()` after a `ConstraintConflict` and after Cancel or a refusal, clearing stale red lines before/after the dialog.
+- **Replay order.** `core/commands.py`'s `_apply_constraint_geometry()` and `_reverse_constraint_geometry()` are used by `AddConstraintCommand`, `ConstraintFollowCommand` and `EditConstraintDistanceCommand`: forward moves → rotations → vertex moves; undo vertex moves → rotations → moves. Plan resizes and carried children stay around that shared block.
+
+Pinned by `tests/integration/test_constraint_conflict_owner_plan.py` (the owner plan: opening baseline, both pick orders of the fourth corner and the rectangle attachment, undo/redo, one session, genuine conflict minimal core, canonical dialog rows, stale-red Cancel), `tests/integration/test_constraint_rotation.py::test_multi_select_drag_of_incidence_owner_and_follower_keeps_both_satisfied`, `tests/unit/test_constraint_conflict_presentation.py`, `tests/unit/test_constraint_replay_order.py`, `tests/unit/test_constraint_operations.py::test_find_conflicts_ignores_reference_point_carrier_outside_the_trial_component` and `::test_find_conflicts_includes_the_anchor_c_component_in_scope`.
 
 ## 8.13 Soil Health Tracking (US-12.10)
 
@@ -9271,7 +9298,8 @@ the caster walk 3.9 ms before L1.6, 5.0 ms now; `snapshot_records` 8.6 → 10.0 
 **An `ItemLookup` lives for ONE walk.** It holds each parent's shape as it was when the walk
 asked; kept across an edit it answers from the old shape (measured: a bed shrunk away from its
 plant, a kept lookup still says 38). Do not keep "the scene's lookup" on a controller or a view:
-a test reads the source and holds three things
+a test reads the source (modules whose text never writes `Lookup` are skipped before parsing,
+§8.10.4, #1335) and holds three things
 (`TestTheParentShapeIsBuiltOncePerWalk::test_a_lookup_lives_for_one_walk_and_is_never_kept`):
 the identifier `ItemLookup` appears in `src/` only as an import (under its own name), as the
 class, as a parameter's annotation and as a call inside the three walks (the casters, the sun
@@ -10984,13 +11012,37 @@ Either way, a terrace on a lowered lawn stays under the lawn and is not cut out.
 Tests that change the height of a ground surface use the Properties panel's own command
 (`_set_height` in `tests/integration/test_view3d_sync_controller.py`).
 
-**Bounds from the senior review.** A deck's boards are found before a mesh is built,
-with numpy row crossings; beyond `MAX_DECK_BOARDS` (2,000) boards, or `MAX_DECK_ROWS`
-(1,000) rows scanned over all its regions, a deck gets a kerb, or its plain solid when
-raised (a 402-vertex comb had built 446,364 triangles in 14 s; a sawtooth of 601 regions
-narrower than 1 cm, which are now skipped, scanned rows for 2.8 s). A
-kerb, skirt or coping is swept along at most `MAX_RELIEF_VERTICES` (4,096) outline
-vertices; beyond, the surface keeps its painted ground. An overhang never takes a pitched
+**Bounds from the senior review.** A deck's or sand court's relief is clipped strip
+by strip as its rows are scanned: `MAX_DECK_ROWS` / `MAX_RAKED_ROWS` (1,000) bound
+rows over all its regions, and the clipped pieces/ridges are counted against
+`MAX_DECK_BOARDS` / `MAX_RAKED_RIDGES` (2,000) as they are built; beyond either cap
+a deck gets a kerb (or its plain raised solid) and sand gets no relief (a 402-vertex
+comb had built 446,364 triangles in 14 s; a sawtooth of 601 regions narrower than a
+board is skipped below 1 cm and the row scan stays bounded). A kerb, skirt or coping
+is swept along at most `MAX_RELIEF_VERTICES` (4,096) outline vertices; beyond, the
+surface keeps its painted ground. Since 3D review of #1343 (3D-003) the footprint,
+hole and cut-out clipper paths, source boundary segments and row bounds are prepared
+once per builder call; each strip clips and snaps only against holes, cut-out masks
+and boundary segments whose row interval meets it within the 0.001 cm snap tolerance
+plus two 1e-6 cm clipper grid steps, so work does not repeat every mask on every row
+(the 96-island regression court adds 304 candidate masks over 154 rows instead of
+all 96 per row, and a 4,094-vertex circular deck snaps only strip-local segments).
+Cut-out masks are also unioned once per builder call on the same integer grid, so
+masks whose row intervals overlap no longer multiply the per-strip clip work: 96
+nested ellipses collapse to the outer path, and subtracting the union excludes the
+same region (verified by clipper XOR against sequential per-mask subtraction and by
+byte-identical meshes across 60 relief cases). The geometry-lane estimate counts
+contextual cut-out vertices (`params["lawn_cutouts"]`) as well: once they reach
+`PREPARE_OFF_THREAD_CUTOUT_VERTICES` (2,000 — ten 13 cm strips times 2,000 vertices
+already exceeds the 20,000-vertex synchronous budget) the pass prepares off the GUI
+thread (3D-003 round 3). Hole-bearing strips also re-subtract their meeting holes in
+the difference pass, which normalizes zero-width bridges along aligned hole edges
+that extrusion would otherwise turn into coincident vertical walls (3D-004); the
+60-case mesh matrix is unchanged apart from vertex ordering in `SAND-ground-hole`.
+`triangulate_polygon` validates strictly convex rings without the ear search's
+repeated point-in-triangle scans and emits the ear clipper's exact triangle order,
+so the many small convex strips of a dense outline do not pay its cubic cost;
+concave rings keep the ear clipper. An overhang never takes a pitched
 roof's lowest edge below `EDGE_FLOOR_SHARE` (half) of the eave floor: the overhang is
 shortened and the chosen style and pitch kept (a 60 × 100 cm shed at 60° and 150 cm
 reached 91.5 cm into the ground). How the overhang is found:
@@ -11127,7 +11179,15 @@ ridge sanitising and gives a legacy non-flat shed its linked ridge without dirty
 the document or adding undo history; the loaded 3D roof matches the old automatic
 roof, saving persists it, and a second load does not duplicate it. The 3D builders
 prefer the live ridge for garage and tool shed and the pitched-roof sun caster reads
-it too. Pinned by `tests/integration/test_house_roof_ridge.py`,
+it too. Since #1327 a roof-style change from `flat` to a non-flat style on a legacy
+ridge-less building materialises the editable linked `ROOF_RIDGE` inside the same
+`ChangePropertyCommand` undo step (the `property_command()` for `roof_style` attaches
+the UI-layer `RidgePropertyMaintainer` hooks from `ui/object_property_apply.py`,
+keeping `core/commands.py` free of UI imports; undo removes it and restores the old
+`ridge_item_id`, redo re-adds the same object/UUID and its constraints; an existing
+ridge is never replaced). Since #1332 every ridge mutation calls
+`roof_ridge_link.invalidate_ridge_owner()` so the building's cached 2D roof picture
+repaints synchronously on the same tick as 3D. Pinned by `tests/integration/test_house_roof_ridge.py`,
 `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
 `tests/integration/test_l4_built_world.py`,
 `tests/integration/test_open_frame_shade.py` and `tests/unit/test_shadow_geometry.py`.
@@ -11145,8 +11205,20 @@ their non-identity quantized transform as build-only
 patterns and ground-level `SAND` (a raised sand court takes the plain platform
 branch and stays material-only), and `surfaces._deck`/`_raked_sand` turn, scale
 and shift board/ridge rows with it (other patterned fills stay material-only).
-Their transformed row strips are clipped whole against the footprint (minus holes
-and cut-outs) so partial edge boards and ridges stay inside the outline; a raised
+Since #1333 the relief row frame is the pattern frame turned -90°:
+`_row_frame_angle(angle) = angle - 90°`, because 2D `WOOD`/`DECKING` planks run
+along texture **v** (local `+y` at identity) and repeat along **u** and raked
+`SAND` follows the same axis. The row coordinate is the positive texture-u
+projection, so a 35° pattern runs at 35° in both views, a 0.01 cm longitudinal
+offset leaves row phase unchanged and a transverse one moves it by 0.01 cm (3D
+review of PR #1343: the first `+90°` frame kept the same undirected axis but
+reversed the row phase). Every row strip, identity included, is clipped whole
+against the footprint minus holes (and, for sand, minus cut-outs) by
+`_clipped_regions()`/`ReliefStripClipper`; narrow notches, holes and oblique edges
+therefore stay clear (ADR-071 addendum). The integer clipper paths, boundary
+segments and row bounds are prepared once per builder call and each strip considers
+only candidates meeting its row interval within the 0.001 cm snap tolerance plus
+two 1e-6 cm clipper grid steps (3D review of #1343, 3D-003). A raised
 deck also gets a solid sub-deck cap beneath its boards and gaps, and falls back to
 the full-height textured platform when a scaled gap leaves zero board rows so the
 declared top is kept. The ground bake's

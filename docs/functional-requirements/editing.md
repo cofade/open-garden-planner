@@ -76,7 +76,7 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   persisted field. Acceptance: `tests/integration/test_group_context_menu.py` (13 item types, real
   `contextMenuEvent`, menu matrix, the just-grouped state, nested one-level rule, one-step
   multi-group undo, selection normalisation and group-delete subtree cleanup).
-- **FR-EDIT-23** *(issues #665, #1320)*: A filled object's texture can be **turned, scaled and shifted**
+- **FR-EDIT-23** *(issues #665, #1320, #1333)*: A filled object's texture can be **turned, scaled and shifted**
   independently of its geometry from the Properties panel: **Pattern Angle** (degrees clockwise,
   0 = as authored), **Pattern Scale** (multiplier, 1.0 = authored tile), and **Pattern Offset X/Y**
   (centimetres, negative allowed), plus one **Reset Pattern** button. The values live in an
@@ -98,13 +98,27 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   partial edge boards kept and a solid sub-deck floor under raised decks; a raised deck whose
   scaled gap leaves zero board rows falls back to the full-height textured platform so the
   declared solid top is kept, and a styled textured
-  path (`GRAVEL_PATH`/`DIRT_PATH`) keeps the transform in the ground bake. A transform-only edit
+  path (`GRAVEL_PATH`/`DIRT_PATH`) keeps the transform in the ground bake. Since #1333 the deck
+  boards and raked-sand ridges follow the 2D texture's plank/ridge axis: they run along texture
+  **v** (local `+y` at identity) and repeat along **u**, so the relief row frame is
+  `angle - 90°` and a board/ridge set at 35° runs at 35° in both 2D and 3D at every angle
+  (0°/35°/45°/90°/135°/180°/270°); the row coordinate is the positive texture-u projection,
+  so 0.01 cm longitudinal/transverse offsets leave/move row phase continuously, and every
+  strip, identity included, is clipped whole against the footprint minus holes and cut-outs so
+  narrow notches, holes and oblique edges stay clear (ADR-071 addendum); the clipping paths,
+  boundary segments and row bounds are prepared once and each strip clips/snaps only masks and
+  segments meeting its row interval, so a 96-island cut-out context stays bounded and the edit
+  rebuilds only the court relief. A transform-only edit
   is a material update, never a texture-picture upload (deck and ground-sand relief also re-key
-  their geometry); identity keeps the old sampling byte-for-byte. Pinned by
+  their geometry). Pinned by
   `tests/integration/test_scene3d_fill_phase.py`,
   `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
-  `tests/unit/test_scene3d_l4_surfaces.py` (clipped relief bounds, closed raised sub-deck and
-  bounded board gaps), `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
+  `tests/unit/test_scene3d_l4_surfaces.py` (clipped relief bounds, identity notch/hole/triangle
+  containment, phase continuity, closed raised sub-deck, bounded board gaps and the
+  pattern-axis direction at every angle, strip-local clipping/snapping work and convex
+  dense-outline triangulation order), `tests/integration/test_relief_clip_work.py` (real
+  snapshot 96-island cut-out edit through `SceneSync`),
+  `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
   path/fence (gravel path, dirt path) exposes the same four controls, because its pattern stroke
   carries the same transform.
 - **FR-EDIT-24** *(issue #690)*: Converting a rectangle or polygon to **HOUSE** through the
@@ -241,7 +255,7 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   tool, keeping the panel's anchor and live-constraint solve in one undo step. A lone
   object drag and the drill-down nudge/drag run `move_object`; the drawing tools finish
   through `create_object` (#1256, #1258).
-- **FR-EDIT-27** *(issues #1318, #1316)*: A garage or tool shed is ridge-bearing like a house or greenhouse:
+- **FR-EDIT-27** *(issues #1318, #1316, #1327, #1332)*: A garage or tool shed is ridge-bearing like a house or greenhouse:
   drawing, converting, copying and the agent's `create_object` create its linked `ROOF_RIDGE` in the
   same undo step, and the ridge is editable and draggable (endpoints constrained to the building
   outline). A rectangle tool shed's automatic ridge is its sprite's vertical line; a garage or
@@ -251,8 +265,18 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   (including a manually dragged custom ridge); a flat roof hides the cap but keeps the link. Opening a legacy
   plan gives a non-flat garage/tool shed its canonical linked ridge without marking the project
   dirty or adding undo history, and saving persists it once; the loaded 3D roof is identical to the
-  old automatic one. A greenhouse's roof style and pitch are edited through the same properties
-  and agent path (FR-3D-BUILT-02). Acceptance: `tests/integration/test_house_roof_ridge.py`,
+  old automatic one. A legacy flat house, garage or tool shed loads ridge-less as before; changing
+  its roof style to any non-flat style materialises the editable linked `ROOF_RIDGE` in the same
+  undo step (undo removes the created ridge and restores the old link; redo restores the same
+  ridge object, UUID and its constraints; a building that already has a ridge, including a
+  hand-dragged one, keeps it untouched). Dragging a ridge, changing the roof style and undoing or
+  redoing either repaints the building's 2D roof/ridge picture synchronously in the same update
+  as the 3D view, with no click or refresh needed. A greenhouse's roof style and pitch are edited
+  through the same properties and agent path (FR-3D-BUILT-02). Acceptance:
+  `tests/integration/test_house_roof_ridge.py` (including
+  `test_flat_legacy_building_gains_an_editable_ridge_on_a_non_flat_roof_style`,
+  `test_every_non_flat_style_materialises_the_ridge` and
+  `test_ridge_drag_roof_style_and_history_repaint_the_cached_owner`),
   `tests/integration/test_parametric_structures.py::TestGreenhouseRoofShape`,
   `tests/unit/test_shadow_geometry.py`.
 - **FR-EDIT-28** *(issue #1322)*: A raised bed's 3D soil and its frame are edited separately.
@@ -320,3 +344,29 @@ Pins: `tests/unit/test_shape_split.py`, `tests/integration/test_split_shapes.py`
   `tests/integration/test_constraint_rotation.py`,
   `tests/integration/test_constrained_gui_matrix.py`,
   `tests/integration/test_constrained_agent_tools.py`.
+- **FR-EDIT-30** *(issues #1328, #1330, #1334)*: Constraint conflict handling is deterministic
+  and minimal, and a multi-select drag keeps constrained pairs satisfied. Adding an inter-object
+  constraint whose second anchor lies on a vertex-deformable item that already carries its own
+  intra-object constraints leaves that item free to deform instead of pinning it, so closing the
+  fourth shared corner of two polygons with 90° corner constraints and attaching a rectangle by
+  one then two `COINCIDENT` corners succeed in either pick order (rigid items, construction
+  geometry, FIXED items and same-item rigid constraints keep their existing pins). A genuine
+  conflict reports one inclusion-minimal set of existing non-`FIXED` constraints in the trial
+  component (a `FIXED`-only conflict still names its lock), independent of a preceding edit; the
+  conflict scan and its item map cover only the connected components of the trial's anchors
+  (`anchor_a`, `anchor_b`, `anchor_c`), so an unrelated reference-point carrier never pins a
+  constraint. The conflict dialog lists each constraint in the canonical one-line Constraints-panel
+  descriptor with the shared object labels as native checkable rows; Cancel returns no override,
+  leaves the plan, constraint graph and undo/redo stacks unchanged, and clears all trial red
+  dimension lines synchronously. A multi-select drag of an incidence owner (`anchor_a` of
+  `POINT_ON_EDGE`/`POINT_ON_CIRCLE` with the target not dragged) together with its selected
+  `COINCIDENT`/`DISTANCE` follower moves both in one undo step and leaves the constraint
+  satisfied: the follower is solved rather than treated as user-dragged and keeps its press-time
+  start so it is recorded once. All three constraint commands (`AddConstraintCommand`,
+  `ConstraintFollowCommand`, `EditConstraintDistanceCommand`) replay solver geometry through one
+  shared path in the same order — moves, rotations, vertex moves — and undo in exact reverse.
+  Acceptance: `tests/integration/test_constraint_conflict_owner_plan.py`,
+  `tests/integration/test_constraint_rotation.py::test_multi_select_drag_of_incidence_owner_and_follower_keeps_both_satisfied`,
+  `tests/unit/test_constraint_conflict_presentation.py`,
+  `tests/unit/test_constraint_replay_order.py`, and the scope tests in
+  `tests/unit/test_constraint_operations.py`.

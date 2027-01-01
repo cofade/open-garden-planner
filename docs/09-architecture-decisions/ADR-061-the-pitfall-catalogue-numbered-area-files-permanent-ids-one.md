@@ -135,3 +135,22 @@ measured navigation problem (for example, an agent session that cannot reach an 
 through `refs`/`chain` and the index), and treat a body file at its 64 KB budget as the
 existing trigger for a body split. #1037 is closed by the change that records this
 addendum.
+
+## ADR-061 addendum: a second L3D index, forced by the 24 KB budget (#1333)
+
+**Context.** The L3D body file is already split (`11-3d-look-ground-build.md` and
+`11b-3d-look-shaders.md`), but its single index `index/11-3d-look-ground-build.md`
+reached 23,902 bytes against its 24,000-byte budget. The next 3D lesson (PF-L3D-60,
+#1333) would push it over, and the gate's message points at the structural split
+rather than at compressing a rule.
+
+**Decision.** The L3D area carries **two** index files, split by body file, the same
+remedy as the second CAN index (#850): `index/11-3d-look-ground-build.md` keeps the
+rows of body `11-3d-look-ground-build.md` (PF-L3D-01–39) and the new
+`index/11b-3d-look-shaders.md` holds the rows of body `11b-3d-look-shaders.md`
+(PF-L3D-40 onward, including PF-L3D-60). Both are `L3D` in `AREA_INDEX_MAP`, both
+are linked from the §11.4 navigation row, and every row keeps its five columns and
+its existing relative `../11b-…` link. Rows moved byte-identically; no rule, pin or
+status changed to fit. This is the remedy for an **index** that reaches
+`INDEX_MAX_BYTES`; a **body** file that reaches `PITFALL_MAX_BYTES` is split as the
+catalogue already does (`11`/`11b`).

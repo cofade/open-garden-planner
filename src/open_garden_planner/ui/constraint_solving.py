@@ -54,9 +54,13 @@ def constraint_reference_pins(
 
     "A is constrained to B" means A moves and B stays — unless A is always
     pinned (construction geometry, or a FIXED constraint: the solver's
-    pre-pass pins it, so B must remain free) or both anchors share an item.
-    A same-item constraint may only leave the item free when the item is
-    vertex-deformable (polygon/polyline).
+    pre-pass pins it, so B must remain free), both anchors share an item, or
+    B is a vertex-deformable item with intra-object constraints. A polygon's
+    own ANGLE/EDGE_LENGTH constraints are solved by deforming its vertices;
+    pinning B would stop that deformation and reject a satisfiable relation
+    merely because B was picked second (#1334). A same-item constraint may
+    only leave the item free when the item is vertex-deformable
+    (polygon/polyline); rigid items still pin B.
     """
     from open_garden_planner.core.constraints import ConstraintType
     from open_garden_planner.core.measure_snapper import is_vertex_deformable
@@ -83,6 +87,14 @@ def constraint_reference_pins(
         if a_item is None or not is_vertex_deformable(a_item):
             return {anchor_a_id}
         return set()
+    b_item = find_any_item(scene, anchor_b_id)
+    if b_item is not None and is_vertex_deformable(b_item):
+        for constraint in graph.constraints.values():
+            ids = {constraint.anchor_a.item_id, constraint.anchor_b.item_id}
+            if constraint.anchor_c is not None:
+                ids.add(constraint.anchor_c.item_id)
+            if ids == {anchor_b_id}:
+                return set()
     return {anchor_b_id}
 
 

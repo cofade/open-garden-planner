@@ -261,3 +261,68 @@ Pinned by `tests/unit/test_constraint_solver_rotation.py`,
 `tests/unit/test_constraint_rotation_commands.py`,
 `tests/integration/test_constraint_rotation.py` and the updated rotation row of
 `tests/integration/test_constrained_gui_matrix.py`; §8.12 records the architecture.
+
+## Addendum (conflict pinning, conflict report, scan scope and multi-select drag, #1334, #1330, #1328)
+
+The #1315–#1322 follow-up package showed an owner plan that is feasible
+(§8.12.10): two polygons each carrying 90° corner constraints refused their fourth
+shared corner depending on which corner was picked second, a genuine conflict listed
+more constraints than were needed, the dialog rows were misaligned, Cancel left
+trial red dimension lines behind, and a multi-select drag of an incidence owner with
+its follower broke the follower's link. One pin rule, one conflict scope, one
+conflict core, one row formatter and one replay order now serve all of these paths.
+
+1. **The pin rule leaves a deformable B free (#1334).**
+   `ui.constraint_solving.constraint_reference_pins()` returns `{anchor_b}` for an
+   incoming inter-object constraint only when B is not free to deform. When B is a
+   vertex-deformable item (polygon/polyline, `measure_snapper.is_vertex_deformable`)
+   and already carries an intra-object constraint (every anchor of that constraint lies
+   on B), B stays free so its own `ANGLE`/`EDGE_LENGTH` residuals can be solved by
+   moving its vertices. Rigid items, construction geometry and a FIXED A keep the
+   existing pins; a same-item constraint keeps its own vertex-deformable exemption.
+2. **The conflict scan covers the trial anchors' components (#1330).**
+   `ui.operations.constraints.find_conflicts()` builds `item_map` and the position,
+   offset and construction-id maps only from the union of the connected components of
+   the trial's `anchor_a`, `anchor_b` and `anchor_c` (when present), matching the
+   component scope of the solve. A scene-wide map let `constraint_pins()` pin a
+   carrier bed through an unrelated `ReferencePointItem` and report a conflict the
+   solve did not see.
+3. **A conflict names one minimal core (#1334).**
+   `_minimal_conflict_core()` is a deletion-based minimal-unsatisfiable-subset search
+   over the non-`FIXED` constraints of the trial's component, keeping `FIXED`
+   constraints as structural pins. When a core exists and removing it makes the trial
+   feasible, the conflict list reported to the user and the GUI is that core (the
+   same for both pick orders); `_blocking_constraints()` remains the fallback when
+   only a lock conflicts. `validate_constraint` and
+   `find_conflicting_constraints` keep their baseline-relative semantics.
+4. **One canonical conflict presentation (#1334).**
+   `ui.constraint_presentation.constraint_item_labels()` and `constraint_row_text()`
+   are shared by the Constraints panel and `ConstraintConflictDialog`: every row is
+   the descriptor's canonical one-line text with the same object labels and number
+   format the panel uses. The dialog lists native checkable `QListWidgetItem` rows
+   (`ItemIsUserCheckable`, `UserRole` constraint id) instead of embedded checkbox
+   widgets, and `ConstraintConflictDialog.ask()` returns `None` on Cancel (an empty
+   set means the user deselected every row and chose Override).
+   `CanvasView.run_constraint_operation()` calls `scene.update_dimension_lines()`
+   around conflict, Cancel and refusal, so no stale red line survives.
+5. **A selected follower solves instead of acting as a user drag (#1328).**
+   In `ui/canvas/drag_constraints.py`, when a dragged item owns `anchor_a` of a
+   `POINT_ON_EDGE`/`POINT_ON_CIRCLE` constraint whose `anchor_b`/`anchor_c` is not
+   dragged, any other selected non-construction item connected to that owner
+   (`selected_followers`) is solver-controlled: it is subtracted from `truly_dragged`,
+   still excluded from `_constraint_propagated_starts`, and resets use
+   `solver_free = soft_dragged | selected_followers`. Its press-time start counts once,
+   so the whole gesture remains one undo step and the constraint stays satisfied.
+6. **One replay order across constraint commands (#1330).**
+   `commands._apply_constraint_geometry()` and `_reverse_constraint_geometry()` are
+   the shared helpers used by `AddConstraintCommand`, `ConstraintFollowCommand` and
+   `EditConstraintDistanceCommand`: forward applies moves, then rotations, then
+   vertex moves; undo reverses vertex moves, then rotations, then moves (plan resizes
+   and carried children stay around that block in each command's own sequence).
+
+Pinned by `tests/integration/test_constraint_conflict_owner_plan.py`,
+`tests/integration/test_constraint_rotation.py`,
+`tests/unit/test_constraint_conflict_presentation.py`,
+`tests/unit/test_constraint_replay_order.py` and
+`tests/unit/test_constraint_operations.py`; §8.12.5, §8.12.7 and §8.12.10 record the
+mechanism, FR-EDIT-30 the capability and PF-DOM-37/38 the lessons.
