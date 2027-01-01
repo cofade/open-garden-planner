@@ -1309,6 +1309,82 @@ def test_union_clipping_matches_sequential_mask_subtraction() -> None:
     assert area_cm2 < 1e-6, f"union changed the excluded region by {area_cm2} cm^2"
 
 
+def _ring_area(ring: tuple[tuple[float, float], ...]) -> float:
+    return 0.5 * abs(sum(
+        ring[index][0] * ring[(index + 1) % len(ring)][1]
+        - ring[(index + 1) % len(ring)][0] * ring[index][1]
+        for index in range(len(ring))))
+
+
+def _phantom_wall_triangles(parts, y_cm: float, x_low: float, x_high: float) -> int:
+    """Vertical extrusion triangles running along ``y_cm`` across the whole excluded
+    interval — the 3D-004 phantom-wall signature (coincident opposing walls)."""
+    count = 0
+    for part in parts:
+        mesh = part if hasattr(part, "positions") else part.mesh
+        positions = np.asarray(mesh.positions, dtype=np.float64)
+        indices = np.asarray(mesh.indices).reshape(-1, 3)
+        for tri in positions[indices]:
+            if not np.all(np.abs(tri[:, 1] - y_cm) < 1e-6):
+                continue
+            xs = tri[:, 0]
+            zs = tri[:, 2]
+            if (xs.min() <= x_low + 1e-6 and xs.max() >= x_high - 1e-6
+                    and zs.max() - zs.min() > 1e-6):
+                count += 1
+    return count
+
+
+@pytest.mark.parametrize("angle_deg", [0.0, 35.0, 90.0])
+def test_hole_edge_aligned_clip_is_normalized_under_rotation(angle_deg: float) -> None:
+    """3D-004: when a strip edge aligns exactly with a hole edge and no cut-out
+    candidate meets the strip, the intersection's zero-width bridge (overlapping
+    collinear edges) must not survive. Rotating the whole arrangement preserves the
+    alignment; the clip must yield two clean rings with the same area."""
+    theta = math.radians(angle_deg)
+
+    def rotated(ring):
+        return tuple((x * math.cos(theta) - y * math.sin(theta),
+                      x * math.sin(theta) + y * math.cos(theta)) for x, y in ring)
+
+    outer = rotated(rectangle(200.0, 200.0))
+    hole = rotated(cw(((-20.0, -81.7), (20.0, -81.7), (20.0, -60.0), (-20.0, -60.0))))
+    cutout = rotated(((40.0, 60.0), (60.0, 60.0), (60.0, 80.0), (40.0, 80.0)))
+    rect = rotated(((-103.4, -81.7), (103.4, -81.7), (103.4, -79.3), (-103.4, -79.3)))
+    pieces = surfaces.ReliefStripClipper(outer, (hole,), (cutout,)).clip(rect)
+    assert len(pieces) == 2, "the aligned strip splits into two clean rings, not one bridged ring"
+    assert sum(_ring_area(ring) for ring in pieces) == pytest.approx(384.0, abs=1e-4)
+
+
+def test_sand_hole_edge_alignment_has_no_phantom_walls() -> None:
+    """3D-004: the production sand builder extrudes no coincident vertical walls
+    across the excluded hole interval when the strip edge aligns with the hole."""
+    outer = rectangle(200.0, 200.0)
+    hole = cw(((-20.0, -81.7), (20.0, -81.7), (20.0, -60.0), (-20.0, -60.0)))
+    cutout = ((40.0, 60.0), (60.0, 60.0), (60.0, 80.0), (40.0, 80.0))
+    record = polygon_record("TERRACE_PATIO", outer, None,
+                            params={"surface_pattern": "SAND",
+                                    "surface_fill_transform": (90.0, 1.0, 0.0, 0.0),
+                                    "lawn_cutouts": (cutout,)})
+    record = dataclasses.replace(record, holes=((hole,),))
+    parts = surfaces._raked_sand(record)
+    assert parts
+    assert len(parts) == 19, "the aligned strip splits into two clean ridges (round 2: 19)"
+    assert _phantom_wall_triangles(parts, -81.7, -20.0, 20.0) == 0
+
+
+def test_hole_edge_aligned_clip_without_cutouts_is_normalized() -> None:
+    """3D-004: hole-bearing strips normalize even with no contextual cut-outs at
+    all (the raised-deck path has none); skipping the difference pass would leave
+    the zero-width bridge along the hole edge in the clipped ring."""
+    outer = rectangle(200.0, 200.0)
+    hole = cw(((-20.0, -81.7), (20.0, -81.7), (20.0, -60.0), (-20.0, -60.0)))
+    rect = ((-103.4, -81.7), (103.4, -81.7), (103.4, -79.3), (-103.4, -79.3))
+    pieces = surfaces.ReliefStripClipper(outer, (hole,), ()).clip(rect)
+    assert len(pieces) == 2, "no cut-out pass must not skip hole-edge normalization"
+    assert sum(_ring_area(ring) for ring in pieces) == pytest.approx(384.0, abs=1e-4)
+
+
 def test_dense_outline_deck_snaps_only_strip_local_boundary_segments(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """3D review of #1343 (3D-003): a 4,094-vertex circular terrace clips and snaps

@@ -296,3 +296,17 @@ masks (at most 1 per strip) and rebuilds a moved island in 0.13 s (20 × 10 m) a
 `tests/unit/test_scene3d_l4_surfaces.py` and `tests/integration/test_relief_clip_work.py`,
 the lane tests in `tests/integration/test_view3d_sync_controller.py`, PF-L3D-61 and
 debug-verbose case study 349.
+
+**Round-3 follow-up (hole-edge topology, 3D-004):** When no cut-out candidate met a
+strip, skipping the difference pass let CT_INTERSECTION leave a zero-width bridge
+(overlapping collinear edges) along a hole boundary whenever a strip edge aligned
+with it; extrusion turned the bridge into coincident vertical walls while planar
+area stayed unchanged (18 instead of 19 sand pieces, 4 crossing wall triangles).
+`ReliefStripClipper.clip` now re-subtracts the meeting holes in the difference pass
+(geometrically idempotent, topologically normalizing) whenever hole-boundary
+geometry is present, including hole-bearing strips without any contextual cut-outs;
+hole paths are normalized to positive orientation for the NonZero clip fill. Pinned
+by the aligned-clip rotation tests, the no-cutout normalization test and the sand
+extruded-side-face regression in `tests/unit/test_scene3d_l4_surfaces.py` (all fail
+with the fix disabled). The 60-case mesh matrix is unchanged except for vertex
+ordering in `SAND-ground-hole`, whose order-independent geometry digest is identical.

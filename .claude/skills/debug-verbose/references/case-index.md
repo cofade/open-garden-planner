@@ -347,3 +347,4 @@
 | Case study: a whole-tree guard crossed the 20 s budget under overlapping CI runs (#1335) | [Read](347-case-study-whole-tree-guard-budget-1335.md) |
 | Case study: whole-strip relief clipping repeated every cut-out on every row (#1333, PR #1343 3D-003) | [Read](348-case-study-relief-clip-work-bound-1343-3d-003.md) |
 | Case study: nested overlapping cut-out masks still stalled every ridge strip (PR #1343 3D-003 round 3) | [Read](349-case-study-nested-overlapping-cutouts-union.md) |
+| Case study: hole-edge alignment left a zero-width bridge that extruded into phantom walls (PR #1343 3D-004) | [Read](350-case-study-hole-edge-zero-width-bridge.md) |

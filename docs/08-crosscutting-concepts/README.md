@@ -11033,7 +11033,10 @@ byte-identical meshes across 60 relief cases). The geometry-lane estimate counts
 contextual cut-out vertices (`params["lawn_cutouts"]`) as well: once they reach
 `PREPARE_OFF_THREAD_CUTOUT_VERTICES` (2,000 — ten 13 cm strips times 2,000 vertices
 already exceeds the 20,000-vertex synchronous budget) the pass prepares off the GUI
-thread (3D-003 round 3).
+thread (3D-003 round 3). Hole-bearing strips also re-subtract their meeting holes in
+the difference pass, which normalizes zero-width bridges along aligned hole edges
+that extrusion would otherwise turn into coincident vertical walls (3D-004); the
+60-case mesh matrix is unchanged apart from vertex ordering in `SAND-ground-hole`.
 `triangulate_polygon` validates strictly convex rings without the ear search's
 repeated point-in-triangle scans and emits the ear clipper's exact triangle order,
 so the many small convex strips of a dense outline do not pay its cubic cost;

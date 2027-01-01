@@ -594,6 +594,8 @@ class ReliefStripClipper:
     footprint; this converts the footprint and holes once, selects cut-out masks by
     their row bounds (with padding for snapping dust), and clips each strip on the
     same 1e-6 cm grid as :func:`clip_relief_strip` (3D review of #1343, 3D-003).
+    Strips whose row meets a hole re-subtract that hole in the difference pass, which
+    normalizes hole-edge topology even without cut-out candidates (3D-004).
     """
 
     __slots__ = ("_outer", "_holes", "_cutouts")
@@ -608,8 +610,11 @@ class ReliefStripClipper:
         prepared_holes: list[tuple[list[tuple[int, int]], float, float]] = []
         for ring in holes:
             if len(ring) >= 3:
+                path = _relief_path(ring)
+                if pyclipper.Area(path) < 0:
+                    path.reverse()  # NonZero difference clips need positive orientation
                 rows = [point[1] for point in ring]
-                prepared_holes.append((_relief_path(ring), min(rows), max(rows)))
+                prepared_holes.append((path, min(rows), max(rows)))
         self._holes = tuple(prepared_holes)
         self._cutouts = cutouts if isinstance(cutouts, ReliefCutouts) else ReliefCutouts(cutouts)
 
@@ -623,22 +628,32 @@ class ReliefStripClipper:
         scale = RELIEF_CLIPPER_SCALE
         y_low = min(point[1] for point in rect)
         y_high = max(point[1] for point in rect)
+        meeting_holes = [path for path, ring_low, ring_high in self._holes
+                         if ring_low <= y_high + y_padding and ring_high >= y_low - y_padding]
         clipper = pyclipper.Pyclipper()
         clipper.AddPath(_relief_path(rect), pyclipper.PT_SUBJECT, True)
         clipper.AddPath(self._outer, pyclipper.PT_CLIP, True)
-        for path, ring_low, ring_high in self._holes:
-            if ring_low <= y_high + y_padding and ring_high >= y_low - y_padding:
-                clipper.AddPath(path, pyclipper.PT_CLIP, True)
+        if meeting_holes:
+            clipper.AddPaths(meeting_holes, pyclipper.PT_CLIP, True)
         try:
             paths = clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD,
                                    pyclipper.PFT_EVENODD)
         except pyclipper.ClipperException:
             return []
-        if len(self._cutouts) and paths:
+        if paths and (meeting_holes or len(self._cutouts)):
             difference = pyclipper.Pyclipper()
             difference.AddPaths(paths, pyclipper.PT_SUBJECT, True)
-            added = self._cutouts.add_candidates(difference, (y_low, y_high), y_padding)
-            if added:
+            # Re-subtracting the meeting holes is geometrically idempotent (the
+            # intersection already removed them) but normalizes the ring: 3D-004 —
+            # CT_INTERSECTION can leave a zero-width bridge (overlapping collinear
+            # edges) along a hole boundary when a strip edge aligns with it, and
+            # extrusion turns that bridge into coincident vertical walls. The pass
+            # therefore also runs for hole-bearing strips without contextual cut-outs.
+            if meeting_holes:
+                difference.AddPaths(meeting_holes, pyclipper.PT_CLIP, True)
+            added = (self._cutouts.add_candidates(difference, (y_low, y_high), y_padding)
+                     if len(self._cutouts) else 0)
+            if meeting_holes or added:
                 try:
                     paths = difference.Execute(pyclipper.CT_DIFFERENCE, pyclipper.PFT_NONZERO,
                                                pyclipper.PFT_NONZERO)
