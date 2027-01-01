@@ -1188,6 +1188,84 @@ def test_sand_identity_phase_survives_small_offsets() -> None:
     np.testing.assert_allclose(transverse, base + 0.01, atol=1e-5)
 
 
+def test_sand_relief_prepares_cutouts_once_and_clips_only_strip_candidates(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """3D review of #1343 (3D-003): a 96-island sand court builds its cut-out
+    paths and boundary rings once and clips/snaps against only the masks meeting
+    each strip, not all 96 per ridge row."""
+    width, height = 2000.0, 1000.0
+    cols, rows = 12, 8
+    dx, dy = width / (cols + 1), height / (rows + 1)
+    radius = min(dx, dy) * 0.18
+    centres = [(-width / 2 + dx * (idx % cols + 1), -height / 2 + dy * (idx // cols + 1))
+               for idx in range(96)]
+    cutouts = tuple(
+        tuple((cx + radius * math.cos(2.0 * math.pi * k / 60),
+               cy + radius * math.sin(2.0 * math.pi * k / 60)) for k in range(60))
+        for cx, cy in centres
+    )
+    record = polygon_record("TERRACE_PATIO", rectangle(width, height), None,
+                            params={"surface_pattern": "SAND", "lawn_cutouts": cutouts})
+    prepared: list[int] = []
+    boundary_rings: list[int] = []
+    added: list[int] = []
+    real_init = surfaces.ReliefCutouts.__init__
+    real_add = surfaces.ReliefCutouts.add_candidates
+    real_boundary = surfaces._BoundaryRing.__init__
+
+    def counting_init(self: object, rings: tuple[object, ...] = ()) -> None:
+        prepared.append(len(rings))
+        real_init(self, rings)  # type: ignore[arg-type]
+
+    def counting_add(self: object, clipper: object, row_bounds: tuple[float, float],
+                     y_padding: float) -> int:
+        count = real_add(self, clipper, row_bounds, y_padding)  # type: ignore[arg-type]
+        added.append(count)
+        return count
+
+    def counting_boundary(self: object, ring: tuple[object, ...]) -> None:
+        boundary_rings.append(len(ring))
+        real_boundary(self, ring)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(surfaces.ReliefCutouts, "__init__", counting_init)
+    monkeypatch.setattr(surfaces.ReliefCutouts, "add_candidates", counting_add)
+    monkeypatch.setattr(surfaces._BoundaryRing, "__init__", counting_boundary)
+    meshes = surfaces._raked_sand(record)
+    assert meshes
+    assert prepared == [96]
+    assert len(boundary_rings) == 1 + 96
+    assert len(added) > 100
+    assert sum(added) <= 4 * len(added)
+    assert max(added) <= cols
+    assert sum(added) < len(cutouts) * len(added) // 10
+    samples = np.asarray(centres)
+    assert not _covered_points(samples, meshes).any(), "a ridge crosses an island centre"
+
+
+def test_dense_outline_deck_snaps_only_strip_local_boundary_segments(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """3D review of #1343 (3D-003): a 4,094-vertex circular terrace clips and snaps
+    each board strip against only the boundary segments that can meet that strip."""
+    count = 4094
+    ring = tuple((500.0 * math.cos(2.0 * math.pi * k / count),
+                  500.0 * math.sin(2.0 * math.pi * k / count)) for k in range(count))
+    record = polygon_record("TERRACE_PATIO", ring, 30.0,
+                            params={"surface_pattern": "DECKING"})
+    work: list[tuple[int, int]] = []
+    real_snap = surfaces._BoundarySnap.snap
+
+    def counting_snap(self: object, piece_ring: tuple[object, ...]) -> object:
+        work.append((len(self.segments), len(piece_ring)))  # type: ignore[attr-defined]
+        return real_snap(self, piece_ring)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(surfaces._BoundarySnap, "snap", counting_snap)
+    meshes = surfaces._deck(record, 30.0, True)
+    assert meshes
+    assert work
+    assert max(segments for segments, _vertices in work) <= 512
+    assert sum(segments * vertices for segments, vertices in work) <= 500_000
+
+
 def comb(teeth: int, width: float = 4000.0, depth: float = 3000.0) -> list[tuple[float, float]]:
     """A 40 x 30 m outline with ``teeth`` teeth across the row axis: since #1333
     board rows repeat along local x, so every row crosses every tooth when the teeth
@@ -1207,9 +1285,10 @@ def comb(teeth: int, width: float = 4000.0, depth: float = 3000.0) -> list[tuple
 def test_a_hostile_deck_is_bounded_by_construction(teeth: int, height: float | None) -> None:
     """Senior review of #388, P1: the boards were rows x runs and each run was found by
     a Python loop over every edge, per run — a 402-vertex comb built 446,364 triangles
-    in 14 s, an 8,002-vertex one never finished. The runs are now found with numpy, and
-    a deck that would need more than ``MAX_DECK_BOARDS`` boards gets none: a kerb on the
-    ground, the plain solid when raised (which refuses what its own bound refuses)."""
+    in 14 s, an 8,002-vertex one never finished. Every strip is now clipped whole
+    through ``ReliefStripClipper`` and a deck that would need more than
+    ``MAX_DECK_BOARDS`` pieces gets none: a kerb on the ground, the plain solid when
+    raised (which refuses what its own bound refuses)."""
     record = polygon_record("TERRACE_PATIO", comb(teeth), height, params={"surface_pattern": "DECKING"})
     try:
         parts = REGISTRY.build(record)
@@ -1251,9 +1330,9 @@ def test_a_deck_of_many_regions_scans_a_bounded_number_of_rows(
     clips: list[tuple[object, ...]] = []
     real = surfaces._clipped_regions
 
-    def counting(*args: object) -> object:
+    def counting(*args: object, **kwargs: object) -> object:
         clips.append(args)
-        return real(*args)   # type: ignore[arg-type]
+        return real(*args, **kwargs)   # type: ignore[arg-type]
 
     monkeypatch.setattr(surfaces, "_clipped_regions", counting)
     parts = REGISTRY.build(record)

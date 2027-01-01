@@ -11010,13 +11010,25 @@ Either way, a terrace on a lowered lawn stays under the lawn and is not cut out.
 Tests that change the height of a ground surface use the Properties panel's own command
 (`_set_height` in `tests/integration/test_view3d_sync_controller.py`).
 
-**Bounds from the senior review.** A deck's boards are found before a mesh is built,
-with numpy row crossings; beyond `MAX_DECK_BOARDS` (2,000) boards, or `MAX_DECK_ROWS`
-(1,000) rows scanned over all its regions, a deck gets a kerb, or its plain solid when
-raised (a 402-vertex comb had built 446,364 triangles in 14 s; a sawtooth of 601 regions
-narrower than 1 cm, which are now skipped, scanned rows for 2.8 s). A
-kerb, skirt or coping is swept along at most `MAX_RELIEF_VERTICES` (4,096) outline
-vertices; beyond, the surface keeps its painted ground. An overhang never takes a pitched
+**Bounds from the senior review.** A deck's or sand court's relief is clipped strip
+by strip as its rows are scanned: `MAX_DECK_ROWS` / `MAX_RAKED_ROWS` (1,000) bound
+rows over all its regions, and the clipped pieces/ridges are counted against
+`MAX_DECK_BOARDS` / `MAX_RAKED_RIDGES` (2,000) as they are built; beyond either cap
+a deck gets a kerb (or its plain raised solid) and sand gets no relief (a 402-vertex
+comb had built 446,364 triangles in 14 s; a sawtooth of 601 regions narrower than a
+board is skipped below 1 cm and the row scan stays bounded). A kerb, skirt or coping
+is swept along at most `MAX_RELIEF_VERTICES` (4,096) outline vertices; beyond, the
+surface keeps its painted ground. Since 3D review of #1343 (3D-003) the footprint,
+hole and cut-out clipper paths, source boundary segments and row bounds are prepared
+once per builder call; each strip clips and snaps only against holes, cut-out masks
+and boundary segments whose row interval meets it within the 0.001 cm snap tolerance
+plus two 1e-6 cm clipper grid steps, so work does not repeat every mask on every row
+(the 96-island regression court adds 304 candidate masks over 154 rows instead of
+all 96 per row, and a 4,094-vertex circular deck snaps only strip-local segments).
+`triangulate_polygon` validates strictly convex rings without the ear search's
+repeated point-in-triangle scans and emits the ear clipper's exact triangle order,
+so the many small convex strips of a dense outline do not pay its cubic cost;
+concave rings keep the ear clipper. An overhang never takes a pitched
 roof's lowest edge below `EDGE_FLOOR_SHARE` (half) of the eave floor: the overhang is
 shortened and the chosen style and pitch kept (a 60 × 100 cm shed at 60° and 150 cm
 reached 91.5 cm into the ground). How the overhang is found:
@@ -11188,8 +11200,11 @@ offset leaves row phase unchanged and a transverse one moves it by 0.01 cm (3D
 review of PR #1343: the first `+90°` frame kept the same undirected axis but
 reversed the row phase). Every row strip, identity included, is clipped whole
 against the footprint minus holes (and, for sand, minus cut-outs) by
-`_clipped_regions()`/`clip_relief_strip`; narrow notches, holes and oblique edges
-therefore stay clear (ADR-071 addendum). A raised
+`_clipped_regions()`/`ReliefStripClipper`; narrow notches, holes and oblique edges
+therefore stay clear (ADR-071 addendum). The integer clipper paths, boundary
+segments and row bounds are prepared once per builder call and each strip considers
+only candidates meeting its row interval within the 0.001 cm snap tolerance plus
+two 1e-6 cm clipper grid steps (3D review of #1343, 3D-003). A raised
 deck also gets a solid sub-deck cap beneath its boards and gaps, and falls back to
 the full-height textured platform when a scaled gap leaves zero board rows so the
 declared top is kept. The ground bake's

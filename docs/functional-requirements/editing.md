@@ -105,14 +105,19 @@ prefixes: ["FR-DRAW", "FR-EDIT", "FR-SPLIT", "FR-DRILL", "FR-GROUP", "FR-TOOL-ES
   (0°/35°/45°/90°/135°/180°/270°); the row coordinate is the positive texture-u projection,
   so 0.01 cm longitudinal/transverse offsets leave/move row phase continuously, and every
   strip, identity included, is clipped whole against the footprint minus holes and cut-outs so
-  narrow notches, holes and oblique edges stay clear (ADR-071 addendum). A transform-only edit
+  narrow notches, holes and oblique edges stay clear (ADR-071 addendum); the clipping paths,
+  boundary segments and row bounds are prepared once and each strip clips/snaps only masks and
+  segments meeting its row interval, so a 96-island cut-out context stays bounded and the edit
+  rebuilds only the court relief. A transform-only edit
   is a material update, never a texture-picture upload (deck and ground-sand relief also re-key
   their geometry). Pinned by
   `tests/integration/test_scene3d_fill_phase.py`,
   `tests/integration/test_scene3d_snapshot.py::TestFillTransformAndRaisedBedFrame`,
   `tests/unit/test_scene3d_l4_surfaces.py` (clipped relief bounds, identity notch/hole/triangle
   containment, phase continuity, closed raised sub-deck, bounded board gaps and the
-  pattern-axis direction at every angle),
+  pattern-axis direction at every angle, strip-local clipping/snapping work and convex
+  dense-outline triangulation order), `tests/integration/test_relief_clip_work.py` (real
+  snapshot 96-island cut-out edit through `SceneSync`),
   `tests/unit/test_quick3d_adapter.py` and `tests/unit/test_quick3d_qml.py`. A textured
   path/fence (gravel path, dirt path) exposes the same four controls, because its pattern stroke
   carries the same transform.

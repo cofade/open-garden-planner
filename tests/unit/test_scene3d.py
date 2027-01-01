@@ -61,6 +61,10 @@ class TestTriangulation:
     def test_degenerate_returns_empty(self) -> None:
         assert triangulate_polygon([(0.0, 0.0), (1.0, 1.0)]) == []
 
+    def test_convex_ring_keeps_the_ear_clippers_triangle_order(self) -> None:
+        assert triangulate_polygon(SQUARE) == [(3, 0, 1), (1, 2, 3)]
+        assert triangulate_polygon(list(reversed(SQUARE))) == [(0, 3, 2), (2, 1, 0)]
+
 
 class TestSunLight:
     def test_berlin_june_noon_gate_vector(self) -> None:

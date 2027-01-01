@@ -58,7 +58,7 @@ import math
 from collections.abc import Callable, Iterable, Sequence
 from functools import lru_cache
 from itertools import chain
-from typing import Any, NamedTuple, cast
+from typing import Any, Final, NamedTuple, cast
 
 import pyclipper
 
@@ -508,6 +508,120 @@ def clip_to_rect(
     return [_from_int(path) for path in result]
 
 
+#: Relief clipping's integer grid (1e-6 cm). Finer than ``CLIPPER_SCALE`` so a
+#: clipped relief edge stays on the footprint boundary; the caller snaps the last
+#: rounding dust to the source rings.
+RELIEF_CLIPPER_SCALE: Final = 1_000_000
+RELIEF_CLIPPER_STEP_CM: Final = 1.0 / RELIEF_CLIPPER_SCALE
+
+
+def _relief_path(ring: Sequence[Point]) -> list[tuple[int, int]]:
+    scale = RELIEF_CLIPPER_SCALE
+    return [(round(point[0] * scale), round(point[1] * scale)) for point in ring]
+
+
+class ReliefCutouts:
+    """Prepared cut-out paths for repeated relief-strip clipping (3D review of #1343).
+
+    Converting all masks to the integer clip grid and computing their row bounds
+    once per build keeps a strip clip from paying for every mask when only a few
+    meet that strip (3D-003). Cut-outs are normalized counter-clockwise once here,
+    exactly as ``clip_relief_strip`` used to do inside every ``CT_DIFFERENCE``.
+    """
+
+    __slots__ = ("_entries",)
+
+    def __init__(self, cutouts: Sequence[Sequence[Point]] = ()) -> None:
+        entries: list[tuple[list[tuple[int, int]], float, float]] = []
+        for ring in cutouts:
+            if len(ring) < 3:
+                continue
+            path = _relief_path(ring)
+            if pyclipper.Area(path) < 0:
+                path.reverse()
+            rows = [point[1] for point in ring]
+            entries.append((path, min(rows), max(rows)))
+        self._entries = tuple(entries)
+
+    def add_candidates(
+        self,
+        clipper: pyclipper.Pyclipper,
+        rows: tuple[float, float],
+        y_padding: float,
+    ) -> int:
+        """Add masks whose row bounds meet ``rows`` (+- ``y_padding``); return the count."""
+        low, high = rows
+        added = 0
+        for path, ring_low, ring_high in self._entries:
+            if ring_low <= high + y_padding and ring_high >= low - y_padding:
+                clipper.AddPath(path, pyclipper.PT_CLIP, True)
+                added += 1
+        return added
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+
+class ReliefStripClipper:
+    """Prepared integer paths for repeated strip clips of one relief region.
+
+    ``surfaces._deck`` and ``_raked_sand`` clip many parallel strips against one
+    footprint; this converts the footprint and holes once, selects cut-out masks by
+    their row bounds (with padding for snapping dust), and clips each strip on the
+    same 1e-6 cm grid as :func:`clip_relief_strip` (3D review of #1343, 3D-003).
+    """
+
+    __slots__ = ("_outer", "_holes", "_cutouts")
+
+    def __init__(
+        self,
+        outer: Sequence[Point],
+        holes: Sequence[Sequence[Point]] = (),
+        cutouts: Sequence[Sequence[Point]] | ReliefCutouts = (),
+    ) -> None:
+        self._outer = _relief_path(outer)
+        prepared_holes: list[tuple[list[tuple[int, int]], float, float]] = []
+        for ring in holes:
+            if len(ring) >= 3:
+                rows = [point[1] for point in ring]
+                prepared_holes.append((_relief_path(ring), min(rows), max(rows)))
+        self._holes = tuple(prepared_holes)
+        self._cutouts = cutouts if isinstance(cutouts, ReliefCutouts) else ReliefCutouts(cutouts)
+
+    def clip(
+        self,
+        rect: Sequence[Point],
+        *,
+        y_padding: float = RELIEF_CLIPPER_STEP_CM,
+    ) -> list[Polygon]:
+        """``rect`` intersected with ``outer`` minus ``holes`` and candidate cutouts."""
+        scale = RELIEF_CLIPPER_SCALE
+        y_low = min(point[1] for point in rect)
+        y_high = max(point[1] for point in rect)
+        clipper = pyclipper.Pyclipper()
+        clipper.AddPath(_relief_path(rect), pyclipper.PT_SUBJECT, True)
+        clipper.AddPath(self._outer, pyclipper.PT_CLIP, True)
+        for path, ring_low, ring_high in self._holes:
+            if ring_low <= y_high + y_padding and ring_high >= y_low - y_padding:
+                clipper.AddPath(path, pyclipper.PT_CLIP, True)
+        try:
+            paths = clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD,
+                                   pyclipper.PFT_EVENODD)
+        except pyclipper.ClipperException:
+            return []
+        if len(self._cutouts) and paths:
+            difference = pyclipper.Pyclipper()
+            difference.AddPaths(paths, pyclipper.PT_SUBJECT, True)
+            added = self._cutouts.add_candidates(difference, (y_low, y_high), y_padding)
+            if added:
+                try:
+                    paths = difference.Execute(pyclipper.CT_DIFFERENCE, pyclipper.PFT_NONZERO,
+                                               pyclipper.PFT_NONZERO)
+                except pyclipper.ClipperException:
+                    return []
+        return [[(x / scale, y / scale) for x, y in path] for path in paths if len(path) >= 3]
+
+
 def clip_relief_strip(
     rect: Sequence[Point],
     outer: Sequence[Point],
@@ -520,39 +634,10 @@ def clip_relief_strip(
     itself: ADR-048's Qt-free package contract). Returns paths in cm, outers CCW and
     holes CW. A finer 1e-6 cm grid than ``CLIPPER_SCALE`` keeps a clipped relief
     edge on the footprint boundary; the caller snaps the last rounding dust to the
-    source rings.
+    source rings. Repeated strips of one region use :class:`ReliefStripClipper`
+    instead, which prepares the paths once and selects cut-out candidates.
     """
-    scale = 1_000_000
-
-    def to_path(ring: Sequence[Point]) -> list[tuple[int, int]]:
-        return [(round(point[0] * scale), round(point[1] * scale)) for point in ring]
-
-    clipper = pyclipper.Pyclipper()
-    clipper.AddPath(to_path(rect), pyclipper.PT_SUBJECT, True)
-    clipper.AddPath(to_path(outer), pyclipper.PT_CLIP, True)
-    for hole in holes:
-        if len(hole) >= 3:
-            clipper.AddPath(to_path(hole), pyclipper.PT_CLIP, True)
-    try:
-        paths = clipper.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_EVENODD,
-                                pyclipper.PFT_EVENODD)
-    except pyclipper.ClipperException:
-        return []
-    if cutouts and paths:
-        difference = pyclipper.Pyclipper()
-        difference.AddPaths(paths, pyclipper.PT_SUBJECT, True)
-        for cutout in cutouts:
-            if len(cutout) >= 3:
-                path = to_path(cutout)
-                if pyclipper.Area(path) < 0:
-                    path.reverse()
-                difference.AddPath(path, pyclipper.PT_CLIP, True)
-        try:
-            paths = difference.Execute(pyclipper.CT_DIFFERENCE, pyclipper.PFT_NONZERO,
-                                       pyclipper.PFT_NONZERO)
-        except pyclipper.ClipperException:
-            return []
-    return [[(x / scale, y / scale) for x, y in path] for path in paths if len(path) >= 3]
+    return ReliefStripClipper(outer, holes, cutouts).clip(rect)
 
 
 class OpenFrame:

@@ -158,7 +158,9 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   the positive texture-u projection and phase is continuous across identity), so a
   35° pattern runs at 35° in both views; every board/ridge strip, identity
   included, is clipped whole to the footprint minus holes and cut-outs, so narrow
-  notches, holes and oblique edges stay clear.
+  notches, holes and oblique edges stay clear. Clipper paths, boundary segments and
+  row bounds are prepared once and each strip clips/snaps only candidates meeting
+  its row interval (ADR-071 addendum; PF-L3D-60/61).
   A raised DECK keeps its boards instead, and a raised pond its water — the
   plan's water picture, sampled by the water shader, lit and reflecting as water, with
   ripples and a soft sky/cloud reflection; a ground pond shows the same (#1273).
@@ -195,7 +197,9 @@ Furniture, structures, buildings and surfaces in 3D (#388, ADR-065).
   is its own cut-out, so the rake runs between the stones and stops at their edges. They lie on
   the ground (no shadow, not clickable) and are bounded per
   surface by both rows (`MAX_RAKED_ROWS = 1,000`) and total ridges
-  (`MAX_RAKED_RIDGES = 2,000`). Both are additive reads of the fill pattern (no `FILE_VERSION`
+  (`MAX_RAKED_RIDGES = 2,000`). Cut-out clipper paths and boundary rings are prepared
+  once and a ridge strip clips or snaps only masks meeting its row interval (3D review
+  of #1343, 3D-003; ADR-071 addendum). Both are additive reads of the fill pattern (no `FILE_VERSION`
   change); plans without `MOSS` or `SAND` fills are unchanged. Pinned by
   `tests/unit/test_scene3d_l4_surfaces.py::test_moss_is_a_low_dense_cushion_and_sand_is_raked`,
   `tests/integration/test_board_fence_and_moss_properties.py`, and the Japanese garden example.

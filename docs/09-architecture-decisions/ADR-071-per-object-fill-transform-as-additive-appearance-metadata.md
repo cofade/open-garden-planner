@@ -125,12 +125,17 @@ transform is non-identity. The builder turns outer,
 hole and cut-out rings into the pattern's row frame (`R(-(angle - 90°))`; see the
 #1333 addendum below), scales board/ridge width and spacing by `scale`, and takes
 the row phase from the offset in that frame. Every board or ridge row is an
-axis-aligned strip in that row frame: `_clipped_regions` calls
-`core.shadow_geometry.clip_relief_strip` (the scene3d package may not import
-`pyclipper` directly under ADR-048) to intersect the whole strip with the region
-outline minus holes and, for sand, minus cut-out rings on a fine 1e-6 cm grid,
+axis-aligned strip in that row frame: `_clipped_regions` clips it through
+`core.shadow_geometry.ReliefStripClipper` (`clip_relief_strip` remains the one-shot
+wrapper; the scene3d package may not import `pyclipper` directly under ADR-048) to
+intersect the whole strip with the region outline minus holes and, for sand, minus
+cut-out rings on a fine 1e-6 cm grid,
 snaps boundary vertices back to the true ring edges, and turns the clipped slabs
-back by `R(angle - 90°)`. Deck rows include partial bands at both edges (no
+back by `R(angle - 90°)`. The integer clipper paths, source boundary segments and
+row bounds are prepared once per builder call; each strip clips and snaps only
+against holes, cut-out masks and boundary segments whose row interval meets it
+within the 0.001 cm snap tolerance plus two 1e-6 cm clipper grid steps (3D review of
+PR #1343, 3D-003). Deck rows include partial bands at both edges (no
 dropped 10.5 cm offset slot or perimeter sawtooth), and a raised wooden deck gets a
 solid dark sub-deck cap under the boards (with the unrotated footprint's kerb) so
 gaps never expose the lawn through the hollow skirt. Raked-sand rows stay between
@@ -199,7 +204,7 @@ compute their rotation (`cos_a`/`sin_a`) and row phase from that frame, so
 `_turned_ring()` maps a ring by `R(-(angle - 90°))` and the row offset is
 `R(-(angle - 90°)) · offset` (this supersedes the `R(-angle)` wording of the
 #1326 addendum above). Both builders use one path for every input: each full row
-strip is clipped by `_clipped_regions()`/`clip_relief_strip` against the region
+strip is clipped by `_clipped_regions()`/`ReliefStripClipper` against the region
 outline minus holes (and, for sand, minus cut-out rings). There is no
 `_transpose_ring()` or beam-based identity scan; explicit identity and absent
 input still produce identical meshes, and the raised-deck sub-deck cap, skirt and
@@ -217,11 +222,15 @@ and breaks non-relief surfaces); rotating the UVs instead of the relief geometry
 a sampling-only identity scan (cannot see a notch or hole narrower than its
 sample spacing and overhangs oblique edges).
 
-**Consequences:** Only `core/scene3d/builders/surfaces.py` changes in product
-code; the dead `_region_edges`/`_inside_at`/`_overlap`/`_subtract_runs`/
-`_board_runs` helpers and the `beam` import were removed. Tests that encoded the
-old horizontal-row convention (comb outline, narrow-footprint board gap, offset
-axis) were transposed with the new axis. Pinned by
+**Consequences:** Product code changes are limited to
+`core/scene3d/builders/surfaces.py` (`_deck`, `_raked_sand`, prepared clip/snap
+contexts), `core/shadow_geometry.py` (`ReliefStripClipper`, `ReliefCutouts`) and
+`core/scene3d/polygon.py` (a convex shortcut in `triangulate_polygon` that keeps the
+ear clipper's exact triangle order). The dead
+`_region_edges`/`_inside_at`/`_overlap`/`_subtract_runs`/`_board_runs` helpers and
+the `beam` import were removed. Tests that encoded the old horizontal-row convention
+(comb outline, narrow-footprint board gap, offset axis) were transposed with the new
+axis. Pinned by
 `tests/unit/test_scene3d_l4_surfaces.py::test_relief_runs_along_the_2d_pattern_axis`,
 which measures the top-face principal axis of `_deck`/`_raked_sand` meshes and
 compares it with the `+v` axis of `FillTransform(angle_deg).brush_transform()`
@@ -230,8 +239,42 @@ for `WOOD`/`DECKING`/`SAND` at all seven angles,
 `::test_identity_relief_keeps_a_narrow_hole_clear`,
 `::test_identity_sand_ridges_stay_inside_a_triangular_footprint`,
 `::test_identity_sand_ridges_avoid_a_triangular_island_cutout`,
-`::test_deck_identity_phase_survives_small_offsets` and
-`::test_sand_identity_phase_survives_small_offsets`, plus the existing
-clipped-relief, sub-deck, bounded-gap and zero-board tests. FR-EDIT-23,
-FR-3D-BUILT-09, §8.29.12 and PF-L3D-60 record the capability and lesson;
-debug-verbose case study 345 keeps the narrative.
+`::test_deck_identity_phase_survives_small_offsets`,
+`::test_sand_identity_phase_survives_small_offsets`,
+`::test_sand_relief_prepares_cutouts_once_and_clips_only_strip_candidates` and
+`::test_dense_outline_deck_snaps_only_strip_local_boundary_segments`, plus
+`tests/integration/test_relief_clip_work.py` (real snapshot → `SceneSync` single-island
+edit and bounded clip candidates) and the existing clipped-relief, sub-deck,
+bounded-gap and zero-board tests. FR-EDIT-23, FR-3D-BUILT-09, §8.29.12, PF-L3D-60,
+PF-L3D-61 and the accepted `visual/appearance-sync.md` lesson record the capability
+and lesson; debug-verbose case studies 345 and 348 keep the narrative.
+
+## Addendum (prepared relief clipping work bounds, PR #1343 3D-003)
+
+**Context:** Whole-strip clipping fixed containment and phase (3D-001/3D-002), but the
+first version repeated path conversion, boundary-segment construction and
+full-boundary snapping for every cut-out mask on every ridge row: a 20 × 10 m sand
+court with 96 sixty-vertex moss cut-outs built in 1.1 s and its 129 × 30 m variant in
+5.0 s, and a single cut-out move caused synchronous `SceneSync.apply()` rebuilds of
+about 1 s because the geometry-lane estimate counted only the court's four outline
+vertices. A 4,094-vertex circular raised deck similarly repeated snapping and ear
+clipping per strip (about 1.5 s).
+
+**Decision:** `ReliefStripClipper` and `ReliefCutouts` (`core/shadow_geometry.py`)
+prepare the integer paths and row bounds once per builder call; each strip clips
+against only holes and masks whose row interval meets it within the 0.001 cm snap
+tolerance plus two 1e-6 cm clipper grid steps. `_BoundarySnap` crops source segments
+per strip and uses an AABB prefilter before the nearest-segment distance. Strictly
+convex clipped rings take `_convex_triangles` in `core/scene3d/polygon.py` to emit the
+same ear-clipper triangles without repeated Python point-in-triangle scans; concave
+rings stay on the ear clipper.
+
+**Consequences:** Full-strip clipping, exact containment and mesh output are
+unchanged: meshes are byte-identical to the previous head across 60 relief cases (all
+angles, transforms, notch/hole, island/triangle, scaled/offset, 96-cut-out courts and
+dense deck). Measured local builder medians fell to 171 ms (20 × 10 m sand), 640 ms
+(129 × 30 m sand) and 145 ms (dense 4,094-vertex deck); the regression test's
+96-island edit rebuilds only the court with 304 candidate masks over 154 rows (average
+1.97 instead of 96). Pinned by the work-count and convex-order tests listed under
+Consequences above and `tests/integration/test_relief_clip_work.py`; PF-L3D-61 and
+debug-verbose case study 348 record the lesson.
