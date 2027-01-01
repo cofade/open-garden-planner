@@ -26,20 +26,23 @@
   not own a new scene item; and a flat building may have no ridge by design. (2) A
   derived picture in one item's `DeviceCoordinateCache` depended on another item's
   geometry without any invalidation edge between them.
-- **Fix:** (1) `property_command()` passes `maintain_ridge=True` only for
-  `roof_style`; `ChangePropertyCommand._sync_linked_ridge()` builds the linked
-  ridge via `roof_ridge_link.build_linked_ridge()` when `effective_roof_style` is
-  non-flat and no ridge exists, links both metadata directions, applies the look
-  and invalidates the owner; undo captures/removes constraints on the created
-  ridge, removes it from the scene and restores the exact old `ridge_item_id`;
-  redo re-adds the same ridge object/UUID and restores its constraints. An existing
-  ridge (including a hand-dragged one) is untouched, and there is no
-  `FILE_VERSION` change. (2) `roof_ridge_link.ridge_owner()` (reverse lookup,
-  falling back to `PolylineItem._find_owner_polygon`) and
-  `invalidate_ridge_owner(owner)` (`owner.update()`) are called on every ridge
-  mutation: vertex move, position/visibility change, restore, visibility refresh,
-  linked-ridge update, and the property command's ridge sync/undo. The 2D owner
-  repaints on the same tick as 3D for drag, style change, undo and redo.
+- **Fix:** (1) `property_command()` passes the UI-layer
+  `RidgePropertyMaintainer`'s `after_execute`/`after_undo` hooks to
+  `ChangePropertyCommand` only for `roof_style` (`core/commands.py` wires generic
+  optional hooks and stays free of UI imports); `after_execute()` builds the
+  linked ridge via `roof_ridge_link.build_linked_ridge()` when
+  `effective_roof_style` is non-flat and no ridge exists, links both metadata
+  directions, applies the look and invalidates the owner; undo captures/removes
+  constraints on the created ridge, removes it from the scene and restores the
+  exact old `ridge_item_id`; redo re-adds the same ridge object/UUID and restores
+  its constraints. An existing ridge (including a hand-dragged one) is untouched,
+  and there is no `FILE_VERSION` change. (2)
+  `roof_ridge_link.ridge_owner()` (reverse lookup, falling back to
+  `PolylineItem._find_owner_polygon`) and `invalidate_ridge_owner(owner)`
+  (`owner.update()`) are called on every ridge mutation: vertex move,
+  position/visibility change, restore, visibility refresh, linked-ridge update,
+  and the maintainer's `after_execute`/`after_undo`. The 2D owner repaints on the
+  same tick as 3D for drag, style change, undo and redo.
 - **Lesson:** A property edit that materialises derived geometry must own that
   geometry inside the same command so undo/redo restores the exact object and links
   in one step — never in the panel handler. And a cached item may not read another

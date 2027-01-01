@@ -107,7 +107,11 @@ from open_garden_planner.ui.canvas.items.garden_item import (
     DEFAULT_GRID_ENABLED,
     DEFAULT_GRID_SPACING_CM,
 )
-from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge, refresh_ridge_visibility
+from open_garden_planner.ui.canvas.roof_ridge_link import (
+    RidgePropertyMaintainer,
+    linked_ridge,
+    refresh_ridge_visibility,
+)
 from open_garden_planner.ui.plant_traits import apply_trait
 
 __all__ = [
@@ -647,11 +651,15 @@ def _command(item: Any, spec: PropertySpec, old: Any, new: Any,
     """THE construction site of a table property's command.
 
     The undo label is the spec's (a literal in the table that the translation
-    scanner reads), so the entry reads "Change <label>" as it always has.
+    scanner reads), so the entry reads "Change <label>" as it always has. Only a
+    ``roof_style`` edit owns the building's linked ridge (#1327): its command gets
+    the UI-layer maintainer's hooks, keeping ``core/commands.py`` free of UI imports.
     """
+    ridge = RidgePropertyMaintainer(item) if spec.key == "roof_style" else None
     return ChangePropertyCommand(
         item, spec.undo_label, old, new, apply,
-        maintain_ridge=spec.key == "roof_style",
+        on_execute=ridge.after_execute if ridge is not None else None,
+        on_undo=ridge.after_undo if ridge is not None else None,
     )
 
 

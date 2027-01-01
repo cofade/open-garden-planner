@@ -27,6 +27,11 @@ from PyQt6.QtCore import QPointF
 from PyQt6.QtGui import QColor, QPolygonF
 from PyQt6.QtWidgets import QGraphicsItem
 
+from open_garden_planner.core.commands import (
+    Command,
+    _capture_and_remove_constraints,
+    _restore_constraints,
+)
 from open_garden_planner.core.greenhouse import (
     RIDGE_ALUMINIUM_HEX,
     RIDGE_ALUMINIUM_SHADOW_HEX,
@@ -327,6 +332,94 @@ def build_linked_ridge(
     item.set_metadata("ridge_item_id", str(ridge.item_id))
     apply_ridge_look(item, ridge)
     return ridge
+
+
+class RidgePropertyMaintainer:
+    """Keeps a building's linked ``ROOF_RIDGE`` in step with a roof-style edit (#1327).
+
+    A legacy flat building carries no ridge, so changing its roof style to a
+    non-flat style materialises the editable linked ridge in the same undo step:
+    undo removes it again and restores the exact old ``ridge_item_id`` (or its
+    absence), and redo puts the same ridge object back (never a rebuilt one).
+    A building that already has a live ridge keeps it untouched, including a
+    hand-dragged one. The object-property applicator attaches this maintainer's
+    ``after_execute`` / ``after_undo`` hooks to the roof-style
+    ``ChangePropertyCommand``, keeping ``core/commands.py`` free of UI imports.
+    """
+
+    def __init__(self, item: QGraphicsItem) -> None:
+        self._item = item
+        self._created_ridge: QGraphicsItem | None = None
+        self._ridge_constraints: list[Command] = []
+        metadata = getattr(item, "metadata", None)
+        self._old_ridge_id = (
+            metadata.get("ridge_item_id") if isinstance(metadata, dict) else None
+        )
+
+    def _link_ridge(self, ridge: QGraphicsItem) -> None:
+        """Name the linked ridge on the item in both directions."""
+        metadata = getattr(self._item, "metadata", None)
+        ridge_metadata = getattr(ridge, "metadata", None)
+        ridge_id = getattr(ridge, "item_id", None)
+        owner_id = getattr(self._item, "item_id", None)
+        if isinstance(metadata, dict) and ridge_id is not None:
+            metadata["ridge_item_id"] = str(ridge_id)
+        if isinstance(ridge_metadata, dict) and owner_id is not None:
+            ridge_metadata["owner_polygon_id"] = str(owner_id)
+
+    def _restore_old_ridge_link(self) -> None:
+        """Restore the exact pre-command ``ridge_item_id`` (or its absence)."""
+        metadata = getattr(self._item, "metadata", None)
+        if not isinstance(metadata, dict):
+            return
+        if self._old_ridge_id:
+            metadata["ridge_item_id"] = str(self._old_ridge_id)
+        else:
+            metadata.pop("ridge_item_id", None)
+
+    def after_execute(self) -> None:
+        """Materialise the editable ridge a non-flat roof style needs (#1327)."""
+        metadata = getattr(self._item, "metadata", None)
+        kind = getattr(getattr(self._item, "object_type", None), "name", None)
+        if not isinstance(metadata, dict):
+            return
+        style = effective_roof_style(kind, metadata, has_live_ridge=False)
+        if style is None or style == FLAT:
+            return
+        if linked_ridge(self._item) is not None:
+            return  # an existing ridge (possibly hand-dragged) stays as it is
+        ridge = self._created_ridge
+        if ridge is None:
+            ridge = build_linked_ridge(
+                self._item, getattr(self._item, "layer_id", None)
+            )
+            if ridge is None:
+                return
+            self._created_ridge = ridge
+        else:
+            # Redo: put the link back; the constraints follow once the ridge is
+            # in its scene again (as in ChangeObjectTypeCommand).
+            self._link_ridge(ridge)
+        scene = self._item.scene()
+        if ridge.scene() is None and scene is not None:
+            scene.addItem(ridge)
+        if self._created_ridge is ridge and self._ridge_constraints:
+            _restore_constraints(self._ridge_constraints)
+        apply_ridge_look(self._item, ridge)
+        invalidate_ridge_owner(self._item)
+
+    def after_undo(self) -> None:
+        """Remove the ridge this edit materialised and restore the old link."""
+        if self._created_ridge is None:
+            return
+        scene = self._created_ridge.scene()
+        if scene is not None:
+            _capture_and_remove_constraints(
+                scene, self._created_ridge, self._ridge_constraints
+            )
+            scene.removeItem(self._created_ridge)
+        self._restore_old_ridge_link()
+        invalidate_ridge_owner(self._item)
 
 
 def materialize_linked_ridges(items: list[QGraphicsItem]) -> list[QGraphicsItem]:

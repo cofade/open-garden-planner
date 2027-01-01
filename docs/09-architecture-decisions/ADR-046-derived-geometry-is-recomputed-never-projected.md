@@ -372,10 +372,12 @@ after a click or repaint.
 **Decision:**
 
 1. **Materialise in the property command, not the panel handler.** `property_command()`
-   in `ui/object_property_apply.py` passes `maintain_ridge=True` to
-   `ChangePropertyCommand` only for the `roof_style` property (the one GUI path
-   that changes a roof style through `ChangePropertyCommand`).
-   `ChangePropertyCommand._sync_linked_ridge()` materialises a linked ridge when
+   in `ui/object_property_apply.py` attaches the UI-layer
+   `roof_ridge_link.RidgePropertyMaintainer`'s `after_execute` / `after_undo`
+   hooks to the `ChangePropertyCommand` built only for the `roof_style` property
+   (the one GUI path that changes a roof style through a table property command;
+   `core/commands.py` gains no UI import because the hooks are injected).
+   `RidgePropertyMaintainer.after_execute()` materialises a linked ridge when
    the effective roof style is non-flat (`core.roof_style.effective_roof_style`)
    and the building has none. The ridge is built by the canonical
    `roof_ridge_link.build_linked_ridge()` and linked in both metadata directions
@@ -383,11 +385,12 @@ after a click or repaint.
    invalidation. An existing ridge (including a hand-dragged custom one) is
    never replaced.
 2. **One undo step, exact history.** The ridge is created inside the same
-   `ChangePropertyCommand` as the style change. `undo()` removes the created
-   ridge, captures/removes constraints on it, and restores the exact pre-command
-   `ridge_item_id` (or its absence); `redo()` re-adds the same ridge object
-   (same instance and UUID, never a rebuilt one), restores its constraints and
-   re-applies the link and look. No `FILE_VERSION` change.
+   command as the style change. On undo the command's `on_undo` hook removes the
+   created ridge, captures/removes constraints on it, and restores the exact
+   pre-command `ridge_item_id` (or its absence); on redo its `on_execute` hook
+   re-adds the same ridge object (same instance and UUID, never a rebuilt one),
+   restores its constraints and re-applies the link and look. No `FILE_VERSION`
+   change.
 3. **Invalidate the cached owner on every ridge mutation.**
    `ui/canvas/roof_ridge_link.py` adds `ridge_owner(ridge)` (the reverse
    `owner_polygon_id` lookup, falling back to
@@ -396,7 +399,7 @@ after a click or repaint.
    `PolylineItem._move_vertex_to()` and `itemChange(ItemPositionHasChanged)`
    (and visibility changes), `restore_ridge_points()`,
    `refresh_ridge_visibility()`, `update_linked_ridge()`,
-   `ChangePropertyCommand._sync_linked_ridge()` and `_undo_linked_ridge()`.
+   `RidgePropertyMaintainer.after_execute()` and `after_undo()`.
    The owner repaints on the same tick as the 3D view for drag, roof-style
    change, undo and redo.
 

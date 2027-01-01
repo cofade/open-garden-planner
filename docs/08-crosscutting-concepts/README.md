@@ -11155,7 +11155,9 @@ roof, saving persists it, and a second load does not duplicate it. The 3D builde
 prefer the live ridge for garage and tool shed and the pitched-roof sun caster reads
 it too. Since #1327 a roof-style change from `flat` to a non-flat style on a legacy
 ridge-less building materialises the editable linked `ROOF_RIDGE` inside the same
-`ChangePropertyCommand` undo step (undo removes it and restores the old
+`ChangePropertyCommand` undo step (the `property_command()` for `roof_style` attaches
+the UI-layer `RidgePropertyMaintainer` hooks from `ui/object_property_apply.py`,
+keeping `core/commands.py` free of UI imports; undo removes it and restores the old
 `ridge_item_id`, redo re-adds the same object/UUID and its constraints; an existing
 ridge is never replaced). Since #1332 every ridge mutation calls
 `roof_ridge_link.invalidate_ridge_owner()` so the building's cached 2D roof picture
