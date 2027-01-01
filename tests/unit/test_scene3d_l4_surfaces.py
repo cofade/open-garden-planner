@@ -107,11 +107,14 @@ def test_moss_is_a_low_dense_cushion_and_sand_is_raked() -> None:
     assert len(ridges[0].mesh.positions) > 200
 
     # Hostile comb polygon: stays under MAX_RELIEF_VERTICES but exceeds MAX_RAKED_RIDGES.
+    # The ridges run along the pattern's texture-v axis (local y, #1333), so the comb's
+    # teeth lie across that axis.
     teeth = 60
     comb = [(0.0, 0.0), (teeth * 20.0, 0.0)]
     for i in range(teeth - 1, -1, -1):
         x = i * 20.0
         comb.extend([(x + 15.0, 1200.0), (x + 5.0, 1200.0), (x + 5.0, 20.0), (x, 20.0)])
+    comb = [(y, x) for x, y in comb]
     hostile = polygon_record("TERRACE_PATIO", tuple(comb), None, params={"surface_pattern": "SAND"})
     assert REGISTRY.build(hostile) == ()
 
@@ -707,6 +710,107 @@ def test_a_raked_sand_relief_follows_the_fill_transform() -> None:
     assert base.mesh.triangle_count != turned_part.mesh.triangle_count
 
 
+def _top_face_direction_deg(mesh: Mesh, top: float) -> tuple[float, float] | None:
+    """Principal axis of *mesh*'s table-top at z == top: (degrees mod 180, weight)."""
+    positions = mesh.positions.astype(np.float64)
+    triangles = positions[mesh.indices].reshape(-1, 3, 3)
+    on_top = np.abs(triangles[:, :, 2] - top).max(axis=1) < 1e-4
+    tris = triangles[on_top][:, :, :2]
+    areas = np.abs(
+        (tris[:, 1, 0] - tris[:, 0, 0]) * (tris[:, 2, 1] - tris[:, 0, 1])
+        - (tris[:, 1, 1] - tris[:, 0, 1]) * (tris[:, 2, 0] - tris[:, 0, 0])
+    ) / 2.0
+    keep = areas > 1e-9
+    tris, areas = tris[keep], areas[keep]
+    if not len(areas):
+        return None
+    first = np.zeros(2)
+    second = np.zeros((2, 2))
+    total = 0.0
+    for tri, area in zip(tris, areas, strict=True):
+        corner_sum = tri.sum(axis=0)
+        first += area * corner_sum / 3.0
+        second += (area / 12.0) * (
+            sum(np.outer(vertex, vertex) for vertex in tri)
+            + np.outer(corner_sum, corner_sum)
+        )
+        total += area
+    centre = first / total
+    covariance = second / total - np.outer(centre, centre)
+    eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+    major = eigenvectors[:, 1]
+    spread = float(eigenvalues[1] - eigenvalues[0])
+    if spread <= 0.0:
+        return None
+    angle = math.degrees(math.atan2(major[1], major[0])) % 180.0
+    return angle, total * spread
+
+
+def _relief_direction_deg(meshes: list[Mesh], top: float) -> float:
+    """Area-weighted dominant board/ridge direction of the relief pieces, mod 180."""
+    sum_cos = 0.0
+    sum_sin = 0.0
+    for mesh in meshes:
+        found = _top_face_direction_deg(mesh, top)
+        if found is None:
+            continue
+        angle, weight = found
+        radians = math.radians(2.0 * angle)
+        sum_cos += weight * math.cos(radians)
+        sum_sin += weight * math.sin(radians)
+    assert abs(sum_cos) + abs(sum_sin) > 0.0
+    return 0.5 * math.degrees(math.atan2(sum_sin, sum_cos)) % 180.0
+
+
+@pytest.mark.parametrize(
+    ("pattern", "height"),
+    [
+        ("WOOD", None),
+        ("WOOD", 30.0),
+        ("DECKING", None),
+        ("DECKING", 30.0),
+        ("SAND", None),
+    ],
+    ids=["wood-ground", "wood-raised", "decking-ground", "decking-raised", "sand"],
+)
+@pytest.mark.parametrize("angle", [0.0, 35.0, 45.0, 90.0, 135.0, 180.0, 270.0])
+def test_relief_runs_along_the_2d_pattern_axis(
+    pattern: str, height: float | None, angle: float,
+) -> None:
+    """#1333: the 3D boards/ridges follow the 2D texture axis at every angle.
+
+    The 2D texture's +v axis under the brush transform is the plank/ridge direction;
+    the relief top faces must run along that same undirected line (mod 180 degrees),
+    including the identity at 0 degrees (which used to sit 90 degrees off).
+    """
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.fill_patterns import FillTransform
+
+    record = polygon_record(
+        "TERRACE_PATIO", rectangle(400.0, 300.0), height,
+        params={"surface_pattern": pattern,
+                "surface_fill_transform": (angle, 1.0, 0.0, 0.0)},
+    )
+    if pattern == "SAND":
+        meshes = surfaces._raked_sand(record)
+        top = surfaces.RAKED_SAND_HEIGHT_CM
+    else:
+        top = height if height is not None else surfaces.DECK_TOP_CM
+        meshes = surfaces._deck(record, top, solid=height is not None)
+    assert meshes, f"{pattern} built no relief at {angle} degrees"
+    got = _relief_direction_deg(meshes, top)
+
+    brush = FillTransform(angle_deg=angle).brush_transform()
+    origin = brush.map(QPointF(0.0, 0.0))
+    axis = brush.map(QPointF(0.0, 1.0)) - origin
+    expected = math.degrees(math.atan2(axis.y(), axis.x())) % 180.0
+    difference = abs((got - expected + 90.0) % 180.0 - 90.0)
+    assert difference <= 0.5, (
+        f"{pattern} at {angle} deg runs at {got:.2f} deg, 2D planks at {expected:.2f}"
+    )
+
+
 def _rect_overhang(points: np.ndarray, width: float, depth: float) -> float:
     """How far any plan point stands outside a centred ``width`` x ``depth`` rect."""
     return float(max(0.0,
@@ -736,7 +840,7 @@ def _max_row_gap_cm(mesh: Mesh, top: float, angle_deg: float, width: float,
     step = 0.05
     limit = math.hypot(width, depth) / 2.0
     samples = np.arange(-limit + step, limit, step)
-    radians = math.radians(angle_deg)
+    radians = math.radians(surfaces._row_frame_angle(angle_deg))
     cos_a, sin_a = math.cos(radians), math.sin(radians)
     # Pattern-row centre line (x_row = 0) mapped back into the record's frame.
     px = -sin_a * samples
@@ -771,11 +875,13 @@ def _max_row_gap_cm(mesh: Mesh, top: float, angle_deg: float, width: float,
 @pytest.mark.parametrize(
     ("transform", "scale"),
     [
+        # rows repeat along texture u: at 0 degrees an x offset shifts the rows
+        ((0.0, 1.0, 10.0, 0.0), 1.0),
         ((0.0, 1.0, 0.0, 10.0), 1.0),
         ((45.0, 1.0, 0.0, 0.0), 1.0),
         ((35.0, 1.5, 20.0, 15.0), 1.5),
     ],
-    ids=["offset-y10", "angle45", "angle35-scale1.5"],
+    ids=["offset-x10", "offset-y10", "angle45", "angle35-scale1.5"],
 )
 @pytest.mark.parametrize("height", [None, 40.0], ids=["ground", "raised"])
 def test_transformed_deck_relief_stays_inside_and_closes_a_raised_floor(
@@ -812,10 +918,12 @@ def test_a_scaled_deck_gap_keeps_the_raised_declared_height(
 ) -> None:
     """3D review round 8 of #1326 (3D-009): at scale 20 a 16 cm gap can push every
     board row outside a narrow raised footprint; the solid must still reach its
-    declared height through the full-height textured platform fallback."""
+    declared height through the full-height textured platform fallback. Since #1333
+    board rows repeat along the pattern's texture-u axis, which is local x at 0°."""
     narrow = polygon_record(
-        kind, rectangle(380.0, 15.0), 40.0,
-        params={"surface_pattern": pattern, "surface_fill_transform": (0.0, 20.0, 0.0, 15.0)},
+        kind, rectangle(15.0, 380.0), 40.0,
+        params={"surface_pattern": pattern,
+                "surface_fill_transform": (0.0, 20.0, -15.0, 0.0)},
     )
     parts = REGISTRY.build(narrow)
     top = max(float(part.mesh.positions[:, 2].max()) for part in parts)
@@ -823,9 +931,9 @@ def test_a_scaled_deck_gap_keeps_the_raised_declared_height(
     sides, cap = parts
     assert cap.name == "platform" and cap.fill_texture and not cap.tinted
     assert sides.name == "platform_sides" and sides.tinted
-    for transform in ((0.0, 1.0, 0.0, 0.0), (0.0, 20.0, 0.0, 10.0)):
+    for transform in ((0.0, 1.0, 0.0, 0.0), (0.0, 20.0, 10.0, 0.0)):
         record = polygon_record(
-            kind, rectangle(380.0, 15.0), 40.0,
+            kind, rectangle(15.0, 380.0), 40.0,
             params={"surface_pattern": pattern, "surface_fill_transform": transform},
         )
         (part,) = verify_builder(REGISTRY.builder_for(kind), record, plan_margin_cm=0.5)
@@ -890,14 +998,17 @@ def test_a_transformed_raked_court_still_cuts_its_island() -> None:
 
 
 def comb(teeth: int, width: float = 4000.0, depth: float = 3000.0) -> list[tuple[float, float]]:
-    """A 40 x 30 m outline with ``teeth`` teeth: every board row crosses every tooth."""
+    """A 40 x 30 m outline with ``teeth`` teeth across the row axis: since #1333
+    board rows repeat along local x, so every row crosses every tooth when the teeth
+    lie along local y."""
     points = [(0.0, 0.0), (width, 0.0), (width, 300.0)]
     step = width / teeth
     for k in range(teeth - 1, -1, -1):
         x0 = k * step
         points += [(x0 + 0.6 * step, 300.0), (x0 + 0.6 * step, depth),
                    (x0 + 0.2 * step, depth), (x0 + 0.2 * step, 300.0)]
-    return [*points, (0.0, 300.0)]
+    points = [*points, (0.0, 300.0)]
+    return [(y, x) for x, y in points]
 
 
 @pytest.mark.parametrize("teeth", [5, 100, 2000])
@@ -941,8 +1052,8 @@ def test_a_deck_of_many_regions_scans_a_bounded_number_of_rows(
     scanned to find them — a self-crossing sawtooth resolved into 601 regions narrower
     than a board scanned 400 rows each and built nothing in 2.8 s. Rows are budgeted
     over ALL regions (``MAX_DECK_ROWS``), and a region narrower than 1 cm is skipped."""
-    regions = tuple(((x, 0.0), (x + width, 0.0), (x + width, 3000.0), (x, 3000.0))
-                    for x in np.arange(601) * (width + 5.0))
+    regions = tuple(((0.0, y), (3000.0, y), (3000.0, y + width), (0.0, y + width))
+                    for y in np.arange(601) * (width + 5.0))
     record = dataclasses.replace(
         polygon_record("TERRACE_PATIO", regions[0], None, params={"surface_pattern": "DECKING"}),
         footprints=regions, holes=tuple(() for _ in regions))
