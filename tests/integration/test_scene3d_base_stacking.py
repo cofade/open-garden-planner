@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import functools
 import inspect
 import math
 from datetime import UTC, date, datetime
@@ -107,10 +108,9 @@ def _product_tree(path: Path) -> ast.Module:
     return source_index.tree_or_parse(path)
 
 
-#: Text tokens each whole-tree guard filters on before parsing (PF-TST-47, #1335):
-#: a module can only produce an AST spelling of a name it writes in its text. The
-#: lookup token is ``Lookup`` rather than ``ItemLookup`` so an implicit adjacent
-#: string literal (``"Item" "Lookup"``) still names the candidate.
+#: Text tokens each whole-tree guard filters on before parsing (PF-TST-47, #1335).
+#: Raw text is a fast path, not a completeness boundary: Python folds adjacent
+#: string literals and decodes escapes before AST inspection.
 _LOOKUP_TEXT_TOKENS = ("Lookup",)
 _POINT_PREDICATE_TEXT_TOKENS = (
     "mapFromScene", "bed_membership_point", "standing_point", "shape_contains",
@@ -124,16 +124,43 @@ _CASTER_CALL_TEXT_TOKENS = (
 )
 
 
+_ALL_TEXT_TOKENS = _LOOKUP_TEXT_TOKENS + _POINT_PREDICATE_TEXT_TOKENS + _CASTER_CALL_TEXT_TOKENS
+_ALL_TEXT_TOKEN_SET = frozenset(_ALL_TEXT_TOKENS)
+
+
+@functools.cache
+def _decoded_string_tokens(text: str, tokens: tuple[str, ...]) -> frozenset[str]:
+    """Requested tokens in decoded string constants, without retaining the AST."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return frozenset()
+    values = [
+        node.value for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+    return frozenset(
+        token for token in tokens
+        if any(token in value for value in values)
+    )
+
+
 def _names_any_token(text: str, tokens: tuple[str, ...]) -> bool:
-    return any(token in text for token in tokens)
+    if any(token in text for token in tokens):
+        return True
+    # Adjacent literals and escapes can hide a token from raw text. Share the
+    # union cache for the built-in guards; custom token sets retain their semantics.
+    cached_tokens = _ALL_TEXT_TOKENS if all(token in _ALL_TEXT_TOKEN_SET for token in tokens) else tokens
+    decoded = _decoded_string_tokens(text, cached_tokens)
+    return any(token in decoded for token in tokens)
 
 
 def _product_trees_naming(src: Path, tokens: tuple[str, ...]) -> list[tuple[str, ast.Module]]:
-    """``(relative path, tree)`` of product modules whose text names any of ``tokens``.
+    """``(relative path, tree)`` of product modules naming any of ``tokens``.
 
-    Text first, parse second (PF-TST-47, #1335): the source index already holds every
-    module's text, and parsing the ~600 modules that cannot name a watched identifier
-    was this module's whole timed cost — it crossed the 20 s budget under CI load.
+    Text is the fast path (PF-TST-47, #1335). A raw miss gets a temporary AST parse
+    only to inspect folded string constants; unused trees are not cached, and the
+    expensive whole-tree guards run only on modules that can name a watched token.
     """
     trees: list[tuple[str, ast.Module]] = []
     for path in _product_files(src):
@@ -848,8 +875,8 @@ class TestMembershipIsReconciledAndTheLinkAloneNeverLifts:
         """A containment test of a point mapped into an item's frame exists ONCE as a
         bed-membership test (``footprints.shape_contains``), and each of the two points
         it is asked with has one maker. ``contains_of_a_mapped_point`` sees both
-        spellings (its limit is in its docstring). Modules whose text names neither a
-        mapped point nor a watched name are skipped before parsing (PF-TST-47, #1335)."""
+        spellings (its limit is in its docstring). Raw misses are checked for folded
+        string constants before a module is skipped (PF-TST-47, #1335)."""
         src = Path(open_garden_planner.__file__).parent
         contains_sites: dict[str, set[str]] = {}
         users: dict[str, set[str]] = {}
@@ -1493,8 +1520,8 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         """Review round 3, P2-8, strengthened in the last pass. The only thing between
         the shape cache and a stale lift was a docstring sentence, and the next stories
         will be tempted to keep "the scene's lookup". Three things are held, by reading
-        every module of the application whose text names the lookup (a module that
-        never writes ``Lookup`` cannot spell the identifier; PF-TST-47, #1335):
+        every module of the application whose raw text or decoded string constants
+        name the lookup (PF-TST-47, #1335):
 
         1. THE CENSUS. The identifier ``ItemLookup`` appears only as an import under its
            own name, as the class, as a parameter's annotation and as a call inside the
@@ -1624,15 +1651,29 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         assert item_lookup_identifiers(ast.parse(source)) == expected
 
     def test_the_text_prefilters_keep_every_watched_spelling(self) -> None:
-        """The filter before parsing (PF-TST-47, #1335) cannot miss a spelling the AST
-        guards see: every planted source they report names a filter token."""
+        """The filter cannot miss a spelling the AST guards see (PF-TST-47, #1335).
+
+        Raw text is only the fast path: folded and escaped string constants are
+        checked after a temporary parse as well.
+        """
+        folded_lookup_sources = (
+            'def walk(items):\n    return getattr(m, "ItemLook" "up")(items)\n',
+            'def walk(items):\n    return getattr(m, "I" "tem" "Look" "up")(items)\n',
+            "def walk(items):\n    return getattr(m, \"Item\\x4cookup\")(items)\n",
+            'def walk(items):\n    return getattr(m, f"ItemLook" "up")(items)\n',
+        )
         for source in (
             "from .footprints import ItemLookup\n",
             "make = ItemLookup\n",
             'def walk(items):\n    return getattr(m, "Item" "Lookup")(items)\n',
             "def walk(items):\n    lookup = footprints.ItemLookup(items)\n",
+            *folded_lookup_sources,
         ):
             assert _names_any_token(source, _LOOKUP_TEXT_TOKENS), source
+        for source in folded_lookup_sources:
+            assert item_lookup_identifiers(ast.parse(source)) == [
+                ("walk", "named in a string")]
+        assert _names_any_token('x = "Custom" "Token"\n', ("CustomToken",))
         for source in (
             "def f(b, p):\n    return b.contains(b.mapFromScene(p))\n",
             "def f(b, p):\n    local = b.mapFromScene(p)\n    return b.contains(local)\n",
@@ -1642,7 +1683,7 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         for name in _CASTER_CALL_TEXT_TOKENS:
             source = f"def f():\n    return {name}()\n"
             assert _names_any_token(source, _CASTER_CALL_TEXT_TOKENS), source
-        # A module that names none of them is skipped, not parsed.
+        # A module that names none of them is skipped, not parsed into the index.
         plain = "def f():\n    return 1\n"
         for tokens in (_LOOKUP_TEXT_TOKENS, _POINT_PREDICATE_TEXT_TOKENS, _CASTER_CALL_TEXT_TOKENS):
             assert not _names_any_token(plain, tokens)
@@ -1875,8 +1916,8 @@ class TestOneCasterWalk:
     def test_nothing_else_in_the_app_walks_the_scene_for_casters(self) -> None:
         """Every producer of ``ShadowCaster`` and every reader of ``parent_bed_id``
         that turns it into a height is named here. A second walk fails this test.
-        Modules whose text names none of the watched calls are skipped (PF-TST-47,
-        #1335)."""
+        Raw misses are checked for folded string constants before a module is skipped
+        (PF-TST-47, #1335)."""
         src = Path(open_garden_planner.__file__).parent
         calls: dict[str, set[str]] = {}
         for relative, tree in _product_trees_naming(src, _CASTER_CALL_TEXT_TOKENS):

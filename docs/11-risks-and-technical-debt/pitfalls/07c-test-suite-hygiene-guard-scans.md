@@ -34,3 +34,23 @@ module text (`source_index.text_or_read`) against each guard's watched token lis
 parsing, the module's full-`src/` warm hook is gone, and a planted-spelling self-test
 keeps the prefilters honest. Local calls: 9.34 s cold / 6.49 s warm → 0.50 s (lookup),
 4.46 s → 1.27 s (point predicate), 0.86 s → 0.24 s (caster walk). No `slow_ok` marker.
+The SR-003 follow-up adds the decoded-constant fallback required by PF-TST-48; raw text
+is no longer treated as a completeness proof.
+
+### PF-TST-48
+
+- **Rule:** A raw-text prefilter for an AST guard is only a fast path for Python string spellings: on a raw miss, inspect decoded string constants, including adjacent-literal folding and escapes, before skipping the module.
+- **Pinned by:** `tests/integration/test_scene3d_base_stacking.py::test_the_text_prefilters_keep_every_watched_spelling`
+- **Source:** #1335; PR #1343; senior SR-003
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Symptom: the #1335 guard stayed green while a module using `getattr(..., "ItemLook" "up")`
+was skipped before parsing, even though Python folded the literals into `ItemLookup`.
+Root cause: `_names_any_token` treated raw substring presence as proof that no watched
+spelling existed; Python folds adjacent literals and decodes escapes before AST inspection.
+Fix: `_decoded_string_tokens` parses raw-miss text temporarily and caches only requested
+tokens found in `ast.Constant` strings; `_names_any_token` shares the union cache for the
+built-in guards and preserves custom token sets. The planted test covers split boundaries,
+escapes, f-strings and custom tokens. Three serial median calls on the fixed head were
+2.87 s (lookup), 3.37 s (point predicate) and 2.76 s (caster), below the 20 s budget.

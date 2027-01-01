@@ -2378,16 +2378,18 @@ the workspace scan 7.26 s → 0.32 s and the date-field scan 5.33 s → 0.33 s, 
 under the 20 s budget. Pinned by `test_the_hook_import_scan_still_sees_planted_imports`,
 `test_the_date_field_scan_still_catches_a_planted_unwrapped_field` and PF-TST-47.
 
-**Whole-tree guards, third case (#1335).** `tests/integration/test_scene3d_base_stacking.py`
+**Whole-tree guards, third case (#1335; SR-003 follow-up).** `tests/integration/test_scene3d_base_stacking.py`
 holds three whole-tree guards that parsed all 628 `src/` modules and ran repeated
 `ast.walk`/parent-map passes; the `ItemLookup` lifetime guard alone crossed the 20 s budget
 on loaded runners (22.2 s, 20.3 s and 20.8 s on overlapping or degraded GitHub runners while
-every test in the partition passed). Repaired the same way, not marked: `_product_trees_naming`
-skips a module whose text (`source_index.text_or_read`) names none of the guard's watched
-tokens before parsing it, and the module's full-`src/` warm hook was retired. Local `-n 0`
-calls: lookup guard 9.34 s cold / 6.49 s warm → 0.50 s, point-predicate guard 4.46 s → 1.27 s,
-caster guard 0.86 s → 0.24 s, every assertion unchanged. Pinned by
-`test_the_text_prefilters_keep_every_watched_spelling` and PF-TST-47.
+every test in the partition passed). The original repair used raw text as a fast path and
+retired the module's full-`src/` warm hook. A later senior review found that raw text alone
+can hide folded or escaped string constants: `_names_any_token` now checks decoded
+`ast.Constant` strings on raw misses through a shared token cache, without caching unused
+ASTs. The planted-spelling test covers adjacent-literal boundaries, escapes, f-strings and
+custom tokens. Three serial median calls on the fixed head were 2.87 s (lookup), 3.37 s
+(point predicate) and 2.76 s (caster), below the 20 s budget. Pinned by
+`test_the_text_prefilters_keep_every_watched_spelling` and PF-TST-47/PF-TST-48.
 
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 
