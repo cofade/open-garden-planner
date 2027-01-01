@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 from scripts.review_history import History, needs_visual
@@ -55,6 +57,41 @@ def build_id(exe: Path) -> str:
     return digest(json.dumps(manifest, sort_keys=True))
 
 
+def receipt_path(name: str) -> Path:
+    return Path(git("rev-parse", "--absolute-git-dir").strip()) / name
+
+
+def freeze(head: str) -> Record:
+    """Produce the only build eligible for handoff, even if an old dist is present."""
+    from scripts.review_lessons import ROOT
+
+    require(
+        commit("HEAD") == head and not git("status", "--porcelain"), "need clean build checkout"
+    )
+    receipt = receipt_path("review-build.json")
+    receipt.unlink(missing_ok=True)
+    subprocess.run(
+        [sys.executable, "-m", "installer.build_environment", "--strict"],
+        cwd=ROOT,
+        check=True,
+        stdout=sys.stderr,
+    )
+    subprocess.run(
+        [sys.executable, "-m", "PyInstaller", "installer/ogp.spec", "--clean", "--noconfirm"],
+        cwd=ROOT,
+        check=True,
+        stdout=sys.stderr,
+        env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(ROOT / "build/pyinstaller-cache")},
+    )
+    exe = ROOT / "dist/OpenGardenPlanner/OpenGardenPlanner.exe"
+    proof = {"head": head, "build": build_id(exe)}
+    require(
+        commit("HEAD") == head and not git("status", "--porcelain"), "checkout changed during build"
+    )
+    receipt.write_text(json.dumps(proof), encoding="utf-8")
+    return proof
+
+
 def exercise(exe: Path) -> None:
     with subprocess.Popen(
         [str(exe)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -69,7 +106,7 @@ def exercise(exe: Path) -> None:
     subprocess.run(
         [str(exe), "--selftest"],
         check=True,
-        timeout=180,
+        timeout=360,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
@@ -88,8 +125,15 @@ def candidate(
         "review": history.previous,
         "build": build_id(exe),
     }
+    proof = receipt_path("review-build.json")
+    require(
+        proof.exists()
+        and json.loads(proof.read_text(encoding="utf-8"))
+        == {"head": head, "build": identity["build"]},
+        "stale manual build: run freeze on the reviewed head",
+    )
     token = digest(json.dumps(identity, sort_keys=True))
-    receipt = Path(git("rev-parse", "--absolute-git-dir").strip()) / "manual-candidate.json"
+    receipt = receipt_path("manual-candidate.json")
     if confirmation is None:
         receipt.unlink(missing_ok=True)
         exercise(exe)

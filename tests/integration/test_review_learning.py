@@ -18,6 +18,7 @@ pytestmark = pytest.mark.guard
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
+    monkeypatch.setattr(archive, "canonical_remote", lambda _remote: None)
     target = tmp_path / "checkout"
     target.mkdir()
     for tree in lessons.TREES:
@@ -53,6 +54,7 @@ def save():
 
 
 def test_multi_round_cli(repo, monkeypatch, capsys):
+    monkeypatch.setattr(archive.Archive, "load", lambda _self: [])
     rows = []
     check = {"name": "Test", "status": "IN_PROGRESS"}
 
@@ -255,11 +257,7 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
     [
         ("docs/usage.md", "# Usage Guide\n\nKeyboard shortcuts updated.\n", True),
         ("docs/3d.md", "# Guide\n\nUpdated text.\n", False),
-        (
-            "docs/09-architecture-decisions/ADR-065-built-world.md",
-            "# Built world\n\nDetails.\n",
-            False,
-        ),
+        ("docs/09-architecture-decisions/ADR-065-built-world.md", "# Built world\n\nDetails.\n", False),
         (
             "docs/09-architecture-decisions/ADR-070-living-garden.md",
             "# Living garden\n\nWeather and particles in scene3d.\n",
@@ -529,13 +527,18 @@ def test_broken_reference_or_duplicate_is_invalid(repo):
         rl.catalogue(None)
 
 
-def test_compact_archive_recovery_and_candidate(repo, monkeypatch, tmp_path):
+@pytest.mark.parametrize("version_sync", [False, True])
+def test_compact_archive_recovery_and_candidate(repo, monkeypatch, tmp_path, version_sync):
     """Use a real independent bare remote. A crash between push and comment must fail closed."""
     remote = tmp_path / "remote.git"
     lessons.git("init", "--bare", str(remote))
     lessons.git("remote", "add", "origin", str(remote))
     lessons.git("push", "origin", "master")
-    (repo / "README.md").write_text("description", encoding="utf-8")
+    if version_sync:
+        (repo / "pyproject.toml").write_text('version = "1.0.1"\n', encoding="utf-8")
+    (repo / "README.md").write_text(
+        "sync version" if version_sync else "description", encoding="utf-8"
+    )
     head = save()
     rows = []
     check = {"name": "Test", "status": "COMPLETED", "conclusion": "SUCCESS"}
@@ -611,10 +614,23 @@ def test_compact_archive_recovery_and_candidate(repo, monkeypatch, tmp_path):
     args.report.write_text(raw.replace("implementation", "finalization"), encoding="utf-8")
     rl.execute(args)
     args.command = "handoff"
+    proof = candidate.receipt_path("review-build.json")
+    proof.write_text(
+        json.dumps({"head": base, "build": candidate.build_id(args.exe)}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="stale manual build"):
+        rl.execute(args)
+    proof.write_text(
+        json.dumps({"head": head, "build": candidate.build_id(args.exe)}), encoding="utf-8"
+    )
     args.approval = rl.execute(args)["candidate"]
     args.command = "confirm"
     assert rl.execute(args)["stage"] == "confirmed"
     assert len(calls) == 1 and len(rows) == 2
+    if version_sync:
+        # Same gate and candidate receipt under the existing mechanical sync authorization.
+        assert rl.execute(args)["stage"] == "confirmed" and len(rows) == 2
+        return
     check["status"] = "IN_PROGRESS"
     with pytest.raises(ValueError, match="not successful"):
         rl.execute(args)
@@ -627,3 +643,52 @@ def test_compact_archive_recovery_and_candidate(repo, monkeypatch, tmp_path):
     args.head = head
     with pytest.raises(ValueError, match="stale"):
         rl.execute(args)
+    # A reported manual defect needs implementation and finalization on the replacement.
+    args.command = "publish"
+    args.report.write_text(raw, encoding="utf-8")
+    rl.execute(args)
+    args.command = "handoff"
+    args.approval = None
+    with pytest.raises(ValueError, match="finalization"):
+        rl.execute(args)
+    args.command = "publish"
+    args.report.write_text(raw.replace("implementation", "finalization"), encoding="utf-8")
+    rl.execute(args)
+    args.command = "handoff"
+    with pytest.raises(ValueError, match="stale manual build"):
+        rl.execute(args)
+    proof.write_text(
+        json.dumps({"head": head, "build": candidate.build_id(args.exe)}), encoding="utf-8"
+    )
+    args.approval = rl.execute(args)["candidate"]
+    args.command = "confirm"
+    assert rl.execute(args)["stage"] == "confirmed"
+    assert len(rows) == 4 and len(calls) == 2
+
+
+def test_detached_clone_restores_superseded_revision(repo, tmp_path, monkeypatch):
+    remote = tmp_path / "canonical.git"
+    fresh = tmp_path / "fresh"
+    lessons.git("init", "--bare", str(remote))
+    lessons.git("remote", "add", "origin", str(remote))
+    lessons.git("push", "origin", "master")
+    (repo / "changed").write_text("old head", encoding="utf-8")
+    old = save()
+    lessons.git("push", "origin", "HEAD:refs/heads/topic")
+    lessons.git("push", "origin", "--delete", "topic")
+    lessons.git(
+        "clone", "--no-local", "--single-branch", "--branch", "master", str(remote), str(fresh)
+    )
+    monkeypatch.setattr(lessons, "ROOT", fresh)
+    lessons.git("checkout", "--detach", "HEAD")
+    with pytest.raises(subprocess.CalledProcessError):
+        lessons.commit(old)
+    report = (
+        "Archived assessment"
+        + history.MARK
+        + "\x60\x60\x60json\n"
+        + json.dumps({"version": 1, "head": old, "previous": "first"})
+        + "\n\x60\x60\x60"
+    )
+    archive.restore_objects(report)
+    assert lessons.commit(old) == old

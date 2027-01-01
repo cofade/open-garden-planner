@@ -37,8 +37,8 @@ ADR-094 owns the decisions. Keep existing quality checks and role contracts.
    uncertainty to full review. Never carry a finalization across commits.
 6. Use `RL summary --pr N` for current state. After clean implementation reviews
    run a fresh independent senior finalization. Wait for all required CI checks.
-   Fetch master and run `RL handoff --pr N --head SHA` on the clean checkout with
-   its freshly built frozen exe. Only on success issue the checklist with SHA,
+   Run `RL freeze --head SHA` from the clean committed checkout to build and record provenance. Fetch master and run `RL handoff --pr N --head SHA` on the clean checkout with
+   the resulting frozen bundle. Only on success issue the checklist with SHA,
    build digest and candidate token. A manual failure restarts fixes and verification.
    After explicit owner confirmation of this candidate use
    `RL confirm --pr N --head SHA --approval TOKEN` before ready and again before merge.
@@ -147,7 +147,7 @@ summary, or first only for an empty history). Use preflight and compact publicat
   evidence and exception. For lesson include accepted (proposal keys). Only exact
   approved lesson text in mirrored files qualifies after clean review. Run all gates,
   including citations and parity. Any other change requires normal review.
-  For visual, only a proven nonvisual documentation delta (optionally combined with
+  For visual, a proven nonvisual documentation delta (optionally combined with
   exact `accepted` lesson additions/improvements across the full intervening delta from
   the last direct clean 3D review) may retain the prior 3D pass.
   Check content for visual requirements, assets, dependencies, measurement and

@@ -18,8 +18,16 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.check_pr_checks import differences
-from scripts.review_archive import PREFIX, REPO, Archive, prepare, reconcile, verdict
-from scripts.review_candidate import candidate, scope
+from scripts.review_archive import (
+    PREFIX,
+    REPO,
+    Archive,
+    prepare,
+    reconcile,
+    restore_objects,
+    verdict,
+)
+from scripts.review_candidate import candidate, freeze, scope
 from scripts.review_history import MARK, History, unpack, validate_round
 from scripts.review_lessons import (
     ROLES,
@@ -66,6 +74,7 @@ def read_history(comments: list[Record], owner: str) -> tuple[History, set[str]]
         if match[2] == match[3]:
             report = "".join(chunk.split("\n", 1)[1].rsplit("\n", 1)[0] for chunk in chunks)
             require(parts(report) == chunks and match[1] not in seen, "edited or duplicate report")
+            restore_objects(report)
             history.replay(report)
             seen.add(match[1])
             chunks = []
@@ -174,6 +183,7 @@ def archived(
         not missing or (resume and len(missing) == 1), "incomplete publication: retry exact input"
     )
     for _, report in rows[: len(rows) - len(missing)]:
+        restore_objects(report)
         history.replay(report)
         seen.add(history.previous)
     return history, seen, rows
@@ -236,10 +246,27 @@ def compact(
     return {"published": key}
 
 
+def interval_union(events: list[Record], begin: str, end_key: str) -> float | None:
+    intervals = []
+    for event in events:
+        if event.get(begin) and event.get(end_key):
+            start = datetime.fromisoformat(event[begin])
+            finish = datetime.fromisoformat(event[end_key])
+            require(start.tzinfo and finish.tzinfo and finish >= start, "invalid recorded interval")
+            intervals.append((start, finish))
+    end = None
+    seconds = 0.0
+    for start, finish in sorted(intervals):
+        if end is None or finish > end:
+            seconds += (finish - max(start, end or start)).total_seconds()
+            end = finish
+    return seconds if intervals else None
+
+
 def ci_intervals(history: History) -> Record:
     """Union concurrent intervals. GitHub only exposes a broad event for PR runs."""
     grouped = {}
-    intervals: list[tuple[datetime, datetime]] = []
+    completed: list[Record] = []
     for head in sorted({event["head"] for event in history.events}):
         pages = gh(
             "api",
@@ -258,20 +285,12 @@ def ci_intervals(history: History) -> Record:
             }
             for r in runs
         ]
-        intervals.extend(
-            (datetime.fromisoformat(r["created_at"]), datetime.fromisoformat(r["updated_at"]))
-            for r in runs
-            if r["status"] == "completed" and r["run_attempt"] == 1
-        )
-    end = None
-    seconds = 0.0
-    for start, finish in sorted(intervals):
-        if end is None or finish > end:
-            seconds += (finish - max(start, end or start)).total_seconds()
-            end = finish
+        completed.extend(r for r in runs if r["status"] == "completed" and r["run_attempt"] == 1)
     return {
         "runs": grouped,
-        "completed_first_attempt_union_seconds": seconds if intervals else None,
+        "completed_first_attempt_union_seconds": interval_union(
+            completed, "created_at", "updated_at"
+        ),
     }
 
 
@@ -279,6 +298,8 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
     counts: Counter[str] = Counter()
     clean: dict[str, str] = {}
     seen = set()
+    late = set()
+    status: dict[tuple[str, str], str] = {}
     heads = set()
     sample = 0
     for event in history.events:
@@ -298,13 +319,22 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
         )
         counts[role + "." + event["verdict"]] += 1
         for item in event["findings"]:
-            if item["id"] not in seen and item["severity"] != "P2" and role in clean:
+            identity = (role, item["id"])
+            discovery = (
+                identity not in seen
+                or item["status"] == "reintroduced"
+                and status.get(identity) != "reintroduced"
+            )
+            if discovery and identity not in late and item["severity"] != "P2" and role in clean:
+                late.add(identity)
                 counts["late.same_head" if clean[role] == head else "late.changed_head"] += 1
-            seen.add(item["id"])
+            seen.add(identity)
+            status[identity] = item["status"]
         if event["verdict"] == "clean":
             counts.setdefault(role + ".first_clean", event["round"])
             counts[role + ".last_clean"] = event["round"]
             clean[role] = head
+            late = {pair for pair in late if pair[0] != role}
     counts["heads"] = len(heads)
     counts["raw_chars"] = sum(len(c["body"]) for c in records)
     counts["visible_chars"] = sum(
@@ -320,6 +350,9 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
         "final_coverage": history.covered.get("senior") == pr["headRefOid"]
         and history.last["senior"]["kind"] == "finalization"
         and history.last["senior"]["head"] == pr["headRefOid"],
+        "dispositions": dict(Counter(status.values())),
+        "review_seconds": interval_union(history.events, "review_started", "review_finished"),
+        "owner_handoff_seconds": interval_union(history.events, "handoff_at", "owner_confirmed_at"),
         "opened": pr.get("createdAt"),
         "merged": pr.get("mergedAt"),
         "publication_times": [r.get("created_at") for r in records if r["body"].startswith(MARKER)],
@@ -349,9 +382,7 @@ def verify(pr: Record, history: History, head: str, base: str, *, final: bool) -
 def format_human(command: str, result: Record) -> str:
     if command == "check":
         lessons_list = ", ".join(result["lessons"])
-        return (
-            f"Catalogue: {result['catalogue']}\nLessons ({len(result['lessons'])}): {lessons_list}"
-        )
+        return f"Catalogue: {result['catalogue']}\nLessons ({len(result['lessons'])}): {lessons_list}"
     if command == "suggest":
         lines = [
             f"Role: {result['role']}",
@@ -380,7 +411,8 @@ def format_human(command: str, result: Record) -> str:
         if not rows:
             return "No PR comments."
         return "\n\n".join(
-            f"--- Comment {i} ({row['login']}) ---\n{row['body']}" for i, row in enumerate(rows, 1)
+            f"--- Comment {i} ({row['login']}) ---\n{row['body']}"
+            for i, row in enumerate(rows, 1)
         )
     if command == "summary":
         lines = []
@@ -416,6 +448,8 @@ def format_human(command: str, result: Record) -> str:
 
 
 def execute(args: argparse.Namespace) -> Record:
+    if args.command == "freeze":
+        return freeze(args.head)
     if args.command == "check":
         version, lessons = catalogue(None)
         return {"catalogue": version, "lessons": sorted(lessons)}
@@ -426,20 +460,16 @@ def execute(args: argparse.Namespace) -> Record:
         report = args.report.read_text(encoding="utf-8")
         data = validate_round(report, args.base, args.head, args.role)
         return {"valid": True, "verdict": data["verdict"], "round": data["round"]}
-    if args.command == "history" and getattr(args, "full", False):
+    if args.command == "history":
         number = args.pr[0]
         owner = view(number)["author"]["login"]
         records = comments(number)
         _, _, archive = archived(number, owner, records)
+        if not args.full:
+            archive = []
         return {
             "comments": [{"login": c["user"]["login"], "body": c["body"]} for c in records]
             + [{"login": owner, "body": report} for _, report in archive]
-        }
-    if args.command == "history":
-        return {
-            "comments": [
-                {"login": c["user"]["login"], "body": c["body"]} for c in history_text(args.pr[0])
-            ]
         }
     totals: Counter[str] = Counter()
     summaries = {}
@@ -458,6 +488,7 @@ def execute(args: argparse.Namespace) -> Record:
             )
             _, data = unpack(report)
             require(data["role"] == args.role, "role mismatch")
+            require(not Archive(number, owner).load(), "v2 archive already exists")
             require(pr["headRefOid"] == args.head, "PR head mismatch")
             if data["kind"] not in {"design", "invalid"}:
                 require(data["head"] == args.head, "report for another head")
@@ -465,13 +496,7 @@ def execute(args: argparse.Namespace) -> Record:
                 validate_round(report, args.base, args.head, args.role)
             publish(number, owner, args.head, report, records)
             return {"published": digest(report.strip())}
-        rows: list[tuple[str, str]] = []
-        if args.command in {"handoff", "confirm", "scope"} or any(
-            c["body"].startswith(PREFIX) for c in records
-        ):
-            history, seen, rows = archived(number, owner, records)
-        else:
-            history, seen = read_history(records, owner)
+        history, seen, _ = archived(number, owner, records)
         if args.command == "scope":
             return scope(history, args.base, args.head)
         if args.command in {"handoff", "confirm"}:
@@ -520,6 +545,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in (
+        "freeze",
         "handoff",
         "confirm",
         "scope",
@@ -533,6 +559,8 @@ def main() -> int:
         "history",
     ):
         sub = commands.add_parser(name)
+        if name == "freeze":
+            sub.add_argument("--head", required=True)
         sub.add_argument("--json", action="store_true", help="machine-readable JSON")
         if name in {
             "handoff",

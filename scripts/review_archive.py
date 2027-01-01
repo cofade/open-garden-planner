@@ -42,6 +42,12 @@ def prepare(raw: str, history: History, base: str, head: str, role: str) -> str:
     )
     defaults = {"version": 1, "role": role, "head": head, "previous": history.previous}
     if data["kind"] in {"implementation", "finalization"}:
+        headings = tuple(re.findall(r"^## (.+)$", body, re.M))
+        require(headings == review_history.HEADINGS[role], "use exact role headings in order")
+        for item in data["findings"]:
+            if item["status"] in OPEN:
+                for key in ("impact", "action"):
+                    lessons.detail(item.get(key), f"{item['id']} needs specific {key}")
         selected = review_history.selection(base, head, role)
         defaults.update({key: selected[key] for key in ("base", "suggested", "catalogue")})
         defaults.update(round=len(history.rounds[role]) + 1, skill="ogp-review-learning")
@@ -116,6 +122,33 @@ def pipe(value: str, *args: str) -> str:
     )
 
 
+def canonical_remote(remote: str) -> None:
+    allowed = {
+        prefix + REPO
+        for prefix in ("https://github.com/", "git@github.com:", "ssh://git@github.com/")
+    }
+    for options in ([], ["--push"]):
+        urls = git("remote", "get-url", *options, "--all", remote).splitlines()
+        require(
+            len(urls) == 1 and urls[0].removesuffix(".git") in allowed,
+            "set canonical GitHub fetch and push remote",
+        )
+
+
+def restore_objects(report: str) -> None:
+    """Load exact historical trees, including revisions superseded by a rebase."""
+    data = unpack(report)[1]
+    for key in ("head", "base", "from"):
+        ref = data.get(key)
+        if ref and re.fullmatch("[a-f0-9]{40}", ref):
+            try:
+                lessons.commit(ref)
+            except subprocess.CalledProcessError:
+                canonical_remote("origin")
+                git("fetch", "--no-tags", "--no-write-fetch-head", "origin", ref)
+                require(lessons.commit(ref) == ref, "unavailable reviewed object")
+
+
 @dataclass
 class Archive:
     number: int
@@ -127,6 +160,7 @@ class Archive:
         return f"refs/heads/review-evidence/pr-{self.number}"
 
     def load(self) -> list[tuple[str, str]]:
+        canonical_remote(self.remote)
         remote = git("ls-remote", "--refs", self.remote, self.ref).split()
         if not remote:
             return []
@@ -176,6 +210,7 @@ class Archive:
         }
 
     def append(self, report: str, previous: str) -> str:
+        canonical_remote(self.remote)
         entries = []
         for name, value in [(FILE, report), ("event.json", json.dumps(self.metadata(report)))]:
             blob = pipe(value, "hash-object", "-w", "--stdin")

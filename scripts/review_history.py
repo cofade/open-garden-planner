@@ -129,11 +129,7 @@ def _visual_import_closure(root_str: str) -> frozenset[str]:
     if not pkg_root.is_dir():
         return frozenset()
     seeds = [
-        *(
-            (pkg_root / "core/scene3d").rglob("*.py")
-            if (pkg_root / "core/scene3d").is_dir()
-            else ()
-        ),
+        *((pkg_root / "core/scene3d").rglob("*.py") if (pkg_root / "core/scene3d").is_dir() else ()),
         *((pkg_root / "ui/view3d").rglob("*.py") if (pkg_root / "ui/view3d").is_dir() else ()),
         *((root / "scripts").glob("render_*.py") if (root / "scripts").is_dir() else ()),
     ]
@@ -184,7 +180,9 @@ def _dep_change_is_version_sync_only(base: str, head: str, path: str) -> bool:
     return all(re.fullmatch(r'version\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"', ln) for ln in changed_lines)
 
 
-def needs_visual(paths: list[str], base: str | None = None, head: str | None = None) -> bool:
+def needs_visual(
+    paths: list[str], base: str | None = None, head: str | None = None
+) -> bool:
     closure = _visual_import_closure(str(ROOT))
     for path in paths:
         if (
@@ -304,9 +302,7 @@ def validate_round(text: str, base: str, head: str, role: str) -> Record:
         origin = item.get("origin")
         require(origin in ORIGIN, f"invalid finding origin {key}")
         if round_num == 1:
-            require(
-                origin == "first" and item["status"] == "open", f"invalid round-1 finding {key}"
-            )
+            require(origin == "first" and item["status"] == "open", f"invalid round-1 finding {key}")
         elif origin == "missed":
             require(
                 isinstance(item.get("earlier"), str) and item["earlier"].strip(),
@@ -482,7 +478,8 @@ class History:
         for key in accepted_keys:
             proposal = self.proposals[key]
             require(
-                proposal.get("decision") == "accepted" and proposal["action"] in {"add", "improve"},
+                proposal.get("decision") == "accepted"
+                and proposal["action"] in {"add", "improve"},
                 "unapproved lesson",
             )
             decision_head = proposal["decision_head"]

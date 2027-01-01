@@ -84,7 +84,7 @@ The inner record binds role, Git trees, catalogue, provenance and prior digest.
 The authorized PR author's unedited comment pins the immutable Git object
 and digest. Always fetch from the canonical repository. A fresh checkout needs
 read access and the reviewed Git objects, including superseded revisions.
-Fetch missing revisions by SHA. Publication needs push and PR comment access.
+Replay fetches missing revisions by SHA and checks both origin URLs. Publication needs push and PR comment access.
 Use the configured public Git identity. Never put personal paths or secrets in
 the report. Check previews by hand. Hashes cannot certify a reviewer or a test.
 Repository administrators can remove evidence. Preserve refs in repository backups.
@@ -115,7 +115,7 @@ Inspect imports, fixtures, generated outputs and render procedures. A reference
 line number alone in a 3D skill changes no pixels. Any real visual effect still
 requires the specialist board and measurements before senior review.
 
-Use ogp-review-learning for the commands. A clean implementation round alone
+Use ogp-review-learning for the commands. Run freeze from the clean committed candidate. It builds with PyInstaller and binds the head and bundle digest in a local receipt. Handoff rejects a missing receipt or stale binary. A clean implementation round alone
 cannot authorize owner testing. Complete direct independent finalization,
 green checks and local handoff on the exact candidate. Record the SHA, binary
 digest and candidate token. Confirm the same candidate before ready and before
