@@ -280,6 +280,7 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
 
     def _move_vertex_to(self, index: int, pos: QPointF) -> None:
         """Move a vertex, constraining ROOF_RIDGE endpoints to the outline boundary."""
+        owner: QGraphicsItem | None = None
         if self.object_type == ObjectType.ROOF_RIDGE:
             owner = self._find_owner_polygon()
             if owner is not None:
@@ -297,6 +298,12 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
                     pos = self.mapFromScene(owner.mapToScene(projected))
 
         super()._move_vertex_to(index, pos)
+        if owner is not None:
+            # The owner paints its roof pattern from this ridge inside its cached
+            # pixmap: invalidate it so 2D updates on the same tick as 3D (#1332).
+            from open_garden_planner.ui.canvas.roof_ridge_link import invalidate_ridge_owner
+
+            invalidate_ridge_owner(owner)
 
     def grid_cover_path(self) -> QPainterPath:
         """What the line covers of the plan: its stroke, not what it encloses.
@@ -832,8 +839,16 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
                 if self.is_vertex_edit_mode:
                     self.exit_vertex_edit_mode()
                 self.hide_rotation_handle()
-        elif change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged and self.is_vertex_edit_mode:
-            self._update_annotations()
+        elif change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            if self.is_vertex_edit_mode:
+                self._update_annotations()
+            if self.object_type == ObjectType.ROOF_RIDGE:
+                from open_garden_planner.ui.canvas.roof_ridge_link import (
+                    invalidate_ridge_owner,
+                    ridge_owner,
+                )
+
+                invalidate_ridge_owner(ridge_owner(self))
         elif change == QGraphicsItem.GraphicsItemChange.ItemSceneChange and value is None:
             self.remove_rotation_handle()
 

@@ -123,6 +123,31 @@ def linked_ridge(item: QGraphicsItem) -> QGraphicsItem | None:
     return ridge if is_owned_ridge(item, ridge) else None
 
 
+def ridge_owner(ridge: QGraphicsItem) -> QGraphicsItem | None:
+    """The building that owns *ridge* (reverse ``owner_polygon_id`` metadata lookup).
+
+    Also resolves a ridge whose owner is named only by the forward ``ridge_item_id``
+    link (legacy plans), through ``PolylineItem._find_owner_polygon``.
+    """
+    find = getattr(ridge, "_find_owner_polygon", None)
+    return find() if callable(find) else None
+
+
+def invalidate_ridge_owner(owner: QGraphicsItem | None) -> None:
+    """Repaint the building whose 2D roof picture is derived from its linked ridge (#1332).
+
+    A building is painted with Qt's ``DeviceCoordinateCache``; its roof pattern reads
+    the linked ridge polyline at paint time, and mutating that separate ridge item does
+    not invalidate the owner's cached pixmap. Every ridge mutation calls this so the 2D
+    roof pattern updates on the same tick as the 3D view.
+    """
+    if owner is None:
+        return
+    update = getattr(owner, "update", None)
+    if callable(update):
+        update()
+
+
 def restore_ridge_points(ridge: QGraphicsItem, points: list[QPointF]) -> bool:
     """Restore a linked ridge's exact pre-command points (undo of a type change)."""
     from open_garden_planner.ui.canvas.items import PolylineItem
@@ -134,6 +159,7 @@ def restore_ridge_points(ridge: QGraphicsItem, points: list[QPointF]) -> bool:
     if getattr(ridge, "is_vertex_edit_mode", False):
         ridge._update_vertex_handles()
     ridge._position_label()
+    invalidate_ridge_owner(ridge_owner(ridge))
     return True
 
 
@@ -242,6 +268,7 @@ def refresh_ridge_visibility(ridge: QGraphicsItem | None) -> None:
         apply = getattr(ridge.scene(), "_apply_item_visibility", None)
         if callable(apply):
             apply(ridge)
+        invalidate_ridge_owner(ridge_owner(ridge))
 
 
 def apply_ridge_look(owner: QGraphicsItem, ridge: QGraphicsItem | None) -> None:
@@ -447,6 +474,7 @@ def update_linked_ridge(
     if getattr(ridge, "is_vertex_edit_mode", False):
         ridge._update_vertex_handles()
     ridge._position_label()
+    invalidate_ridge_owner(item)
 
 
 def refresh_ridge_after_type_change(

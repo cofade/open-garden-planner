@@ -1955,7 +1955,15 @@ class ZBatchedCompoundCommand(CompoundCommand):
 
 
 class ChangePropertyCommand(Command):
-    """Command for changing a property on an item."""
+    """Command for changing a property on an item.
+
+    A roof-style edit (``maintain_ridge=True``, #1327) also owns the building's
+    linked ``ROOF_RIDGE``: a legacy flat building carries no ridge, so changing it to
+    a non-flat style materialises the editable ridge in this same undo step, undo
+    removes it again, and redo restores the same ridge object (never a rebuilt one).
+    A building that already has a live ridge keeps it untouched, including a
+    hand-dragged one.
+    """
 
     def __init__(
         self,
@@ -1964,6 +1972,8 @@ class ChangePropertyCommand(Command):
         old_value,
         new_value,
         apply_func: Callable[[Any, Any], None] | None = None,
+        *,
+        maintain_ridge: bool = False,
     ) -> None:
         """Initialize the change property command.
 
@@ -1973,12 +1983,21 @@ class ChangePropertyCommand(Command):
             old_value: The previous value
             new_value: The new value
             apply_func: Optional function to apply the change (takes item and value)
+            maintain_ridge: Materialise/remove the linked roof ridge with a roof-style
+                change (#1327)
         """
         self._item = item
         self._property_name = property_name
         self._old_value = old_value
         self._new_value = new_value
         self._apply_func = apply_func
+        self._maintain_ridge = maintain_ridge
+        self._created_ridge: QGraphicsItem | None = None
+        self._ridge_constraints: list[Command] = []
+        metadata = getattr(item, "metadata", None)
+        self._old_ridge_id = (
+            metadata.get("ridge_item_id") if isinstance(metadata, dict) else None
+        )
 
     @property
     def item(self) -> QGraphicsItem:
@@ -1999,12 +2018,78 @@ class ChangePropertyCommand(Command):
             property=prop
         )
 
+    def _link_ridge(self, ridge: QGraphicsItem) -> None:
+        """Name the linked ridge on the item in both directions."""
+        if not isinstance(getattr(self._item, "metadata", None), dict):
+            return
+        self._item.set_metadata("ridge_item_id", str(ridge.item_id))  # type: ignore[attr-defined]
+        ridge.set_metadata("owner_polygon_id", str(self._item.item_id))  # type: ignore[attr-defined]
+
+    def _restore_old_ridge_link(self) -> None:
+        """Restore the exact pre-command ``ridge_item_id`` (or its absence)."""
+        metadata = getattr(self._item, "metadata", None)
+        if not isinstance(metadata, dict):
+            return
+        if self._old_ridge_id:
+            self._item.set_metadata("ridge_item_id", str(self._old_ridge_id))  # type: ignore[attr-defined]
+        else:
+            metadata.pop("ridge_item_id", None)
+
+    def _sync_linked_ridge(self) -> None:
+        """Materialise the editable ridge a non-flat roof style needs (#1327)."""
+        from open_garden_planner.core.roof_style import FLAT, effective_roof_style
+        from open_garden_planner.ui.canvas import roof_ridge_link
+
+        metadata = getattr(self._item, "metadata", None)
+        kind = getattr(getattr(self._item, "object_type", None), "name", None)
+        if not isinstance(metadata, dict):
+            return
+        style = effective_roof_style(kind, metadata, has_live_ridge=False)
+        if style is None or style == FLAT:
+            return
+        if roof_ridge_link.linked_ridge(self._item) is not None:
+            return  # an existing ridge (possibly hand-dragged) stays as it is
+        ridge = self._created_ridge
+        if ridge is None:
+            ridge = roof_ridge_link.build_linked_ridge(
+                self._item, getattr(self._item, "layer_id", None)
+            )
+            if ridge is None:
+                return
+            self._created_ridge = ridge
+        else:
+            # Redo: put the link back; the constraints follow once the ridge is
+            # in its scene again (as in ChangeObjectTypeCommand).
+            self._link_ridge(ridge)
+        scene = self._item.scene()
+        if ridge.scene() is None and scene is not None:
+            scene.addItem(ridge)
+        if self._created_ridge is ridge and self._ridge_constraints:
+            _restore_constraints(self._ridge_constraints)
+        roof_ridge_link.apply_ridge_look(self._item, ridge)
+        roof_ridge_link.invalidate_ridge_owner(self._item)
+
+    def _undo_linked_ridge(self) -> None:
+        """Remove the ridge this command materialised and restore the old link."""
+        from open_garden_planner.ui.canvas.roof_ridge_link import invalidate_ridge_owner
+
+        if self._created_ridge is None:
+            return
+        scene = self._created_ridge.scene()
+        if scene is not None:
+            _capture_and_remove_constraints(scene, self._created_ridge, self._ridge_constraints)
+            scene.removeItem(self._created_ridge)
+        self._restore_old_ridge_link()
+        invalidate_ridge_owner(self._item)
+
     def execute(self) -> None:
         """Apply the new value."""
         if self._apply_func:
             self._apply_func(self._item, self._new_value)
         elif hasattr(self._item, self._property_name):
             setattr(self._item, self._property_name, self._new_value)
+        if self._maintain_ridge:
+            self._sync_linked_ridge()
 
     def undo(self) -> None:
         """Restore the old value."""
@@ -2012,6 +2097,8 @@ class ChangePropertyCommand(Command):
             self._apply_func(self._item, self._old_value)
         elif hasattr(self._item, self._property_name):
             setattr(self._item, self._property_name, self._old_value)
+        if self._maintain_ridge:
+            self._undo_linked_ridge()
 
 
 def _capture_and_remove_constraints(

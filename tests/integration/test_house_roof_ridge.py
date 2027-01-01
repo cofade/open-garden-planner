@@ -21,7 +21,14 @@ import numpy as np
 import pytest
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
 from PyQt6.QtGui import QImage, QPainter
-from PyQt6.QtWidgets import QComboBox, QGraphicsSceneContextMenuEvent, QMenu
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QGraphicsItem,
+    QGraphicsSceneContextMenuEvent,
+    QMenu,
+    QStyleOptionGraphicsItem,
+    QWidget,
+)
 
 from open_garden_planner.agent_api.render import render_canvas_image
 from open_garden_planner.core.commands import ChangeObjectTypeCommand
@@ -1392,3 +1399,224 @@ def test_a_flat_legacy_shed_loads_without_a_ridge(qtbot, tmp_path, kind) -> None
         candidate for candidate in loaded_scene.items()
         if getattr(candidate, "object_type", None) is ObjectType.ROOF_RIDGE
     ] == []
+
+
+def _legacy_building(shape: str, kind: ObjectType, scene: CanvasScene):
+    """A ridge-less building with a flat roof, as an old plan saved it."""
+    if shape == "rectangle":
+        item = RectangleItem(
+            100, 50, 400, 200, object_type=kind, layer_id=scene.active_layer.id
+        )
+    else:
+        item = PolygonItem(
+            [QPointF(100, 50), QPointF(500, 50), QPointF(500, 250), QPointF(100, 250)],
+            object_type=kind,
+            layer_id=scene.active_layer.id,
+        )
+    item.metadata["roof_style"] = "flat"
+    scene.addItem(item)
+    return item
+
+
+@pytest.mark.parametrize("kind", [ObjectType.HOUSE, ObjectType.GARAGE_SHED, ObjectType.TOOL_SHED])
+@pytest.mark.parametrize("shape", ("rectangle", "polygon"))
+def test_flat_legacy_building_gains_an_editable_ridge_on_a_non_flat_roof_style(
+    qtbot, tmp_path, kind, shape,
+) -> None:
+    """#1327: flat -> gable materialises the editable linked ridge in the same step."""
+    from open_garden_planner.ui.canvas.roof_ridge_link import local_ridge_endpoints
+
+    scene = CanvasScene(width_cm=2000, height_cm=2000)
+    item = _legacy_building(shape, kind, scene)
+    path = tmp_path / f"legacy-flat-{kind.name.lower()}-{shape}.ogp"
+    manager = ProjectManager()
+    manager.save(scene, path)
+
+    loaded_scene = CanvasScene(width_cm=2000, height_cm=2000)
+    manager.load(loaded_scene, path)
+    loaded = loaded_scene.find_item_by_id(item.item_id)
+    assert loaded is not None
+    assert loaded.metadata.get("roof_style") == "flat"
+    assert linked_ridge(loaded) is None
+
+    view = CanvasView(loaded_scene)
+    qtbot.addWidget(view)
+    panel = PropertiesPanel(command_manager=view.command_manager)
+    panel._on_roof_style_changed(loaded, "gable")
+
+    ridge = linked_ridge(loaded)
+    assert isinstance(ridge, PolylineItem), "gable must materialise the linked ridge"
+    assert ridge.scene() is loaded_scene
+    assert ridge.isVisible()
+    assert ridge.flags() & QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
+    assert str(ridge.metadata["owner_polygon_id"]) == str(loaded.item_id)
+    assert loaded.metadata.get("ridge_item_id") == str(ridge.item_id)
+    assert len(view.command_manager._undo_stack) == 1, "ridge is part of the style change"
+
+    polygon = outline_polygon(loaded)
+    assert polygon is not None
+    ends = local_ridge_endpoints(loaded, polygon)
+    assert ends is not None
+    assert ridge.points[0] == loaded.mapToScene(ends[0])
+    assert ridge.points[-1] == loaded.mapToScene(ends[1])
+    ridge_id = ridge.item_id
+
+    view.command_manager.undo()
+    assert linked_ridge(loaded) is None
+    assert "ridge_item_id" not in loaded.metadata
+    assert loaded.metadata.get("roof_style") == "flat"
+    assert ridge.scene() is None
+    assert [
+        candidate for candidate in loaded_scene.items()
+        if getattr(candidate, "object_type", None) is ObjectType.ROOF_RIDGE
+    ] == []
+
+    view.command_manager.redo()
+    restored = linked_ridge(loaded)
+    assert restored is ridge and restored.item_id == ridge_id
+    assert restored.scene() is loaded_scene and restored.isVisible()
+    assert loaded.metadata.get("ridge_item_id") == str(ridge_id)
+
+
+@pytest.mark.parametrize("style", ("gable", "hip", "shed"))
+def test_every_non_flat_style_materialises_the_ridge(qtbot, tmp_path, style) -> None:
+    scene = CanvasScene(width_cm=2000, height_cm=2000)
+    item = _legacy_building("rectangle", ObjectType.GARAGE_SHED, scene)
+    path = tmp_path / f"legacy-flat-rise-{style}.ogp"
+    manager = ProjectManager()
+    manager.save(scene, path)
+    loaded_scene = CanvasScene(width_cm=2000, height_cm=2000)
+    manager.load(loaded_scene, path)
+    loaded = loaded_scene.find_item_by_id(item.item_id)
+    assert loaded is not None and linked_ridge(loaded) is None
+
+    view = CanvasView(loaded_scene)
+    qtbot.addWidget(view)
+    panel = PropertiesPanel(command_manager=view.command_manager)
+    panel._on_roof_style_changed(loaded, style)
+
+    ridge = linked_ridge(loaded)
+    assert ridge is not None and ridge.scene() is loaded_scene
+    # Only a gable shows the 2D cap; hip and shed keep the stored ridge for 3D.
+    assert ridge.isVisible() is (style == "gable")
+
+
+class _PaintedRectangle(RectangleItem):
+    """A rectangle that counts its own paints (owner cache invalidation, #1332)."""
+
+    paints = 0
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionGraphicsItem,
+        widget: QWidget | None = None,
+    ) -> None:
+        self.paints += 1
+        super().paint(painter, option, widget)
+
+
+class _PaintedPolygon(PolygonItem):
+    """A polygon that counts its own paints (owner cache invalidation, #1332)."""
+
+    paints = 0
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionGraphicsItem,
+        widget: QWidget | None = None,
+    ) -> None:
+        self.paints += 1
+        super().paint(painter, option, widget)
+
+
+def _show_view(qtbot, view: CanvasView) -> None:
+    view.resize(520, 420)
+    view.show()
+    qtbot.waitExposed(view)
+    view.centerOn(QPointF(300.0, 150.0))
+    qtbot.wait(20)
+    view.viewport().grab()
+
+
+@pytest.mark.parametrize("kind", [ObjectType.GARAGE_SHED, ObjectType.TOOL_SHED])
+@pytest.mark.parametrize("shape", ("rectangle", "polygon"))
+def test_ridge_drag_roof_style_and_history_repaint_the_cached_owner(
+    qtbot, kind, shape,
+) -> None:
+    """#1332: the cached 2D building repaints on the same tick as the ridge change."""
+    from open_garden_planner.ui.canvas.geometry_apply import build_move_vertex_command
+
+    scene = CanvasScene(width_cm=2000, height_cm=2000)
+    scene.setSceneRect(QRectF(0, 0, 1200, 900))
+    owner = (
+        _PaintedRectangle(
+            100, 50, 400, 200, object_type=kind, layer_id=scene.active_layer.id,
+        )
+        if shape == "rectangle"
+        else _PaintedPolygon(
+            [QPointF(100, 50), QPointF(500, 50), QPointF(500, 250), QPointF(100, 250)],
+            object_type=kind,
+            layer_id=scene.active_layer.id,
+        )
+    )
+    scene.addItem(owner)
+    ridge = build_linked_ridge(owner, owner.layer_id)
+    assert ridge is not None
+    scene.addItem(ridge)
+    owner.setSelected(False)
+    ridge.setSelected(False)
+    view = CanvasView(scene)
+    qtbot.addWidget(view)
+    panel = PropertiesPanel(command_manager=view.command_manager)
+    _show_view(qtbot, view)
+    assert ridge.isVisible()
+    assert owner.cacheMode() == QGraphicsItem.CacheMode.DeviceCoordinateCache
+
+    # A ridge drag invalidates the owner instead of waiting for a click.
+    old_local = ridge.mapFromScene(ridge.points[0])
+    new_local = ridge.mapFromScene(QPointF(470.0, 235.0))
+    move = build_move_vertex_command(ridge, 0, old_local, new_local)
+    owner.paints = 0
+    view.command_manager.execute(move)
+    assert ridge.points[0] != old_local, "precondition: the drag moved the ridge"
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "a dragged ridge must repaint the cached owner"
+
+    owner.paints = 0
+    view.command_manager.undo()
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "undo of a ridge drag must repaint the cached owner"
+    assert ridge.points[0] == old_local
+
+    owner.paints = 0
+    view.command_manager.redo()
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "redo of a ridge drag must repaint the cached owner"
+    assert ridge.points[0] != old_local
+
+    # A roof-style change hides the cap and redraws the roof picture at once.
+    owner.paints = 0
+    panel._on_roof_style_changed(owner, "flat")
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "a roof-style change must repaint the cached owner"
+    assert not ridge.isVisible()
+
+    owner.paints = 0
+    view.command_manager.undo()
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "undo of a roof-style change must repaint the owner"
+    assert ridge.isVisible()
+
+    owner.paints = 0
+    view.command_manager.redo()
+    qtbot.wait(20)
+    view.viewport().grab()
+    assert owner.paints > 0, "redo of a roof-style change must repaint the owner"
+    assert not ridge.isVisible()

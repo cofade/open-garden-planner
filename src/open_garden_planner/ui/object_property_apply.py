@@ -649,7 +649,10 @@ def _command(item: Any, spec: PropertySpec, old: Any, new: Any,
     The undo label is the spec's (a literal in the table that the translation
     scanner reads), so the entry reads "Change <label>" as it always has.
     """
-    return ChangePropertyCommand(item, spec.undo_label, old, new, apply)
+    return ChangePropertyCommand(
+        item, spec.undo_label, old, new, apply,
+        maintain_ridge=spec.key == "roof_style",
+    )
 
 
 def property_command(item: Any, key: str, value: Any, *, old: Any = _UNSET) -> Command | None:
