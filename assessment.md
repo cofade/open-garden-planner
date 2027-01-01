@@ -1,15 +1,15 @@
 ## Lesson decision
-Adopted in both skill libraries at 92642122. test_validate_round_extra_heading_and_replay_tolerance pins the extra-heading preamble as a local formatting correction outside replay while replay still accepts the historical plain-prose preamble; test_legacy_publish_refuses_extra_heading_preamble pins the legacy publication route with the same fixture; test_finalization_anchor_cannot_be_laundered_legacy and test_finalization_anchor_cannot_be_laundered_compact plant a v1 bypass finalization on head B after implementation only on head A and require both publication routes to refuse another finalization on B, with same-head implementation controls passing.
+Adopted in both skill libraries at 92642122. test_invalid_legacy_verdict_field_contributes_no_metrics replays an invalid v1 event that still carries a legacy verdict field and requires zero contribution to valid-clean, first-clean, last-clean and simulated-verdict counts; test_visible_text_renders_entities_and_reference_links and test_visible_totals_match_independent_rendering render entities, reference-style links and nested-destination links before comparing visible characters, with an independent rendering as control.
 ## Review learning coverage
 ```json
 {
   "kind": "decision",
-  "proposal": "senior/3/tests/sensitivity.md",
+  "proposal": "senior/3/documentation/figures.md",
   "decision": "accepted",
-  "evidence": "Adopted in both skill libraries at 92642122. test_validate_round_extra_heading_and_replay_tolerance pins the extra-heading preamble as a local formatting correction outside replay while replay still accepts the historical plain-prose preamble; test_legacy_publish_refuses_extra_heading_preamble pins the legacy publication route with the same fixture; test_finalization_anchor_cannot_be_laundered_legacy and test_finalization_anchor_cannot_be_laundered_compact plant a v1 bypass finalization on head B after implementation only on head A and require both publication routes to refuse another finalization on B, with same-head implementation controls passing.",
+  "evidence": "Adopted in both skill libraries at 92642122. test_invalid_legacy_verdict_field_contributes_no_metrics replays an invalid v1 event that still carries a legacy verdict field and requires zero contribution to valid-clean, first-clean, last-clean and simulated-verdict counts; test_visible_text_renders_entities_and_reference_links and test_visible_totals_match_independent_rendering render entities, reference-style links and nested-destination links before comparing visible characters, with an independent rendering as control.",
   "version": 1,
   "role": "senior",
   "head": "92642122e6fc8899ab4fa6ae5064635bf4eb4208",
-  "previous": "490cf61fcfde7824746a201023cfb415946d6ef5a70eae9d9a920930658e7abd"
+  "previous": "d0d3cf7c78a53700a939bcf6952eed14e7fed745ed4aae154784cbe4c5500cb8"
 }
 ```
