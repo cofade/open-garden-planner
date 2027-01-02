@@ -40,6 +40,10 @@ ROOT = Path(__file__).resolve().parents[2]
 #: exemption (not for ``tmp_path`` either): each test is listed with its reason.
 #: Exact: a key whose test no longer walks fails ``test_the_exemptions_are_exact``.
 NOT_A_GUARD: dict[str, str] = {
+    # #1352 D3: the scope decision reads changed-file path lists, not repository
+    # content; the paths in the parametrize cases are test fixtures, not walks.
+    "tests/unit/test_ci_change_scope.py::test_scope": (
+        "parametrised scope decision over synthetic changed-file lists; no repository read"),
     # Gate G5 (#814): builds a real app per domain; its source walk is G4's static map,
     # cross-checked against what each call really dispatched.
     "tests/parity/test_parity_scenarios.py::test_domain_scenarios": (

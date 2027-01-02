@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import pytest
 from scripts.ci_flake_rerun import (
     has_functional_timeout,
     has_hard_ceiling_overrun,
     is_known_flake,
     parse_failures,
 )
+
+pytestmark = pytest.mark.guard
 
 
 def test_parse_failures_extracts_node_ids() -> None:

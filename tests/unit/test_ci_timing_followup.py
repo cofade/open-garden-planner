@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import pytest
 from scripts.ci_timing_followup import (
     OverBudgetEntry,
     issue_body,
     issue_title,
     parse_report,
 )
+
+pytestmark = pytest.mark.guard
 
 
 def test_parse_report_extracts_tolerance_warnings() -> None:

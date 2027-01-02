@@ -174,10 +174,12 @@ def test_a_test_over_the_budget_fails_the_run_unless_it_is_marked_slow_ok(tmp_pa
 
 def test_a_test_with_subtests_is_charged_its_wall_time_once(tmp_path: Path) -> None:
     """A subtest's report is inside its test's call: 1.5 s of subtests stay under a 2 s
-    budget (charged twice, they were 3 s), and 2.4 s still fails, under -n 0 and -n 2."""
+    budget (charged twice, they were 3 s), and 2.4 s still fails, under -n 0 and -n 2.
+    ``--duration-ceiling=1.0`` keeps the pre-#1336 strict behaviour (no tolerance band)."""
     results = {}
     for workers in ("0", "2"):
-        run = _inner_run(tmp_path, SUBTEST_TESTS, "-n", workers, "--duration-budget=2")
+        run = _inner_run(tmp_path, SUBTEST_TESTS, "-n", workers, "--duration-budget=2",
+                         "--duration-ceiling=1.0")
         output = run.stdout + run.stderr
         assert run.returncode == 1, output
         results[workers] = _over_budget(output)

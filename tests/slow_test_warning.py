@@ -211,7 +211,7 @@ def budget_seconds(config: pytest.Config) -> float | None:
 
 
 def _multiplier(config: pytest.Config, option: str, default: float) -> float:
-    """A ``--duration-*`` multiplier option: a finite number above 1, else the default."""
+    """A ``--duration-*`` multiplier option: a finite number >= 1, else the default."""
     try:
         value = config.getoption(option, None)
     except ValueError:
@@ -219,7 +219,7 @@ def _multiplier(config: pytest.Config, option: str, default: float) -> float:
     if value is None:
         return default
     number = float(value)
-    return number if math.isfinite(number) and number > 1.0 else default
+    return number if math.isfinite(number) and number >= 1.0 else default
 
 
 def tolerance_factor(config: pytest.Config) -> float:
