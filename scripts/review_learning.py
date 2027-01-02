@@ -704,9 +704,16 @@ def execute(args: argparse.Namespace) -> Record:
             require(pr["headRefOid"] == args.head, "PR head mismatch")
             if data["kind"] not in {"design", "invalid"}:
                 require(data["head"] == args.head, "report for another head")
+            # SR-014: the event's own resolved base binds publication currency
+            # for every legacy event kind, never the author's CLI string.
+            event_base = data.get("base")
+            require(
+                isinstance(event_base, str) and re.fullmatch(r"[a-f0-9]{40}", event_base),
+                "legacy event needs a resolved full-SHA base",
+            )
             if data["kind"] in {"implementation", "finalization"}:
-                validate_round(report, args.base, args.head, args.role)
-            require_current_base(number, args.base, args.head)
+                validate_round(report, event_base, args.head, args.role)
+            require_current_base(number, event_base, args.head)
             publish(number, owner, args.head, report, records)
             return {"published": digest(report.strip())}
         history, seen, _ = archived(number, owner, records)

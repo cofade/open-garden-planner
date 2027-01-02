@@ -23,6 +23,9 @@ Feed missing keys, empty or unset pairs, wrong types, invalid enum/numeric range
 - Submit open findings whose impact/action are short generic placeholders rather than an observed impact and actionable step; require direct, legacy and compact routes to refuse them before any write.
 - Place required headings after a fence-like line with an info string that is not a valid closing fence; require structural validation to keep the entire block fenced and refuse the report on every new-publication route while retaining replay tolerance.
 - For every event kind, supply author values for base, catalogue and round that differ from the publication bindings, including a stale event base with a current CLI base; require the resolved full-SHA envelope to overwrite or refuse them before any archive or comment write.
+- Submit multiword generic impact/action placeholders for every OPEN status and require direct, legacy and compact routes to refuse them with specific valid controls.
+- Preflight a clean report under requirements R1, change the linked requirements to R2 before publication, and require refusal rather than rebinding the old assessment.
+- Publish legacy design, invalid, decision and carry events with a stale event base and current CLI base; require refusal before any comment write.
 
 ## Expected
 
@@ -35,5 +38,9 @@ Every new-event schema and presentation variant is refused at the correct bounda
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350
 
 Generic blocker text, fake fence boundaries and contradictory author/CLI provenance are refused at the correct boundary before any write.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
+
+Multiword generic placeholders, changed preflight requirements and contradictory event/CLI bases are refused at the correct boundary before any write.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350

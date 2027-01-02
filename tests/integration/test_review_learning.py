@@ -220,6 +220,7 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
             "kind": "decision",
             "proposal": key,
             "decision": "accepted",
+            "base": base_sha,
             "evidence": "Applied the exact check",
         }
     )
@@ -230,6 +231,7 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
             "exception": "lesson",
             "accepted": [key],
             "paths": paths,
+            "base": base_sha,
             "evidence": "Only accepted lesson copies changed",
         }
     )
@@ -1460,3 +1462,207 @@ def test_preflight_refuses_decision_without_provenance_before_write(
         assert rows == []
         assert not out.exists()
         assert archive.Archive(42, "tester").load() == []
+
+
+def test_legacy_route_refuses_multiword_generic_impact_action(repo, monkeypatch, tmp_path):
+    """SR-004: multiword complaint-vocabulary placeholders are refused on the
+    legacy route for every open status, with specific valid controls."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.md"
+
+    def publish(text):
+        path.write_text(text, encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42], command="publish", head=head, base="master",
+                role="senior", report=path, compact=False,
+            )
+        )
+
+    def changes(status, impact, action, round, previous):
+        finding = {
+            "id": "SR-001",
+            "severity": "P0",
+            "status": status,
+            "origin": "first",
+            "evidence": "Observed drift in the fixture",
+            "learning": "Pin with a regression test",
+            "impact": impact,
+            "action": action,
+        }
+        return senior_v1_report(
+            head, "implementation", round, previous, findings=[finding], verdict="changes"
+        )
+
+    good_impact = "Placed items drift from their planned position"
+    good_action = "Pin the pivot with a rotation regression test"
+    previous = publish(changes("open", good_impact, good_action, 1, "first"))["published"]
+    for status in ("open", "partial", "reintroduced"):
+        for bad in ("this is a major issue", "fix the bug as soon as possible"):
+            with pytest.raises(ValueError, match="generic"):
+                publish(changes(status, bad, good_action, 2, previous))
+            with pytest.raises(ValueError, match="generic"):
+                publish(changes(status, good_impact, bad, 2, previous))
+        assert len(rows) == 1
+    # Valid controls: specific impact and action publish for every open status.
+    round = 2
+    for status in ("open", "partial", "reintroduced"):
+        previous = publish(changes(status, good_impact, good_action, round, previous))[
+            "published"
+        ]
+        round += 1
+    assert len(rows) == 4
+
+
+def test_compact_route_refuses_multiword_generic_impact_action(repo, monkeypatch, tmp_path):
+    """SR-004: the compact route refuses the same placeholders before any write."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.json"
+
+    def finding(status, impact, action):
+        return {
+            "id": "SR-001",
+            "severity": "P0",
+            "status": status,
+            "origin": "first",
+            "evidence": "Observed drift in the fixture",
+            "learning": "Pin with a regression test",
+            "impact": impact,
+            "action": action,
+        }
+
+    def publish(findings):
+        path.write_text(
+            raw_report("implementation", verdict="changes", findings=findings),
+            encoding="utf-8",
+        )
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42], command="publish", head=head, base="master",
+                role="senior", report=path, compact=True,
+            )
+        )
+
+    good_impact = "Placed items drift from their planned position"
+    good_action = "Pin the pivot with a rotation regression test"
+    for status in ("open", "partial", "reintroduced"):
+        for bad in ("this is a major issue", "fix the bug as soon as possible"):
+            with pytest.raises(ValueError, match="generic"):
+                publish([finding(status, bad, good_action)])
+            with pytest.raises(ValueError, match="generic"):
+                publish([finding(status, good_impact, bad)])
+    assert not rows
+    assert archive.Archive(42, "tester").load() == []
+    # Valid control: a specific round-1 open finding publishes.
+    publish([finding("open", good_impact, good_action)])
+    assert len(rows) == 1
+
+
+def test_compact_publish_refuses_r1_preflighted_report_under_r2(repo, monkeypatch, tmp_path):
+    """SR-011: a report preflighted under requirements R1 cannot be published
+    under R2; the unchanged-requirements retry stays byte-identical."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    r1, r2 = "1" * 64, "2" * 64
+    monkeypatch.setattr(rl, "requirements_digest", lambda _number: r1)
+    raw = tmp_path / "raw.json"
+    raw.write_text(raw_report("implementation"), encoding="utf-8")
+    out = tmp_path / "canonical.md"
+
+    def run(command, report):
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42], command=command, head=head, base="master", role="senior",
+                report=report, output=out, compact=True,
+            )
+        )
+
+    run("preflight", raw)
+    canonical = out.read_text(encoding="utf-8")
+    assert history.unpack(canonical)[1]["requirements"] == r1
+    # Changed requirements: republication of the R1-preflighted report is refused.
+    monkeypatch.setattr(rl, "requirements_digest", lambda _number: r2)
+    with pytest.raises(ValueError, match="stale prepared requirements"):
+        run("publish", out)
+    assert not rows
+    assert archive.Archive(42, "tester").load() == []
+    # Valid control: unchanged requirements publish the exact preflighted report.
+    monkeypatch.setattr(rl, "requirements_digest", lambda _number: r1)
+    run("publish", out)
+    assert len(rows) == 1
+    archived_rows = archive.Archive(42, "tester").load()
+    assert len(archived_rows) == 1 and archived_rows[0][1] == canonical
+
+
+def test_legacy_route_binds_event_base_for_non_assessment_kinds(repo, monkeypatch, tmp_path):
+    """SR-014: the legacy route validates the event's resolved base for every
+    event kind, never the author's CLI base string."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.md"
+
+    def design_report(base_value, head_value):
+        data = {
+            "version": 1,
+            "kind": "design",
+            "round": 1,
+            "head": head_value,
+            "base": base_value,
+            "previous": "first",
+            "role": "senior",
+            "requirements": "0" * 64,
+            "model": "fixture",
+            "harness": "pytest",
+            "reason": "Review design before coding",
+            "scope": "Fixture design only",
+            "result": "designed",
+        }
+        return "Design note\n" + history.MARK + "```json\n" + json.dumps(data) + "\n```"
+
+    def publish(text, head_value, base_arg):
+        path.write_text(text, encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42], command="publish", head=head_value, base=base_arg,
+                role="senior", report=path, compact=False,
+            )
+        )
+
+    master_sha = lessons.commit("master")
+    # Format negative: a non-SHA event base is refused before any write.
+    with pytest.raises(ValueError, match="full-SHA base"):
+        publish(design_report("master", head), head, "master")
+    assert not rows
+    # Advance canonical master from a second clone and merge it into the work
+    # branch, so the CLI base is current while a stale event base must fail.
+    url = lessons.git("remote", "get-url", "origin").strip()
+    other = tmp_path / "other"
+    lessons.git("clone", url, str(other))
+    lessons.git("-C", str(other), "config", "user.name", "Test")
+    lessons.git("-C", str(other), "config", "user.email", "tests@example.invalid")
+    (other / "master-only.txt").write_text("moved", encoding="utf-8")
+    lessons.git("-C", str(other), "add", "-A")
+    lessons.git("-C", str(other), "commit", "-m", "master advanced")
+    lessons.git("-C", str(other), "push", "origin", "master")
+    lessons.git("fetch", "origin")
+    new_master = lessons.commit("origin/master")
+    lessons.git("merge", "origin/master", "-m", "merge master")
+    head = lessons.commit("HEAD")
+    # Stale event base with a current CLI base: refused. The old CLI-base guard
+    # would have passed this exact publication.
+    with pytest.raises(ValueError, match="fetch current master"):
+        publish(design_report(master_sha, head), head, "origin/master")
+    assert not rows
+    # Valid control: the event carries the current canonical master as base.
+    publish(design_report(new_master, head), head, "origin/master")
+    assert len(rows) == 1

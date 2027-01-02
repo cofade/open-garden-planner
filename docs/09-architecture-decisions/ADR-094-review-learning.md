@@ -272,9 +272,10 @@ finalizations and pre-envelope decision records — reads as published.
 
 ## Addendum 5 — semantic boundary checks, CommonMark fences and bound provenance (#1350 round 5)
 
-Senior review round 5 found eight further escapes; all are closed in the same
-PR and pinned by tests/unit/test_review_learning.py and
-tests/integration/test_review_learning.py:
+Senior review round 5 found eight further escapes, pinned by
+tests/unit/test_review_learning.py and tests/integration/test_review_learning.py.
+Round 6 found SR-004, SR-011 and SR-014 still partially open; addendum 6 records
+their closure and corrects the opening all-closed claim. The round-5 findings:
 
 - SR-004: detail() length checks were surface compliance. New specific() and
   distinct() helpers refuse generic placeholders, too-short non-statements and
@@ -322,3 +323,36 @@ documentation/figures.md) are accepted, applied to both skill libraries and
 recorded as decision events. Enforcement lives at the publication and
 readiness boundaries throughout; the append-only record and replay stay
 permissive so v1 history reads as published.
+
+## Addendum 6 — multiword specificity, immutable prepared input and event-base currency (#1350 round 6)
+
+Senior review round 6 confirmed twelve of the fifteen tracked findings resolved
+and found three still partially open; all three are closed in the same PR and
+pinned by tests/unit/test_review_learning.py and
+tests/integration/test_review_learning.py:
+
+- SR-004: specific() checked the five-word minimum before the GENERIC phrase
+  blocklist, whose entries all have fewer than five words, so the placeholder
+  branch was unreachable and multiword placeholders passed. The phrase check now
+  runs first, and a vocabulary-density check refuses any impact/action whose
+  every content word (after stopword removal) comes from the generic
+  complaint/fix vocabulary, for every open status on the direct, legacy and
+  compact routes, with specific valid controls. Word count never proves
+  specificity; the coordinator's semantic review stays authoritative.
+- SR-011: prepare() overwrote the requirements digest already bound in a
+  canonical (already prepared) report without comparing it, so an R1-preflighted
+  clean assessment could be published under R2. Prepared input is now immutable:
+  a bound repository, pr or requirements value that differs from the current
+  publication binding is refused before any write, while byte-identical retries
+  with unchanged bindings and fresh JSON author input are unaffected. record()
+  preserves a finalization anchor only when head, base and requirements all
+  match, so a finalization bound under different requirements confirms nothing.
+- SR-014: the legacy publication route still guarded the author's CLI base
+  string instead of the event's resolved base, so non-assessment events (design,
+  invalid, decision, carry) with a stale event base and a current CLI base could
+  be published as current. The legacy route now requires the event's resolved
+  full-SHA base and checks its currency for every event kind before any comment
+  write, matching the compact route.
+
+The two round-6 lesson proposals (input/boundary.md, tests/sensitivity.md) are
+accepted, applied to both skill libraries and recorded as decision events.

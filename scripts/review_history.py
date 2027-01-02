@@ -525,10 +525,12 @@ class History:
                 and anchor is not None
                 and anchor["head"] == head
                 and anchor["base"] == data["base"]
+                and anchor.get("requirements") == data.get("requirements")
             ):
-                # SR-013: a clean finalization preserves the same-head
-                # implementation/carry anchor it confirms; a bypass finalization
-                # without such an anchor establishes nothing.
+                # SR-013/SR-011: a clean finalization preserves the same-head
+                # implementation/carry anchor it confirms only when head, base
+                # and requirements all match; a bypass finalization without
+                # such an anchor establishes nothing.
                 self.approved[role] = anchor
 
     def decide(self, data: Record) -> None:

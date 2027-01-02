@@ -33,6 +33,9 @@ For every text-prefiltered AST guard, plant watched spellings split at several a
 - Keep head and base unchanged while changing the linked requirements and require scope to escalate instead of reporting verified reuse; include an unchanged-requirements control.
 - Change linked requirements after a clean implementation and require both finalization routes plus verify-pr/handoff/confirm to refuse until a new review covers the changed requirements; include an unchanged-requirements control.
 - Replay a historical bypass finalization and require verify-pr/handoff/confirm and final_coverage to refuse it while history replay remains readable.
+- For every OPEN status and publication route, plant multiword generic impact/action text and require refusal while a specific control passes.
+- Change requirements between preflight and publish and require the old canonical report to be refused; replay a finalization with missing or mismatched requirements and require anchor preservation to fail.
+- Publish legacy non-assessment events with stale event base and current CLI base and require refusal before comment creation.
 
 ## Expected
 
@@ -59,5 +62,9 @@ Finalization requires current clean implementation/carry provenance with its own
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350
 
 Changed requirements and historical bypass evidence cannot launder readiness; only replay remains permissive.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
+
+Multiword generic placeholders, preflight/publish requirements changes, mismatched finalization anchors and contradictory legacy event/CLI bases each fail for the intended reason while their valid controls pass.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350

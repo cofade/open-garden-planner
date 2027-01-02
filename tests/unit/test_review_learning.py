@@ -1196,3 +1196,154 @@ def test_fenced_headings_and_verdict_are_not_structure(verdict, monkeypatch):
         history.validate_round(sneaky_report, "a", "b", "senior")
     with pytest.raises(ValueError, match="exact role headings"):
         prep(sneaky_report, history.History())
+
+
+def test_specific_refuses_multiword_generic_vocabulary(verdict):
+    """SR-004: word count never proves specificity; texts built only from
+    generic complaint/fix vocabulary are refused for every open status."""
+    for bad in (
+        "this is a major issue",
+        "fix the bug as soon as possible",
+        "the bug is really bad and broken",
+    ):
+        with pytest.raises(ValueError, match="generic"):
+            lessons.specific(bad, "impact")
+    for good in (
+        "Placed items drift from their planned position",
+        "Undo loses the original geometry",
+        "Behavior regresses on the same head",
+        "The compact verdict still publishes blockers without observed impact",
+    ):
+        assert lessons.specific(good, "impact") == good
+    item = {
+        "id": "SR-001",
+        "status": "open",
+        "severity": "P0",
+        "origin": "first",
+        "evidence": "Observed drift in the fixture",
+        "learning": "Pin with a regression test",
+        "impact": "Undo loses the original geometry",
+        "action": "Pin the geometry with an undo regression test",
+    }
+    for status in ("open", "partial", "reintroduced"):
+        for field in ("impact", "action"):
+            for bad in ("this is a major issue", "fix the bug as soon as possible"):
+                finding = {**item, "status": status, field: bad}
+                with pytest.raises(ValueError, match="generic"):
+                    prep(encode({**verdict, "findings": [finding]}, body()), history.History())
+        # Valid control: concrete referents pass for every open status.
+        prep(
+            encode({**verdict, "findings": [{**item, "status": status}]}, body()),
+            history.History(),
+        )
+    # The standalone validation boundary refuses the same placeholder.
+    with pytest.raises(ValueError, match="generic"):
+        history.validate_round(
+            encode(
+                {
+                    **verdict,
+                    "verdict": "changes",
+                    "findings": [{**item, "impact": "this is a major issue"}],
+                },
+                body(result="changes") + "\n### P0\nSR-001 drift",
+            ),
+            "a",
+            "b",
+            "senior",
+        )
+
+
+def test_prepare_refuses_stale_prepared_envelope(verdict):
+    """SR-011: prepared input keeps its bound envelope; a changed publication
+    binding is refused instead of silently rebinding the stale assessment."""
+    payload = {
+        "sections": {"Lesson decision": "Applied the exact check"},
+        "kind": "decision",
+        "proposal": "senior/1/tests/sensitivity.md",
+        "decision": "accepted",
+        "model": "fixture-model",
+        "harness": "fixture-harness",
+        "scope": "Lesson-only delta",
+        "result": "accepted",
+        "evidence": "Applied the exact check",
+    }
+    state = history.History()
+    canonical = archive.prepare(
+        json.dumps(payload), state, "a", "b", "senior", bindings=BINDINGS
+    )
+    assert history.unpack(canonical)[1]["requirements"] == BINDINGS["requirements"]
+    # Byte-identical retry with unchanged bindings stays untouched.
+    assert (
+        archive.prepare(canonical, state, "a", "b", "senior", bindings=BINDINGS)
+        == canonical
+    )
+    # A changed binding refuses republication of the stale prepared report.
+    with pytest.raises(ValueError, match="stale prepared requirements"):
+        archive.prepare(
+            canonical, state, "a", "b", "senior", bindings={**BINDINGS, "requirements": "1" * 64}
+        )
+    with pytest.raises(ValueError, match="stale prepared pr"):
+        archive.prepare(canonical, state, "a", "b", "senior", bindings={**BINDINGS, "pr": 43})
+    with pytest.raises(ValueError, match="stale prepared repository"):
+        archive.prepare(
+            canonical,
+            state,
+            "a",
+            "b",
+            "senior",
+            bindings={**BINDINGS, "repository": "evil/fake"},
+        )
+    # Fresh JSON author input still receives the current boundary envelope.
+    fresh = archive.prepare(
+        json.dumps({**payload, "requirements": "f" * 64}),
+        state,
+        "a",
+        "b",
+        "senior",
+        bindings={**BINDINGS, "requirements": "1" * 64},
+    )
+    assert history.unpack(fresh)[1]["requirements"] == "1" * 64
+
+
+def test_finalization_anchor_requires_matching_requirements(verdict, monkeypatch):
+    """SR-011: a clean finalization preserves the implementation anchor only
+    when head, base and requirements all match."""
+    monkeypatch.setattr(history, "commit", lambda ref: ref)
+    r1, r2 = "1" * 64, "2" * 64
+    first = encode({**verdict, "requirements": r1}, body())
+    state = history.History()
+    state.replay(first)
+    assert state.approved["senior"]["requirements"] == r1
+    # Mismatched requirements: the finalization confirms nothing.
+    state.replay(
+        encode(
+            {
+                **verdict,
+                "kind": "finalization",
+                "round": 2,
+                "previous": rl.digest(first),
+                "requirements": r2,
+            },
+            body(),
+        )
+    )
+    assert state.approved.get("senior") is None
+    with pytest.raises(ValueError, match="anchor"):
+        state.verify("b", "a", final=False, requirements=r2)
+    # Valid control: matching requirements preserve the anchor.
+    control = history.History()
+    control.replay(first)
+    control.replay(
+        encode(
+            {
+                **verdict,
+                "kind": "finalization",
+                "round": 2,
+                "previous": rl.digest(first),
+                "requirements": r1,
+            },
+            body(),
+        )
+    )
+    assert control.approved["senior"]["requirements"] == r1
+    control.verify("b", "a", final=False, requirements=r1)

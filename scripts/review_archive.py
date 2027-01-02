@@ -28,6 +28,9 @@ def prepare(
     bound into every new event, never taken from author-supplied input.
     """
     raw = raw.strip().replace("\r\n", "\n")
+    # SR-011: canonical (already prepared) input is immutable at republication;
+    # fresh JSON sections are author input and receive the boundary envelope.
+    prepared = not raw.startswith("{")
     if raw.startswith("{"):
         data = json.loads(raw)
         sections = data.pop("sections")
@@ -90,6 +93,15 @@ def prepare(
     # for every event kind.
     for key in ("repository", "pr", "requirements"):
         require(key in bindings, f"missing publication binding {key}")
+        # SR-011: a prepared report keeps the envelope it was bound with. A
+        # bound value that differs from the current publication binding means
+        # the assessment predates the current requirements, so refuse instead
+        # of silently rebinding it. Byte-identical retries (unchanged binding)
+        # and legacy input without the field are unaffected.
+        require(
+            not prepared or key not in data or data[key] == bindings[key],
+            f"stale prepared {key}; obtain a fresh independent assessment",
+        )
         data[key] = bindings[key]
     if selected is not None:
         data["base"] = selected["base"]

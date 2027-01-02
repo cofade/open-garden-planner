@@ -77,16 +77,53 @@ def _normalized(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
 
 
+STOPWORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "am",
+    "this", "that", "these", "those", "it", "its", "itself", "to", "of", "in",
+    "on", "at", "by", "for", "with", "from", "as", "and", "or", "but", "if",
+    "then", "than", "so", "such", "not", "no", "nor", "very", "just", "only",
+    "also", "too", "really", "simply", "actually", "literally", "definitely",
+    "clearly", "obviously", "there", "here", "what", "which", "who", "whom", "whose",
+    "how", "when", "where", "why", "all", "any", "some", "more", "most",
+    "other", "another", "into", "over", "under", "again", "once", "about",
+    "after", "before", "between", "through", "during", "without", "within",
+    "up", "down", "out", "off", "we", "you", "they", "he", "she", "i", "me",
+    "my", "your", "our", "their", "his", "her", "them", "us", "do", "does",
+    "did", "done", "doing", "have", "has", "had", "having", "will", "would",
+    "can", "could", "should", "may", "might", "must", "shall", "same", "now",
+}
+
+# SR-004: complaint/fix qualifier vocabulary. A text whose every content word
+# comes from this set names no concrete referent, observed behaviour or
+# actionable next step, however many words it stacks.
+GENERIC_WORDS = {
+    "bug", "bugs", "issue", "issues", "problem", "problems", "broken", "break",
+    "breaks", "broke", "buggy", "wrong", "bad", "fail", "fails", "failed",
+    "failure", "error", "errors", "stuff", "thing", "things", "something",
+    "anything", "everything", "nothing", "major", "minor", "critical", "urgent",
+    "asap", "soon", "possible", "fix", "fixes", "fixed", "fixing", "work",
+    "works", "working", "correctly", "properly", "please", "tbd", "todo",
+    "none", "unknown", "various", "etc", "need", "needs", "needed",
+}
+
+
 def specific(value: object, field: str, *, words: int = 5) -> str:
     """SR-004: semantic specificity for finding impact/action text.
 
-    Length alone is surface compliance: generic placeholders and one-line
-    non-statements are refused at every publication boundary.
+    Length alone is surface compliance: generic placeholders, one-line
+    non-statements and multiword texts built only from generic complaint/fix
+    vocabulary are refused at every publication boundary. Word count never
+    proves specificity; the coordinator's semantic review stays authoritative.
     """
     text = detail(value, field)
     normalized = _normalized(text)
-    require(len(normalized.split()) >= words, f"{field} is too generic")
     require(normalized not in GENERIC, f"{field} is a generic placeholder")
+    require(len(normalized.split()) >= words, f"{field} is too generic")
+    content = [token for token in normalized.split() if token not in STOPWORDS]
+    require(
+        content and any(token not in GENERIC_WORDS for token in content),
+        f"{field} uses only generic complaint vocabulary",
+    )
     return text
 
 
