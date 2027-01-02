@@ -68,11 +68,6 @@ dependencies = [
     "pydantic-ai-harness>=0.83,<1",
     "fastmcp-slim[client]>=3.4,<4",
     "keyring>=25.7,<26",
-    # Review tooling (scripts/review_learning.py visible_text): declared direct
-    # although fastmcp-slim -> rich already pulls it in, so the CommonMark
-    # renderer behind the review measurement gate cannot silently disappear
-    # (ADR-094 addendum 7, #1350 round 7 SR-006).
-    "markdown-it-py>=4,<5",
 ]
 
 [project.optional-dependencies]

@@ -368,16 +368,19 @@ ordinary comment. The measurement contract (#1347 section 6) requires visible
 sizes to match rendered text, so regex approximation is retired:
 
 - `visible_text()` now renders the comment with markdown-it-py (CommonMark
-  preset), strips HTML comments and tags, keeps image alt text, and unescapes
-  once. Literal punctuation survives, code-span content stays literal, and
+  preset) and extracts the text with the stdlib HTMLParser, so literal
+  punctuation survives, code-span content stays literal, image alt text stays
+  visible for every valid quoting form, attribute text never leaks, and
   invalid numeric references follow the specification (literal text or the
-  replacement character) instead of raising.
-- markdown-it-py is declared as a direct dependency in pyproject.toml. It was
-  already guaranteed in every install transitively (fastmcp-slim -> rich ->
-  markdown-it-py, MIT license, compatible with the project's GPLv3); the
-  direct declaration stops the review gate from silently losing its renderer
-  if the transitive chain ever changes. The lockfile gains only the direct
-  dependency edge; no package version changes.
+  replacement character) instead of raising. markdown-it-py is imported from
+  the guaranteed runtime chain (fastmcp-slim -> rich -> markdown-it-py, MIT
+  license, compatible with the project's GPLv3); the review test suite
+  imports the module, so CI fails loudly if that chain ever drops the
+  renderer. An earlier round-8 draft declared the dependency directly in
+  pyproject.toml; that declaration was reverted in round 9 because a
+  manifest/lock change reclassifies the tooling-only diff as executable,
+  forces a 3D review gate and contradicts the chore release classification
+  (round-8 SR-016).
 - The independent oracle test extracts text with the stdlib HTMLParser instead
   of the production regex tag strip, so the production renderer is never its
   own control; literal-punctuation, malformed-entity and out-of-range cases
@@ -389,3 +392,29 @@ sizes to match rendered text, so regex approximation is retired:
 The two round-7 lesson proposals (documentation/figures.md,
 tests/sensitivity.md) are accepted, applied to both skill libraries and
 recorded as decision events.
+
+## Addendum 8 — parser extraction and release-classification consistency (#1350 round 8)
+
+Senior review round 8 confirmed every prior disposition resolved except two
+findings, both closed in the same PR:
+
+- SR-006 (partial): the round-8 renderer fixed the reported Markdown cases,
+  but the regex HTML extraction still dropped single-quoted image alt text
+  and leaked attribute fragments when a quoted attribute value contained `>`.
+  Extraction now uses the stdlib HTMLParser (image alt via start-tag
+  attributes, attribute text never emitted, comments ignored), and the
+  independent oracle uses a different renderer preset with a manual
+  per-reference decoding path. Raw-HTML quoting and attribute-boundary
+  counterexamples with valid controls pin both human and machine outputs.
+- SR-016 (open, introduced by the round-8 fix): declaring markdown-it-py as a
+  direct dependency put pyproject.toml and uv.lock into the diff, which the
+  release-classification guard reads as executable; combined with the chore PR
+  title that was a policy violation and a red required context check, and a
+  manifest change also forces the 3D review gate. The declaration was
+  reverted: the renderer is imported from the guaranteed runtime transitive
+  chain, the diff is tooling-only again, and the chore title and
+  metadata-only release classification are consistent. The guard was not
+  weakened or bypassed; the candidate metadata was corrected instead.
+
+The round-8 lesson proposal (tests/sensitivity.md) is accepted, applied to
+both skill libraries and recorded as a decision event.

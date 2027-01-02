@@ -948,30 +948,41 @@ def test_visible_text_code_spans_shortcuts_and_numeric_entities():
 
 def test_visible_totals_match_independent_rendering_oracle(verdict):
     """SR-006: the production renderer is never its own control."""
+    import html as independent_html
     from html.parser import HTMLParser
 
     from markdown_it import MarkdownIt
 
     comment = archive.verdict(encode(verdict, body()), "a" * 40)
 
-    class _Text(HTMLParser):
+    class _Oracle(HTMLParser):
+        """Different parser configuration and decoding path than production."""
+
         def __init__(self):
-            super().__init__()
+            super().__init__(convert_charrefs=False)
             self.parts = []
 
         def handle_data(self, data):
             self.parts.append(data)
 
+        def handle_entityref(self, name):
+            self.parts.append(independent_html.unescape(f"&{name};"))
+
+        def handle_charref(self, name):
+            self.parts.append(independent_html.unescape(f"&#{name};"))
+
         def handle_starttag(self, tag, attrs):
             if tag == "img":
-                self.parts.append(dict(attrs).get("alt", ""))
+                self.parts.append(dict(attrs).get("alt") or "")
 
     def oracle(text):
-        # Test-local extraction: the spec renderer parses, but the stdlib
-        # HTMLParser extracts text instead of the production regex tag strip,
-        # and nothing calls rl.visible_text.
-        parser = _Text()
-        parser.feed(MarkdownIt("commonmark").render(text))
+        # Test-local extraction: a different renderer preset (default with raw
+        # HTML enabled) and a manual per-reference decoding path instead of the
+        # production bulk convert_charrefs extraction; nothing calls
+        # rl.visible_text.
+        parser = _Oracle()
+        parser.feed(MarkdownIt("default", {"html": True}).render(text))
+        parser.close()
         return " ".join("".join(parser.parts).split())
 
     expected = len(oracle(comment))
@@ -1383,12 +1394,26 @@ def test_visible_text_literal_punctuation_and_invalid_entities():
     assert rl.visible_text("Fish &#38; Chips") == "Fish & Chips"
 
 
+def test_visible_text_raw_html_quoting_forms():
+    """SR-006 partial: raw-HTML extraction preserves alt for every valid quoting
+    form and never leaks attribute text or attribute-boundary fragments."""
+    assert rl.visible_text("<img alt='shot' src='x'>") == "shot"
+    assert rl.visible_text('<img alt="shot" src="x">') == "shot"
+    assert rl.visible_text("<img alt=shot src=x>") == "shot"
+    assert rl.visible_text('<span title="1 > 0">x</span>') == "x"
+    assert rl.visible_text("<span title='a > b'>y</span>") == "y"
+    # Valid controls: Markdown images and emphasis still render visibly.
+    assert rl.visible_text("![shot](https://example.invalid/x.png)") == "shot"
+    assert rl.visible_text("**bold** and `code`") == "bold and code"
+
+
 def test_visible_totals_cover_literal_punctuation_and_invalid_entities(verdict):
     """SR-006 reintroduced: machine and human outputs measure a comment carrying
     literal punctuation and invalid numeric references without raising."""
     comment = (
         "C# drift and 5 > 3 plus &#abc; and &#1114112; in one comment "
-        "with **bold** and `code`"
+        "with <img alt='shot' src='x'> and <span title=\"1 > 0\">x</span> "
+        "plus **bold** and `code`"
     )
     expected = len(rl.visible_text(comment))
     state = history.History(

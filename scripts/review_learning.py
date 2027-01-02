@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import html
 import json
 import re
 import subprocess
@@ -11,6 +10,7 @@ import sys
 import urllib.request
 from collections import Counter
 from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -328,26 +328,44 @@ def compact(
 
 
 # SR-006: the visible-text measurement renders comments with a real CommonMark
-# renderer instead of regex markup stripping. markdown-it-py is declared as a
-# direct dependency (pyproject.toml) although fastmcp-slim -> rich already
-# pulls it in, so the review gate cannot silently lose its renderer.
+# renderer instead of regex markup stripping, and extracts the text with the
+# stdlib HTMLParser instead of regex tag stripping, so quoted attribute
+# boundaries and every valid alt quoting form are handled by a real parser.
+# markdown-it-py is imported from the guaranteed runtime chain
+# (fastmcp-slim -> rich -> markdown-it-py); this module is imported by the
+# review test suite, so CI fails loudly if that chain ever drops the renderer.
 _MARKDOWN = MarkdownIt("commonmark")
+
+
+class _VisibleText(HTMLParser):
+    """Rendered text extraction: image alt stays visible, attribute text never does."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "img":
+            self.parts.append(dict(attrs).get("alt") or "")
 
 
 def visible_text(markdown: str) -> str:
     """SR-006: rendered visible text; markup and link destinations excluded.
 
-    The CommonMark renderer parses the comment, so literal punctuation
-    (C#, 5 > 3, snake_case) survives, code-span content stays literal, image
-    alt text stays visible, and invalid numeric references follow the
-    specification (literal text or the replacement character) instead of
-    raising. Link destinations and HTML tags are excluded.
+    The CommonMark renderer parses the comment and the stdlib HTMLParser
+    extracts the text, so literal punctuation (C#, 5 > 3, snake_case)
+    survives, code-span content stays literal, image alt text stays visible
+    for every valid quoting form, attribute text never leaks into the output,
+    and invalid numeric references follow the specification (literal text or
+    the replacement character) instead of raising.
     """
-    rendered = _MARKDOWN.render(markdown)
-    rendered = re.sub(r"<!--.*?-->", "", rendered, flags=re.S)
-    rendered = re.sub(r'<img\b[^>]*?\balt="([^"]*)"[^>]*>', r"\1", rendered)
-    text = re.sub(r"<[^>]+>", "", rendered)
-    return " ".join(html.unescape(text).split())
+    parser = _VisibleText()
+    parser.feed(_MARKDOWN.render(markdown))
+    parser.close()
+    return " ".join("".join(parser.parts).split())
 
 
 def interval_union(events: list[Record], begin: str, end_key: str) -> float | None:
