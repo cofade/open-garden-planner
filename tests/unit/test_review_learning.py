@@ -118,7 +118,9 @@ def prep(raw, state, base="a", head="b", role="senior"):
 
 def test_evidence_and_structure(verdict):
     def validate(data, text=None):
-        return rl.validate_round(encode(data, text or body(result=data.get("verdict", "clean"))), "a", "b", "senior")
+        return rl.validate_round(
+            encode(data, text or body(result=data.get("verdict", "clean"))), "a", "b", "senior"
+        )
 
     assert validate(verdict) == verdict
     for key in verdict:
@@ -182,7 +184,12 @@ def test_evidence_and_structure(verdict):
         with pytest.raises(ValueError):
             rl.validate_round(
                 encode(
-                    {**verdict, "round": round_num, "verdict": "changes", "findings": [bad_finding]},
+                    {
+                        **verdict,
+                        "round": round_num,
+                        "verdict": "changes",
+                        "findings": [bad_finding],
+                    },
                     changes_body,
                 ),
                 "a",
@@ -353,7 +360,9 @@ def test_needs_visual_covers_indirect_3d_modules_and_assets():
     ]
     for path in visual_paths:
         assert history.needs_visual([path]), f"expected needs_visual({path!r}) to be True"
-    assert not history.needs_visual(["docs/05-building-block-view/README.md", "scripts/review_learning.py"])
+    assert not history.needs_visual(
+        ["docs/05-building-block-view/README.md", "scripts/review_learning.py"]
+    )
 
 
 def test_3d_must_precede_senior(monkeypatch, verdict):
@@ -763,7 +772,9 @@ def test_preflight_refuses_preamble_without_new_round(verdict):
     assert history.validate_round(corrected, "a", "b", "senior")["round"] == 1
 
 
-def test_legacy_publish_refuses_finalization_without_same_head_clean(monkeypatch, verdict, tmp_path):
+def test_legacy_publish_refuses_finalization_without_same_head_clean(
+    monkeypatch, verdict, tmp_path
+):
     """SR-013: the legacy route enforces the compact route's finalization prerequisite.
 
     Record/replay stays permissive so v1 history is read as published; the
@@ -946,18 +957,19 @@ def test_visible_text_code_spans_shortcuts_and_numeric_entities():
     assert rl.visible_text("&lt;tag&gt; &amp; &#x26;") == "<tag> & &"
 
 
-def test_visible_totals_match_independent_rendering_oracle(verdict):
-    """SR-006: the production renderer is never its own control."""
+def _independent_visible(text):
+    """Test-local independent renderer/decoder for visible-text oracles.
+
+    Uses a different renderer preset (default with raw HTML enabled) and a
+    manual per-reference decoding path instead of the production bulk
+    convert_charrefs extraction; never calls rl.visible_text.
+    """
     import html as independent_html
     from html.parser import HTMLParser
 
     from markdown_it import MarkdownIt
 
-    comment = archive.verdict(encode(verdict, body()), "a" * 40)
-
     class _Oracle(HTMLParser):
-        """Different parser configuration and decoding path than production."""
-
         def __init__(self):
             super().__init__(convert_charrefs=False)
             self.parts = []
@@ -975,15 +987,18 @@ def test_visible_totals_match_independent_rendering_oracle(verdict):
             if tag == "img":
                 self.parts.append(dict(attrs).get("alt") or "")
 
+    parser = _Oracle()
+    parser.feed(MarkdownIt("default", {"html": True}).render(text))
+    parser.close()
+    return " ".join("".join(parser.parts).split())
+
+
+def test_visible_totals_match_independent_rendering_oracle(verdict):
+    """SR-006: the production renderer is never its own control."""
+    comment = archive.verdict(encode(verdict, body()), "a" * 40)
+
     def oracle(text):
-        # Test-local extraction: a different renderer preset (default with raw
-        # HTML enabled) and a manual per-reference decoding path instead of the
-        # production bulk convert_charrefs extraction; nothing calls
-        # rl.visible_text.
-        parser = _Oracle()
-        parser.feed(MarkdownIt("default", {"html": True}).render(text))
-        parser.close()
-        return " ".join("".join(parser.parts).split())
+        return _independent_visible(text)
 
     expected = len(oracle(comment))
     assert expected < len(comment)
@@ -1022,6 +1037,22 @@ def test_visible_totals_match_independent_rendering_oracle(verdict):
     tampered_human = human_for(tampered)
     assert str(wrong) in tampered_human
     assert str(wrong) not in human
+    # SR-006: the counterexample family routes through the independent oracle
+    # too, so production and the independent renderer/decoder must agree on
+    # every raw-HTML quoting, attribute-boundary and entity variant.
+    for case in (
+        "<img alt='shot' src='x'>",
+        '<img alt="shot" src="x">',
+        "<img alt=shot src=x>",
+        '<span title="1 > 0">x</span>',
+        "<span title='a > b'>y</span>",
+        "malformed &#abc; entity",
+        "out of range &#1114112; here",
+        "zero &#0; and surrogate &#55296;",
+        "C# and 5 > 3 and snake_case stay",
+        "**bold** and `code`",
+    ):
+        assert oracle(case) == rl.visible_text(case), case
 
 
 def test_format_retries_unavailable_not_false_zero(verdict):
@@ -1294,15 +1325,10 @@ def test_prepare_refuses_stale_prepared_envelope(verdict):
         "evidence": "Applied the exact check",
     }
     state = history.History()
-    canonical = archive.prepare(
-        json.dumps(payload), state, "a", "b", "senior", bindings=BINDINGS
-    )
+    canonical = archive.prepare(json.dumps(payload), state, "a", "b", "senior", bindings=BINDINGS)
     assert history.unpack(canonical)[1]["requirements"] == BINDINGS["requirements"]
     # Byte-identical retry with unchanged bindings stays untouched.
-    assert (
-        archive.prepare(canonical, state, "a", "b", "senior", bindings=BINDINGS)
-        == canonical
-    )
+    assert archive.prepare(canonical, state, "a", "b", "senior", bindings=BINDINGS) == canonical
     # A changed binding refuses republication of the stale prepared report.
     with pytest.raises(ValueError, match="stale prepared requirements"):
         archive.prepare(
@@ -1407,35 +1433,76 @@ def test_visible_text_raw_html_quoting_forms():
     assert rl.visible_text("**bold** and `code`") == "bold and code"
 
 
-def test_visible_totals_cover_literal_punctuation_and_invalid_entities(verdict):
-    """SR-006 reintroduced: machine and human outputs measure a comment carrying
-    literal punctuation and invalid numeric references without raising."""
+def test_visible_totals_cover_literal_punctuation_and_invalid_entities(verdict, monkeypatch):
+    """SR-006: machine and human outputs measure the counterexample family
+    against the independent oracle, never a production-derived expectation, and
+    a faulty production renderer fails for the intended reason in both output
+    forms."""
+    cases = [
+        "<img alt='shot' src='x'>",
+        '<img alt="shot" src="x">',
+        "<img alt=shot src=x>",
+        '<span title="1 > 0">x</span>',
+        "<span title='a > b'>y</span>",
+        "malformed &#abc; entity",
+        "out of range &#1114112; here",
+        "zero &#0; and surrogate &#55296;",
+        "C# and 5 > 3 and snake_case stay",
+        "**bold** and `code`",
+    ]
+    state = history.History(
+        events=[{**verdict, "kind": "implementation", "report_length": 100, "head": "b"}]
+    )
+
+    def measure(comment):
+        result = rl.observations(state, [{"body": comment}], {"headRefOid": "b"})
+        human = rl.format_human(
+            "summary",
+            {
+                "pull_requests": {
+                    1: {
+                        "previous": "x",
+                        "covered": {},
+                        "observations": result,
+                        "findings": {},
+                        "pending": [],
+                        "stats": {},
+                    }
+                },
+                "aggregate": {},
+            },
+        )
+        return result, human
+
+    # Every counterexample and valid control routes through the independent
+    # oracle in the machine output.
+    for case in cases:
+        expected = len(_independent_visible(case))
+        result, _ = measure(case)
+        assert result["visible_chars"] == expected, case
+        assert result["raw_chars"] == len(case)
+
+    # The combined comment pins both output forms against the oracle.
     comment = (
         "C# drift and 5 > 3 plus &#abc; and &#1114112; in one comment "
         "with <img alt='shot' src='x'> and <span title=\"1 > 0\">x</span> "
         "plus **bold** and `code`"
     )
-    expected = len(rl.visible_text(comment))
-    state = history.History(
-        events=[{**verdict, "kind": "implementation", "report_length": 100, "head": "b"}]
-    )
-    result = rl.observations(state, [{"body": comment}], {"headRefOid": "b"})
+    expected = len(_independent_visible(comment))
+    result, human = measure(comment)
     assert result["visible_chars"] == expected
     assert result["raw_chars"] == len(comment)
-    human = rl.format_human(
-        "summary",
-        {
-            "pull_requests": {
-                1: {
-                    "previous": "x",
-                    "covered": {},
-                    "observations": result,
-                    "findings": {},
-                    "pending": [],
-                    "stats": {},
-                }
-            },
-            "aggregate": {},
-        },
-    )
     assert str(expected) in human
+
+    # Faulty-production control: a renderer that drops literal punctuation must
+    # deviate from the oracle in the machine output and surface its wrong total
+    # in the human output (which reports the machine value, never recomputes).
+    def faulty(markdown):
+        import re as _re
+
+        return " ".join(_re.sub(r"[*_`#>~]", "", markdown).split())
+
+    monkeypatch.setattr(rl, "visible_text", faulty)
+    faulty_result, faulty_human = measure(comment)
+    assert faulty_result["visible_chars"] != expected
+    assert str(faulty_result["visible_chars"]) in faulty_human

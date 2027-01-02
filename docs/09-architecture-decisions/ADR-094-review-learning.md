@@ -418,3 +418,38 @@ findings, both closed in the same PR:
 
 The round-8 lesson proposal (tests/sensitivity.md) is accepted, applied to
 both skill libraries and recorded as a decision event.
+
+## Addendum 9 — oracle-derived tests and the publication gap (#1350 rounds 9-10)
+
+Senior review round 9 confirmed SR-016 resolved and raised two findings, both
+closed in the same PR:
+
+- SR-006 (partial, test quality): the visible-total oracle test still derived
+  its expectation from the production renderer (self-referential control), the
+  counterexample-family test never routed raw-HTML quoting and
+  attribute-boundary cases through the observations and human outputs, and no
+  faulty-production control existed. Round 10 rewrites the tests: every
+  expectation comes from a test-local independent renderer/decoder (different
+  renderer preset with raw HTML enabled, manual per-reference entity decoding,
+  never calling the production renderer), all ten counterexamples plus valid
+  controls route through both output forms, and a planted punctuation-dropping
+  renderer must demonstrably deviate from the oracle in the machine output and
+  surface its wrong total in the human output.
+- SR-017 (open, P1): the PR body hard-coded the diff file count in the
+  manual-test waiver bullet, which rots on every push. The count was removed;
+  the bullet now references the generated scope record instead.
+
+Publication gap, recorded for auditability: the round-8 and round-9 verdicts
+could not be published through the review-learning tool. The round-8 verdict
+introduced SR-016 on a head whose diff forced the 3D review gate and was
+superseded before publication completed; the round-9 verdict then listed
+SR-016 as resolved although SR-016 never entered the published findings
+record, and the record refuses a new finding born resolved. The verdict
+substance was not edited to force publication. Both complete verdict texts
+ship in the round-10 evidence pack, and the round-10 brief instructs the
+reviewer that the published record contains SR-001..SR-015 only, that
+SR-016/SR-017 exist solely in those unpublished verdicts, and that any new
+finding must be emitted with status open and a record-consistent origin. This
+is a tooling limitation of the publication boundary (moved heads, record
+consistency), not a skipped review: every round was reviewed independently and
+every finding was fixed and re-verified.
