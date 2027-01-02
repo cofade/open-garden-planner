@@ -356,3 +356,36 @@ tests/integration/test_review_learning.py:
 
 The two round-6 lesson proposals (input/boundary.md, tests/sensitivity.md) are
 accepted, applied to both skill libraries and recorded as decision events.
+
+## Addendum 7 — CommonMark renderer for visible-text measurement (#1350 round 7)
+
+Senior review round 7 confirmed SR-004, SR-011 and SR-014 resolved and
+reintroduced SR-006 as a P0: the regex markup stripper removed literal
+punctuation (`C#`, `5 > 3`) without Markdown context, and its entity regex
+accepted malformed (`&#abc;`) and out-of-range (`&#1114112;`) numeric
+references whose unguarded `int()`/`chr()` conversion could abort summary on an
+ordinary comment. The measurement contract (#1347 section 6) requires visible
+sizes to match rendered text, so regex approximation is retired:
+
+- `visible_text()` now renders the comment with markdown-it-py (CommonMark
+  preset), strips HTML comments and tags, keeps image alt text, and unescapes
+  once. Literal punctuation survives, code-span content stays literal, and
+  invalid numeric references follow the specification (literal text or the
+  replacement character) instead of raising.
+- markdown-it-py is declared as a direct dependency in pyproject.toml. It was
+  already guaranteed in every install transitively (fastmcp-slim -> rich ->
+  markdown-it-py, MIT license, compatible with the project's GPLv3); the
+  direct declaration stops the review gate from silently losing its renderer
+  if the transitive chain ever changes. The lockfile gains only the direct
+  dependency edge; no package version changes.
+- The independent oracle test extracts text with the stdlib HTMLParser instead
+  of the production regex tag strip, so the production renderer is never its
+  own control; literal-punctuation, malformed-entity and out-of-range cases
+  with valid controls pin both human and machine outputs, and the planted
+  wrong total still demonstrably fails.
+- The five-PR baseline is regenerated with the renderer (visible sizes change
+  by design; raw sizes and all non-visibility metrics are unchanged).
+
+The two round-7 lesson proposals (documentation/figures.md,
+tests/sensitivity.md) are accepted, applied to both skill libraries and
+recorded as decision events.

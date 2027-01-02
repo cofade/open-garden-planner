@@ -36,6 +36,7 @@ For every text-prefiltered AST guard, plant watched spellings split at several a
 - For every OPEN status and publication route, plant multiword generic impact/action text and require refusal while a specific control passes.
 - Change requirements between preflight and publish and require the old canonical report to be refused; replay a finalization with missing or mismatched requirements and require anchor preservation to fail.
 - Publish legacy non-assessment events with stale event base and current CLI base and require refusal before comment creation.
+- Plant literal punctuation and malformed or out-of-range numeric entities in an ordinary PR comment and require visible_text and summary to preserve the specified text without throwing; include valid entity and markup controls and demonstrate a wrong visible total in human and machine outputs.
 
 ## Expected
 
@@ -66,5 +67,9 @@ Changed requirements and historical bypass evidence cannot launder readiness; on
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350
 
 Multiword generic placeholders, preflight/publish requirements changes, mismatched finalization anchors and contradictory legacy event/CLI bases each fail for the intended reason while their valid controls pass.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
+
+Every faulty rendering variant fails for the intended reason while valid controls pass and summary remains readable.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350

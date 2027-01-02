@@ -948,16 +948,31 @@ def test_visible_text_code_spans_shortcuts_and_numeric_entities():
 
 def test_visible_totals_match_independent_rendering_oracle(verdict):
     """SR-006: the production renderer is never its own control."""
-    import re as independent_re
+    from html.parser import HTMLParser
+
+    from markdown_it import MarkdownIt
 
     comment = archive.verdict(encode(verdict, body()), "a" * 40)
 
+    class _Text(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.parts = []
+
+        def handle_data(self, data):
+            self.parts.append(data)
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "img":
+                self.parts.append(dict(attrs).get("alt", ""))
+
     def oracle(text):
-        # Test-local renderer: different code path, no call into rl.visible_text.
-        text = independent_re.sub(r"<!--.*?-->", " ", text, flags=independent_re.S)
-        text = independent_re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
-        text = independent_re.sub(r"[*_`#>~]", "", text)
-        return " ".join(text.split())
+        # Test-local extraction: the spec renderer parses, but the stdlib
+        # HTMLParser extracts text instead of the production regex tag strip,
+        # and nothing calls rl.visible_text.
+        parser = _Text()
+        parser.feed(MarkdownIt("commonmark").render(text))
+        return " ".join("".join(parser.parts).split())
 
     expected = len(oracle(comment))
     assert expected < len(comment)
@@ -1347,3 +1362,55 @@ def test_finalization_anchor_requires_matching_requirements(verdict, monkeypatch
     )
     assert control.approved["senior"]["requirements"] == r1
     control.verify("b", "a", final=False, requirements=r1)
+
+
+def test_visible_text_literal_punctuation_and_invalid_entities():
+    """SR-006 reintroduced: literal punctuation survives rendering and invalid
+    numeric references follow the specification instead of raising."""
+    assert rl.visible_text("C# and 5 > 3 and snake_case stay") == (
+        "C# and 5 > 3 and snake_case stay"
+    )
+    assert rl.visible_text("a * b unpaired") == "a * b unpaired"
+    assert rl.visible_text("malformed &#abc; entity") == "malformed &#abc; entity"
+    assert rl.visible_text("out of range &#1114112; here") == "out of range \ufffd here"
+    assert rl.visible_text("zero &#0; and surrogate &#55296;") == (
+        "zero \ufffd and surrogate \ufffd"
+    )
+    assert rl.visible_text("hex &#x110000;") == "hex \ufffd"
+    # Valid controls: block markup still strips and valid entities still decode.
+    assert rl.visible_text("> quoted line") == "quoted line"
+    assert rl.visible_text("# Heading") == "Heading"
+    assert rl.visible_text("Fish &#38; Chips") == "Fish & Chips"
+
+
+def test_visible_totals_cover_literal_punctuation_and_invalid_entities(verdict):
+    """SR-006 reintroduced: machine and human outputs measure a comment carrying
+    literal punctuation and invalid numeric references without raising."""
+    comment = (
+        "C# drift and 5 > 3 plus &#abc; and &#1114112; in one comment "
+        "with **bold** and `code`"
+    )
+    expected = len(rl.visible_text(comment))
+    state = history.History(
+        events=[{**verdict, "kind": "implementation", "report_length": 100, "head": "b"}]
+    )
+    result = rl.observations(state, [{"body": comment}], {"headRefOid": "b"})
+    assert result["visible_chars"] == expected
+    assert result["raw_chars"] == len(comment)
+    human = rl.format_human(
+        "summary",
+        {
+            "pull_requests": {
+                1: {
+                    "previous": "x",
+                    "covered": {},
+                    "observations": result,
+                    "findings": {},
+                    "pending": [],
+                    "stats": {},
+                }
+            },
+            "aggregate": {},
+        },
+    )
+    assert str(expected) in human

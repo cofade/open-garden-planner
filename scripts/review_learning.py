@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import subprocess
@@ -12,6 +13,8 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from markdown_it import MarkdownIt
 
 if not __package__:
     # Same imports when called via python -m scripts.review_learning.
@@ -324,60 +327,27 @@ def compact(
     return {"published": key}
 
 
-ENTITIES = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'", "nbsp": " "}
+# SR-006: the visible-text measurement renders comments with a real CommonMark
+# renderer instead of regex markup stripping. markdown-it-py is declared as a
+# direct dependency (pyproject.toml) although fastmcp-slim -> rich already
+# pulls it in, so the review gate cannot silently lose its renderer.
+_MARKDOWN = MarkdownIt("commonmark")
 
 
 def visible_text(markdown: str) -> str:
     """SR-006: rendered visible text; markup and link destinations excluded.
 
-    Code spans keep their literal content, shortcut reference links resolve
-    against the collected definitions, and numeric entities decode.
+    The CommonMark renderer parses the comment, so literal punctuation
+    (C#, 5 > 3, snake_case) survives, code-span content stays literal, image
+    alt text stays visible, and invalid numeric references follow the
+    specification (literal text or the replacement character) instead of
+    raising. Link destinations and HTML tags are excluded.
     """
-    text = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
-    defined = set(re.findall(r"^[ \t]*\[([^\]]+)\]:", text, flags=re.M))
-    text = re.sub(r"^[ \t]*\[[^\]]+\]:[ \t]*\S.*$", "", text, flags=re.M)
-    spans: list[str] = []
-
-    def keep_span(match: re.Match[str]) -> str:
-        spans.append(match.group(1))
-        return f"\x00{len(spans) - 1}\x00"
-
-    text = re.sub(r"`([^`\n]+)`", keep_span, text)
-    text = re.sub(r"!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)", r"\1", text)
-    text = re.sub(r"\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)", r"\1", text)
-    text = re.sub(r"\[([^\]]*)\]\[[^\]]*\]", r"\1", text)
-    text = re.sub(
-        r"\[([^\]]+)\]",
-        lambda match: match.group(1) if match.group(1) in defined else match.group(0),
-        text,
-    )
-    text = re.sub(r"<((?:https?|mailto):[^>]+)>", r"\1", text)
-
-    def decode_entity_value(name: str) -> str:
-        if name.lower().startswith("#x"):
-            return chr(int(name[2:], 16))
-        if name.startswith("#"):
-            return chr(int(name[1:]))
-        return ENTITIES.get(name, f"&{name};")
-
-    # SR-006: markup is stripped before entities decode, so a decoded "#" or "*"
-    # is never eaten as markup. Entities are protected during stripping exactly
-    # like code spans; code-span content stays literal and never decodes.
-    entities: list[str] = []
-
-    def keep_entity(match: re.Match[str]) -> str:
-        entities.append(match.group(1))
-        return f"\x01{len(entities) - 1}\x01"
-
-    text = re.sub(r"&(#x?[0-9a-fA-F]+|\w+);", keep_entity, text)
-    text = re.sub(r"[*_`#>~]", "", text)
-
-    def render_entity(match: re.Match[str]) -> str:
-        return decode_entity_value(entities[int(match.group(1))])
-
-    text = re.sub(r"\x01(\d+)\x01", render_entity, text)
-    text = re.sub(r"\x00(\d+)\x00", lambda match: spans[int(match.group(1))], text)
-    return " ".join(text.split())
+    rendered = _MARKDOWN.render(markdown)
+    rendered = re.sub(r"<!--.*?-->", "", rendered, flags=re.S)
+    rendered = re.sub(r'<img\b[^>]*?\balt="([^"]*)"[^>]*>', r"\1", rendered)
+    text = re.sub(r"<[^>]+>", "", rendered)
+    return " ".join(html.unescape(text).split())
 
 
 def interval_union(events: list[Record], begin: str, end_key: str) -> float | None:
