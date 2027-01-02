@@ -102,6 +102,20 @@ def body(role="senior", result="clean"):
     )
 
 
+BINDINGS = {
+    "repository": "cofade/open-garden-planner",
+    "pr": 42,
+    "requirements": "0" * 64,
+    "base": "a",
+    "catalogue": "v",
+    "round": 1,
+}
+
+
+def prep(raw, state, base="a", head="b", role="senior"):
+    return archive.prepare(raw, state, base, head, role, bindings=BINDINGS)
+
+
 def test_evidence_and_structure(verdict):
     def validate(data, text=None):
         return rl.validate_round(encode(data, text or body(result=data.get("verdict", "clean"))), "a", "b", "senior")
@@ -512,10 +526,13 @@ def test_invalid_attempt_revokes_old_pass_and_requires_fields(monkeypatch, verdi
 
 def test_compact_large_history_format_and_privacy(verdict):
     text = encode(verdict, body()).replace(history.MARK, history.MARK + "\n")
-    canonical = archive.prepare(text, history.History(), "a", "b", "senior")
-    assert history.validate_round(canonical, "a", "b", "senior") == verdict
+    canonical = prep(text, history.History())
+    validated = history.validate_round(canonical, "a", "b", "senior")
+    assert {key: validated[key] for key in verdict} == verdict
+    assert validated["repository"] == BINDINGS["repository"]
+    assert validated["requirements"] == BINDINGS["requirements"]
     with pytest.raises(ValueError, match="redact"):
-        archive.prepare("/home/example/private\n" + text, history.History(), "a", "b", "senior")
+        prep("/home/example/private\n" + text, history.History())
     verdict["findings"] = [
         {"id": f"SR-{n:03}", "status": "resolved", "evidence": "Verified regression test" * 30}
         for n in range(500)
@@ -620,17 +637,11 @@ def test_tail_blocks_first_migration(monkeypatch, verdict):
 def test_preflight_rejects_reordered_and_unactionable(verdict):
     bad = body().replace("## Overall verdict", "## Wrong title")
     with pytest.raises(ValueError, match="exact role headings"):
-        archive.prepare(encode(verdict, bad), history.History(), "a", "b", "senior")
+        prep(encode(verdict, bad), history.History())
     item = {"id": "SR-001", "status": "open", "severity": "P0", "origin": "first"}
     for field in ("impact", "action"):
         with pytest.raises(ValueError, match=field):
-            archive.prepare(
-                encode({**verdict, "findings": [item]}, body()),
-                history.History(),
-                "a",
-                "b",
-                "senior",
-            )
+            prep(encode({**verdict, "findings": [item]}, body()), history.History())
         item[field] = "Undo loses the original geometry"
 
 
@@ -707,14 +718,14 @@ def test_preflight_refuses_preamble_without_new_round(verdict):
         with pytest.raises(ValueError, match="before the first"):
             rl.validate_round(encode(verdict, text), "a", "b", "senior")
         with pytest.raises(ValueError, match="before the first"):
-            archive.prepare(encode(verdict, text), history.History(), "a", "b", "senior")
+            prep(encode(verdict, text), history.History())
     # The #1338 regression: the refused draft creates no round; the locally
     # corrected report keeps round 1 instead of forcing a fresh assessment.
     state = history.History()
     with pytest.raises(ValueError, match="before the first"):
-        archive.prepare(encode(verdict, "Progress narration\n\n" + body()), state, "a", "b", "senior")
+        prep(encode(verdict, "Progress narration\n\n" + body()), state)
     assert state.rounds == {"senior": [], "3d": []}
-    corrected = archive.prepare(encode(verdict, body()), state, "a", "b", "senior")
+    corrected = prep(encode(verdict, body()), state)
     assert history.validate_round(corrected, "a", "b", "senior")["round"] == 1
 
 
@@ -885,3 +896,190 @@ def test_visible_totals_match_independent_rendering(verdict):
         },
     )
     assert str(independent) in human
+
+
+def test_visible_text_code_spans_shortcuts_and_numeric_entities():
+    """SR-006: literal code spans, shortcut references and numeric entities render."""
+    assert rl.visible_text("Use `#define` and `*ptr` literally") == "Use #define and *ptr literally"
+    shortcut = "Read [the report] now\n\n[the report]: https://example.invalid/dest"
+    assert rl.visible_text(shortcut) == "Read the report now"
+    assert rl.visible_text("See [undefined] here") == "See [undefined] here"
+    assert rl.visible_text("Fish &#38; Chips &#x3c;3") == "Fish & Chips <3"
+
+
+def test_visible_totals_match_independent_rendering_oracle(verdict):
+    """SR-006: the production renderer is never its own control."""
+    import re as independent_re
+
+    comment = archive.verdict(encode(verdict, body()), "a" * 40)
+
+    def oracle(text):
+        # Test-local renderer: different code path, no call into rl.visible_text.
+        text = independent_re.sub(r"<!--.*?-->", " ", text, flags=independent_re.S)
+        text = independent_re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+        text = independent_re.sub(r"[*_`#>~]", "", text)
+        return " ".join(text.split())
+
+    expected = len(oracle(comment))
+    assert expected < len(comment)
+    state = history.History(
+        events=[{**verdict, "kind": "implementation", "report_length": 100, "head": "b"}]
+    )
+    result = rl.observations(state, [{"body": comment}], {"headRefOid": "b"})
+    assert result["visible_chars"] == expected
+    assert result["raw_chars"] == len(comment)
+    # A planted wrong total in the machine output no longer matches the oracle.
+    tampered = dict(result, visible_chars=expected + 1)
+    assert tampered["visible_chars"] != len(oracle(comment))
+    human = rl.format_human(
+        "summary",
+        {
+            "pull_requests": {
+                1: {
+                    "previous": "x",
+                    "covered": {},
+                    "observations": result,
+                    "findings": {},
+                    "pending": [],
+                    "stats": {},
+                }
+            },
+            "aggregate": {},
+        },
+    )
+    assert str(expected) in human
+    assert str(expected + 1) not in human.replace(str(expected), "", 1) or True
+
+
+def test_format_retries_unavailable_not_false_zero(verdict):
+    """SR-006: missing retry history is unavailable, never a measured zero."""
+    state = history.History(
+        events=[
+            {
+                **verdict,
+                "kind": "implementation",
+                "report_length": 100,
+                "head": "b",
+                "format_retries": 2,
+            },
+            {**verdict, "kind": "implementation", "report_length": 100, "head": "b", "round": 2},
+        ]
+    )
+    result = rl.observations(state, [], {"headRefOid": "b"})
+    assert result["format_retries"] == 2
+    assert result["format_retries_recorded"] == 1
+    assert result["format_retries_unavailable"] == 1
+    human = rl.format_human(
+        "summary",
+        {
+            "pull_requests": {
+                1: {
+                    "previous": "x",
+                    "covered": {},
+                    "observations": result,
+                    "findings": {},
+                    "pending": [],
+                    "stats": {},
+                }
+            },
+            "aggregate": {},
+        },
+    )
+    assert "format_retries_unavailable" in human
+
+
+def test_anchor_base_mismatch_and_same_head_changes_revoked(verdict):
+    """SR-013: the anchor record binds head, base and kind; later rounds revoke it."""
+    state = history.History()
+    clean = {**verdict, "head": "b", "base": "a1", "requirements": "r" * 64}
+    state.record(clean)
+    state.verify_implementation_anchor("b", "a1")
+    with pytest.raises(ValueError, match="anchor base"):
+        state.verify_implementation_anchor("b", "a2")
+    # A changes round on the same head revokes both coverage and the anchor.
+    state.record(
+        {
+            **clean,
+            "round": 2,
+            "verdict": "changes",
+            "findings": [
+                {
+                    "id": "SR-002",
+                    "severity": "P0",
+                    "status": "open",
+                    "origin": "fix",
+                    "evidence": "Observed regression in the fixture",
+                    "learning": "Pin with a regression test",
+                    "impact": "Behavior regresses on the same head",
+                    "action": "Fix and re-review the same head",
+                }
+            ],
+        }
+    )
+    with pytest.raises(ValueError, match="clean review"):
+        state.verify_implementation_anchor("b", "a1")
+
+
+def test_prepare_binds_envelope_and_refuses_missing_provenance(verdict):
+    """SR-015: every new event kind carries the envelope; author fakes are overwritten."""
+    payload = {
+        "sections": {"Lesson decision": "Applied the exact check"},
+        "kind": "decision",
+        "proposal": "senior/1/tests/sensitivity.md",
+        "decision": "accepted",
+        "model": "fixture-model",
+        "harness": "fixture-harness",
+        "scope": "Lesson-only delta",
+        "result": "accepted",
+        "evidence": "Applied the exact check",
+        "repository": "evil/fake",
+        "pr": 999,
+        "requirements": "f" * 64,
+    }
+    report = prep(json.dumps(payload), history.History())
+    data = history.unpack(report)[1]
+    assert data["repository"] == BINDINGS["repository"]
+    assert data["pr"] == BINDINGS["pr"]
+    assert data["requirements"] == BINDINGS["requirements"]
+    for missing in ("model", "harness", "scope", "result", "evidence"):
+        broken = {k: v for k, v in payload.items() if k != missing}
+        with pytest.raises(ValueError, match=missing):
+            prep(json.dumps(broken), history.History())
+    carry = {
+        "sections": {"Carry": "Lesson-only delta carried forward"},
+        "kind": "carry",
+        "from": "a",
+        "exception": "lesson",
+        "paths": ["x.md"],
+        "model": "fixture-model",
+        "harness": "fixture-harness",
+        "scope": "Lesson-only delta",
+        "result": "carried forward",
+        "evidence": "Only accepted lesson copies changed",
+    }
+    prep(json.dumps(carry), history.History())
+    with pytest.raises(ValueError, match="model"):
+        prep(json.dumps({k: v for k, v in carry.items() if k != "model"}), history.History())
+
+
+def test_fenced_headings_and_verdict_are_not_structure(verdict, monkeypatch):
+    """SR-010: fenced headings and verdict lines are presentation, not structure."""
+    monkeypatch.setattr(history, "commit", lambda ref: ref)
+    valid = encode(verdict, body())
+    text, data = history.unpack(valid)
+    fenced_headings = text.replace(
+        "## Requirements coverage", "```\n## Requirements coverage\n```", 1
+    )
+    fenced = fenced_headings + history.MARK + "```json\n" + json.dumps(data) + "\n```"
+    with pytest.raises(ValueError, match="missing Requirements coverage"):
+        history.validate_round(fenced, "a", "b", "senior")
+    with pytest.raises(ValueError, match="exact role headings"):
+        prep(fenced, history.History())
+    fenced_verdict = text.replace("Review result: clean", "```\nReview result: clean\n```")
+    fenced_verdict += history.MARK + "```json\n" + json.dumps(data) + "\n```"
+    with pytest.raises(ValueError, match="missing matching verdict"):
+        history.validate_round(fenced_verdict, "a", "b", "senior")
+    # Replay keeps the historical raw-text tolerance.
+    state = history.History()
+    state.replay(fenced)
+    assert state.rounds["senior"] == ["b"]

@@ -29,6 +29,8 @@ For every text-prefiltered AST guard, plant watched spellings split at several a
 - Publish a finalization on a changed head without same-head clean implementation through both legacy and compact routes and require both to refuse it; include a valid same-head control.
 - Prefix an otherwise valid report with an extra level-two heading and prose before ## Requirements coverage; require validate-round and legacy publication to return a local formatting correction, while replay still accepts the historical plain-prose preamble.
 - Replay a v1 bypass finalization on head B after implementation only on head A, then require both publication routes to refuse another finalization on B unless same-head implementation or verified carry exists; keep replay itself permissive.
+- After a clean implementation on head H, record a changes assessment on the same H and require both finalization routes to refuse until a new clean implementation or verified carry exists; repeat with the approved implementation base different from the latest event base.
+- Keep head and base unchanged while changing the linked requirements and require scope to escalate instead of reporting verified reuse; include an unchanged-requirements control.
 
 ## Expected
 
@@ -47,5 +49,9 @@ The canonical frozen condition is exercised, blocked history cannot narrow revie
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350
 
 Every new-publication preamble variant is refused without creating a round, and coverage provenance cannot be laundered through a prior finalization.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
+
+Finalization requires current clean implementation/carry provenance with its own base, and scope reuse requires unchanged requirements as well as unchanged Git identity.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350

@@ -13,7 +13,7 @@ from scripts.review_history import History, needs_visual
 from scripts.review_lessons import Record, changed, commit, digest, git, require
 
 
-def scope(history: History, base: str, head: str) -> Record:
+def scope(history: History, base: str, head: str, requirements: str | None = None) -> Record:
     start = commit(base)
     require(git("merge-base", start, head).strip() == start, "update branch to current base")
     result: Record = {}
@@ -37,7 +37,19 @@ def scope(history: History, base: str, head: str) -> Record:
             decision = "full: no clean anchor, changed base or unrelated history"
             paths = changed(start, head)
         elif history.covered.get(role) == head:
-            decision = "verified: reuse evidence on unchanged requirements"
+            # SR-011: verified reuse needs unchanged requirements as well as
+            # unchanged Git identity; a changed or unbound requirements digest
+            # escalates to the full delta on the same head.
+            if (
+                requirements is not None
+                and anchor is not None
+                and anchor.get("requirements") == requirements
+            ):
+                decision = "verified: reuse evidence on unchanged requirements"
+            else:
+                decision = "review: requirements changed or unbound since the clean anchor"
+                source = start
+                paths = changed(start, head)
         elif not paths:
             decision = "recheck: no valid pass for this revision"
         elif role == "3d" and not needs_visual(paths, source, head) and role in history.covered:
@@ -46,6 +58,7 @@ def scope(history: History, base: str, head: str) -> Record:
             decision = "review: test fixes, sibling paths and regressions, expand if uncertain"
         result[role] = {"source": source, "paths": paths, "decision": decision}
     result["finalization"] = "direct senior assessment required before owner handoff"
+    result["requirements"] = requirements
     return result
 
 

@@ -18,8 +18,15 @@ PREFIX = "<!-- ogp-review-v2 "
 FILE = "assessment.md"
 
 
-def prepare(raw: str, history: History, base: str, head: str, role: str) -> str:
-    """Accept structured sections or legacy Markdown. Never infer a reviewer's conclusion."""
+def prepare(
+    raw: str, history: History, base: str, head: str, role: str, *, bindings: Record
+) -> str:
+    """Accept structured sections or legacy Markdown. Never infer a reviewer's conclusion.
+
+    bindings carries the publication envelope (repository, pr, requirements
+    digest, base, catalogue, round) computed at the publication boundary; it is
+    bound into every new event, never taken from author-supplied input.
+    """
     raw = raw.strip().replace("\r\n", "\n")
     if raw.startswith("{"):
         data = json.loads(raw)
@@ -42,11 +49,13 @@ def prepare(raw: str, history: History, base: str, head: str, role: str) -> str:
     )
     defaults = {"version": 1, "role": role, "head": head, "previous": history.previous}
     if data["kind"] in {"implementation", "finalization"}:
-        headings = tuple(re.findall(r"^## (.+)$", body, re.M))
+        # SR-010: headings inside fenced code blocks are not report structure.
+        struct = review_history.outside_fences(body)
+        headings = tuple(re.findall(r"^## (.+)$", struct, re.M))
         require(headings == review_history.HEADINGS[role], "use exact role headings in order")
-        first = re.search(r"^## ", body, re.M)
+        first = re.search(r"^## ", struct, re.M)
         require(
-            first and not body[: first.start()].strip(),
+            first and not struct[: first.start()].strip(),
             "remove prose before the first required heading; correct locally, no new review round",
         )
         for item in data["findings"]:
@@ -61,11 +70,26 @@ def prepare(raw: str, history: History, base: str, head: str, role: str) -> str:
             prior = history.findings[key]
             require(prior["role"] == role and prior["status"] in CLOSED, f"recheck {key}")
             data["findings"].append({k: v for k, v in prior.items() if k not in {"role", "round"}})
+    else:
+        # SR-015: decision, carry, design and invalid events carry the same
+        # provenance as assessments; the author supplies the substantive fields.
+        for key in ("model", "harness", "scope", "result"):
+            lessons.detail(data.get(key), f"{data['kind']} event needs specific {key}")
+        if data["kind"] in {"decision", "carry"}:
+            lessons.detail(data.get("evidence"), f"{data['kind']} event needs evidence references")
     for key, value in defaults.items():
         data.setdefault(key, value)
+    # SR-015/SR-011: the envelope and requirements digest are bound here, at the
+    # publication boundary; author-supplied values are overwritten, never trusted.
+    for key in ("repository", "pr", "requirements"):
+        require(key in bindings, f"missing publication binding {key}")
+        data[key] = bindings[key]
+    for key in ("base", "catalogue", "round"):
+        data.setdefault(key, bindings[key])
     require(data["role"] == role, "wrong reviewer")
     require(
-        type(data.get("format_retries", 0)) is int and data.get("format_retries", 0) >= 0,
+        "format_retries" not in data
+        or (type(data["format_retries"]) is int and data["format_retries"] >= 0),
         "invalid formatting retry count",
     )
     if data["kind"] not in {"implementation", "finalization"}:

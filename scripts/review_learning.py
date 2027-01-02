@@ -108,6 +108,31 @@ def view(number: int) -> Record:
     return data
 
 
+def requirements_digest(number: int) -> str:
+    """SR-011: content digest of the PR's closing requirements (issues + comments).
+
+    Bound into every new event at the publication boundary and compared by
+    scope(); a changed requirement body or comment escalates review scope even
+    when the Git identity (head and base) is unchanged.
+    """
+    refs = gh(
+        "pr", "view", str(number), "--repo", REPO, "--json", "closingIssuesReferences"
+    ).get("closingIssuesReferences") or []
+    content = [
+        gh(
+            "issue",
+            "view",
+            str(ref["number"]),
+            "--repo",
+            REPO,
+            "--json",
+            "number,title,body,comments",
+        )
+        for ref in refs
+    ]
+    return digest(json.dumps(content, sort_keys=True, ensure_ascii=False))
+
+
 def comments(number: int) -> list[Record]:
     pages = gh(
         "api", "--paginate", "--slurp", f"repos/{REPO}/issues/{number}/comments?per_page=100"
@@ -217,7 +242,15 @@ def compact(
     number: int, owner: str, records: list[Record], args: argparse.Namespace, raw: str
 ) -> Record:
     history, seen, rows = archived(number, owner, records, resume=True)
-    report = prepare(raw, history, args.base, args.head, args.role)
+    bindings = {
+        "repository": REPO,
+        "pr": number,
+        "requirements": requirements_digest(number),
+        "base": args.base,
+        "catalogue": catalogue(None)[0],
+        "round": len(history.events) + 1,
+    }
+    report = prepare(raw, history, args.base, args.head, args.role, bindings=bindings)
     key = digest(report)
     if key in seen and args.command == "publish":
         require(key == history.previous and rows and rows[-1][1] == report, "stale retry")
@@ -275,15 +308,43 @@ ENTITIES = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'", "nbsp": 
 
 
 def visible_text(markdown: str) -> str:
-    """SR-006: approximate rendered visible text; markup and link destinations excluded."""
+    """SR-006: rendered visible text; markup and link destinations excluded.
+
+    Code spans keep their literal content, shortcut reference links resolve
+    against the collected definitions, and numeric entities decode.
+    """
     text = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
+    defined = set(re.findall(r"^[ \t]*\[([^\]]+)\]:", text, flags=re.M))
     text = re.sub(r"^[ \t]*\[[^\]]+\]:[ \t]*\S.*$", "", text, flags=re.M)
+    spans: list[str] = []
+
+    def keep_span(match: re.Match[str]) -> str:
+        spans.append(match.group(1))
+        return f"\x00{len(spans) - 1}\x00"
+
+    text = re.sub(r"`([^`\n]+)`", keep_span, text)
     text = re.sub(r"!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)", r"\1", text)
     text = re.sub(r"\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)", r"\1", text)
     text = re.sub(r"\[([^\]]*)\]\[[^\]]*\]", r"\1", text)
+    text = re.sub(
+        r"\[([^\]]+)\]",
+        lambda match: match.group(1) if match.group(1) in defined else match.group(0),
+        text,
+    )
     text = re.sub(r"<((?:https?|mailto):[^>]+)>", r"\1", text)
+
+    def decode_entity(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name.lower().startswith("#x"):
+            return chr(int(name[2:], 16))
+        if name.startswith("#"):
+            return chr(int(name[1:]))
+        return ENTITIES.get(name, match.group(0))
+
+    # Entities decode before markup stripping so &#35; is not eaten as a heading.
+    text = re.sub(r"&(#x?[0-9a-fA-F]+|\w+);", decode_entity, text)
     text = re.sub(r"[*_`#>~]", "", text)
-    text = re.sub(r"&(\w+);", lambda match: ENTITIES.get(match.group(1), match.group(0)), text)
+    text = re.sub(r"\x00(\d+)\x00", lambda match: spans[int(match.group(1))], text)
     return " ".join(text.split())
 
 
@@ -355,7 +416,12 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
         role, head = event["role"], event["head"]
         heads.add(head)
         counts["assessment_chars"] += event["report_length"]
-        counts["format_retries"] += event.get("format_retries", 0)
+        if "format_retries" in event:
+            counts["format_retries"] += event["format_retries"]
+            counts["format_retries_recorded"] += 1
+        else:
+            # SR-006: missing retry history is unavailable, never a measured zero.
+            counts["format_retries_unavailable"] += 1
         if event["kind"] == "invalid":
             counts["invalid: " + event["reason"]] += 1
         if event["kind"] not in {"implementation", "finalization"} or "verdict" not in event:
@@ -605,7 +671,7 @@ def execute(args: argparse.Namespace) -> Record:
             return {"published": digest(report.strip())}
         history, seen, _ = archived(number, owner, records)
         if args.command == "scope":
-            return scope(history, args.base, args.head)
+            return scope(history, args.base, args.head, requirements_digest(number))
         if args.command in {"handoff", "confirm"}:
             start = commit(args.base)
             require(start == canonical_master(), "fetch current master")

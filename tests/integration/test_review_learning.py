@@ -20,6 +20,9 @@ pytestmark = pytest.mark.guard
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(archive, "canonical_remote", lambda _remote: None)
+    # Deterministic requirements binding: matches the prep() helper envelope so
+    # re-preparing an already prepared report stays byte-identical.
+    monkeypatch.setattr(rl, "requirements_digest", lambda _number: "0" * 64)
     target = tmp_path / "checkout"
     target.mkdir()
     for tree in lessons.TREES:
@@ -186,6 +189,8 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
         "origin": "first",
         "evidence": "Shift after rotation",
         "learning": "Expand existing probe",
+        "impact": "Placed items drift from their planned position",
+        "action": "Pin the pivot with a rotation regression test",
     }
     review(1, [issue], [], "changes")
     (repo / "renamed.py").write_text("fixed", encoding="utf-8")
@@ -294,7 +299,7 @@ def test_visual_exception(repo, path, content, allowed):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     head = save()
-    state = rl.History(covered={"3d": base}, last={"3d": {"head": base}})
+    state = rl.History(covered={"3d": base}, last={"3d": {"head": base, "base": base}})
     event = {
         "role": "3d",
         "head": head,
@@ -317,7 +322,7 @@ def test_chained_3d_carries_and_exception_a_composition(repo):
     (repo / "docs/usage.md").parent.mkdir(parents=True, exist_ok=True)
     (repo / "docs/usage.md").write_text("# Usage\n\nStep one.\n", encoding="utf-8")
     h2 = save()
-    state = rl.History(covered={"3d": h1}, last={"3d": {"head": h1}})
+    state = rl.History(covered={"3d": h1}, last={"3d": {"head": h1, "base": h1}})
     state.carry(
         {
             "role": "3d",
@@ -449,7 +454,7 @@ def test_lesson_exception_rejects_mixed_and_mismatched(repo):
     paths = [f"{t}/{lessons.REFS}/{file}" for t in lessons.TREES]
     for path in paths:
         (repo / path).write_text("changed", encoding="utf-8")
-    state = rl.History(covered={"senior": base}, last={"senior": {"head": base}})
+    state = rl.History(covered={"senior": base}, last={"senior": {"head": base, "base": base}})
     for mixed in (False, True):
         if mixed:
             (repo / "code.py").touch()
@@ -590,7 +595,7 @@ def test_compact_archive_recovery_and_candidate(repo, monkeypatch, tmp_path, ver
             "proposals": [],
         }
     )
-    canonical = archive.prepare(raw, history.History(), base, head, "senior")
+    canonical = prep(raw, history.History(), base, head)
     args.report.write_text(canonical, encoding="utf-8")
     store = archive.Archive(42, "tester")
     tip = store.append(canonical, "")
@@ -723,35 +728,54 @@ def github_fake(rows, monkeypatch):
     monkeypatch.setattr(rl, "gh", fake)
 
 
-def raw_report(kind, coverage=None):
+def raw_report(kind, coverage=None, verdict="clean", findings=None):
     """Structured reviewer input; prepare() supplies base, round and chain link."""
     sections = dict.fromkeys(
         history.HEADINGS["senior"], "Probe passed.\nSources read:\n| Source | Requirement |"
     )
+    if findings and any(f["status"] in history.OPEN for f in findings):
+        sections["Concrete problems (ranked by severity)"] = (
+            "### P0\nSR-001 drift\nSources read:\n| Source | Requirement |"
+        )
     return json.dumps(
         {
             "sections": sections,
             "kind": kind,
             "index_checked": True,
             "visual": False,
-            "verdict": "clean",
+            "verdict": verdict,
             "scope": "Only fixture documentation",
             "model": "test",
             "harness": "fixture",
             "coverage": coverage or [],
-            "findings": [],
+            "findings": findings or [],
             "proposals": [],
         }
     )
 
 
-def senior_v1_report(head_sha, kind, round, previous):
+def prep(raw, state, base, head, role="senior"):
+    """prepare() with the publication envelope a real compact() call computes."""
+    bindings = {
+        "repository": "cofade/open-garden-planner",
+        "pr": 42,
+        "requirements": "0" * 64,
+        "base": base,
+        "catalogue": "v",
+        "round": len(state.events) + 1,
+    }
+    return archive.prepare(raw, state, base, head, role, bindings=bindings)
+
+
+def senior_v1_report(head_sha, kind, round, previous, findings=None, verdict="clean"):
     """A complete v1-format senior report for direct replay or legacy publication."""
     matches = rl.suggest("master", head_sha, "senior")
     body = "\n\n".join(
         f"## {title}\nChecked.\nSources read:\n| Source | Requirement |"
         for title in history.HEADINGS["senior"]
     )
+    if findings and any(f["status"] in history.OPEN for f in findings):
+        body += "\n\n### P0\nSR-001 drift"
     data = {
         "version": 1,
         "kind": kind,
@@ -762,7 +786,7 @@ def senior_v1_report(head_sha, kind, round, previous):
         "role": "senior",
         "model": "fixture",
         "harness": "pytest",
-        "verdict": "clean",
+        "verdict": verdict,
         "scope": "Fixture documentation change only",
         "visual": False,
         "skill": "ogp-review-learning",
@@ -773,15 +797,24 @@ def senior_v1_report(head_sha, kind, round, previous):
             {"id": key, "status": "applied", "evidence": "test_fixture verified the pivot"}
             for key in matches["suggested"]
         ],
-        "findings": [],
+        "findings": findings or [],
         "proposals": [],
     }
-    return body + "\nReview result: clean" + history.MARK + "```json\n" + json.dumps(data) + "\n```"
+    return (
+        body
+        + "\nReview result: "
+        + verdict
+        + history.MARK
+        + "```json\n"
+        + json.dumps(data)
+        + "\n```"
+    )
 
 
 def test_scope_anchors_only_at_clean_verified_heads(repo):
     """SR-011: blocked, changes or invalid history never narrows review scope."""
     base = lessons.commit("master")
+    requirements = "r" * 64
 
     def data(head, verdict, round=1):
         return {
@@ -794,14 +827,26 @@ def test_scope_anchors_only_at_clean_verified_heads(repo):
             "visual": False,
             "findings": [],
             "proposals": [],
+            "requirements": requirements,
         }
 
     (repo / "canvas/a.py").write_text("one", encoding="utf-8")
     head_a = save()
     state = rl.History()
     state.record(data(head_a, "clean"))
-    # Valid control: the clean head itself reuses verified evidence.
-    assert candidate.scope(state, "master", head_a)["senior"]["decision"].startswith("verified")
+    # Valid control: the clean head itself reuses verified evidence when the
+    # requirements are unchanged as well as the Git identity.
+    assert candidate.scope(state, "master", head_a, requirements)["senior"][
+        "decision"
+    ].startswith("verified")
+    # SR-011: same head and base with changed requirements escalates instead of
+    # reporting verified reuse; unbound requirements fail closed the same way.
+    changed_requirements = candidate.scope(state, "master", head_a, "x" * 64)
+    assert changed_requirements["senior"]["decision"].startswith("review")
+    assert changed_requirements["senior"]["source"] == base
+    unbound = candidate.scope(state, "master", head_a)
+    assert unbound["senior"]["decision"].startswith("review")
+    assert unbound["senior"]["source"] == base
 
     (repo / "canvas/a.py").write_text("two", encoding="utf-8")
     head_b = save()
@@ -1085,7 +1130,9 @@ def test_finalization_anchor_cannot_be_laundered_legacy(repo, monkeypatch, tmp_p
             )
     state, _ = rl.read_history(rows, "tester")
     assert state.covered.get("senior") == head_b
-    assert state.approved.get("senior") == head_a
+    # SR-013: the bypass finalization round itself revokes the implementation
+    # anchor; no provenance record survives it.
+    assert state.approved.get("senior") is None
     # The laundered coverage anchors nothing: a new finalization on B is refused.
     with pytest.raises(ValueError, match="implementation review or verified carry"):
         publish(senior_v1_report(head_b, "finalization", 3, rl.digest(bypass)), head_b)
@@ -1123,12 +1170,12 @@ def test_finalization_anchor_cannot_be_laundered_compact(repo, monkeypatch, tmp_
 
     # Craft the bypass history directly in the archive; replay stays permissive.
     state = rl.History()
-    first = archive.prepare(raw_report("implementation"), state, "master", head_a, "senior")
+    first = prep(raw_report("implementation"), state, "master", head_a)
     state.replay(first)
-    bypass = archive.prepare(raw_report("finalization"), state, "master", head_b, "senior")
+    bypass = prep(raw_report("finalization"), state, "master", head_b)
     state.replay(bypass)
     assert state.covered.get("senior") == head_b
-    assert state.approved.get("senior") == head_a
+    assert state.approved.get("senior") is None
     store = archive.Archive(42, "tester")
     sha1 = store.append(first, "")
     sha2 = store.append(bypass, sha1)
@@ -1176,3 +1223,196 @@ def test_legacy_publish_refuses_extra_heading_preamble(repo, monkeypatch, tmp_pa
             )
         )
     assert not rows
+
+
+def senior_changes_report(head_sha, round, previous, status="open", details=True, origin="first"):
+    """A v1-format changes report with one P0 finding for boundary tests."""
+    finding = {
+        "id": "SR-001",
+        "severity": "P0",
+        "status": status,
+        "origin": origin,
+        "evidence": "Observed drift in the fixture",
+        "learning": "Pin with a regression test",
+    }
+    if details:
+        finding.update(
+            impact="Placed items drift from their planned position",
+            action="Pin the pivot with a rotation regression test",
+        )
+    return senior_v1_report(
+        head_sha, "implementation", round, previous, findings=[finding], verdict="changes"
+    )
+
+
+def test_legacy_publish_refuses_open_findings_without_impact_action(
+    repo, monkeypatch, tmp_path
+):
+    """SR-004: every open status needs specific impact/action before any write."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.md"
+
+    def publish(text):
+        path.write_text(text, encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42], command="publish", head=head, base="master",
+                role="senior", report=path, compact=False,
+            )
+        )
+
+    published = publish(senior_changes_report(head, 1, "first"))
+    assert len(rows) == 1
+    previous = published["published"]
+    for status in ("open", "partial", "reintroduced"):
+        with pytest.raises(ValueError, match="impact|action"):
+            publish(senior_changes_report(head, 2, previous, status=status, details=False))
+        assert len(rows) == 1
+    # Valid control: the same round with specific impact and action publishes.
+    publish(senior_changes_report(head, 2, previous, status="partial", details=True))
+    assert len(rows) == 2
+
+
+def test_finalization_refused_after_same_head_changes_round_legacy(
+    repo, monkeypatch, tmp_path
+):
+    """SR-013: a changes round on the approved head revokes the anchor (legacy)."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.md"
+
+    def publish(text):
+        path.write_text(text, encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42], command="publish", head=head, base="master",
+                role="senior", report=path, compact=False,
+            )
+        )
+
+    published = publish(senior_v1_report(head, "implementation", 1, "first"))
+    published = publish(
+        senior_changes_report(head, 2, published["published"], origin="fix")
+    )
+    resolved = {
+        "id": "SR-001",
+        "severity": "P0",
+        "status": "resolved",
+        "origin": "fix",
+        "evidence": "Fixed and verified in the fixture",
+        "learning": "Pinned with a regression test",
+    }
+    fin = senior_v1_report(head, "finalization", 3, published["published"], findings=[resolved])
+    with pytest.raises(ValueError, match="clean review"):
+        publish(fin)
+    assert len(rows) == 2
+
+
+def test_finalization_refused_after_same_head_changes_round_compact(
+    repo, monkeypatch, tmp_path
+):
+    """SR-013: a changes round on the approved head revokes the anchor (compact)."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.json"
+
+    def publish(payload):
+        path.write_text(payload, encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42], command="publish", head=head, base="master",
+                role="senior", report=path, compact=True,
+            )
+        )
+
+    publish(raw_report("implementation"))
+    open_finding = {
+        "id": "SR-001",
+        "severity": "P0",
+        "status": "open",
+        "origin": "fix",
+        "evidence": "Observed drift in the fixture",
+        "learning": "Pin with a regression test",
+        "impact": "Placed items drift from their planned position",
+        "action": "Pin the pivot with a rotation regression test",
+    }
+    publish(raw_report("implementation", verdict="changes", findings=[open_finding]))
+    resolved = dict(open_finding, status="resolved")
+    with pytest.raises(ValueError, match="clean review"):
+        publish(raw_report("finalization", findings=[resolved]))
+    assert len(rows) == 2
+    assert len(archive.Archive(42, "tester").load()) == 2
+
+
+def test_fenced_structure_refused_on_publication_routes(repo, monkeypatch, tmp_path):
+    """SR-010: fenced headings are refused on the legacy and compact routes."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.md"
+    valid = senior_v1_report(head, "implementation", 1, "first")
+    body_text, data = history.unpack(valid)
+    fenced = body_text.replace(
+        "## Requirements coverage", "```\n## Requirements coverage\n```", 1
+    )
+    fenced += history.MARK + "```json\n" + json.dumps(data) + "\n```"
+
+    def publish(text, compact):
+        path.write_text(text, encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42], command="publish", head=head, base="master",
+                role="senior", report=path, compact=compact,
+            )
+        )
+
+    with pytest.raises(ValueError, match="missing Requirements coverage"):
+        publish(fenced, compact=False)
+    with pytest.raises(ValueError, match="exact role headings"):
+        publish(fenced, compact=True)
+    assert rows == []
+    assert archive.Archive(42, "tester").load() == []
+
+
+def test_preflight_refuses_decision_without_provenance_before_write(
+    repo, monkeypatch, tmp_path
+):
+    """SR-015: missing decision provenance is refused before any write."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "decision.json"
+    out = tmp_path / "out.md"
+    payload = {
+        "sections": {"Lesson decision": "Applied the exact check"},
+        "kind": "decision",
+        "proposal": "senior/1/tests/sensitivity.md",
+        "decision": "accepted",
+        "model": "fixture-model",
+        "harness": "fixture-harness",
+        "scope": "Lesson-only delta",
+        "result": "accepted",
+        "evidence": "Applied the exact check",
+    }
+    for missing in ("model", "harness", "scope", "result", "evidence"):
+        broken = {k: v for k, v in payload.items() if k != missing}
+        path.write_text(json.dumps(broken), encoding="utf-8")
+        with pytest.raises(ValueError, match=missing):
+            rl.execute(
+                rl.argparse.Namespace(
+                    pr=[42], command="preflight", head=head, base="master",
+                    role="senior", report=path, output=out,
+                )
+            )
+        assert rows == []
+        assert not out.exists()
+        assert archive.Archive(42, "tester").load() == []

@@ -101,6 +101,30 @@ def unpack(text: str) -> tuple[str, Record]:
     return detail(body, "report body"), data
 
 
+def outside_fences(text: str) -> str:
+    """SR-010: blank fenced code block contents, keeping the line layout.
+
+    Headings, verdict lines and severity sections inside fenced blocks are
+    presentation examples, not report structure. New publications are validated
+    against the fence-stripped text; replay keeps the historical raw-text rules
+    so v1 history reads as published.
+    """
+    out = []
+    fence: str | None = None
+    for line in text.splitlines():
+        match = re.match(r"^[ \t]*(`{3,}|~{3,})", line)
+        if match:
+            marker = match.group(1)
+            if fence is None:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence):
+                fence = None
+            out.append("")
+        else:
+            out.append("" if fence else line)
+    return "\n".join(out)
+
+
 @lru_cache(maxsize=128)
 def selection(base: str, head: str, role: str) -> Record:
     return suggest(base, head, role)
@@ -252,33 +276,38 @@ def validate_round(text: str, base: str, head: str, role: str, *, replay: bool =
     detail(data["scope"], "behavioral scope and visual impact")
     for key in ("model", "harness"):
         require(isinstance(data[key], str) and data[key].strip(), f"missing {key}")
+    # SR-010: structural checks ignore fenced code blocks on new publications;
+    # replay keeps the historical raw-text rules so v1 history reads as published.
+    struct = body if replay else outside_fences(body)
     for title in HEADINGS[role]:
-        require(f"## {title}" in body.splitlines(), f"missing {title}")
+        require(f"## {title}" in struct.splitlines(), f"missing {title}")
     if not replay:
         # SR-010: new publications carry exactly the role headings in order; an
         # extra heading before them is a local formatting correction, not a round.
-        headings = tuple(re.findall(r"^## (.+)$", body, re.M))
+        headings = tuple(re.findall(r"^## (.+)$", struct, re.M))
         require(headings == HEADINGS[role], "use exact role headings in order")
-    first = re.search(r"^## ", body, re.M)
+    first = re.search(r"^## ", struct, re.M)
     require(
         replay
-        or (first and not body[: first.start()].strip()),
+        or (first and not struct[: first.start()].strip()),
         "prose before the first required heading; correct locally and rerun preflight",
     )
-    require(not body.lstrip().startswith("REQUIREMENTS NOT READ"), "unread requirements")
+    require(not struct.lstrip().startswith("REQUIREMENTS NOT READ"), "unread requirements")
     if role == "senior":
         require(
-            "Sources read:" in body and "| Source | Requirement" in body,
+            "Sources read:" in struct and "| Source | Requirement" in struct,
             "missing requirements evidence",
         )
     else:
         require(data["visual"] is True, "visual scope required")
-        require("| Gate |" in body and "| Shot |" in body, "missing 3D measurements")
+        require("| Gate |" in struct and "| Shot |" in struct, "missing 3D measurements")
     clean = data["verdict"] == "clean"
     if clean:
-        require(not CLEAN_CONTRADICTION.search(body), "clean contradicts verdict")
-    require(f"Review result: {data['verdict']}" in body.splitlines(), "missing matching verdict")
-    require(body.count("Review result:") == 1, "contradictory verdicts")
+        require(not CLEAN_CONTRADICTION.search(struct), "clean contradicts verdict")
+    require(
+        f"Review result: {data['verdict']}" in struct.splitlines(), "missing matching verdict"
+    )
+    require(struct.count("Review result:") == 1, "contradictory verdicts")
     require(isinstance(data["coverage"], list), "coverage must be a list")
     seen = set()
     for check in data["coverage"]:
@@ -327,15 +356,22 @@ def validate_round(text: str, base: str, head: str, role: str, *, replay: bool =
             f"unresolved blocker {key}",
         )
         if item["status"] in OPEN:
-            section = re.search(rf"^### {item['severity']}\b.*?(?=^##|\Z)", body, re.M | re.S)
+            section = re.search(rf"^### {item['severity']}\b.*?(?=^##|\Z)", struct, re.M | re.S)
             require(section and re.search(rf"\b{key}\b", section[0]), f"missing or misranked {key}")
+    if not replay:
+        # SR-004: every publication boundary (direct, legacy and compact) requires
+        # specific impact and action for each open blocker before any write.
+        for item in data["findings"]:
+            if item["status"] in OPEN:
+                for key in ("impact", "action"):
+                    detail(item.get(key), f"{item['id']} needs specific {key}")
     if data["verdict"] == "changes":
         require(
             any(f["status"] in OPEN for f in data["findings"]),
             "changes verdict requires at least one open finding",
         )
     for severity in ("P0", "P1", "P2"):
-        if re.search(rf"^### {severity}\b", body, re.M):
+        if re.search(rf"^### {severity}\b", struct, re.M):
             require(
                 any(f["severity"] == severity and f["status"] in OPEN for f in data["findings"]),
                 f"untracked {severity}",
@@ -357,7 +393,7 @@ class History:
 
     last: dict[str, Record] = field(default_factory=dict)
     clean: dict[str, Record] = field(default_factory=dict)
-    approved: dict[str, str] = field(default_factory=dict)
+    approved: dict[str, Record] = field(default_factory=dict)
     rounds: dict[str, list[str]] = field(default_factory=lambda: {"senior": [], "3d": []})
     findings: dict[str, Record] = field(default_factory=dict)
     proposals: dict[str, Record] = field(default_factory=dict)
@@ -458,13 +494,19 @@ class History:
         prior.append(head)
         self.counts[f"{role}.{data['kind']}"] += 1
         self.covered.pop(role, None)
+        # SR-013: any new round revokes the implementation/carry anchor; only a
+        # clean implementation round or an explicit verified carry re-establishes
+        # it, as one provenance record with its own head, base and kind.
+        self.approved.pop(role, None)
         if data["verdict"] == "clean":
             self.covered[role] = head
             self.clean[role] = data
             if data["kind"] == "implementation":
-                # SR-013: only a clean implementation round anchors a head for
-                # finalization; a clean finalization never launders coverage.
-                self.approved[role] = head
+                self.approved[role] = {
+                    "head": head,
+                    "base": data["base"],
+                    "kind": "implementation",
+                }
 
     def decide(self, data: Record) -> None:
         key = data["proposal"]
@@ -553,7 +595,13 @@ class History:
             if allowed:
                 selection(base, head, role)
         self.covered[role] = head
-        self.approved[role] = head
+        anchor_base = self.last[role].get("base")
+        require(anchor_base, "carry needs the reviewed base of the carried-from round")
+        self.approved[role] = {
+            "head": head,
+            "base": anchor_base,
+            "kind": "carry",
+        }
         self.counts[f"{role}.carry.{data['exception']}"] += 1
 
     def verify(self, head: str, base: str, *, final: bool) -> None:
@@ -578,18 +626,24 @@ class History:
                 )
 
     def verify_implementation_anchor(self, head: str, base: str) -> None:
-        """SR-013: finalization may only confirm a head anchored by a clean
-        same-head implementation review or an explicit verified carry.
+        """SR-013: finalization may only confirm a head whose current clean state
+        is anchored by a clean same-head implementation review or an explicit
+        verified carry, and the anchor's own base must match the publication base.
 
         Enforced at both publication boundaries; record/replay stays permissive
         so v1 history — including bypass finalizations — reads as published.
         """
         for role in ["3d", "senior"] if self.visual else ["senior"]:
             require(
-                self.approved.get(role) == head,
+                self.covered.get(role) == head,
+                f"missing or stale {role} clean review",
+            )
+            anchor = self.approved.get(role)
+            require(
+                anchor is not None and anchor["head"] == head,
                 f"missing or stale {role} implementation review or verified carry",
             )
-            require(self.last[role]["base"] == base, f"stale {role} merge base")
+            require(anchor["base"] == base, f"stale {role} anchor base")
 
     def metrics(self) -> Counter[str]:
         counts = self.counts.copy()

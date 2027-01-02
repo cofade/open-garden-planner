@@ -220,3 +220,51 @@ tests/integration/test_review_learning.py:
   ([text][ref]) and autolinks are resolved, markup is stripped before entity
   decoding, and the common HTML entities (amp, lt, gt, quot, apos, nbsp) are
   decoded, so the visible-character totals match an independent rendering.
+
+## Addendum 4 — boundary uniformity, provenance records and independent oracles (#1350 round 4)
+
+Senior review round 4 found six further escapes; all are closed in the same PR
+and pinned by tests/unit/test_review_learning.py and
+tests/integration/test_review_learning.py:
+
+- SR-004: validate_round now requires specific impact and action for every open
+  finding (open, partial, reintroduced) outside replay, so the direct,
+  legacy and compact publication boundaries all enforce the reporting contract
+  before any archive or comment write. Replay stays permissive for v1 history.
+- SR-010: outside_fences() blanks fenced code block contents while keeping the
+  line layout; every structural check (headings, preamble, verdict lines,
+  severity sections, contradiction patterns) runs on the fence-stripped text
+  for new publications, in both validate_round and prepare. Headings or verdict
+  lines that exist only inside a fenced block no longer count as structure.
+  Replay keeps the historical raw-text rules.
+- SR-013: History.approved is now a provenance record {head, base, kind} per
+  role. Any new round revokes it; only a clean implementation round or an
+  explicit verified carry re-establishes it. verify_implementation_anchor
+  requires current clean coverage on the head, the anchor head, and the
+  anchor's own base matching the publication base, at both publication
+  boundaries. A changes round on an approved head therefore refuses a later
+  finalization until a new clean implementation or carry exists.
+- SR-011: every new event carries a requirements content digest (sha256 over
+  the PR's closing issues with comments), bound at the publication boundary in
+  prepare() and never taken from author input. scope() reports verified reuse
+  only when the clean anchor's requirements digest matches the current one;
+  changed or unbound requirements escalate to the full delta on an unchanged
+  head, and the scope output records the digest it used.
+- SR-015: prepare() binds the publication envelope (repository, pr,
+  requirements, base, catalogue, round) into every new event kind, overwriting
+  author-supplied values, and requires model, harness, scope and result (plus
+  evidence references for decision and carry) from the author before any
+  write. The legacy route remains the v1-schema migration path and closes once
+  v2 is active; v1 replay stays permissive, so previously published decision
+  records remain readable.
+- SR-006: visible_text() protects code spans (literal content survives markup
+  stripping), resolves shortcut reference links against collected definitions,
+  and decodes numeric entities before markup stripping so &#35; is not eaten
+  as a heading marker. observations() reports format_retries_recorded and
+  format_retries_unavailable instead of defaulting missing retry history to
+  zero. The visible-total tests use a test-local rendering oracle and never
+  call the production renderer as their own control.
+
+Enforcement lives at the publication boundaries throughout; the append-only
+record and replay stay permissive so v1 history — including real bypass
+finalizations and pre-envelope decision records — reads as published.
