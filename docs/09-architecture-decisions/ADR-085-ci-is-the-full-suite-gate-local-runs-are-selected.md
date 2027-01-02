@@ -288,3 +288,21 @@ whether the map job becomes permanent.
 ## Addendum — draft timing (ADR-094)
 
 The draft hosts the entire review history. Keep the existing local gates before each push. Review runs alongside CI. Both must succeed before readiness.
+
+## Addendum 2027-01-02 — scoped test selection for review-tooling changes (#1352, D3)
+
+**Status:** Accepted for implementation; owner acceptance pending.
+
+Review-tooling-only changes (files matching `scripts/review_*.py`,
+`scripts/ci_timing_followup.py`, `scripts/ci_flake_rerun.py`, their tests under
+`tests/unit/test_review_*.py` / `tests/integration/test_review_*.py` /
+`tests/unit/test_ci_*.py`, and the review skill files under
+`.agents/skills/ogp-review-learning/` and `.claude/skills/ogp-review-learning/`)
+map to a targeted subset — the review tests plus the guard set — instead of
+FULL. `scripts/ci_change_scope.py` emits `scope=review` for such pull requests;
+`scripts/affected_tests.py` selects the review test files when every changed
+file is review-tooling-only. Fail-closed default preserved: any non-review file,
+an empty list, a push, or any error yields FULL. A conftest-loaded file
+(`tests/slow_test_warning.py`, `scripts/ci_change_scope.py` itself) still
+triggers FULL (harness) — the scoping applies only when every changed file
+matches the review-tooling patterns.

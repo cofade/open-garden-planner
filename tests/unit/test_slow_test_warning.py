@@ -203,7 +203,8 @@ def test_a_reason_must_name_a_cause(reason: str, accepted: bool) -> None:
 
 
 def test_a_test_over_the_budget_is_listed_unless_it_is_allowed() -> None:
-    plugin = SlowTestWarning(180.0, budget=20.0)
+    # ceiling=1.0: no tolerance band, every over-budget test fails (pre-#1336 behaviour)
+    plugin = SlowTestWarning(180.0, budget=20.0, ceiling=1.0)
     plugin.pytest_runtest_logreport(_report("a.py::under", 19.9))
     plugin.pytest_runtest_logreport(_report("a.py::exactly", 20.0))
     plugin.pytest_runtest_logreport(_report("a.py::over", 20.1))
@@ -217,6 +218,31 @@ def test_a_test_over_the_budget_is_listed_unless_it_is_allowed() -> None:
         _report("a.py::allowed_phases", 30.0, when="setup", properties=[(OK_PROPERTY, "x y z w")]))
     plugin.pytest_runtest_logreport(_report("a.py::allowed_phases", 1.0))
     assert plugin.over_budget == [("a.py::over", 20.1), ("a.py::phases", 21.5)]
+    assert plugin.over_tolerance == []
+
+
+def test_the_soft_tolerance_band_warns_but_stays_green() -> None:
+    """#1336: over budget but within the hard ceiling warns, does not fail."""
+    plugin = SlowTestWarning(180.0, budget=20.0)  # default tolerance=1.25, ceiling=1.5
+    plugin.pytest_runtest_logreport(_report("a.py::under", 19.9))
+    plugin.pytest_runtest_logreport(_report("a.py::over_soft", 22.0))   # 20 < 22 <= 30
+    plugin.pytest_runtest_logreport(_report("a.py::over_hard", 31.0))   # 31 > 30
+    assert plugin.over_tolerance == [("a.py::over_soft", 22.0)]
+    assert plugin.over_budget == [("a.py::over_hard", 31.0)]
+    session = _session(pytest.ExitCode.OK)
+    plugin.pytest_sessionfinish(session)
+    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED  # hard ceiling fails
+
+
+def test_only_soft_tolerance_overruns_keep_the_session_green() -> None:
+    """#1336: a run with only tolerance-band overruns stays green."""
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_report("a.py::over_soft", 25.0))  # 20 < 25 <= 30
+    assert plugin.over_tolerance == [("a.py::over_soft", 25.0)]
+    assert plugin.over_budget == []
+    session = _session(pytest.ExitCode.OK)
+    plugin.pytest_sessionfinish(session)
+    assert session.exitstatus == pytest.ExitCode.OK
 
 
 def test_without_a_budget_nothing_is_over_it() -> None:
@@ -231,7 +257,7 @@ def _session(exitstatus, *, worker: bool = False):
 
 
 def test_a_test_over_the_budget_fails_the_session_in_the_controller_only() -> None:
-    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin = SlowTestWarning(180.0, budget=20.0, ceiling=1.0)
     plugin.pytest_runtest_logreport(_report("a.py::over", 25.0))
     session = _session(pytest.ExitCode.OK)
     plugin.pytest_sessionfinish(session)
@@ -249,7 +275,7 @@ def test_a_test_over_the_budget_fails_the_session_in_the_controller_only() -> No
 
 
 def test_the_budget_summary_is_a_github_error_under_github_actions(monkeypatch) -> None:
-    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin = SlowTestWarning(180.0, budget=20.0, ceiling=1.0)
     plugin.pytest_runtest_logreport(_report("a.py::b", 21.0))
     plugin.pytest_runtest_logreport(_report("a.py::c", 40.0))
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
@@ -261,6 +287,17 @@ def test_the_budget_summary_is_a_github_error_under_github_actions(monkeypatch) 
     monkeypatch.delenv("GITHUB_ACTIONS")
     line = over_budget_line("t.py::x", 21.04, 20.0, github=False)
     assert line.startswith("OVER BUDGET: t.py::x took 21.0 s, over the 20 s") and "slow_ok" in line
+
+
+def test_the_tolerance_summary_is_a_github_warning_under_github_actions(monkeypatch) -> None:
+    """#1336: soft-tolerance overruns emit ::warning, not ::error."""
+    plugin = SlowTestWarning(180.0, budget=20.0)  # default ceiling=1.5 → hard=30
+    plugin.pytest_runtest_logreport(_report("a.py::soft", 25.0))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    terminal = _Terminal()
+    plugin.pytest_terminal_summary(terminal)
+    assert terminal.sections == ["Tests over the duration budget (within tolerance, #1336)"]
+    assert terminal.lines[0].startswith("::warning title=Over the duration budget::a.py::soft took 25.0 s")
 
 
 def _item(module=None, *, guard: bool = False):
@@ -339,7 +376,7 @@ def _warm_report(label: str, seconds: float, reason, node: str = "a.py::first"):
 
 
 def test_a_warm_up_is_held_to_the_budget_unless_its_module_gives_a_reason() -> None:
-    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin = SlowTestWarning(180.0, budget=20.0, ceiling=1.0)
     plugin.pytest_runtest_logreport(_warm_report("warm::fast", 3.0, None))
     plugin.pytest_runtest_logreport(_warm_report("warm::slow", 25.0, None))
     plugin.pytest_runtest_logreport(_warm_report("warm::named", 40.0, "parses every file once"))

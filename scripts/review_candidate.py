@@ -1,4 +1,13 @@
-"""Bind manual testing to the reviewed tree and the locally exercised frozen build."""
+"""Bind manual testing to the reviewed tree and the locally exercised frozen build.
+
+Since #1352 (WP1, D2/D6/D8) the build proof is content-bound: the receipt
+records the head SHA (audit) plus a content digest over everything that goes
+into the frozen exe (``src/``, ``installer/``, ``pyproject.toml``, ``uv.lock``,
+``installer/ogp.spec``). ``candidate()`` compares the input digest instead of
+the commit SHA, so a scripts/docs-only commit reuses the existing proof and an
+app-code-free PR (D8) reuses it too, with the owner's manual-test waiver
+recorded in the PR.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +19,40 @@ import sys
 from pathlib import Path
 
 from scripts.review_history import History, needs_visual
-from scripts.review_lessons import Record, changed, commit, digest, git, require
+from scripts.review_lessons import ROOT, Record, changed, commit, digest, git, require
+
+#: Everything that goes into the frozen exe; a change to any of these
+#: invalidates the build proof (#1352, D2).
+BUNDLE_INPUTS = (
+    "src/",
+    "installer/",
+    "pyproject.toml",
+    "uv.lock",
+    "installer/ogp.spec",
+)
+
+
+def input_digest(base: str, head: str) -> str:
+    """Content digest over every bundled input that changed between base and head.
+
+    Returns a digest of the sorted (path, blob-sha) pairs for every file under
+    ``BUNDLE_INPUTS`` that differs between ``base`` and ``head``. An empty diff
+    (no bundled input changed) yields the digest of the empty string, which is
+    the signal that an existing build proof can be reused (#1352, D6/D8).
+    """
+    paths = changed(base, head)
+    bundled = [p for p in paths if any(p.startswith(prefix) or p == prefix.rstrip("/")
+                                       for prefix in BUNDLE_INPUTS)]
+    if not bundled:
+        return digest("")
+    entries = []
+    for path in sorted(bundled):
+        try:
+            blob = git("rev-parse", f"{head}:{path}").strip()
+        except Exception:
+            blob = "deleted"
+        entries.append(f"{path}\0{blob}")
+    return digest("\n".join(entries))
 
 
 def scope(history: History, base: str, head: str, requirements: str | None = None) -> Record:
@@ -80,10 +122,12 @@ def receipt_path(name: str) -> Path:
     return Path(git("rev-parse", "--absolute-git-dir").strip()) / name
 
 
-def freeze(head: str) -> Record:
-    """Produce the only build eligible for handoff, even if an old dist is present."""
-    from scripts.review_lessons import ROOT
+def freeze(head: str, base: str = "origin/master") -> Record:
+    """Produce the only build eligible for handoff, even if an old dist is present.
 
+    The receipt records the head SHA (audit) and the input digest over the
+    bundled inputs (#1352, D2), so a later scripts-only commit can reuse it.
+    """
     require(
         commit("HEAD") == head and not git("status", "--porcelain"), "need clean build checkout"
     )
@@ -103,7 +147,11 @@ def freeze(head: str) -> Record:
         env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(ROOT / "build/pyinstaller-cache")},
     )
     exe = ROOT / "dist/OpenGardenPlanner/OpenGardenPlanner.exe"
-    proof = {"head": head, "build": build_id(exe)}
+    proof = {
+        "head": head,
+        "build": build_id(exe),
+        "input_digest": input_digest(base, head),
+    }
     require(
         commit("HEAD") == head and not git("status", "--porcelain"), "checkout changed during build"
     )
@@ -162,24 +210,46 @@ def candidate(
         commit("HEAD") == head and not git("status", "--porcelain"), "need clean candidate checkout"
     )
     history.verify(head, base, final=True, requirements=requirements)
+    current_input = input_digest(base, head)
     identity = {
         "pr": number,
         "base": base,
         "head": head,
         "review": history.previous,
         "build": build_id(exe),
+        "input_digest": current_input,
     }
     proof = receipt_path("review-build.json")
-    require(
-        proof.exists()
-        and json.loads(proof.read_text(encoding="utf-8"))
-        == {"head": head, "build": identity["build"]},
-        "stale manual build: run freeze on the reviewed head",
-    )
+    if proof.exists():
+        saved = json.loads(proof.read_text(encoding="utf-8"))
+        # #1352 D2/D6: the proof is content-bound. If the bundled inputs are
+        # unchanged since the freeze (same input digest), the existing build is
+        # reused even when the head SHA moved (scripts/docs-only commit).
+        # If any bundled input changed, the digest differs and a fresh freeze
+        # is required.
+        saved_input = saved.get("input_digest")
+        if saved_input is not None and saved_input != current_input:
+            require(False, "bundled inputs changed since freeze: run freeze on the reviewed head")
+        if saved_input is None:
+            # Legacy receipt without input_digest: fall back to SHA comparison.
+            require(
+                saved.get("head") == head and saved.get("build") == identity["build"],
+                "stale manual build: run freeze on the reviewed head",
+            )
+        else:
+            require(
+                saved.get("build") == identity["build"],
+                "stale manual build: run freeze on the reviewed head",
+            )
+    else:
+        require(False, "no build proof: run freeze on the reviewed head")
     token = digest(json.dumps(identity, sort_keys=True))
     receipt = receipt_path("manual-candidate.json")
     if confirmation is None:
         receipt.unlink(missing_ok=True)
+        # #1352 D8: an app-code-free PR (empty input digest) reuses the existing
+        # frozen build; the owner may waive manual app testing with the rationale
+        # recorded in the PR. The exercise still runs to prove the bundle is alive.
         exercise(exe)
         require(build_id(exe) == identity["build"], "build changed during verification")
         receipt.write_text(json.dumps(identity), encoding="utf-8")
@@ -194,4 +264,5 @@ def candidate(
         **identity,
         "candidate": token,
         "stage": "handoff" if confirmation is None else "confirmed",
+        "app_code_free": current_input == digest(""),
     }

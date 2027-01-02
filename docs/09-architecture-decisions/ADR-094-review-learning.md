@@ -453,3 +453,35 @@ finding must be emitted with status open and a record-consistent origin. This
 is a tooling limitation of the publication boundary (moved heads, record
 consistency), not a skipped review: every round was reviewed independently and
 every finding was fixed and re-verified.
+
+## Addendum 2027-01-02 — content-bound build proof, deferred CI gating, flake policy (#1352, #1336)
+
+**Status:** Accepted for implementation; owner acceptance pending.
+
+**D1 — Deferred CI gating.** Review packs and reviewer briefs no longer block on
+CI green; CI runs concurrently and its status is recorded without blocking. CI
+green remains a hard gate only at finalization / `verify-pr` / merge; branch
+protection is unchanged.
+
+**D2/D6/D8 — Content-bound build proof.** The freeze receipt
+(`scripts/review_candidate.py`) records the head SHA (audit) plus an
+`input_digest` over everything that goes into the frozen exe (`src/`,
+`installer/`, `pyproject.toml`, `uv.lock`, `installer/ogp.spec`). `candidate()`
+compares the input digest instead of the commit SHA: a scripts/docs-only commit
+reuses the existing proof; any change to a bundled input invalidates it. An
+app-code-free PR (empty input digest) reuses the proof and the owner may waive
+manual app testing with the rationale recorded in the PR. Legacy receipts
+without `input_digest` fall back to SHA comparison.
+
+**D7 — Flake rerun policy.** `scripts/ci_flake_rerun.py` implements a
+deterministic single-rerun rule for registered known functional/network flakes
+(`KNOWN_FLAKES` registry + `ci-flake` labelled tracking issues). Functional
+timeouts (pytest-timeout) and hard-ceiling duration overruns (#1336) always
+block — they are real regression signals, not flakes.
+
+**#1336 — Duration budget soft tolerance.** `tests/slow_test_warning.py` gains a
+soft tolerance band: over the budget but at or under `budget * ceiling`
+(default 1.5, `--duration-ceiling`) emits a `::warning` and keeps the run green;
+only above the hard ceiling does the run fail. `scripts/ci_timing_followup.py`
+files a deduplicated `ci-timing` labelled tracking issue per over-budget test
+node id with measured time, budget, limits, partition, head SHA and run URL.

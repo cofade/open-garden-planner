@@ -100,6 +100,33 @@ HARNESS, CLOSURE = "harness", "closure"
 NO_TEST_PREFIXES = (
     "docs/", ".claude/", ".agents/", ".codex/", ".github/", "quality/", "installer/",
 )
+
+#: Review-tooling-only patterns (#1352, D3): when every changed file matches one
+#: of these, the selection is the review tests + guard set, not the full closure.
+_REVIEW_TOOLING = (
+    re.compile(r"^scripts/review_[a-z_]+\.py$"),
+    re.compile(r"^scripts/ci_(?:timing_followup|flake_rerun)\.py$"),
+    re.compile(r"^tests/unit/test_review_[a-z_]+\.py$"),
+    re.compile(r"^tests/integration/test_review_[a-z_]+\.py$"),
+    re.compile(r"^tests/unit/test_ci_(?:change_scope|timing_followup|flake_rerun)\.py$"),
+    re.compile(r"^\.agents/skills/ogp-review-learning/"),
+    re.compile(r"^\.claude/skills/ogp-review-learning/"),
+    re.compile(r"^\.codex/agents/(?:senior-reviewer|ogp-3d-reviewer)\.toml$"),
+    re.compile(r"^\.claude/agents/(?:senior-reviewer|ogp-3d-reviewer)\.md$"),
+)
+
+
+def _is_review_tooling(rel: str) -> bool:
+    """True when ``rel`` is a review-tooling-only file (#1352, D3)."""
+    return any(pattern.match(rel) for pattern in _REVIEW_TOOLING)
+
+
+def _review_test_files(repo: Repository) -> set[str]:
+    """The test files that exercise the review tooling (#1352, D3)."""
+    return {
+        test for test in repo.tests
+        if re.match(r"^tests/(?:unit|integration)/test_(?:review|ci_)[a-z_]+\.py$", test)
+    }
 #: Top-level first-party packages and the folder each one lives in.
 PACKAGES = {
     "open_garden_planner": "src/open_garden_planner",
@@ -812,7 +839,23 @@ def select(
     *,
     coverage_map: Mapping[str, set[str]] | None = None,
 ) -> Selection:
-    changes = [classify(repo, rel, coverage_map=coverage_map) for rel in sorted(set(files))]
+    file_list = sorted(set(files))
+    # #1352 D3: when every changed file is review-tooling-only, select the
+    # review tests + guard set instead of the full import closure. Fail-closed:
+    # any non-review file falls through to the normal rules.
+    if file_list and all(_is_review_tooling(rel) for rel in file_list):
+        review_tests = _review_test_files(repo)
+        selected = sorted(review_tests)
+        direct = sorted(review_tests)
+        commands = _commands(repo, selected)
+        changes = [
+            Change(rel, rules=[9], selected=review_tests, direct=review_tests)
+            for rel in file_list
+        ]
+        return Selection(
+            changes, selected, [], sorted(repo.guard_files), commands, None, direct,
+        )
+    changes = [classify(repo, rel, coverage_map=coverage_map) for rel in file_list]
     full = [change.full for change in changes if change.full]
     selected = sorted(set().union(*(change.selected for change in changes)))
     direct = set().union(*(change.direct for change in changes))
