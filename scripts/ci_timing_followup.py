@@ -36,7 +36,9 @@ TITLE_PREFIX = "CI timing: "
 #   "OVER BUDGET: tests/x.py::test_y took 31.0 s, over the 30 s duration budget; ..."
 #   "::warning title=Over the duration budget::tests/x.py::test_y took 22.2 s, ..."
 #   "::error title=Over the duration budget::tests/x.py::test_y took 31.0 s, ..."
-_NODE = re.compile(r"(?:tests|scripts|installer)/\S+?\.py::\S+")
+# The node ID is everything between the prefix and " took ", so parametrized
+# IDs with spaces (test_y[case with spaces]) are captured in full.
+_NODE = re.compile(r"((?:tests|scripts|installer)/\S+?\.py::.+?)(?=\s+took\s)")
 _SECONDS = re.compile(r"took ([0-9]+(?:\.[0-9]+)?) s")
 
 

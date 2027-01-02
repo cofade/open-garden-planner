@@ -39,17 +39,6 @@ from scripts.ci_change_scope import scope
         ("pull_request", ['"docs/\\303\\244.md"'], "full"),
         ("pull_request_target", ["docs/roadmap.md"], "full"),
         ("workflow_dispatch", ["docs/roadmap.md"], "full"),
-        # #1352 D3: review-tooling-only changes map to scope=review
-        ("pull_request", ["scripts/review_learning.py"], "review"),
-        ("pull_request", ["scripts/review_candidate.py", "scripts/review_history.py"], "review"),
-        ("pull_request", ["tests/unit/test_review_learning.py"], "review"),
-        ("pull_request", ["tests/integration/test_review_learning.py"], "review"),
-        ("pull_request", [".agents/skills/ogp-review-learning/SKILL.md"], "review"),
-        ("pull_request", [".claude/skills/ogp-review-learning/references/geometry/pivot.md"], "review"),
-        ("pull_request", ["scripts/review_learning.py", "docs/roadmap.md"], "full"),
-        ("pull_request", ["scripts/review_learning.py", "src/open_garden_planner/app.py"], "full"),
-        ("pull_request", ["scripts/affected_tests.py"], "full"),
-        ("push", ["scripts/review_learning.py"], "full"),
     ],
 )
 def test_scope(event: str, files: list[str], expected: str) -> None:

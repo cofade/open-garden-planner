@@ -50,7 +50,6 @@ from collections.abc import Mapping, Sequence
 from fnmatch import fnmatchcase
 
 DOCS = "docs"
-REVIEW = "review"
 FULL = "full"
 
 #: The modes that make any change full: a symbolic link and a gitlink (submodule).
@@ -58,17 +57,6 @@ SPECIAL_MODES = frozenset({"120000", "160000"})
 
 #: A branch name as GitHub sends it in ``GITHUB_BASE_REF``. Anything else is an error.
 _BASE_REF = re.compile(r"[A-Za-z0-9._/-]+")
-
-#: Review-tooling-only paths (#1352, D3): these map to ``scope=review``.
-_REVIEW_PATTERNS = (
-    re.compile(r"^scripts/review_[a-z_]+\.py$"),
-    re.compile(r"^tests/unit/test_review_[a-z_]+\.py$"),
-    re.compile(r"^tests/integration/test_review_[a-z_]+\.py$"),
-    re.compile(r"^\.agents/skills/ogp-review-learning/"),
-    re.compile(r"^\.claude/skills/ogp-review-learning/"),
-    re.compile(r"^\.codex/agents/(?:senior-reviewer|ogp-3d-reviewer)\.toml$"),
-    re.compile(r"^\.claude/agents/(?:senior-reviewer|ogp-3d-reviewer)\.md$"),
-)
 
 
 def is_documents_only(path: str) -> bool:
@@ -84,26 +72,14 @@ def is_documents_only(path: str) -> bool:
     return "/" not in normal and fnmatchcase(normal, "*.md")
 
 
-def is_review_tooling_only(path: str) -> bool:
-    """True when ``path`` is a review-tooling file (#1352, D3)."""
-    if not path or "\\" in path or path.startswith("/"):
-        return False
-    normal = posixpath.normpath(path)
-    if normal == ".." or normal.startswith("../"):
-        return False
-    return any(pattern.match(normal) for pattern in _REVIEW_PATTERNS)
-
-
 def scope(event: str, files: Sequence[str]) -> str:
-    """``docs``/``review`` for a pull request that changes only those files, else ``full``."""
+    """``docs`` for a pull request that changes documents only, else ``full``."""
     if event != "pull_request":
         return FULL
     if not files:
         return FULL
     if all(is_documents_only(path) for path in files):
         return DOCS
-    if all(is_review_tooling_only(path) for path in files):
-        return REVIEW
     return FULL
 
 

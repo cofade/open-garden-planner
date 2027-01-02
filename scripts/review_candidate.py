@@ -32,27 +32,37 @@ BUNDLE_INPUTS = (
 )
 
 
-def input_digest(base: str, head: str) -> str:
-    """Content digest over every bundled input that changed between base and head.
+def input_digest(_base: str, head: str) -> str:
+    """Content digest over every bundled input at ``head`` (#1352, D2).
 
-    Returns a digest of the sorted (path, blob-sha) pairs for every file under
-    ``BUNDLE_INPUTS`` that differs between ``base`` and ``head``. An empty diff
-    (no bundled input changed) yields the digest of the empty string, which is
-    the signal that an existing build proof can be reused (#1352, D6/D8).
+    Hashes the sorted (mode, path, blob-sha) pairs for EVERY file under
+    ``BUNDLE_INPUTS`` at the head commit — not the diff from base. This makes
+    the digest an absolute content identity: two different source trees always
+    produce different digests, regardless of what the base is. The ``_base``
+    parameter is kept for API compatibility but does not affect the result.
+
+    An app-code-free PR is detected separately by ``bundled_inputs_changed``.
     """
-    paths = changed(base, head)
-    bundled = [p for p in paths if any(p.startswith(prefix) or p == prefix.rstrip("/")
-                                       for prefix in BUNDLE_INPUTS)]
-    if not bundled:
-        return digest("")
     entries = []
-    for path in sorted(bundled):
-        try:
-            blob = git("rev-parse", f"{head}:{path}").strip()
-        except Exception:
-            blob = "deleted"
-        entries.append(f"{path}\0{blob}")
-    return digest("\n".join(entries))
+    listing = git("ls-tree", "-r", "-z", head, "--", *BUNDLE_INPUTS)
+    for entry in listing.split("\0"):
+        if not entry:
+            continue
+        info, path = entry.split("\t", 1)
+        parts = info.split()
+        if len(parts) >= 3 and parts[1] == "blob":
+            entries.append(f"{parts[0]}\0{path}\0{parts[2]}")
+    return digest("\n".join(sorted(entries)))
+
+
+def bundled_inputs_changed(base: str, head: str) -> bool:
+    """True when any bundled exe input differs between base and head (#1352, D8)."""
+    paths = changed(base, head)
+    return any(
+        p.startswith(prefix) or p == prefix.rstrip("/")
+        for p in paths
+        for prefix in BUNDLE_INPUTS
+    )
 
 
 def scope(history: History, base: str, head: str, requirements: str | None = None) -> Record:
@@ -211,6 +221,7 @@ def candidate(
     )
     history.verify(head, base, final=True, requirements=requirements)
     current_input = input_digest(base, head)
+    app_code_free = not bundled_inputs_changed(base, head)
     identity = {
         "pr": number,
         "base": base,
@@ -222,23 +233,25 @@ def candidate(
     proof = receipt_path("review-build.json")
     if proof.exists():
         saved = json.loads(proof.read_text(encoding="utf-8"))
-        # #1352 D2/D6: the proof is content-bound. If the bundled inputs are
-        # unchanged since the freeze (same input digest), the existing build is
+        # #1352 D2/D6: the proof is content-bound. The input_digest is an
+        # absolute content hash of every bundled input at the head commit.
+        # Same digest → identical bundled inputs → the existing build is
         # reused even when the head SHA moved (scripts/docs-only commit).
-        # If any bundled input changed, the digest differs and a fresh freeze
-        # is required.
+        # Different digest → bundled inputs changed → fresh freeze required.
         saved_input = saved.get("input_digest")
-        if saved_input is not None and saved_input != current_input:
-            require(False, "bundled inputs changed since freeze: run freeze on the reviewed head")
-        if saved_input is None:
-            # Legacy receipt without input_digest: fall back to SHA comparison.
+        if saved_input is not None:
             require(
-                saved.get("head") == head and saved.get("build") == identity["build"],
+                saved_input == current_input,
+                "bundled inputs changed since freeze: run freeze on the reviewed head",
+            )
+            require(
+                saved.get("build") == identity["build"],
                 "stale manual build: run freeze on the reviewed head",
             )
         else:
+            # Legacy receipt without input_digest: fall back to SHA comparison.
             require(
-                saved.get("build") == identity["build"],
+                saved.get("head") == head and saved.get("build") == identity["build"],
                 "stale manual build: run freeze on the reviewed head",
             )
     else:
@@ -247,9 +260,9 @@ def candidate(
     receipt = receipt_path("manual-candidate.json")
     if confirmation is None:
         receipt.unlink(missing_ok=True)
-        # #1352 D8: an app-code-free PR (empty input digest) reuses the existing
-        # frozen build; the owner may waive manual app testing with the rationale
-        # recorded in the PR. The exercise still runs to prove the bundle is alive.
+        # #1352 D8: an app-code-free PR reuses the existing frozen build; the
+        # owner may waive manual app testing with the rationale recorded in the
+        # PR. The exercise still runs to prove the bundle is alive.
         exercise(exe)
         require(build_id(exe) == identity["build"], "build changed during verification")
         receipt.write_text(json.dumps(identity), encoding="utf-8")
@@ -264,5 +277,5 @@ def candidate(
         **identity,
         "candidate": token,
         "stage": "handoff" if confirmation is None else "confirmed",
-        "app_code_free": current_input == digest(""),
+        "app_code_free": app_code_free,
     }

@@ -46,8 +46,13 @@ KNOWN_FLAKES: dict[str, str] = {
 _FAILED = re.compile(r"^FAILED\s+((?:tests|scripts|installer)/\S+?\.py::\S+)", re.M)
 # Matches a pytest-timeout failure: "Timeout >300.0s"
 _TIMEOUT = re.compile(r"Timeout\s*>?\s*([0-9.]+)s")
-# Matches a hard-ceiling duration failure from tests/slow_test_warning.py (#1336)
-_HARD_CEILING = re.compile(r"OVER BUDGET(?! \(tolerance\))")
+# Matches a hard-ceiling duration failure from tests/slow_test_warning.py (#1336).
+# CI emits "::error title=Over the duration budget::" (GitHub Actions annotation);
+# local runs emit "OVER BUDGET:" (without the "(tolerance)" soft-band marker).
+_HARD_CEILING = re.compile(
+    r"OVER BUDGET(?! \(tolerance\))"
+    r"|::error title=Over the duration budget::"
+)
 
 
 def parse_failures(text: str) -> list[str]:
