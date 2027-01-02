@@ -183,7 +183,7 @@ def publish(number: int, owner: str, head: str, report: str, records: list[Recor
         # permissive so v1 history is read as published, never re-judged.
         require(data["role"] == "senior", "finalization requires the senior role")
         prior, _ = read_history(records, owner)
-        prior.verify_implementation_anchor(head, data["base"])
+        prior.verify_implementation_anchor(head, data["base"], requirements_digest(number))
     chunks = parts(report)
     # Resume a partial publication only when the exact prefix is already present.
     present = [
@@ -246,7 +246,9 @@ def compact(
         "repository": REPO,
         "pr": number,
         "requirements": requirements_digest(number),
-        "base": args.base,
+        # SR-015: the bound base is the resolved merge-base SHA, never the
+        # author's CLI string, so every event kind records an exact base.
+        "base": git("merge-base", commit(args.base), commit(args.head)).strip(),
         "catalogue": catalogue(None)[0],
         "round": len(history.events) + 1,
     }
@@ -261,7 +263,23 @@ def compact(
         validate_round(report, args.base, args.head, args.role)
         if data["kind"] == "finalization":
             require(args.role == "senior", "finalization requires senior reviewer")
-            history.verify_implementation_anchor(args.head, data["base"])
+            history.verify_implementation_anchor(
+                args.head, data["base"], requirements_digest(number)
+            )
+    else:
+        # SR-015: a forged round on a non-assessment event is refused before any
+        # write; the only accepted off-by-one is the byte-identical retry of the
+        # last archived row (record() pins assessment rounds during replay).
+        expected_round = len(history.events) + 1
+        require(
+            data.get("round") == expected_round
+            or (
+                data.get("round") == len(history.events)
+                and rows
+                and rows[-1][1] == report
+            ),
+            "stale or forged round",
+        )
     require(
         not (data["kind"] == "invalid" and ("original_report" in data or "report" in data)),
         "archive a sanitized reason only",
@@ -276,7 +294,9 @@ def compact(
         return {"digest": key, "preview": comment}
     require(gh("api", "user")["login"] == owner, "only PR author can publish")
     require(view(number)["headRefOid"] == args.head, "head moved")
-    require_current_base(number, args.base, args.head)
+    # SR-014: the current-base guard reads the event's bound base, not CLI
+    # metadata, so a stale author-supplied base cannot survive publication.
+    require_current_base(number, data["base"], args.head)
     missing = reconcile(records, owner, rows)
     if missing:
         sha, pending = rows[-1]
@@ -333,17 +353,29 @@ def visible_text(markdown: str) -> str:
     )
     text = re.sub(r"<((?:https?|mailto):[^>]+)>", r"\1", text)
 
-    def decode_entity(match: re.Match[str]) -> str:
-        name = match.group(1)
+    def decode_entity_value(name: str) -> str:
         if name.lower().startswith("#x"):
             return chr(int(name[2:], 16))
         if name.startswith("#"):
             return chr(int(name[1:]))
-        return ENTITIES.get(name, match.group(0))
+        return ENTITIES.get(name, f"&{name};")
 
-    # Entities decode before markup stripping so &#35; is not eaten as a heading.
-    text = re.sub(r"&(#x?[0-9a-fA-F]+|\w+);", decode_entity, text)
+    # SR-006: markup is stripped before entities decode, so a decoded "#" or "*"
+    # is never eaten as markup. Entities are protected during stripping exactly
+    # like code spans; code-span content stays literal and never decodes.
+    entities: list[str] = []
+
+    def keep_entity(match: re.Match[str]) -> str:
+        entities.append(match.group(1))
+        return f"\x01{len(entities) - 1}\x01"
+
+    text = re.sub(r"&(#x?[0-9a-fA-F]+|\w+);", keep_entity, text)
     text = re.sub(r"[*_`#>~]", "", text)
+
+    def render_entity(match: re.Match[str]) -> str:
+        return decode_entity_value(entities[int(match.group(1))])
+
+    text = re.sub(r"\x01(\d+)\x01", render_entity, text)
     text = re.sub(r"\x00(\d+)\x00", lambda match: spans[int(match.group(1))], text)
     return " ".join(text.split())
 
@@ -465,7 +497,8 @@ def observations(history: History, records: list[Record], pr: Record) -> Record:
         else "ordinary",
         "final_coverage": history.covered.get("senior") == pr["headRefOid"]
         and history.last["senior"]["kind"] == "finalization"
-        and history.last["senior"]["head"] == pr["headRefOid"],
+        and history.last["senior"]["head"] == pr["headRefOid"]
+        and history.approved.get("senior", {}).get("head") == pr["headRefOid"],
         "dispositions": dict(Counter(status.values())),
         "review_seconds": interval_union(history.events, "review_started", "review_finished"),
         "owner_handoff_seconds": interval_union(history.events, "handoff_at", "owner_confirmed_at"),
@@ -486,13 +519,20 @@ def statistics(counts: Counter[str]) -> Record:
     return result
 
 
-def verify(pr: Record, history: History, head: str, base: str, *, final: bool) -> None:
+def verify(
+    pr: Record, history: History, head: str, base: str, *, final: bool, requirements: str
+) -> None:
     required = json.loads((ROOT / "quality/master-protection.json").read_text(encoding="utf-8"))[
         "required_status_checks"
     ]["contexts"]
     failures = differences(pr, head, required)
     require(not failures, ", ".join(failures))
-    history.verify(head, git("merge-base", commit(base), head).strip(), final=final)
+    history.verify(
+        head,
+        git("merge-base", commit(base), head).strip(),
+        final=final,
+        requirements=requirements,
+    )
 
 
 def format_human(command: str, result: Record) -> str:
@@ -676,13 +716,20 @@ def execute(args: argparse.Namespace) -> Record:
             start = commit(args.base)
             require(start == canonical_master(), "fetch current master")
             require(git("merge-base", start, args.head).strip() == start, "rebase onto master")
-            verify(pr, history, args.head, start, final=True)
+            requirements = requirements_digest(number)
+            verify(pr, history, args.head, start, final=True, requirements=requirements)
             result = candidate(
-                history, number, start, args.head, args.exe, getattr(args, "approval", None)
+                history,
+                number,
+                start,
+                args.head,
+                args.exe,
+                getattr(args, "approval", None),
+                requirements,
             )
             fresh, _, _ = archived(number, owner, comments(number))
             require(fresh.previous == history.previous, "evidence changed")
-            verify(view(number), fresh, args.head, start, final=True)
+            verify(view(number), fresh, args.head, start, final=True, requirements=requirements)
             require(
                 start == canonical_master() and commit("HEAD") == args.head,
                 "base or checkout moved during verification",
@@ -690,7 +737,14 @@ def execute(args: argparse.Namespace) -> Record:
             return result
         if args.command == "verify-pr":
             require(commit(args.head) == args.head, "full head required")
-            verify(pr, history, args.head, args.base, final=not args.preliminary)
+            verify(
+                pr,
+                history,
+                args.head,
+                args.base,
+                final=not args.preliminary,
+                requirements=requirements_digest(number),
+            )
             require(view(number)["headRefOid"] == args.head, "PR head moved")
             return {"verified_head": args.head, "final": not args.preliminary}
         if seen:

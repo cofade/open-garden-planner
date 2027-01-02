@@ -24,6 +24,7 @@ Trace units, denominator and direction to the harness. Recompute the claim and t
 - Render entities, reference-style links and nested-destination links before comparing visible characters; plant a wrong visible total in both human and machine outputs.
 - Compare visible totals with an independently rendered oracle for literal markup in code spans, shortcut reference links, numeric entities and nested destinations; never call the production renderer as its own control.
 - Replay historical formatting failures with no format_retries field and require an explicit unavailable value rather than zero; plant a fresh wrong retry total in both human and machine outputs.
+- Render numeric entities that produce Markdown punctuation (the decimal and hexadecimal forms of the hash and asterisk characters) with an independent renderer and require the literal punctuation to survive visible counting; remove tautological assertions and plant a wrong visible total that makes the test fail.
 
 ## Expected
 
@@ -42,5 +43,9 @@ Only implementation and finalization events contribute verdict metrics, and visi
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350
 
 Visible sizes match independent rendering and missing retry data remains unavailable instead of being reported as a measured zero.
+
+Evidence: https://github.com/cofade/open-garden-planner/pull/1350
+
+Entity decoding cannot turn literal visible punctuation into markup, and the independent oracle has a demonstrated failing wrong-total control.
 
 Evidence: https://github.com/cofade/open-garden-planner/pull/1350

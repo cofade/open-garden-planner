@@ -115,7 +115,9 @@ def test_multi_round_cli(repo, monkeypatch, capsys):
             body
             + history.MARK
             + "```json\n"
-            + json.dumps(dict(data, version=1, previous=prev, head=head, role="senior"))
+            + json.dumps(
+                dict(data, version=1, previous=prev, head=head, role="senior", requirements="0" * 64)
+            )
             + "\n```"
         )
         path.write_text(report, encoding="utf-8")
@@ -784,6 +786,7 @@ def senior_v1_report(head_sha, kind, round, previous, findings=None, verdict="cl
         "base": matches["base"],
         "previous": previous,
         "role": "senior",
+        "requirements": "0" * 64,
         "model": "fixture",
         "harness": "pytest",
         "verdict": verdict,
@@ -1015,6 +1018,47 @@ def test_publish_refuses_stale_base(repo, monkeypatch, tmp_path):
     args.head = lessons.commit("HEAD")
     args.base = "origin/master"
     rl.execute(args)
+    assert len(rows) == 1
+
+
+def test_compact_publish_refuses_forged_round(repo, monkeypatch, tmp_path):
+    """SR-015: a forged round on a non-assessment event is refused before any write."""
+    rows = []
+    github_fake(rows, monkeypatch)
+    (repo / "README.md").write_text("one", encoding="utf-8")
+    head = save()
+    path = tmp_path / "report.json"
+
+    def design(round_value):
+        payload = {
+            "sections": {"Design": "Fixture design note"},
+            "kind": "design",
+            "model": "fixture-model",
+            "harness": "pytest-harness",
+            "scope": "Fixture documentation change only",
+            "result": "designed",
+            "reason": "Review design before coding",
+        }
+        if round_value is not None:
+            payload["round"] = round_value
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return rl.execute(
+            rl.argparse.Namespace(
+                pr=[42],
+                command="publish",
+                head=head,
+                base="master",
+                role="senior",
+                report=path,
+                compact=True,
+            )
+        )
+
+    with pytest.raises(ValueError, match="stale or forged round"):
+        design(99)
+    assert not rows
+    # Valid control: the boundary binds the round when the author omits it.
+    design(None)
     assert len(rows) == 1
 
 

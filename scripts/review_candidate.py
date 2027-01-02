@@ -150,12 +150,18 @@ def exercise(exe: Path) -> None:
 
 
 def candidate(
-    history: History, number: int, base: str, head: str, exe: Path, confirmation: str | None
+    history: History,
+    number: int,
+    base: str,
+    head: str,
+    exe: Path,
+    confirmation: str | None,
+    requirements: str,
 ) -> Record:
     require(
         commit("HEAD") == head and not git("status", "--porcelain"), "need clean candidate checkout"
     )
-    history.verify(head, base, final=True)
+    history.verify(head, base, final=True, requirements=requirements)
     identity = {
         "pr": number,
         "base": base,

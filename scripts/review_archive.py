@@ -48,6 +48,7 @@ def prepare(
         "redact private paths and credentials before publication",
     )
     defaults = {"version": 1, "role": role, "head": head, "previous": history.previous}
+    selected = None
     if data["kind"] in {"implementation", "finalization"}:
         # SR-010: headings inside fenced code blocks are not report structure.
         struct = review_history.outside_fences(body)
@@ -60,8 +61,13 @@ def prepare(
         )
         for item in data["findings"]:
             if item["status"] in OPEN:
-                for key in ("impact", "action"):
-                    lessons.detail(item.get(key), f"{item['id']} needs specific {key}")
+                impact = lessons.specific(
+                    item.get("impact"), f"{item['id']} needs specific impact"
+                )
+                action = lessons.specific(
+                    item.get("action"), f"{item['id']} needs specific action"
+                )
+                lessons.distinct(impact, action, f"{item['id']} impact and action")
         selected = review_history.selection(base, head, role)
         defaults.update({key: selected[key] for key in ("base", "suggested", "catalogue")})
         defaults.update(round=len(history.rounds[role]) + 1, skill="ogp-review-learning")
@@ -80,12 +86,22 @@ def prepare(
     for key, value in defaults.items():
         data.setdefault(key, value)
     # SR-015/SR-011: the envelope and requirements digest are bound here, at the
-    # publication boundary; author-supplied values are overwritten, never trusted.
+    # publication boundary; author-supplied values are overwritten, never trusted,
+    # for every event kind.
     for key in ("repository", "pr", "requirements"):
         require(key in bindings, f"missing publication binding {key}")
         data[key] = bindings[key]
-    for key in ("base", "catalogue", "round"):
-        data.setdefault(key, bindings[key])
+    if selected is not None:
+        data["base"] = selected["base"]
+        data["catalogue"] = selected["catalogue"]
+    else:
+        for key in ("base", "catalogue"):
+            require(key in bindings, f"missing publication binding {key}")
+            data[key] = bindings[key]
+        # Round stays setdefault here: re-preparing an already prepared report
+        # must stay byte-identical for the retry path. Forged rounds are refused
+        # at the compact boundary and by record() during replay.
+        data.setdefault("round", bindings["round"])
     require(data["role"] == role, "wrong reviewer")
     require(
         "format_retries" not in data

@@ -259,12 +259,66 @@ tests/integration/test_review_learning.py:
   records remain readable.
 - SR-006: visible_text() protects code spans (literal content survives markup
   stripping), resolves shortcut reference links against collected definitions,
-  and decodes numeric entities before markup stripping so &#35; is not eaten
-  as a heading marker. observations() reports format_retries_recorded and
-  format_retries_unavailable instead of defaulting missing retry history to
-  zero. The visible-total tests use a test-local rendering oracle and never
-  call the production renderer as their own control.
+  and decodes numeric entities after markup stripping, protecting them during
+  stripping like code spans so decoded punctuation such as &#35; survives
+  visible counting (order corrected in addendum 5). observations() reports
+  format_retries_recorded and format_retries_unavailable instead of defaulting
+  missing retry history to zero. The visible-total tests use a test-local
+  rendering oracle and never call the production renderer as their own control.
 
 Enforcement lives at the publication boundaries throughout; the append-only
 record and replay stay permissive so v1 history — including real bypass
 finalizations and pre-envelope decision records — reads as published.
+
+## Addendum 5 — semantic boundary checks, CommonMark fences and bound provenance (#1350 round 5)
+
+Senior review round 5 found eight further escapes; all are closed in the same
+PR and pinned by tests/unit/test_review_learning.py and
+tests/integration/test_review_learning.py:
+
+- SR-004: detail() length checks were surface compliance. New specific() and
+  distinct() helpers refuse generic placeholders, too-short non-statements and
+  reused impact/action sentences for every open finding (open, partial,
+  reintroduced) at the direct, legacy and compact boundaries before any write.
+  Replay stays permissive for v1 history.
+- SR-010: outside_fences() now recognizes only CommonMark-valid fences: at most
+  three spaces of indentation, and a closing fence uses the same character, at
+  least the opening length, with nothing but spaces or tabs after it. An
+  info-string line such as ```python inside an open fence is content, not a
+  closer, so headings that exist only inside an actual fenced block no longer
+  count as structure on any new-publication route. Replay keeps raw-text rules.
+- SR-013: a clean finalization preserves the same-head implementation/carry
+  anchor it confirms; a bypass finalization without one establishes nothing.
+  History.verify now requires the anchor (head and base) in addition to
+  coverage, so replayed bypass finalizations cannot satisfy verify-pr, handoff,
+  confirm or final_coverage. Record and replay stay permissive.
+- SR-011: the anchor record now carries the requirements digest, and
+  verify/verify_implementation_anchor refuse stale or unbound anchor
+  requirements at every readiness boundary (verify-pr, handoff, confirm and
+  finalization publication). Changed requirements cannot inherit approval;
+  legacy events published without a bound digest fail closed.
+- SR-014: the current-base guard reads the event's bound base — a resolved
+  full-SHA merge-base bound at publication — not CLI metadata, for every event
+  kind before any archive or comment write.
+- SR-015: prepare() overwrites base and catalogue from boundary-computed values
+  for every event kind, and the bound base is the resolved merge-base SHA,
+  never the author's CLI string. Round forgery on non-assessment events is
+  refused at the compact boundary; assessment rounds stay pinned by record()
+  during replay. Re-preparing an already prepared report stays byte-identical
+  for the retry path.
+- SR-006: visible_text() now strips markup before decoding entities, protecting
+  entity sequences during stripping exactly like code spans, so decoded
+  punctuation (&#35;, &#42;) survives visible counting while code-span content
+  stays literal. The tautological wrong-total assertion was removed; the oracle
+  test plants a distinctive wrong total that demonstrably surfaces in human
+  output. Addendum 4's entity-order sentence is corrected accordingly.
+- SR-007 (evidence gate): genuine clean implementation and direct finalization
+  samples on the exact candidate, exact-head freeze/exercise/receipt artifacts
+  and post-merge evidence-ref retention remain process obligations; the
+  round-5 reviewer confirmed the code findings independently of them.
+
+The three round-5 lesson proposals (input/boundary.md, tests/sensitivity.md,
+documentation/figures.md) are accepted, applied to both skill libraries and
+recorded as decision events. Enforcement lives at the publication and
+readiness boundaries throughout; the append-only record and replay stay
+permissive so v1 history reads as published.

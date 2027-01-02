@@ -361,18 +361,23 @@ def test_3d_must_precede_senior(monkeypatch, verdict):
     state = rl.History()
     with pytest.raises(ValueError, match="3D"):
         state.record(verdict)
-    state.record({**verdict, "role": "3d"})
-    state.record(verdict)
-    state.verify("b", "a", final=False)
+    clean = {**verdict, "requirements": "r" * 64}
+    state.record({**clean, "role": "3d"})
+    state.record(clean)
+    state.verify("b", "a", final=False, requirements="r" * 64)
     with pytest.raises(ValueError, match="finalization"):
-        state.verify("b", "a", final=True)
-    state.record({**verdict, "round": 2, "kind": "finalization"})
-    state.verify("b", "a", final=True)
+        state.verify("b", "a", final=True, requirements="r" * 64)
+    state.record({**clean, "round": 2, "kind": "finalization"})
+    state.verify("b", "a", final=True, requirements="r" * 64)
     with pytest.raises(ValueError, match="stale"):
-        state.verify("c", "a", final=True)
+        state.verify("c", "a", final=True, requirements="r" * 64)
+    # SR-011: changed requirements refuse readiness on the same head.
+    with pytest.raises(ValueError, match="requirements"):
+        state.verify("b", "a", final=True, requirements="s" * 64)
 
 
 def test_pagination_rest_fallback_and_legacy_summary(monkeypatch):
+    monkeypatch.setattr(rl, "requirements_digest", lambda _n: "0" * 64)
     pages = [[{"body": "a"}] * 100, [{"body": "last"}]]
     monkeypatch.setattr(rl, "gh", lambda *_args: pages)
     assert rl.comments(12)[100]["body"] == "last"
@@ -521,7 +526,7 @@ def test_invalid_attempt_revokes_old_pass_and_requires_fields(monkeypatch, verdi
     )
     assert state.counts["senior.invalid"] == 1
     with pytest.raises(ValueError, match="missing"):
-        state.verify("b", "a", final=False)
+        state.verify("b", "a", final=False, requirements="r" * 64)
 
 
 def test_compact_large_history_format_and_privacy(verdict):
@@ -643,6 +648,35 @@ def test_preflight_rejects_reordered_and_unactionable(verdict):
         with pytest.raises(ValueError, match=field):
             prep(encode({**verdict, "findings": [item]}, body()), history.History())
         item[field] = "Undo loses the original geometry"
+    # SR-004: generic placeholders and too-short non-statements are refused.
+    for bad_text in ("it broke", "fixed it", "Undo goes wrong", "see above"):
+        with pytest.raises(ValueError, match="impact|action|generic|specific"):
+            prep(
+                encode({**verdict, "findings": [{**item, "impact": bad_text}]}, body()),
+                history.History(),
+            )
+    # SR-004: impact and action must be distinct and must not reuse text.
+    with pytest.raises(ValueError, match="distinct|reuse"):
+        prep(
+            encode({**verdict, "findings": [{**item, "action": item["impact"]}]}, body()),
+            history.History(),
+        )
+    with pytest.raises(ValueError, match="distinct|reuse"):
+        prep(
+            encode(
+                {
+                    **verdict,
+                    "findings": [
+                        {**item, "action": item["impact"] + " and pin a regression test for it"}
+                    ],
+                },
+                body(),
+            ),
+            history.History(),
+        )
+    # Valid control: distinct, specific impact and action pass the boundary.
+    ok = {**item, "action": "Pin the geometry with an undo regression test"}
+    prep(encode({**verdict, "findings": [ok]}, body()), history.History())
 
 
 def test_reintroduced_metrics_and_unavailable_times(verdict):
@@ -905,6 +939,11 @@ def test_visible_text_code_spans_shortcuts_and_numeric_entities():
     assert rl.visible_text(shortcut) == "Read the report now"
     assert rl.visible_text("See [undefined] here") == "See [undefined] here"
     assert rl.visible_text("Fish &#38; Chips &#x3c;3") == "Fish & Chips <3"
+    # SR-006: entities decode after markup stripping, so decoded markup
+    # characters survive; code-span content stays literal and never decodes.
+    assert rl.visible_text("### Heading &#35; &#42;") == "Heading # *"
+    assert rl.visible_text("Use `&#35;` literally") == "Use &#35; literally"
+    assert rl.visible_text("&lt;tag&gt; &amp; &#x26;") == "<tag> & &"
 
 
 def test_visible_totals_match_independent_rendering_oracle(verdict):
@@ -928,27 +967,35 @@ def test_visible_totals_match_independent_rendering_oracle(verdict):
     result = rl.observations(state, [{"body": comment}], {"headRefOid": "b"})
     assert result["visible_chars"] == expected
     assert result["raw_chars"] == len(comment)
-    # A planted wrong total in the machine output no longer matches the oracle.
-    tampered = dict(result, visible_chars=expected + 1)
-    assert tampered["visible_chars"] != len(oracle(comment))
-    human = rl.format_human(
-        "summary",
-        {
-            "pull_requests": {
-                1: {
-                    "previous": "x",
-                    "covered": {},
-                    "observations": result,
-                    "findings": {},
-                    "pending": [],
-                    "stats": {},
-                }
+
+    def human_for(observations):
+        return rl.format_human(
+            "summary",
+            {
+                "pull_requests": {
+                    1: {
+                        "previous": "x",
+                        "covered": {},
+                        "observations": observations,
+                        "findings": {},
+                        "pending": [],
+                        "stats": {},
+                    }
+                },
+                "aggregate": {},
             },
-            "aggregate": {},
-        },
-    )
+        )
+
+    human = human_for(result)
     assert str(expected) in human
-    assert str(expected + 1) not in human.replace(str(expected), "", 1) or True
+    # SR-006: a planted wrong total demonstrably surfaces — the human output
+    # reports the machine value and never silently recomputes or masks it.
+    wrong = expected + 1000003
+    tampered = dict(result, visible_chars=wrong)
+    assert tampered["visible_chars"] != len(oracle(comment))
+    tampered_human = human_for(tampered)
+    assert str(wrong) in tampered_human
+    assert str(wrong) not in human
 
 
 def test_format_retries_unavailable_not_false_zero(verdict):
@@ -989,18 +1036,24 @@ def test_format_retries_unavailable_not_false_zero(verdict):
 
 
 def test_anchor_base_mismatch_and_same_head_changes_revoked(verdict):
-    """SR-013: the anchor record binds head, base and kind; later rounds revoke it."""
+    """SR-013/SR-011: the anchor binds head, base, kind and requirements."""
     state = history.History()
     clean = {**verdict, "head": "b", "base": "a1", "requirements": "r" * 64}
     state.record(clean)
-    state.verify_implementation_anchor("b", "a1")
+    state.verify_implementation_anchor("b", "a1", "r" * 64)
     with pytest.raises(ValueError, match="anchor base"):
-        state.verify_implementation_anchor("b", "a2")
+        state.verify_implementation_anchor("b", "a2", "r" * 64)
+    with pytest.raises(ValueError, match="requirements"):
+        state.verify_implementation_anchor("b", "a1", "s" * 64)
+    # SR-013: a clean finalization on the same head preserves the anchor it confirms.
+    state.record({**clean, "round": 2, "kind": "finalization"})
+    state.verify_implementation_anchor("b", "a1", "r" * 64)
+    state.verify("b", "a1", final=True, requirements="r" * 64)
     # A changes round on the same head revokes both coverage and the anchor.
     state.record(
         {
             **clean,
-            "round": 2,
+            "round": 3,
             "verdict": "changes",
             "findings": [
                 {
@@ -1017,7 +1070,15 @@ def test_anchor_base_mismatch_and_same_head_changes_revoked(verdict):
         }
     )
     with pytest.raises(ValueError, match="clean review"):
-        state.verify_implementation_anchor("b", "a1")
+        state.verify_implementation_anchor("b", "a1", "r" * 64)
+    # SR-013: implementation on A plus a clean finalization on B (bypass) is
+    # recorded as published, but readiness on B refuses: no anchor covers B.
+    bypass = history.History()
+    bypass.record({**clean, "head": "a9"})
+    bypass.record({**clean, "head": "b", "round": 2, "kind": "finalization"})
+    assert bypass.covered.get("senior") == "b"
+    with pytest.raises(ValueError, match="implementation anchor"):
+        bypass.verify("b", "a1", final=True, requirements="r" * 64)
 
 
 def test_prepare_binds_envelope_and_refuses_missing_provenance(verdict):
@@ -1035,12 +1096,19 @@ def test_prepare_binds_envelope_and_refuses_missing_provenance(verdict):
         "repository": "evil/fake",
         "pr": 999,
         "requirements": "f" * 64,
+        "base": "evil-base",
+        "catalogue": "evil-catalogue",
     }
     report = prep(json.dumps(payload), history.History())
     data = history.unpack(report)[1]
     assert data["repository"] == BINDINGS["repository"]
     assert data["pr"] == BINDINGS["pr"]
     assert data["requirements"] == BINDINGS["requirements"]
+    # SR-015: base and catalogue are overwritten from the boundary too. Round
+    # forgery is refused at the compact boundary (pinned in the integration
+    # tests); prepare keeps the value so retries stay byte-identical.
+    assert data["base"] == BINDINGS["base"]
+    assert data["catalogue"] == BINDINGS["catalogue"]
     for missing in ("model", "harness", "scope", "result", "evidence"):
         broken = {k: v for k, v in payload.items() if k != missing}
         with pytest.raises(ValueError, match=missing):
@@ -1060,6 +1128,43 @@ def test_prepare_binds_envelope_and_refuses_missing_provenance(verdict):
     prep(json.dumps(carry), history.History())
     with pytest.raises(ValueError, match="model"):
         prep(json.dumps({k: v for k, v in carry.items() if k != "model"}), history.History())
+
+
+def test_outside_fences_commonmark_syntax():
+    """SR-010: only CommonMark-valid closers end a fence."""
+    # An info-string line inside an open fence is content, not a closer.
+    assert history.outside_fences("```\ncode\n```python\nmore\n```\nafter").splitlines() == [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "after",
+    ]
+    # A mismatched fence character does not close.
+    assert history.outside_fences("```\nx\n~~~\ny\n```\nz").splitlines() == [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "z",
+    ]
+    # A shorter closer does not close.
+    assert history.outside_fences("````\nx\n```\ny\n````\nz").splitlines() == [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "z",
+    ]
+    # Indented lines (4+ spaces) are indented code, never fences.
+    assert history.outside_fences("    ```\nx").splitlines() == ["    ```", "x"]
+    # A backtick info string containing a backtick is not an opener.
+    assert history.outside_fences("```a`b\nx").splitlines() == ["```a`b", "x"]
+    # Trailing text after a closer candidate keeps the fence open.
+    assert history.outside_fences("```\nx\n``` trailing\ny") == "\n\n\n"
 
 
 def test_fenced_headings_and_verdict_are_not_structure(verdict, monkeypatch):
@@ -1083,3 +1188,11 @@ def test_fenced_headings_and_verdict_are_not_structure(verdict, monkeypatch):
     state = history.History()
     state.replay(fenced)
     assert state.rounds["senior"] == ["b"]
+    # SR-010: an info-string line never closes a fence, so structure that exists
+    # only inside an actual fenced block is refused on new publications.
+    sneaky = "```\n```python\n" + text
+    sneaky_report = sneaky + history.MARK + "```json\n" + json.dumps(data) + "\n```"
+    with pytest.raises(ValueError, match="missing Requirements coverage"):
+        history.validate_round(sneaky_report, "a", "b", "senior")
+    with pytest.raises(ValueError, match="exact role headings"):
+        prep(sneaky_report, history.History())

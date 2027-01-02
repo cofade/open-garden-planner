@@ -21,9 +21,11 @@ from scripts.review_lessons import (
     commit,
     detail,
     digest,
+    distinct,
     git,
     require,
     snapshot,
+    specific,
     suggest,
 )
 
@@ -101,27 +103,35 @@ def unpack(text: str) -> tuple[str, Record]:
     return detail(body, "report body"), data
 
 
+FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
+
+
 def outside_fences(text: str) -> str:
     """SR-010: blank fenced code block contents, keeping the line layout.
 
-    Headings, verdict lines and severity sections inside fenced blocks are
-    presentation examples, not report structure. New publications are validated
-    against the fence-stripped text; replay keeps the historical raw-text rules
-    so v1 history reads as published.
+    Only CommonMark-valid fences count: at most three spaces of indentation,
+    and a closing fence uses the same character, at least the opening length,
+    with nothing but spaces/tabs after it. An info-string line such as
+    ```python inside an open fence is content, not a closer. New publications
+    are validated against the fence-stripped text; replay keeps the historical
+    raw-text rules so v1 history reads as published.
     """
     out = []
-    fence: str | None = None
+    fence: tuple[str, int] | None = None
     for line in text.splitlines():
-        match = re.match(r"^[ \t]*(`{3,}|~{3,})", line)
-        if match:
-            marker = match.group(1)
-            if fence is None:
-                fence = marker
-            elif marker[0] == fence[0] and len(marker) >= len(fence):
-                fence = None
-            out.append("")
-        else:
-            out.append("" if fence else line)
+        if fence is None:
+            match = FENCE_OPEN.match(line)
+            if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
+                fence = (match.group(1)[0], len(match.group(1)))
+                out.append("")
+                continue
+            out.append(line)
+            continue
+        match = FENCE_CLOSE.match(line)
+        if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= fence[1]:
+            fence = None
+        out.append("")
     return "\n".join(out)
 
 
@@ -360,11 +370,13 @@ def validate_round(text: str, base: str, head: str, role: str, *, replay: bool =
             require(section and re.search(rf"\b{key}\b", section[0]), f"missing or misranked {key}")
     if not replay:
         # SR-004: every publication boundary (direct, legacy and compact) requires
-        # specific impact and action for each open blocker before any write.
+        # specific, distinct impact and action for each open blocker before any
+        # write; generic placeholders and reused sentences are refused.
         for item in data["findings"]:
             if item["status"] in OPEN:
-                for key in ("impact", "action"):
-                    detail(item.get(key), f"{item['id']} needs specific {key}")
+                impact = specific(item.get("impact"), f"{item['id']} needs specific impact")
+                action = specific(item.get("action"), f"{item['id']} needs specific action")
+                distinct(impact, action, f"{item['id']} impact and action")
     if data["verdict"] == "changes":
         require(
             any(f["status"] in OPEN for f in data["findings"]),
@@ -495,9 +507,9 @@ class History:
         self.counts[f"{role}.{data['kind']}"] += 1
         self.covered.pop(role, None)
         # SR-013: any new round revokes the implementation/carry anchor; only a
-        # clean implementation round or an explicit verified carry re-establishes
-        # it, as one provenance record with its own head, base and kind.
-        self.approved.pop(role, None)
+        # clean implementation round, an explicit verified carry, or a clean
+        # finalization confirming the same-head anchor re-establishes it.
+        anchor = self.approved.pop(role, None)
         if data["verdict"] == "clean":
             self.covered[role] = head
             self.clean[role] = data
@@ -506,7 +518,18 @@ class History:
                     "head": head,
                     "base": data["base"],
                     "kind": "implementation",
+                    "requirements": data.get("requirements"),
                 }
+            elif (
+                data["kind"] == "finalization"
+                and anchor is not None
+                and anchor["head"] == head
+                and anchor["base"] == data["base"]
+            ):
+                # SR-013: a clean finalization preserves the same-head
+                # implementation/carry anchor it confirms; a bypass finalization
+                # without such an anchor establishes nothing.
+                self.approved[role] = anchor
 
     def decide(self, data: Record) -> None:
         key = data["proposal"]
@@ -601,13 +624,27 @@ class History:
             "head": head,
             "base": anchor_base,
             "kind": "carry",
+            "requirements": data.get("requirements"),
         }
         self.counts[f"{role}.carry.{data['exception']}"] += 1
 
-    def verify(self, head: str, base: str, *, final: bool) -> None:
+    def verify(self, head: str, base: str, *, final: bool, requirements: str) -> None:
         for role in ["3d", "senior"] if self.visual else ["senior"]:
             require(self.covered.get(role) == head, f"missing or stale {role} review")
             require(self.last[role]["base"] == base, f"stale {role} merge base")
+            # SR-013/SR-011: readiness requires the implementation/carry anchor
+            # with matching head, base and current requirements digest. Replayed
+            # bypass finalizations set covered/last but never establish an anchor.
+            anchor = self.approved.get(role)
+            require(
+                anchor is not None and anchor["head"] == head,
+                f"missing or stale {role} implementation anchor",
+            )
+            require(anchor["base"] == base, f"stale {role} anchor base")
+            require(
+                anchor.get("requirements") == requirements,
+                f"stale or unbound {role} anchor requirements",
+            )
         require(
             not final
             or (
@@ -625,10 +662,11 @@ class History:
                     "accepted lesson reverted",
                 )
 
-    def verify_implementation_anchor(self, head: str, base: str) -> None:
-        """SR-013: finalization may only confirm a head whose current clean state
-        is anchored by a clean same-head implementation review or an explicit
-        verified carry, and the anchor's own base must match the publication base.
+    def verify_implementation_anchor(self, head: str, base: str, requirements: str) -> None:
+        """SR-013/SR-011: finalization may only confirm a head whose current clean
+        state is anchored by a clean same-head implementation review or an explicit
+        verified carry, and the anchor's own base and requirements digest must match
+        the publication boundary.
 
         Enforced at both publication boundaries; record/replay stays permissive
         so v1 history — including bypass finalizations — reads as published.
@@ -644,6 +682,10 @@ class History:
                 f"missing or stale {role} implementation review or verified carry",
             )
             require(anchor["base"] == base, f"stale {role} anchor base")
+            require(
+                anchor.get("requirements") == requirements,
+                f"stale or unbound {role} anchor requirements",
+            )
 
     def metrics(self) -> Counter[str]:
         counts = self.counts.copy()

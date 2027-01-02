@@ -35,6 +35,68 @@ def detail(value: object, field: str) -> str:
     return str(value)
 
 
+GENERIC = {
+    "it broke",
+    "fixed it",
+    "bug",
+    "broken",
+    "buggy",
+    "issue",
+    "problem",
+    "wrong",
+    "bad",
+    "fail",
+    "fails",
+    "failed",
+    "error",
+    "stuff",
+    "things",
+    "something",
+    "tbd",
+    "todo",
+    "n a",
+    "none",
+    "unknown",
+    "see above",
+    "as above",
+    "same as above",
+    "ditto",
+    "various",
+    "etc",
+    "major issue",
+    "minor issue",
+    "critical bug",
+    "needs fix",
+    "fix needed",
+    "not working",
+    "does not work",
+}
+
+
+def _normalized(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+def specific(value: object, field: str, *, words: int = 5) -> str:
+    """SR-004: semantic specificity for finding impact/action text.
+
+    Length alone is surface compliance: generic placeholders and one-line
+    non-statements are refused at every publication boundary.
+    """
+    text = detail(value, field)
+    normalized = _normalized(text)
+    require(len(normalized.split()) >= words, f"{field} is too generic")
+    require(normalized not in GENERIC, f"{field} is a generic placeholder")
+    return text
+
+
+def distinct(impact: str, action: str, field: str) -> None:
+    """SR-004: impact and action must not reuse each other's text."""
+    left, right = _normalized(impact), _normalized(action)
+    require(left != right, f"{field} must be distinct")
+    require(left not in right and right not in left, f"{field} must not reuse text")
+
+
 def digest(data: str) -> str:
     return hashlib.sha256(data.replace("\r\n", "\n").encode()).hexdigest()
 
