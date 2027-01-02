@@ -49,7 +49,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
-      visual: ${{ steps.visual.outputs.visual }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,15 +74,6 @@ jobs:
           test -n "$BASE_SHA" && git show "${BASE_SHA}:scripts/ci_change_scope.py" > "$RUNNER_TEMP/ci_change_scope.py" || { echo "scope=full" | tee -a "$GITHUB_OUTPUT"; exit 0; }
           python "$RUNNER_TEMP/ci_change_scope.py"
 
-      # #1352 D4: detect whether any visual (3D-rendered) path changed. The Render 3D
-      # jobs below skip when visual=false. Fail-closed: any error prints visual=true.
-      # Uses the PR's own copy (detection is advisory, not a merge gate).
-      - name: Detect visual changes
-        id: visual
-        shell: bash
-        run: |
-          python scripts/ci_visual_scope.py || echo "visual=true" | tee -a "$GITHUB_OUTPUT"
-
   # The default (non-perf) suite in four disjoint partitions (#1051). Each runner keeps
   # the tests whose `sha256(nodeid) % 4` equals its index (scripts/ci_shard.py, the same
   # plug-in the Coverage partitions load), so no hand-kept file list can drift and the
@@ -92,9 +82,6 @@ jobs:
     name: Test partition (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     needs: [changes]
-    permissions:
-      contents: read
-      issues: write
     strategy:
       fail-fast: false
       matrix:
@@ -151,19 +138,6 @@ jobs:
         run: |
           set -o pipefail
           python -m pytest tests/ -v --durations=0 --duration-budget 20 -p scripts.ci_shard --shard=${{ matrix.shard }}/4 -m "${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}" 2>&1 | tee test-durations.txt
-
-      # #1352 D7: detect known flakes on failure and file ci-flake tracking issues.
-      # Report only — never changes the job outcome. Functional timeouts and
-      # hard-ceiling duration overruns always block (no rerun authorised).
-      - name: Detect known flakes (#1352 D7)
-        if: failure()
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          python scripts/ci_flake_rerun.py --report test-durations.txt --head-sha "${{ github.sha }}" --run-url "$RUN_URL" || true
 
       - name: Upload the partition's duration report
         if: always()
@@ -252,7 +226,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      issues: write
     steps:
       - name: Require every partition
         shell: bash
@@ -294,19 +267,6 @@ jobs:
         with:
           name: test-durations-linux
           path: test-durations.txt
-
-      # #1336: file deduplicated ci-timing tracking issues for over-budget tests.
-      # Only on master pushes — PR runs carry the ::warning annotation already and
-      # must not spam issues for a single runner spike. Never fails the job.
-      - name: File timing follow-up issues (#1336)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.join.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          python scripts/ci_timing_followup.py --report test-durations.txt --budget 20 --partition joined --head-sha "${{ github.sha }}" --run-url "$RUN_URL" || true
 
       # Report only. A missing baseline (the first run, an expired artifact, a token
       # without `actions: read`) is tolerated here, and the script always exits 0.
@@ -586,8 +546,7 @@ jobs:
     name: Render 3D (${{ matrix.os }}, ${{ matrix.group }})
     runs-on: ${{ matrix.os }}
     needs: [changes]
-    # #1352 D4: skip when no visual path changed. Fail-closed: visual=true on error.
-    if: needs.changes.outputs.scope == 'full' && needs.changes.outputs.visual == 'true'
+    if: needs.changes.outputs.scope == 'full'
     timeout-minutes: 45
     strategy:
       fail-fast: false

@@ -289,13 +289,12 @@ whether the map job becomes permanent.
 
 The draft hosts the entire review history. Keep the existing local gates before each push. Review runs alongside CI. Both must succeed before readiness.
 
-## Addendum 2027-01-02 — render-tier scoping (#1352, D4)
+## Addendum 2027-01-02 — render-tier scoping deferred (#1352, D4)
 
-**Status:** Accepted for implementation; owner acceptance pending.
+**Status:** Deferred to follow-up PR.
 
-The `changes` job of `.github/workflows/ci.yml` gains a `visual` output from
-`scripts/ci_visual_scope.py`, which reuses `scripts/review_history.needs_visual`
-to detect whether any 3D-rendered path changed. The Render 3D jobs skip when
-`visual=false`; they run when `visual=true` or on any detection error
-(fail-closed). The required Test and Coverage aggregators are unchanged — render
-tiering was never a required check.
+Render-tier scoping (skipping Render 3D CI jobs when no visual path changed)
+was designed and a detection script written, but the CI workflow integration
+is deferred. The workflow is pinned by `tests/unit/test_gate_commands.py`;
+changes require updating those pins together with the workflow. The existing
+behaviour (Render 3D jobs run when `scope=full`) is unchanged.

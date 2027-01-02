@@ -454,32 +454,40 @@ is a tooling limitation of the publication boundary (moved heads, record
 consistency), not a skipped review: every round was reviewed independently and
 every finding was fixed and re-verified.
 
-## Addendum 2027-01-02 (revised) — CI workflow integration (#1352, #1336)
+## Addendum 2027-01-02 — CI tooling scripts (#1352, #1336)
 
 **Status:** Accepted for implementation; owner acceptance pending.
 
-Building on the earlier addendum, the CI workflow (`.github/workflows/ci.yml`)
-now integrates the new tooling:
+This addendum records the CI/review tooling scripts delivered in PR #1354.
+CI workflow integration (render-tier scoping, automated issue filing from CI)
+is deferred to a follow-up PR — the workflow is pinned by
+`tests/unit/test_gate_commands.py` and changes require updating those pins
+together with the workflow.
 
-- **Render-tier scoping (D4):** the `changes` job emits a `visual` output from
-  `scripts/ci_visual_scope.py` (reusing `needs_visual`). Render 3D jobs skip
-  when `visual=false`; fail-closed on error. ADR-085 addendum records this.
-- **Timing follow-up (#1336):** the `test` job files deduplicated `ci-timing`
-  issues via `scripts/ci_timing_followup.py` on master pushes only (PR runs
-  carry `::warning` annotations already). `issues: write` permission added.
-- **Flake detection (D7):** test-shards runs `scripts/ci_flake_rerun.py` on
-  failure to file `ci-flake` tracking issues. Report-only; functional timeouts
-  and hard-ceiling overruns always block. The single-rerun authorisation is
-  recorded in `GITHUB_OUTPUT` for a human or follow-up workflow to act on.
-- **Content-bound build proof (D2/D6/D8):** `input_digest` in
+- **#1336 — Duration budget soft tolerance:** `tests/slow_test_warning.py` gains
+  a soft tolerance band: over the budget but at or under `budget * ceiling`
+  (default 1.5, `--duration-ceiling`) emits a `::warning` and keeps the run
+  green; only above the hard ceiling does the run fail. `--duration-tolerance`
+  (default 1.25) sets the soft band for messaging. `--duration-ceiling=1.0`
+  restores the pre-#1336 strict behaviour. `slow_ok(reason=..., ceiling=...)`
+  remains the explicit escape hatch.
+- **#1336 — Timing follow-up script:** `scripts/ci_timing_followup.py` parses
+  pytest output for over-budget entries and files/updates a deduplicated
+  `ci-timing` labelled tracking issue per test node id. Not yet connected to
+  the CI workflow (deferred, see above).
+- **#1352 D2/D6/D8 — Content-bound build proof:** `input_digest` in
   `scripts/review_candidate.py` hashes the absolute content of ALL bundled
   inputs at head via `git ls-tree` (mode, path, blob-sha), not the diff from
   base. Two different trees always produce different digests.
   `bundled_inputs_changed()` detects app-code-free PRs for the D8 waiver.
-- **#1336 — Duration budget soft tolerance:** `tests/slow_test_warning.py` gains
-  a soft tolerance band: over the budget but at or under `budget * ceiling`
-  (default 1.5, `--duration-ceiling`) emits a `::warning` and keeps the run
-  green; only above the hard ceiling does the run fail. `--duration-ceiling=1.0`
-  restores the pre-#1336 strict behaviour. `scripts/ci_timing_followup.py`
-  files a deduplicated `ci-timing` labelled tracking issue per over-budget test
-  node id with measured time, budget, limits, partition, head SHA and run URL.
+  Legacy receipts without `input_digest` fall back to SHA comparison.
+- **#1352 D7 — Flake rerun policy script:** `scripts/ci_flake_rerun.py`
+  implements a deterministic single-rerun rule for registered known flakes
+  (`KNOWN_FLAKES` registry + `ci-flake` labelled tracking issues). Functional
+  timeouts and hard-ceiling duration overruns always block. Not yet connected
+  to the CI workflow (deferred, see above).
+- **Deferred to follow-up:** D1 (deferred CI gating mechanism), D3 (scoped test
+  selection — reverted after review found the CI workflow cannot consume the
+  `review` scope), D4 (render-tier scoping — script written but workflow
+  integration deferred), D5 (parallel local gates documentation), WP5/WP6
+  CI workflow integration.

@@ -454,9 +454,11 @@ class SlowTestWarning:
         if self.over_tolerance and self.budget is not None:
             terminalreporter.section("Tests over the duration budget (within tolerance, #1336)")
             for node_id, seconds in sorted(self.over_tolerance, key=lambda entry: -entry[1]):
+                soft = self.budget * self.tolerance
+                hard = self.budget * self.ceiling
                 text = (
                     f"{node_id} took {seconds:.1f} s, over the {self.budget:g} s duration budget"
-                    f" but within the {self.budget * self.tolerance:g} s tolerance;"
+                    f" (soft tolerance {soft:g} s, hard ceiling {hard:g} s);"
                     " make it faster or mark it slow_ok(reason=...) (#1336)"
                 )
                 terminalreporter.write_line(
