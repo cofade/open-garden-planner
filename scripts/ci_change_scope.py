@@ -1,8 +1,8 @@
-"""Decide whether a CI run tests the whole suite or only the guard set (#1060, ADR-058).
+"""Decide whether a CI run tests the whole suite or only a subset (#1060, ADR-058).
 
 The ``changes`` job of ``.github/workflows/ci.yml`` runs this script. It prints one
-line, ``scope=docs`` or ``scope=full``, and appends the same line to the file that
-``GITHUB_OUTPUT`` names.
+line, ``scope=docs``, ``scope=review`` or ``scope=full``, and appends the same
+line to the file that ``GITHUB_OUTPUT`` names.
 
 The answer is ``docs`` only when all of these are true:
 
@@ -10,6 +10,13 @@ The answer is ``docs`` only when all of these are true:
 * the list of changed files between the merge base and the head is not empty;
 * every changed file is a documents-only file: a path under ``docs/`` or a ``*.md``
   file in the repository root.
+
+The answer is ``review`` (#1352, D3) when the event is ``pull_request`` and every
+changed file is review-tooling-only: ``scripts/review_*.py``, their tests under
+``tests/unit/test_review_*.py`` and ``tests/integration/test_review_*.py``, and
+the review skill files under ``.agents/skills/ogp-review-learning/`` and
+``.claude/skills/ogp-review-learning/``. A ``review`` scope runs the review tests
+plus the guard set, the parity and context gates — not the full suite.
 
 In every other case the answer is ``full``: a push to ``master``, an empty list, one
 file outside the patterns (``.claude/``, ``.agents/``, ``.codex/``, ``.github/``,

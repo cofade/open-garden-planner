@@ -288,3 +288,13 @@ whether the map job becomes permanent.
 ## Addendum — draft timing (ADR-094)
 
 The draft hosts the entire review history. Keep the existing local gates before each push. Review runs alongside CI. Both must succeed before readiness.
+
+## Addendum 2027-01-02 — render-tier scoping deferred (#1352, D4)
+
+**Status:** Deferred to follow-up PR.
+
+Render-tier scoping (skipping Render 3D CI jobs when no visual path changed)
+was designed and a detection script written, but the CI workflow integration
+is deferred. The workflow is pinned by `tests/unit/test_gate_commands.py`;
+changes require updating those pins together with the workflow. The existing
+behaviour (Render 3D jobs run when `scope=full`) is unchanged.

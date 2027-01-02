@@ -453,3 +453,41 @@ finding must be emitted with status open and a record-consistent origin. This
 is a tooling limitation of the publication boundary (moved heads, record
 consistency), not a skipped review: every round was reviewed independently and
 every finding was fixed and re-verified.
+
+## Addendum 2027-01-02 — CI tooling scripts (#1352, #1336)
+
+**Status:** Accepted for implementation; owner acceptance pending.
+
+This addendum records the CI/review tooling scripts delivered in PR #1354.
+CI workflow integration (render-tier scoping, automated issue filing from CI)
+is deferred to a follow-up PR — the workflow is pinned by
+`tests/unit/test_gate_commands.py` and changes require updating those pins
+together with the workflow.
+
+- **#1336 — Duration budget soft tolerance:** `tests/slow_test_warning.py` gains
+  a soft tolerance band: over the budget but at or under `budget * ceiling`
+  (default 1.5, `--duration-ceiling`) emits a `::warning` and keeps the run
+  green; only above the hard ceiling does the run fail. `--duration-tolerance`
+  (default 1.25) sets the soft band for messaging. `--duration-ceiling=1.0`
+  restores the pre-#1336 strict behaviour. `slow_ok(reason=..., ceiling=...)`
+  remains the explicit escape hatch.
+- **#1336 — Timing follow-up script:** `scripts/ci_timing_followup.py` parses
+  pytest output for over-budget entries and files/updates a deduplicated
+  `ci-timing` labelled tracking issue per test node id. Not yet connected to
+  the CI workflow (deferred, see above).
+- **#1352 D2/D6/D8 — Content-bound build proof:** `input_digest` in
+  `scripts/review_candidate.py` hashes the absolute content of ALL bundled
+  inputs at head via `git ls-tree` (mode, path, blob-sha), not the diff from
+  base. Two different trees always produce different digests.
+  `bundled_inputs_changed()` detects app-code-free PRs for the D8 waiver.
+  Legacy receipts without `input_digest` fall back to SHA comparison.
+- **#1352 D7 — Flake rerun policy script:** `scripts/ci_flake_rerun.py`
+  implements a deterministic single-rerun rule for registered known flakes
+  (`KNOWN_FLAKES` registry + `ci-flake` labelled tracking issues). Functional
+  timeouts and hard-ceiling duration overruns always block. Not yet connected
+  to the CI workflow (deferred, see above).
+- **Deferred to follow-up:** D1 (deferred CI gating mechanism), D3 (scoped test
+  selection — reverted after review found the CI workflow cannot consume the
+  `review` scope), D4 (render-tier scoping — script written but workflow
+  integration deferred), D5 (parallel local gates documentation), WP5/WP6
+  CI workflow integration.

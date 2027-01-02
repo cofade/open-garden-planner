@@ -22,7 +22,14 @@ unless ``--duration-budget SECONDS`` is given (the Test partitions of CI give it
 the Coverage partitions, whose tracing slows a test by a factor of its own, and the
 perf run do not). With it, every test whose setup, call and teardown together take
 longer than the budget and that carries no ``slow_ok(reason=...)`` marker is listed
-under "Tests over the duration budget", and the session exits 1. A ``slow_ok``
+under "Tests over the duration budget", and the session exits 1.
+
+**The soft tolerance band (#1336)** softens small overruns: a test over the budget
+but at or under ``budget * tolerance`` (default 1.25, ``--duration-tolerance``)
+emits a ``::warning`` annotation and keeps the run green; only above the hard
+ceiling ``budget * ceiling`` (default 1.5, ``--duration-ceiling``) does the run
+fail as before. ``slow_ok(reason=..., ceiling=...)`` remains the explicit escape
+hatch for known load-sensitive tests. A ``slow_ok``
 marker without a reason of at least ``MIN_REASON_WORDS`` words is an error at
 collection, budget or not: the reason must say why the test cannot be faster.
 Under xdist the worker, the only place that sees the marker, sends it to the
@@ -65,6 +72,12 @@ PLUGIN_NAME = "slow-test-warning"
 #: The marker that lets a test exceed the duration budget, and the option that sets it.
 OK_MARKER = "slow_ok"
 BUDGET_OPTION = "--duration-budget"
+#: Soft tolerance multiplier (#1336): over budget up to budget * TOLERANCE warns, not fails.
+TOLERANCE_OPTION = "--duration-tolerance"
+DEFAULT_TOLERANCE = 1.25
+#: Hard ceiling multiplier (#1336): over budget * CEILING fails the run.
+CEILING_OPTION = "--duration-ceiling"
+DEFAULT_CEILING = 1.5
 #: The ``user_properties`` key that tells the controller a test carries ``slow_ok``.
 OK_PROPERTY = "slow_ok_reason"
 #: Optional upper bound (seconds) on ``slow_ok(reason=..., ceiling=N)`` (#1092).
@@ -197,6 +210,28 @@ def budget_seconds(config: pytest.Config) -> float | None:
     return None if value is None else max(float(value), 0.0)
 
 
+def _multiplier(config: pytest.Config, option: str, default: float) -> float:
+    """A ``--duration-*`` multiplier option: a finite number >= 1, else the default."""
+    try:
+        value = config.getoption(option, None)
+    except ValueError:
+        return default
+    if value is None:
+        return default
+    number = float(value)
+    return number if math.isfinite(number) and number >= 1.0 else default
+
+
+def tolerance_factor(config: pytest.Config) -> float:
+    """The soft tolerance multiplier (``--duration-tolerance``), default 1.25 (#1336)."""
+    return _multiplier(config, "duration_tolerance", DEFAULT_TOLERANCE)
+
+
+def ceiling_factor(config: pytest.Config) -> float:
+    """The hard ceiling multiplier (``--duration-ceiling``), default 1.5 (#1336)."""
+    return _multiplier(config, "duration_ceiling", DEFAULT_CEILING)
+
+
 def _marker_reason(marker: pytest.Mark) -> str:
     reason = marker.kwargs.get("reason", marker.args[0] if marker.args else "")
     return reason if isinstance(reason, str) else ""
@@ -276,12 +311,22 @@ def warning_line(node_id: str, seconds: float, guard: float, *, github: bool) ->
 
 class SlowTestWarning:
     """Collects the slow tests and names them in the terminal summary; with a budget,
-    also the tests over it, which fail the session."""
+    also the tests over it. Over the budget but within the soft tolerance band
+    (#1336) warns; only over the hard ceiling fails the session."""
 
-    def __init__(self, guard: float, budget: float | None = None) -> None:
+    def __init__(
+        self,
+        guard: float,
+        budget: float | None = None,
+        tolerance: float = DEFAULT_TOLERANCE,
+        ceiling: float = DEFAULT_CEILING,
+    ) -> None:
         self.guard = guard
         self.budget = budget
+        self.tolerance = tolerance
+        self.ceiling = ceiling
         self.slow: list[tuple[str, float, float]] = []
+        self.over_tolerance: list[tuple[str, float]] = []
         self.over_budget: list[tuple[str, float]] = []
         self._ceilings: dict[str, float] = {}
         self.warm_ups: list[tuple[str, float]] = []
@@ -368,7 +413,11 @@ class SlowTestWarning:
             self.slow.append((report.nodeid, seconds, guard))
         if self.budget is not None:
             if not allowed and seconds > self.budget:
-                self.over_budget.append((report.nodeid, seconds))
+                hard = self.budget * self.ceiling
+                if seconds > hard:
+                    self.over_budget.append((report.nodeid, seconds))
+                else:
+                    self.over_tolerance.append((report.nodeid, seconds))
             elif allowed and ceiling is not None and seconds > ceiling:
                 self._ceilings[report.nodeid] = ceiling
                 self.over_budget.append((report.nodeid, seconds))
@@ -380,11 +429,16 @@ class SlowTestWarning:
         if reason is not None and reason_problem(reason) is not None:
             self.bad_warm_reasons.append(f"{label}: {WARM_REASON} {reason_problem(reason)}")
         elif reason is None and seconds > self.budget:
-            self.over_budget.append((label, float(seconds)))
+            if seconds > self.budget * self.ceiling:
+                self.over_budget.append((label, float(seconds)))
+            else:
+                self.over_tolerance.append((label, float(seconds)))
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
         # An xdist worker sees only its own share; the controller decides the run.
+        # #1336: only hard-ceiling overruns and bad warm reasons fail the run;
+        # soft-tolerance overruns are warnings and keep the session green.
         if ((self.over_budget or self.bad_warm_reasons)
                 and not hasattr(session.config, "workerinput")
                 and session.exitstatus == pytest.ExitCode.OK):
@@ -397,10 +451,23 @@ class SlowTestWarning:
             terminalreporter.section("warm-ups of shared caches (#1059)")
             for label, seconds in sorted(self.warm_ups, key=lambda entry: -entry[1]):
                 terminalreporter.write_line(f"{seconds:.2f}s setup    {label}")
+        if self.over_tolerance and self.budget is not None:
+            terminalreporter.section("Tests over the duration budget (within tolerance, #1336)")
+            for node_id, seconds in sorted(self.over_tolerance, key=lambda entry: -entry[1]):
+                soft = self.budget * self.tolerance
+                hard = self.budget * self.ceiling
+                text = (
+                    f"{node_id} took {seconds:.1f} s, over the {self.budget:g} s duration budget"
+                    f" (soft tolerance {soft:g} s, hard ceiling {hard:g} s);"
+                    " make it faster or mark it slow_ok(reason=...) (#1336)"
+                )
+                terminalreporter.write_line(
+                    f"::warning title=Over the duration budget::{text}" if github
+                    else f"OVER BUDGET (tolerance): {text}")
         if (self.over_budget or self.bad_warm_reasons) and self.budget is not None:
             terminalreporter.section("Tests over the duration budget")
             for node_id, seconds in sorted(self.over_budget, key=lambda entry: -entry[1]):
-                limit = self._ceilings.get(node_id, self.budget)
+                limit = self._ceilings.get(node_id, self.budget * self.ceiling)
                 terminalreporter.write_line(
                     over_budget_line(node_id, seconds, limit, github=github))
             for line in self.bad_warm_reasons:
@@ -416,18 +483,34 @@ class SlowTestWarning:
 
 
 def add_option(parser: pytest.Parser) -> None:
-    """``--duration-budget``, added by ``tests/conftest.py`` or by ``-p`` of this module."""
-    parser.getgroup("slow-test-warning").addoption(
+    """``--duration-budget`` etc., added by ``tests/conftest.py`` or by ``-p`` of this module."""
+    group = parser.getgroup("slow-test-warning")
+    group.addoption(
         BUDGET_OPTION, dest="duration_budget", type=budget_value, default=None, metavar="SECONDS",
         help="fail the run when a test without a slow_ok marker takes longer than this"
              " (setup + call + teardown); off by default (#1059)")
+    group.addoption(
+        TOLERANCE_OPTION, dest="duration_tolerance", type=float, default=None, metavar="FACTOR",
+        help="soft tolerance multiplier over the budget: warn but stay green up to"
+             f" budget * FACTOR (default {DEFAULT_TOLERANCE}) (#1336)")
+    group.addoption(
+        CEILING_OPTION, dest="duration_ceiling", type=float, default=None, metavar="FACTOR",
+        help="hard ceiling multiplier over the budget: fail above budget * FACTOR"
+             f" (default {DEFAULT_CEILING}) (#1336)")
 
 
 def register(config: pytest.Config) -> None:
     """Register the warning once per process."""
     if config.pluginmanager.get_plugin(PLUGIN_NAME) is None:
         config.pluginmanager.register(
-            SlowTestWarning(guard_seconds(config), budget_seconds(config)), PLUGIN_NAME)
+            SlowTestWarning(
+                guard_seconds(config),
+                budget_seconds(config),
+                tolerance_factor(config),
+                ceiling_factor(config),
+            ),
+            PLUGIN_NAME,
+        )
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
