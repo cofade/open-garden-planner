@@ -46,8 +46,8 @@ Memorize this ordering. In this project, **"works in tests" ≠ done.**
 | Level | Evidence | Status |
 |---|---|---|
 | 0 | Code compiles, app launches | Not evidence |
-| 1 | Green CI (all 13 workflow jobs, `ci.yml`; a documents-only pull request skips the measurement jobs, #1060) | **The floor, never the ceiling.** CI has stayed green while the local full suite was broken (see §4, "passes alone" mode). |
-| 2 | Local gate battery incl. exe smoke (§2 below): the selected tests and the guard set, not the full suite (ADR-085) | Required before every push; CI's full run is level 1 — `ci.yml` has 13 jobs: lint, changes, test-shards, test-perf, test, security, agent-context, dependencies, types, coverage, coverage-perf, coverage-floor and render3d; a documents-only pull request runs the guard set and skips the measurement jobs (#1060). None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
+| 1 | Green CI (`ci.yml` plus `context.yml`; a documents-only pull request skips the measurement jobs, #1060) | **The floor, never the ceiling.** CI has stayed green while the local full suite was broken (see §4, "passes alone" mode). |
+| 2 | Local gate battery incl. exe smoke (§2 below): the selected tests and the guard set, not the full suite (ADR-085) | Required before every push; CI's full run is level 1 — `context.yml` runs agent-context separately and `ci.yml` has 12 jobs: lint, changes, test-shards, test-perf, test, security, dependencies, types, coverage, coverage-perf, coverage-floor and render3d; a documents-only pull request runs the guard set and skips the measurement jobs (#1060). None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
 | 3 | `senior-reviewer` agent pass (`.claude/agents/senior-reviewer.md`), fresh worktree, branch diff, with a "Requirements coverage" section built from the issues the reviewer read itself (ogp-change-control §2.4) | **Mandatory on every draft PR.** All P0/P1 findings addressed, then re-run for a clean re-review. History shows it catches real P0s (e.g. #213: rotated-plant pivot drift found in review round 2). |
 | 4 | **User-confirmed manual testing** | **Sovereign.** The PR stays a *draft* until the user confirms manual testing passed. No agent, test suite, or review substitutes for it. |
 
@@ -57,7 +57,7 @@ Why manual testing outranks everything — three shipped-looking features that g
 - **US-B7 Paper Space:** dropped entirely at PR #191 manual-test review — it worked, but added nothing over the existing PDF pipeline. Manual review judges *value*, not just correctness.
 - **D1.3 `render_canvas_image` layers param:** tests green, but manual testing showed `layers` was subtractive-only (could hide, never show a user-hidden layer). Semantics reworked post-test.
 
-Rule: never claim "done" or mark a PR ready on levels 1–3 alone. Surface a manual checklist (§5) and wait.
+Rule: never claim "done" or mark a PR ready on levels 1–3 alone. Complete independent finalization, CI and frozen handoff per ogp-review-learning before the manual checklist (§5). Wait for approval of the tested build.
 
 ---
 

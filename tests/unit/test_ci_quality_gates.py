@@ -259,6 +259,8 @@ def test_documented_ci_inventory_matches_workflow_keys() -> None:
     root = Path(__file__).resolve().parents[2]
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     jobs = set(re.findall(r"^  ([\w-]+):$", workflow.split("jobs:", 1)[1], re.MULTILINE))
+    context = (root / ".github/workflows/context.yml").read_text(encoding="utf-8")
+    jobs.update(re.findall(r"^  ([\w-]+):$", context.split("jobs:", 1)[1], re.MULTILINE))
     docs = (root / "docs/07-deployment-view/README.md").read_text(encoding="utf-8")
     inventory = docs.split("| Job key |", 1)[1].split("\n\n", 1)[0]
     documented = set(re.findall(r"^\| `([\w-]+)` \|", inventory, re.MULTILINE))
@@ -360,3 +362,25 @@ def test_functional_requirement_ids_are_unique() -> None:
     assert "FR-AGENT-29" in definitions
     assert "FR-STACK-10" in definitions
 
+
+
+@pytest.mark.guard
+def test_metadata_cannot_cancel_code_or_mask_required_checks():
+    root = Path(__file__).resolve().parents[2] / ".github/workflows"
+    main = (root / "ci.yml").read_text(encoding="utf-8")
+    context = (root / "context.yml").read_text(encoding="utf-8")
+    assert "types: [opened, synchronize, reopened]" in main
+    assert "types: [opened, synchronize, reopened, edited, labeled, unlabeled]" in context
+    assert "github.workflow" in main and "github.workflow" in context
+    assert main.splitlines()[0] != context.splitlines()[0]
+    assert "PR_TITLE:" in context and "OGP_PR_LABELS:" in context
+    assert "  test:" not in context and "  agent-context:" not in main
+    metadata = {"name": "Agent context parity", "status": "COMPLETED", "conclusion": "SUCCESS"}
+    for failure in ("FAILURE", "CANCELLED", "SKIPPED", None):
+        code = {
+            "name": "Test",
+            "status": "COMPLETED" if failure else "IN_PROGRESS",
+            "conclusion": failure,
+        }
+        pr = {"headRefOid": "a", "baseRefName": "master", "statusCheckRollup": [code, metadata]}
+        assert check_differences(pr, "a", ["Test", "Agent context parity"])

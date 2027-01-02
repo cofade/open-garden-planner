@@ -235,9 +235,9 @@ reviews and current-head CI. Preserve the authorized version-sync procedure.
 | 5a | **Agent parity** | Operation + tool + scenario; `scripts/check_agent_parity.py` (`ogp-agent-parity`, §8.38) |
 | 6 | Build & verify exe | See Quick Reference |
 | 7 | Author self-check, commit, push and open the draft | Apply relevant lessons, commit with a conventional title and use `gh pr create --draft` against master. |
-| 8 | Independent reviews in fresh worktrees | For visible 3D work require creator → 3D reviewer → senior reviewer. Otherwise run senior review. Validate and publish every complete verdict per `ogp-review-learning`. |
-| 9 | Resolve all P0/P1 and record lessons | Repeat local gates, commit, push and review the full resulting state until clean. No round limit. |
-| 10 | Verify the draft and provide the manual checklist | Check published evidence and CI. After owner approval use `finalize-us`, including independent finalization review, `pr ready` and `pr merge --squash --delete-branch --match-head-commit <verified-head-sha>`. |
+| 8 | Independent reviews in fresh worktrees | For visible 3D work require creator → 3D reviewer → senior reviewer. Otherwise run senior review. Archive full assessments and publish compact verdicts per `ogp-review-learning`. |
+| 9 | Resolve all P0/P1 and record lessons | Repeat local gates, commit, push and apply ADR-094 scope until clean. No round limit. |
+| 10 | Verify the draft and provide the manual checklist | Check published evidence and CI. Complete independent finalization, CI and frozen checks before owner testing. After approval of that candidate use `finalize-us` without another review, `pr ready` and `pr merge --squash --delete-branch --match-head-commit <verified-head-sha>`. |
 | 11 | Sync version on master | See Versioning Protocol (after merge) |
 | 12 | `/clear` context | Clear Agent context
 

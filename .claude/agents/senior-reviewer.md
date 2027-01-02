@@ -137,8 +137,8 @@ Use the full behavioral index too. Apply the relevant checks. Investigate relate
 failure variants before reporting each substantive defect. First assess the entire
 applicable change independently, then compare ALL published rounds and classify
 each finding. Propose reusable lessons with evidence. Remain read-only.
-Append the skill's exact Review learning coverage section to the required report.
-Missing evidence invalidates the verdict. Never cap rounds or narrow re-review.
+Use the skill’s structured sections or coverage block. Correct field errors in place before publication.
+Missing evidence invalidates the verdict. Use ADR-094 scope for follow-ups. Never cap rounds.
 
 ## How to investigate
 

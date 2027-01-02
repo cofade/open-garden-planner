@@ -9,15 +9,29 @@ import subprocess
 import sys
 import urllib.request
 from collections import Counter
+from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+
+from markdown_it import MarkdownIt
 
 if not __package__:
     # Same imports when called via python -m scripts.review_learning.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.check_pr_checks import differences
-from scripts.review_history import History, unpack, validate_round
+from scripts.review_archive import (
+    PREFIX,
+    REPO,
+    Archive,
+    prepare,
+    reconcile,
+    restore_objects,
+    verdict,
+)
+from scripts.review_candidate import candidate, freeze, scope
+from scripts.review_history import MARK, History, unpack, validate_round
 from scripts.review_lessons import (
     ROLES,
     ROOT,
@@ -30,7 +44,6 @@ from scripts.review_lessons import (
     suggest,
 )
 
-REPO = "cofade/open-garden-planner"
 MARKER = "<!-- ogp-review-"
 PART = re.compile(r"<!-- ogp-review-v1 ([a-f0-9]{64}) (\d+)/(\d+) -->\n")
 LIMIT = 30000
@@ -64,6 +77,7 @@ def read_history(comments: list[Record], owner: str) -> tuple[History, set[str]]
         if match[2] == match[3]:
             report = "".join(chunk.split("\n", 1)[1].rsplit("\n", 1)[0] for chunk in chunks)
             require(parts(report) == chunks and match[1] not in seen, "edited or duplicate report")
+            restore_objects(report)
             history.replay(report)
             seen.add(match[1])
             chunks = []
@@ -92,9 +106,34 @@ def view(number: int) -> Record:
         "--repo",
         REPO,
         "--json",
-        "author,baseRefName,headRefOid,statusCheckRollup",
+        "author,baseRefName,headRefOid,statusCheckRollup,title,createdAt,mergedAt",
     )
     return data
+
+
+def requirements_digest(number: int) -> str:
+    """SR-011: content digest of the PR's closing requirements (issues + comments).
+
+    Bound into every new event at the publication boundary and compared by
+    scope(); a changed requirement body or comment escalates review scope even
+    when the Git identity (head and base) is unchanged.
+    """
+    refs = gh(
+        "pr", "view", str(number), "--repo", REPO, "--json", "closingIssuesReferences"
+    ).get("closingIssuesReferences") or []
+    content = [
+        gh(
+            "issue",
+            "view",
+            str(ref["number"]),
+            "--repo",
+            REPO,
+            "--json",
+            "number,title,body,comments",
+        )
+        for ref in refs
+    ]
+    return digest(json.dumps(content, sort_keys=True, ensure_ascii=False))
 
 
 def comments(number: int) -> list[Record]:
@@ -102,6 +141,22 @@ def comments(number: int) -> list[Record]:
         "api", "--paginate", "--slurp", f"repos/{REPO}/issues/{number}/comments?per_page=100"
     )
     return [comment for page in pages for comment in page]
+
+
+def canonical_master() -> str:
+    """Current master tip on the canonical remote, never a possibly stale local ref."""
+    return git("ls-remote", "origin", "refs/heads/master").split()[0]
+
+
+def require_current_base(number: int, base: str, head: str) -> None:
+    """SR-014: refuse publication when the report base is not current canonical master."""
+    require(view(number)["baseRefName"] == "master", "PR base is not master")
+    start = commit(base)
+    require(start == canonical_master(), "fetch current master before publishing")
+    require(
+        git("merge-base", start, head).strip() == start,
+        "rebase onto current master before publishing",
+    )
 
 
 def history_text(number: int) -> list[Record]:
@@ -124,6 +179,14 @@ def history_text(number: int) -> list[Record]:
 
 def publish(number: int, owner: str, head: str, report: str, records: list[Record]) -> None:
     require(gh("api", "user")["login"] == owner, "only the PR author can publish review records")
+    data = unpack(report)[1]
+    if data.get("kind") == "finalization":
+        # SR-013: the legacy route enforces the same prerequisite as the compact
+        # route (which verifies before replay). Record/replay itself stays
+        # permissive so v1 history is read as published, never re-judged.
+        require(data["role"] == "senior", "finalization requires the senior role")
+        prior, _ = read_history(records, owner)
+        prior.verify_implementation_anchor(head, data["base"], requirements_digest(number))
     chunks = parts(report)
     # Resume a partial publication only when the exact prefix is already present.
     present = [
@@ -151,6 +214,289 @@ def publish(number: int, owner: str, head: str, report: str, records: list[Recor
     require(digest(report.strip()) in seen, "publication incomplete")
 
 
+def archived(
+    number: int, owner: str, records: list[Record], *, resume: bool = False
+) -> tuple[History, set[str], list[tuple[str, str]]]:
+    legacy = []
+    started = False
+    for row in records:
+        if row["body"].startswith(PREFIX):
+            started = True
+        else:
+            require(
+                not (started and row["body"].startswith(MARKER) and row["user"]["login"] == owner),
+                "legacy event after v2",
+            )
+            legacy.append(row)
+    history, seen = read_history(legacy, owner)
+    rows = Archive(number, owner).load()
+    missing = reconcile(records, owner, rows)
+    require(
+        not missing or (resume and len(missing) == 1), "incomplete publication: retry exact input"
+    )
+    for _, report in rows[: len(rows) - len(missing)]:
+        restore_objects(report)
+        history.replay(report)
+        seen.add(history.previous)
+    return history, seen, rows
+
+
+def compact(
+    number: int, owner: str, records: list[Record], args: argparse.Namespace, raw: str
+) -> Record:
+    history, seen, rows = archived(number, owner, records, resume=True)
+    bindings = {
+        "repository": REPO,
+        "pr": number,
+        "requirements": requirements_digest(number),
+        # SR-015: the bound base is the resolved merge-base SHA, never the
+        # author's CLI string, so every event kind records an exact base.
+        "base": git("merge-base", commit(args.base), commit(args.head)).strip(),
+        "catalogue": catalogue(None)[0],
+        "round": len(history.events) + 1,
+    }
+    report = prepare(raw, history, args.base, args.head, args.role, bindings=bindings)
+    key = digest(report)
+    if key in seen and args.command == "publish":
+        require(key == history.previous and rows and rows[-1][1] == report, "stale retry")
+        return {"published": key}
+    data = unpack(report)[1]
+    require(data["head"] == args.head and commit(args.head) == args.head, "wrong head")
+    if data["kind"] in {"implementation", "finalization"}:
+        validate_round(report, args.base, args.head, args.role)
+        if data["kind"] == "finalization":
+            require(args.role == "senior", "finalization requires senior reviewer")
+            history.verify_implementation_anchor(
+                args.head, data["base"], requirements_digest(number)
+            )
+    else:
+        # SR-015: a forged round on a non-assessment event is refused before any
+        # write; the only accepted off-by-one is the byte-identical retry of the
+        # last archived row (record() pins assessment rounds during replay).
+        expected_round = len(history.events) + 1
+        require(
+            data.get("round") == expected_round
+            or (
+                data.get("round") == len(history.events)
+                and rows
+                and rows[-1][1] == report
+            ),
+            "stale or forged round",
+        )
+    require(
+        not (data["kind"] == "invalid" and ("original_report" in data or "report" in data)),
+        "archive a sanitized reason only",
+    )
+    if data.get("verdict") == "blocked":
+        require(data.get("reason"), "supply the blocker and next action in reason")
+    history.replay(report)
+    comment = verdict(report, "0" * 40)
+    require(len(comment) < 65000, "shorten impact/action fields, keep all blockers")
+    if args.command == "preflight":
+        args.output.write_text(report, encoding="utf-8")
+        return {"digest": key, "preview": comment}
+    require(gh("api", "user")["login"] == owner, "only PR author can publish")
+    require(view(number)["headRefOid"] == args.head, "head moved")
+    # SR-014: the current-base guard reads the event's bound base, not CLI
+    # metadata, so a stale author-supplied base cannot survive publication.
+    require_current_base(number, data["base"], args.head)
+    missing = reconcile(records, owner, rows)
+    if missing:
+        sha, pending = rows[-1]
+        require(pending == report, "resume pending report first")
+    else:
+        sha = Archive(number, owner).append(report, rows[-1][0] if rows else "")
+    current = comments(number)
+    pending_comments = reconcile(current, owner, Archive(number, owner).load())
+    if pending_comments:
+        require(pending_comments == [verdict(report, sha)], "concurrent publisher, reload")
+        gh(
+            "api",
+            f"repos/{REPO}/issues/{number}/comments",
+            "--method",
+            "POST",
+            "--input",
+            "-",
+            stdin=json.dumps({"body": pending_comments[0]}),
+        )
+    latest, _, _ = archived(number, owner, comments(number))
+    require(
+        latest.previous == key and view(number)["headRefOid"] == args.head,
+        "publication or head changed",
+    )
+    return {"published": key}
+
+
+# SR-006: the visible-text measurement renders comments with a real CommonMark
+# renderer instead of regex markup stripping, and extracts the text with the
+# stdlib HTMLParser instead of regex tag stripping, so quoted attribute
+# boundaries and every valid alt quoting form are handled by a real parser.
+# markdown-it-py is imported from the guaranteed runtime chain
+# (fastmcp-slim -> rich -> markdown-it-py); this module is imported by the
+# review test suite, so CI fails loudly if that chain ever drops the renderer.
+_MARKDOWN = MarkdownIt("commonmark")
+
+
+class _VisibleText(HTMLParser):
+    """Rendered text extraction: image alt stays visible, attribute text never does."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "img":
+            self.parts.append(dict(attrs).get("alt") or "")
+
+
+def visible_text(markdown: str) -> str:
+    """SR-006: rendered visible text; markup and link destinations excluded.
+
+    The CommonMark renderer parses the comment and the stdlib HTMLParser
+    extracts the text, so literal punctuation (C#, 5 > 3, snake_case)
+    survives, code-span content stays literal, image alt text stays visible
+    for every valid quoting form, attribute text never leaks into the output,
+    and invalid numeric references follow the specification (literal text or
+    the replacement character) instead of raising.
+    """
+    parser = _VisibleText()
+    parser.feed(_MARKDOWN.render(markdown))
+    parser.close()
+    return " ".join("".join(parser.parts).split())
+
+
+def interval_union(events: list[Record], begin: str, end_key: str) -> float | None:
+    intervals = []
+    for event in events:
+        if event.get(begin) and event.get(end_key):
+            start = datetime.fromisoformat(event[begin])
+            finish = datetime.fromisoformat(event[end_key])
+            require(start.tzinfo and finish.tzinfo and finish >= start, "invalid recorded interval")
+            intervals.append((start, finish))
+    end = None
+    seconds = 0.0
+    for start, finish in sorted(intervals):
+        if end is None or finish > end:
+            seconds += (finish - max(start, end or start)).total_seconds()
+            end = finish
+    return seconds if intervals else None
+
+
+def ci_intervals(history: History) -> Record:
+    """SR-006: first-attempt intervals per workflow; frozen self-tests stay separate."""
+    grouped = {}
+    by_workflow: dict[str, list[Record]] = {}
+    for head in sorted({event["head"] for event in history.events}):
+        pages = gh(
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{REPO}/actions/runs?head_sha={head}&event=pull_request&per_page=100",
+        )
+        runs = [r for page in pages for r in page["workflow_runs"] if r["head_sha"] == head]
+        grouped[head] = [
+            {
+                "url": r["html_url"],
+                "workflow": r["name"],
+                "attempt": r["run_attempt"],
+                "event": r["event"],
+                "outcome": r["conclusion"],
+            }
+            for r in runs
+        ]
+        for r in runs:
+            if r["status"] == "completed" and r["run_attempt"] == 1:
+                by_workflow.setdefault(r["name"], []).append(r)
+    frozen = [r for name, rows in by_workflow.items() if "frozen" in name.lower() for r in rows]
+    regular = [r for name, rows in by_workflow.items() if "frozen" not in name.lower() for r in rows]
+    return {
+        "runs": grouped,
+        "first_attempt_seconds_by_workflow": {
+            name: interval_union(rows, "created_at", "updated_at")
+            for name, rows in sorted(by_workflow.items())
+        },
+        "regular_ci_union_seconds": interval_union(regular, "created_at", "updated_at"),
+        "frozen_selftest_union_seconds": interval_union(frozen, "created_at", "updated_at"),
+    }
+
+
+def observations(history: History, records: list[Record], pr: Record) -> Record:
+    counts: Counter[str] = Counter()
+    clean: dict[str, str] = {}
+    seen = set()
+    late = set()
+    status: dict[tuple[str, str], str] = {}
+    heads = set()
+    sample = 0
+    sample_visible = 0
+    for event in history.events:
+        role, head = event["role"], event["head"]
+        heads.add(head)
+        counts["assessment_chars"] += event["report_length"]
+        if "format_retries" in event:
+            counts["format_retries"] += event["format_retries"]
+            counts["format_retries_recorded"] += 1
+        else:
+            # SR-006: missing retry history is unavailable, never a measured zero.
+            counts["format_retries_unavailable"] += 1
+        if event["kind"] == "invalid":
+            counts["invalid: " + event["reason"]] += 1
+        if event["kind"] not in {"implementation", "finalization"} or "verdict" not in event:
+            # SR-006: only assessment rounds contribute verdict metrics; an
+            # invalid or decision event carrying a legacy verdict field counts nothing.
+            continue
+        comment = verdict(
+            "Assessment" + MARK + "\x60\x60\x60json\n" + json.dumps(event) + "\n\x60\x60\x60",
+            "0" * 40,
+        )
+        sample += len(comment)
+        sample_visible += len(visible_text(comment))
+        counts[role + "." + event["verdict"]] += 1
+        for item in event["findings"]:
+            identity = (role, item["id"])
+            discovery = (
+                identity not in seen
+                or item["status"] == "reintroduced"
+                and status.get(identity) != "reintroduced"
+            )
+            if discovery and identity not in late and item["severity"] != "P2" and role in clean:
+                late.add(identity)
+                counts["late.same_head" if clean[role] == head else "late.changed_head"] += 1
+            seen.add(identity)
+            status[identity] = item["status"]
+        if event["verdict"] == "clean":
+            counts.setdefault(role + ".first_clean", event["round"])
+            counts[role + ".last_clean"] = event["round"]
+            clean[role] = head
+            late = {pair for pair in late if pair[0] != role}
+    counts["heads"] = len(heads)
+    counts["raw_chars"] = sum(len(c["body"]) for c in records)
+    counts["visible_chars"] = sum(len(visible_text(c["body"])) for c in records)
+    counts["simulated_v2_verdict_chars"] = sample
+    counts["simulated_v2_verdict_visible_chars"] = sample_visible
+    return {
+        "category": "version sync"
+        if "sync version" in pr.get("title", "").lower()
+        else "visual"
+        if history.visual
+        else "ordinary",
+        "final_coverage": history.covered.get("senior") == pr["headRefOid"]
+        and history.last["senior"]["kind"] == "finalization"
+        and history.last["senior"]["head"] == pr["headRefOid"]
+        and history.approved.get("senior", {}).get("head") == pr["headRefOid"],
+        "dispositions": dict(Counter(status.values())),
+        "review_seconds": interval_union(history.events, "review_started", "review_finished"),
+        "owner_handoff_seconds": interval_union(history.events, "handoff_at", "owner_confirmed_at"),
+        "opened": pr.get("createdAt"),
+        "merged": pr.get("mergedAt"),
+        "publication_times": [r.get("created_at") for r in records if r["body"].startswith(MARKER)],
+        **counts,
+    }
+
+
 def statistics(counts: Counter[str]) -> Record:
     result: Record = dict(counts)
     for role in ("senior", "3d"):
@@ -161,13 +507,20 @@ def statistics(counts: Counter[str]) -> Record:
     return result
 
 
-def verify(pr: Record, history: History, head: str, base: str, *, final: bool) -> None:
+def verify(
+    pr: Record, history: History, head: str, base: str, *, final: bool, requirements: str
+) -> None:
     required = json.loads((ROOT / "quality/master-protection.json").read_text(encoding="utf-8"))[
         "required_status_checks"
     ]["contexts"]
     failures = differences(pr, head, required)
     require(not failures, ", ".join(failures))
-    history.verify(head, git("merge-base", commit(base), head).strip(), final=final)
+    history.verify(
+        head,
+        git("merge-base", commit(base), head).strip(),
+        final=final,
+        requirements=requirements,
+    )
 
 
 def format_human(command: str, result: Record) -> str:
@@ -201,10 +554,16 @@ def format_human(command: str, result: Record) -> str:
         rows = result["comments"]
         if not rows:
             return "No PR comments."
-        return "\n\n".join(
-            f"--- Comment {i} ({row['login']}) ---\n{row['body']}"
-            for i, row in enumerate(rows, 1)
-        )
+        lines = []
+        for i, row in enumerate(rows, 1):
+            if row.get("kind") == "assessment":
+                lines.append(
+                    f"--- Assessment {i} ({row['login']}, archive {row['sha'][:10]}) ---\n"
+                    f"{row['body']}"
+                )
+            else:
+                lines.append(f"--- Comment {i} ({row['login']}) ---\n{row['body']}")
+        return "\n\n".join(lines)
     if command == "summary":
         lines = []
         for number, info in result["pull_requests"].items():
@@ -214,6 +573,17 @@ def format_human(command: str, result: Record) -> str:
                 continue
             covered = ", ".join(f"{r}={sha[:8]}" for r, sha in sorted(info["covered"].items()))
             lines.append(f"  Covered: {covered or 'none'}")
+            lines.append(f"  Observations: {json.dumps(info.get('observations', {}))}")
+            if "ci" in info:
+                ci = info["ci"]
+                lines.append(
+                    "  CI first-attempt seconds by workflow: "
+                    + json.dumps(ci["first_attempt_seconds_by_workflow"])
+                )
+                lines.append(
+                    f"  Regular CI union: {ci['regular_ci_union_seconds']} s; "
+                    f"frozen self-test union: {ci['frozen_selftest_union_seconds']} s"
+                )
             lines.append(f"  Findings: {len(info['findings'])}")
             lines.append(f"  Pending proposals: {', '.join(info['pending']) or 'none'}")
             for role in ("senior", "3d"):
@@ -238,6 +608,8 @@ def format_human(command: str, result: Record) -> str:
 
 
 def execute(args: argparse.Namespace) -> Record:
+    if args.command == "freeze":
+        return freeze(args.head)
     if args.command == "check":
         version, lessons = catalogue(None)
         return {"catalogue": version, "lessons": sorted(lessons)}
@@ -249,32 +621,125 @@ def execute(args: argparse.Namespace) -> Record:
         data = validate_round(report, args.base, args.head, args.role)
         return {"valid": True, "verdict": data["verdict"], "round": data["round"]}
     if args.command == "history":
-        return {
-            "comments": [
-                {"login": c["user"]["login"], "body": c["body"]} for c in history_text(args.pr[0])
-            ]
-        }
+        number = args.pr[0]
+        owner = view(number)["author"]["login"]
+        records = comments(number)
+        _, _, rows = archived(number, owner, records)
+        store = Archive(number, owner)
+        entries: list[Record] = []
+        row_index = 0
+        for comment in records:
+            body = comment["body"].replace("\r\n", "\n").strip()
+            entries.append(
+                {
+                    "kind": "comment",
+                    "login": comment["user"]["login"],
+                    "created_at": comment.get("created_at"),
+                    "body": comment["body"],
+                }
+            )
+            if body.startswith(PREFIX) and row_index < len(rows):
+                # SR-012: expand each compact verdict into its archived full
+                # assessment in place, keeping archive SHA and event metadata.
+                sha, report = rows[row_index]
+                row_index += 1
+                entries.append(
+                    {
+                        "kind": "assessment",
+                        "login": owner,
+                        "created_at": comment.get("created_at"),
+                        "sha": sha,
+                        "event": store.metadata(report),
+                        "body": report,
+                    }
+                )
+        for sha, report in rows[row_index:]:
+            entries.append(
+                {
+                    "kind": "assessment",
+                    "login": owner,
+                    "created_at": None,
+                    "pending": True,
+                    "sha": sha,
+                    "event": store.metadata(report),
+                    "body": report,
+                }
+            )
+        if args.full:
+            # One chronological sequence: ordinary comments, compact verdicts and
+            # full assessments interleaved by verified publication time.
+            entries.sort(key=lambda row: (row["created_at"] is None, row["created_at"] or ""))
+            return {"comments": entries}
+        return {"comments": [row for row in entries if row["kind"] == "comment"]}
     totals: Counter[str] = Counter()
     summaries = {}
     for number in dict.fromkeys(args.pr):
         pr = view(number)
         owner = pr["author"]["login"]
         records = comments(number)
-        if args.command == "publish":
+        if args.command in {"publish", "preflight"}:
             report = args.report.read_text(encoding="utf-8")
+            if args.command == "preflight" or getattr(args, "compact", False):
+                require(pr["headRefOid"] == args.head, "head moved")
+                return compact(number, owner, records, args, report)
+            require(
+                not any(c["body"].startswith(PREFIX) for c in records),
+                "v2 already active, use --compact",
+            )
             _, data = unpack(report)
             require(data["role"] == args.role, "role mismatch")
+            require(not Archive(number, owner).load(), "v2 archive already exists")
             require(pr["headRefOid"] == args.head, "PR head mismatch")
             if data["kind"] not in {"design", "invalid"}:
                 require(data["head"] == args.head, "report for another head")
+            # SR-014: the event's own resolved base binds publication currency
+            # for every legacy event kind, never the author's CLI string.
+            event_base = data.get("base")
+            require(
+                isinstance(event_base, str) and re.fullmatch(r"[a-f0-9]{40}", event_base),
+                "legacy event needs a resolved full-SHA base",
+            )
             if data["kind"] in {"implementation", "finalization"}:
-                validate_round(report, args.base, args.head, args.role)
+                validate_round(report, event_base, args.head, args.role)
+            require_current_base(number, event_base, args.head)
             publish(number, owner, args.head, report, records)
             return {"published": digest(report.strip())}
-        history, seen = read_history(records, owner)
+        history, seen, _ = archived(number, owner, records)
+        if args.command == "scope":
+            return scope(history, args.base, args.head, requirements_digest(number))
+        if args.command in {"handoff", "confirm"}:
+            start = commit(args.base)
+            require(start == canonical_master(), "fetch current master")
+            require(git("merge-base", start, args.head).strip() == start, "rebase onto master")
+            requirements = requirements_digest(number)
+            verify(pr, history, args.head, start, final=True, requirements=requirements)
+            result = candidate(
+                history,
+                number,
+                start,
+                args.head,
+                args.exe,
+                getattr(args, "approval", None),
+                requirements,
+            )
+            fresh, _, _ = archived(number, owner, comments(number))
+            require(fresh.previous == history.previous, "evidence changed")
+            verify(view(number), fresh, args.head, start, final=True, requirements=requirements)
+            require(
+                start == canonical_master() and commit("HEAD") == args.head,
+                "base or checkout moved during verification",
+            )
+            return result
         if args.command == "verify-pr":
             require(commit(args.head) == args.head, "full head required")
-            verify(pr, history, args.head, args.base, final=not args.preliminary)
+            verify(
+                pr,
+                history,
+                args.head,
+                args.base,
+                final=not args.preliminary,
+                requirements=requirements_digest(number),
+            )
             require(view(number)["headRefOid"] == args.head, "PR head moved")
             return {"verified_head": args.head, "final": not args.preliminary}
         if seen:
@@ -283,6 +748,8 @@ def execute(args: argparse.Namespace) -> Record:
             summaries[number] = {
                 "previous": history.previous,
                 "stats": statistics(counts),
+                "observations": observations(history, records, pr),
+                **({"ci": ci_intervals(history)} if getattr(args, "ci", False) else {}),
                 "covered": history.covered,
                 "findings": history.findings,
                 "pending": [k for k, p in history.proposals.items() if "decision" not in p],
@@ -296,6 +763,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in (
+        "freeze",
+        "handoff",
+        "confirm",
+        "scope",
+        "preflight",
         "check",
         "suggest",
         "validate-round",
@@ -305,16 +777,66 @@ def main() -> int:
         "history",
     ):
         sub = commands.add_parser(name)
+        if name == "freeze":
+            sub.add_argument("--head", required=True)
         sub.add_argument("--json", action="store_true", help="machine-readable JSON")
-        if name in {"suggest", "validate-round", "publish", "verify-pr"}:
+        if name in {
+            "handoff",
+            "confirm",
+            "scope",
+            "preflight",
+            "suggest",
+            "validate-round",
+            "publish",
+            "verify-pr",
+        }:
             sub.add_argument("--base", default="origin/master")
             sub.add_argument("--head", required=name != "suggest")
-        if name in {"suggest", "validate-round", "publish"}:
+        if name in {"preflight", "suggest", "validate-round", "publish"}:
             sub.add_argument("--role", required=True, choices=ROLES)
-        if name in {"publish", "validate-round"}:
+        if name in {"preflight", "publish", "validate-round"}:
             sub.add_argument("--report", type=Path, required=True)
-        if name in {"publish", "verify-pr", "summary", "history"}:
+        if name in {
+            "handoff",
+            "confirm",
+            "scope",
+            "preflight",
+            "publish",
+            "verify-pr",
+            "summary",
+            "history",
+        }:
             sub.add_argument("--pr", nargs="+" if name == "summary" else 1, type=int, required=True)
+        if name == "summary":
+            sub.add_argument(
+                "--ci", action="store_true", help="include Actions runs per recorded head"
+            )
+        if name == "history":
+            sub.add_argument("--full", action="store_true")
+        if name == "publish":
+            publication = sub.add_mutually_exclusive_group()
+            publication.add_argument(
+                "--compact",
+                action="store_true",
+                default=True,
+                help="publish v2 canonical preflight output (default)",
+            )
+            publication.add_argument(
+                "--legacy",
+                action="store_false",
+                dest="compact",
+                help="finish an existing v1 draft before migration",
+            )
+        if name == "preflight":
+            sub.add_argument("--output", type=Path, required=True)
+        if name in {"handoff", "confirm"}:
+            sub.add_argument(
+                "--exe", type=Path, default=ROOT / "dist/OpenGardenPlanner/OpenGardenPlanner.exe"
+            )
+        if name == "confirm":
+            sub.add_argument(
+                "--approval", required=True, help="candidate token after owner approval"
+            )
         if name == "verify-pr":
             sub.add_argument("--preliminary", action="store_true", help="before owner handoff only")
     args = parser.parse_args()
